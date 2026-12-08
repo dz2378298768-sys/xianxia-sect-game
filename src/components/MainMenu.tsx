@@ -9,6 +9,7 @@ import { SectLevelNames } from '@/types/game';
 import { login, getCurrentAccount, logout, onComplianceResult, complianceMessage, startupCompliance, getAgeRange, getDiag, probeCompliance, type TapAccount } from '@/services/tapLogin';
 import { openLeaderboard, LEADERBOARD_IDS } from '@/services/tapLeaderboard';
 import { playClick, playCancel } from '@/utils/sound';
+import { assetUrl } from '@/utils/assetUrl';
 
 interface MainMenuProps {
   onStartNew: (sectName: string) => void;
@@ -223,7 +224,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onStartNew, onContinue }) =>
 
   return (
     <div className="h-full w-full relative overflow-hidden menu-stage">
-      <div className="absolute inset-0 menu-backdrop" style={{ backgroundImage: 'url(/buildings/mountain-gate.jpg)' }} />
+      <div className="absolute inset-0 menu-backdrop" style={{ backgroundImage: `url(${assetUrl('/buildings/mountain-gate.jpg')})` }} />
       <div className="absolute inset-0 menu-shade" />
       <div className="absolute inset-0 pointer-events-none">
         <span className="menu-ember" style={{ left: '12%', animationDelay: '0s' }} />

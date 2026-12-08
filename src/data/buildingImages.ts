@@ -1,5 +1,8 @@
 // 建筑类型 → 生成的水墨建筑图片路径
-export const BUILDING_IMAGE_MAP: Record<string, string> = {
+// 注意：路径必须经过 assetUrl 处理，否则 file:// 下会被解析到磁盘根导致裂图。
+import { assetUrl } from '@/utils/assetUrl';
+
+const RAW_BUILDING_IMAGE_MAP: Record<string, string> = {
   mountain_gate: '/buildings/mountain-gate.jpg',
   lecture_hall: '/buildings/lecture-hall.jpg',
   servant_hall: '/buildings/servant-hall.jpg',
@@ -17,6 +20,10 @@ export const BUILDING_IMAGE_MAP: Record<string, string> = {
   training_ground: '/buildings/training-ground.jpg',
   enshrinement_hall: '/buildings/enshrinement-hall.jpg',
 };
+
+export const BUILDING_IMAGE_MAP: Record<string, string> = Object.fromEntries(
+  Object.entries(RAW_BUILDING_IMAGE_MAP).map(([key, raw]) => [key, assetUrl(raw)]),
+);
 
 export function getBuildingImage(type: string): string | undefined {
   return BUILDING_IMAGE_MAP[type];

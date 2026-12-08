@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils';
 import { canLearnBook as checkRootMatch, getBookPrice } from '@/utils/bookGenerator';
 import { SectIcon } from '@/components/icons/SectIcons';
 import { MiniAvatar, SimpleAvatar } from '@/components/ui/Avatar';
+import { assetUrl } from '@/utils/assetUrl';
 
 interface LibraryPanelProps {
   buildingId: string;
@@ -289,7 +290,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({ buildingId }) => {
       <div className="relative h-32 rounded-xl overflow-hidden border border-sect-gold/30">
         <div
           className="absolute inset-0 bg-cover bg-center"
-          style={{ backgroundImage: 'url(/library/library-hero.jpg)' }}
+          style={{ backgroundImage: `url(${assetUrl('/library/library-hero.jpg')})` }}
         />
         <div className="absolute inset-0 bg-gradient-to-t from-sect-ink via-sect-ink/60 to-transparent" />
         <div className="absolute inset-0 flex flex-col justify-end p-4">

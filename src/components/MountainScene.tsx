@@ -1,6 +1,7 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { BuildingTypeNames } from '@/types/building';
 import { BUILDING_IMAGE_MAP } from '@/data/buildingImages';
+import { assetUrl } from '@/utils/assetUrl';
 import { useDevice } from '@/hooks/useDevice';
 
 // 建筑在山脉上的位置（百分比坐标）+ 缩放 + 分层
@@ -160,7 +161,7 @@ export const MountainScene: React.FC<Props> = ({ buildings, onBuildingClick }) =
         {/* ===== 全景背景图（核心视觉锚点） ===== */}
         <div
           className="absolute inset-0 sect-panorama-bg"
-          style={{ backgroundImage: 'url(/scenes/sect-panorama.jpg)' }}
+          style={{ backgroundImage: `url(${assetUrl('/scenes/sect-panorama.jpg')})` }}
         />
         {/* 顶部渐变压暗，让星辰和 UI 更清晰 */}
         <div className="absolute inset-0 panorama-vignette" />

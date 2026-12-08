@@ -12,9 +12,11 @@ let currentTrackIndex = 0;
 let bgmStarted = false;
 let currentGen = 0; // 递增，回调中检查是否过期
 
+import { assetUrl } from '@/utils/assetUrl';
+
 const TRACKS = [
-  '/audio/spirit-herb-courtyard.mp3',
-  '/audio/cloud-sect-overture.mp3',
+  assetUrl('/audio/spirit-herb-courtyard.mp3'),
+  assetUrl('/audio/cloud-sect-overture.mp3'),
 ];
 
 /** 获取音乐开关状态 */

@@ -17,6 +17,7 @@ import { supplyQuote } from '@/utils/worldGenerator';
 import { assistantRiskMultiplier, ADULT_AGE, calculateDiscipleCombatPower, calculateSectCombatPower, estimateTrialSuccessRate } from '@/utils/gameLogic';
 import { getRealmDisplay, DiscipleStatusNames } from '@/types/disciple';
 import { EXPLORATION_REGIONS } from '@/data/exploration';
+import { assetUrl } from '@/utils/assetUrl';
 import { Compass, Lock, Map } from 'lucide-react';
 
 // 境界颜色
@@ -32,11 +33,11 @@ function getRealmColor(realm: string): string {
   return colors[realm] || 'text-[var(--ink-300)]';
 }
 
-// 阵营对应的图片
+// 阵营对应的图片（经 assetUrl 处理，兼容 file:// 打包环境）
 const ALIGNMENT_IMAGE: Record<SectAlignment, string> = {
-  righteous: '/world/sect-righteous.jpg',
-  demonic: '/world/sect-demonic.jpg',
-  neutral: '/world/sect-neutral.jpg',
+  righteous: assetUrl('/world/sect-righteous.jpg'),
+  demonic: assetUrl('/world/sect-demonic.jpg'),
+  neutral: assetUrl('/world/sect-neutral.jpg'),
 };
 
 // 关系对应的图标
