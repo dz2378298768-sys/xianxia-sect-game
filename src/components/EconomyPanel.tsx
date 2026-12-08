@@ -338,7 +338,7 @@ export const EconomyPanel: React.FC = () => {
               <span className="text-xs text-[var(--ink-300)]">收入</span>
             </div>
             {incomeDetails.length === 0 ? (
-              <div className="py-3 text-center text-xs text-[var(--ink-400)]">暂无收入</div>
+              <div className="py-3 text-center text-xs text-[var(--ink-400)]">本月尚无进项。指派弟子到堂口劳作即可产生收入。</div>
             ) : (
               incomeDetails.map((item, i) => (
                 <div key={i} className="flex items-baseline justify-between gap-2 py-1.5 border-b border-[rgba(212,168,87,0.06)] last:border-0">

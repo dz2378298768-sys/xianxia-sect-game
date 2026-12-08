@@ -8,6 +8,7 @@ import { getSlots, deleteSlot, SAVE_SLOT_COUNT, type SaveSlotMeta } from '@/util
 import { SectLevelNames } from '@/types/game';
 import { login, getCurrentAccount, logout, onComplianceResult, complianceMessage, startupCompliance, getAgeRange, getDiag, probeCompliance, type TapAccount } from '@/services/tapLogin';
 import { openLeaderboard, LEADERBOARD_IDS } from '@/services/tapLeaderboard';
+import { playClick, playCancel } from '@/utils/sound';
 
 interface MainMenuProps {
   onStartNew: (sectName: string) => void;
@@ -57,6 +58,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onStartNew, onContinue }) =>
   // TapTap 排行榜 ID（在 TapTap 开发者中心 → 游戏服务 → 排行榜 创建后获得）
   const LEADERBOARDS = LEADERBOARD_IDS;
   const [slots, setSlots] = useState<(SaveSlotMeta | null)[]>(new Array(SAVE_SLOT_COUNT).fill(null));
+  // 存档位默认收起，点「继续游戏」才展开
+  const [showSlots, setShowSlots] = useState(false);
+  const savedCount = slots.filter(Boolean).length;
   // 选中的空槽位（用于开辟新宗时填名）
   const [newSlotIndex, setNewSlotIndex] = useState<number | null>(null);
   const [sectName, setSectName] = useState('');
@@ -310,44 +314,72 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onStartNew, onContinue }) =>
           {/* 准入：APK 内必须登录 TapTap 并完成实名认证后才能选档进入 */}
           {authState === 'ready' ? (
             <>
-              {/* 六个存档槽位：3列 × 2行 */}
-              <div className="grid grid-cols-3 gap-2 w-full max-w-2xl mb-3">
-                {slots.map((slot, i) => (
-                  <SaveSlotCard
-                    key={i}
-                    index={i}
-                    slot={slot}
-                    onContinue={() => onContinue(i)}
-                    onDelete={() => handleDeleteSlot(i)}
-                    onCreate={() => handleEmptySlotClick(i)}
-                  />
-                ))}
-              </div>
-
-              {/* 底部：开辟新宗 + 离开 */}
-              <div className="flex items-center gap-3">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="px-4"
-                  onClick={() => {
-                    const emptyIdx = slots.findIndex(s => s === null);
-                    handleEmptySlotClick(emptyIdx >= 0 ? emptyIdx : 0);
-                  }}
-                >
-                  <PlusCircle size={16} className="mr-1.5" />
-                  开辟新宗
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="px-4 opacity-60 hover:opacity-100"
-                  onClick={() => { if (confirm('确定要退出游戏吗？')) window.close(); }}
-                >
-                  <LogOut size={16} className="mr-1.5" />
-                  离开此界
-                </Button>
-              </div>
+              {/* 主入口：只放两个按钮，存档位收在「继续游戏」里 */}
+              {!showSlots ? (
+                <div className="flex flex-col items-center gap-3 w-full max-w-xs mb-3">
+                  <Button
+                    variant="gold"
+                    size="lg"
+                    className="w-full justify-center"
+                    onClick={() => { playClick(); setShowSlots(true); }}
+                  >
+                    <Play size={18} className="mr-2" />
+                    继续游戏
+                    {savedCount > 0 && (
+                      <span className="ml-2 text-[11px] opacity-70">· {savedCount} 个宗门</span>
+                    )}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="lg"
+                    className="w-full justify-center"
+                    onClick={() => {
+                      playClick();
+                      const emptyIdx = slots.findIndex(s => s === null);
+                      // 存档位全满时不硬塞进 1 号位，改为展开列表让玩家自己腾位置
+                      if (emptyIdx < 0) { setShowSlots(true); return; }
+                      handleEmptySlotClick(emptyIdx);
+                    }}
+                  >
+                    <PlusCircle size={18} className="mr-2" />
+                    开辟新宗
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="px-4 opacity-60 hover:opacity-100 mt-1"
+                    onClick={() => { if (confirm('确定要退出游戏吗？')) window.close(); }}
+                  >
+                    <LogOut size={16} className="mr-1.5" />
+                    离开此界
+                  </Button>
+                </div>
+              ) : (
+                /* 展开后的存档位：宽屏 3 列 × 2 行，窄屏 2 列 × 3 行 */
+                <div className="w-full max-w-2xl mb-3">
+                  <div className="flex items-center justify-between mb-2 px-1">
+                    <span className="font-display text-sm text-[var(--gold-200)] tracking-wider">选择存档位</span>
+                    <button
+                      onClick={() => { playCancel(); setShowSlots(false); }}
+                      className="text-[11px] text-[var(--ink-400)] hover:text-[var(--gold-200)] transition-colors"
+                    >
+                      返回
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {slots.map((slot, i) => (
+                      <SaveSlotCard
+                        key={i}
+                        index={i}
+                        slot={slot}
+                        onContinue={() => onContinue(i)}
+                        onDelete={() => handleDeleteSlot(i)}
+                        onCreate={() => handleEmptySlotClick(i)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
             </>
           ) : (
             <div className="w-full max-w-xl mb-3 rounded-xl border border-[var(--gold-400)]/25 bg-black/55 px-5 py-5 text-center">

@@ -19,7 +19,7 @@ export const Button: React.FC<ButtonProps> = ({
   const variants = {
     gold: 'btn-gold',
     ghost: 'btn-ghost',
-    outline: 'border border-sect-gold/40 text-sect-gold hover:bg-sect-gold/10 hover:border-sect-gold/60',
+    outline: 'inline-flex items-center justify-center gap-1.5 border border-sect-gold/40 text-sect-gold hover:bg-sect-gold/10 hover:border-sect-gold/60',
   };
   
   const sizes = {

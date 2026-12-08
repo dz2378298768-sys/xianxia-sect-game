@@ -136,6 +136,131 @@ body {
   background: transparent;
 }
 
+/* ============================================================
+   山景视窗：横屏铺满，竖屏顶部 30% 可横向拖动
+   - 横屏：视窗占满内容区，全景图 cover 居中，建筑即画面坐标
+   - 竖屏：视窗只占顶部 30%，全景图按视窗高度换算宽度后横向滚动，
+           玩家左右滑动巡视全部建筑，下方留给要务与操作
+   ============================================================ */
+.mountain-viewport {
+  position: absolute;
+  overflow: hidden;
+  touch-action: pan-y;
+}
+
+.mountain-viewport-landscape {
+  inset: 0;
+}
+
+.mountain-viewport-portrait {
+  top: var(--hud-h, 84px);
+  left: 0;
+  right: 0;
+  height: calc(30% - var(--hud-h, 84px));
+  min-height: 150px;
+  cursor: grab;
+}
+
+.mountain-viewport-portrait:active {
+  cursor: grabbing;
+}
+
+.mountain-scene-inner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  will-change: transform;
+}
+
+.mountain-viewport-landscape .mountain-scene-inner {
+  width: 100%;
+}
+
+/* 竖屏：山景区域窄，建筑图标缩小并隐藏名称，避免互相重叠。
+   名称改由点击后的建筑面板显示；拖动巡视时看图标即可。 */
+@media (orientation: portrait) {
+  .building-img-wrap,
+  .building-img {
+    width: 48px;
+    height: 48px;
+  }
+
+  .building-img-fallback {
+    width: 40px;
+    height: 40px;
+    font-size: 15px;
+  }
+
+  .building-node .building-label {
+    display: none;
+  }
+
+  .building-node .building-level {
+    font-size: 9px;
+    margin-top: 1px;
+  }
+
+  .building-pedestal {
+    width: 46px;
+    height: 8px;
+  }
+
+  .building-glow {
+    width: 58px;
+    height: 58px;
+    top: 16px;
+  }
+}
+/* 竖屏拖动提示：常驻但极淡，滑动后淡出，不挡操作 */
+.mountain-pan-hint {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(5, 8, 17, 0.62);
+  border: 1px solid rgba(212, 168, 87, 0.25);
+  color: var(--ink-300);
+  font-size: 11px;
+  pointer-events: none;
+  z-index: 8;
+  animation: pan-hint-fade 5s ease-out forwards;
+}
+
+.mountain-pan-arrow {
+  color: var(--gold-300);
+  font-size: 13px;
+  animation: pan-hint-nudge 1.6s ease-in-out infinite;
+}
+
+@keyframes pan-hint-fade {
+  0%, 70% { opacity: 0.9; }
+  100% { opacity: 0; }
+}
+
+@keyframes pan-hint-nudge {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 1; }
+}
+
+/* 竖屏下山景与下方内容之间的过渡，避免硬切 */
+.mountain-viewport-portrait::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 28px;
+  background: linear-gradient(180deg, transparent, rgba(5, 8, 17, 0.92));
+  pointer-events: none;
+  z-index: 7;
+}
+
 /* ===== 天空层：星辰 + 流星 + 月 ===== */
 .sky-layer {
   position: absolute;
@@ -1525,6 +1650,392 @@ button[class*="btn-"], [class*="Button"] {
 }
 .panel-exit { animation: panel-exit 0.25s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
+/* ============================================================
+   面板双形态：山景始终可见，不再全屏遮盖
+   - 抽屉（横屏 / PC）：贴右侧，占宽 40%，左侧保留山景与建筑
+   - 浮层（竖屏 / 手机）：贴底部，占高 62%，顶部保留山景
+   两种形态都是半透明加模糊，世界层隐约可见。
+   ============================================================ */
+.game-panel {
+  position: absolute;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: rgba(8, 11, 18, 0.9);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-color: rgba(212, 168, 87, 0.28);
+  border-style: solid;
+  border-width: 0;
+}
+
+.game-panel-drawer {
+  top: var(--hud-h, 84px);
+  right: 0;
+  bottom: 0;
+  width: min(40%, 560px);
+  min-width: 340px;
+  border-left-width: 1px;
+  box-shadow: -12px 0 40px rgba(0, 0, 0, 0.55);
+}
+
+.game-panel-drawer.panel-enter {
+  animation: drawer-enter 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes drawer-enter {
+  from { opacity: 0; transform: translateX(32px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.game-panel-sheet {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 62%;
+  border-top-width: 1px;
+  border-radius: 14px 14px 0 0;
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.55);
+}
+
+.game-panel-sheet.panel-enter {
+  animation: sheet-enter 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes sheet-enter {
+  from { opacity: 0; transform: translateY(40px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.game-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  border-bottom: 1px solid rgba(212, 168, 87, 0.16);
+  background: rgba(8, 11, 18, 0.55);
+  flex-shrink: 0;
+}
+
+.game-panel-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--ink-300);
+  background: transparent;
+  border: 1px solid transparent;
+  transition: all 0.12s ease-out;
+}
+
+.game-panel-close:hover {
+  color: var(--gold-200);
+  background: rgba(212, 168, 87, 0.1);
+  border-color: rgba(212, 168, 87, 0.3);
+}
+
+.game-panel-close:active {
+  transform: scale(0.92);
+}
+
+/* ============================================================
+   面板分段控件：替代双层标签页
+   读作「这个面板的几个视图」，而不是第二套导航。
+   选中项用实心金底，与未选中项形状和权重都不同。
+   ============================================================ */
+.panel-segmented {
+  display: flex;
+  gap: 2px;
+  padding: 8px 12px 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex-shrink: 0;
+}
+
+.panel-segmented::-webkit-scrollbar { display: none; }
+
+.panel-segment {
+  flex-shrink: 0;
+  min-height: 30px;
+  padding: 0 14px;
+  border-radius: 6px;
+  font-family: 'LXGW WenKai', serif;
+  font-size: 13px;
+  color: var(--ink-300);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(212, 168, 87, 0.12);
+  white-space: nowrap;
+}
+
+.panel-segment:hover {
+  color: var(--ink-100);
+  background: rgba(212, 168, 87, 0.08);
+}
+
+.panel-segment-active {
+  color: var(--ink-900);
+  font-weight: 600;
+  background: linear-gradient(180deg, var(--gold-200), var(--gold-300));
+  border-color: var(--gold-300);
+  box-shadow: 0 2px 8px rgba(139, 106, 42, 0.3);
+}
+
+.panel-segment-active:hover {
+  color: var(--ink-900);
+  background: linear-gradient(180deg, var(--gold-200), var(--gold-300));
+}
+
+/* 竖屏首页：山景占顶部 30%，下方 70% 放资源与要务
+   ============================================================ */
+.portrait-home {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  top: 30%;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 12px 70px;
+  overflow-y: auto;
+  background: linear-gradient(180deg, rgba(5, 8, 17, 0.92) 0%, rgba(5, 8, 17, 0.98) 18%);
+  /* 要务少时整体靠上，避免数值与要务之间拉开大片空白 */
+  justify-content: flex-start;
+}
+
+.portrait-home-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.portrait-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 4px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(212, 168, 87, 0.14);
+}
+
+.portrait-stat-label {
+  font-size: 11px;
+  color: var(--ink-400);
+}
+
+.portrait-stat-value {
+  font-family: 'LXGW WenKai', serif;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--gold-200);
+  font-variant-numeric: tabular-nums;
+}
+
+.portrait-duties {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.portrait-duties-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.portrait-duty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  text-align: left;
+  border-radius: 8px;
+  background: rgba(212, 168, 87, 0.07);
+  border: 1px solid rgba(212, 168, 87, 0.22);
+  color: var(--ink-100);
+  transition: all 0.12s ease-out;
+}
+
+.portrait-duty:active {
+  transform: scale(0.98);
+  background: rgba(212, 168, 87, 0.16);
+}
+
+.portrait-duty-high {
+  background: rgba(194, 58, 46, 0.1);
+  border-color: rgba(194, 58, 46, 0.4);
+}
+
+.portrait-duty-text {
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.portrait-duty-go {
+  flex-shrink: 0;
+  font-family: 'LXGW WenKai', serif;
+  font-size: 12px;
+  color: var(--gold-300);
+}
+
+.portrait-duty-empty {
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px dashed rgba(212, 168, 87, 0.18);
+  color: var(--ink-300);
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+/* 竖屏宗门阶段进度：填满要务下方的空白，同时是玩家随时需要的信息 */
+.portrait-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(212, 168, 87, 0.14);
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.portrait-stage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.portrait-stage-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.portrait-stage-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.portrait-stage-label {
+  width: 60px;
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--ink-300);
+}
+
+.portrait-stage-bar {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(212, 168, 87, 0.14);
+  overflow: hidden;
+}
+
+.portrait-stage-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--violet);
+  transition: width 0.5s ease-out;
+}
+
+.portrait-stage-fill.met {
+  background: var(--jade-light);
+}
+
+.portrait-stage-num {
+  width: 72px;
+  flex-shrink: 0;
+  text-align: right;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-400);
+}
+
+.portrait-stage-num.met {
+  color: var(--jade-light);
+}
+
+.portrait-stage-foot {
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.portrait-stage-cta {
+  width: 100%;
+  min-height: 38px;
+  border-radius: 6px;
+  font-family: 'LXGW WenKai', serif;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-900);
+  background: linear-gradient(180deg, var(--gold-200), var(--gold-300));
+  border: 1px solid var(--gold-300);
+  box-shadow: 0 2px 8px rgba(139, 106, 42, 0.3);
+}
+
+.portrait-stage-hint {
+  display: block;
+  text-align: center;
+  font-size: 12px;
+  color: var(--ink-400);
+}
+
+/* 竖屏快捷入口：横向图标条，替代会压住山景的竖排状态栏 */
+.portrait-quick {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: auto;
+  flex-shrink: 0;
+}
+
+.portrait-quick-label {
+  font-family: 'LXGW WenKai', serif;
+  font-size: 12px;
+  color: var(--ink-400);
+  letter-spacing: 1px;
+}
+
+.portrait-quick-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.portrait-quick-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 56px;
+  padding: 8px 4px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(212, 168, 87, 0.14);
+  color: var(--ink-200);
+  font-size: 12px;
+}
+
+.portrait-quick-item:hover {
+  background: rgba(212, 168, 87, 0.08);
+  border-color: rgba(212, 168, 87, 0.3);
+  color: var(--gold-200);
+}
+
 /* 按下弹跳反馈 */
 @keyframes press-pop {
   0% { transform: scale(1); }
@@ -1556,6 +2067,134 @@ button[class*="btn-"], [class*="Button"] {
 .btn-press:active {
   transform: scale(0.94);
   box-shadow: 0 1px 4px rgba(0,0,0,0.3) !important;
+}
+
+/* ============================================================
+   全局反馈层：所有按钮按下瞬间就有反应
+   由 GlobalFeedback.tsx 在 pointerdown 时加 .is-pressing，
+   pointerup 时移除。覆盖全游戏按钮，不需要逐个改组件。
+   ============================================================ */
+button,
+[role="button"],
+.nav-pill,
+.portrait-duty {
+  transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.12s ease,
+              background-color 0.12s ease,
+              border-color 0.12s ease;
+}
+
+button.is-pressing,
+[role="button"].is-pressing,
+.nav-pill.is-pressing,
+.portrait-duty.is-pressing {
+  transform: scale(0.96);
+  filter: brightness(1.12);
+}
+
+/* 禁用态不加按压动画，只播错误音 */
+button:disabled.is-pressing,
+[aria-disabled="true"].is-pressing {
+  transform: none;
+  filter: none;
+}
+
+/* ============================================================
+   数值滚动与变化闪光
+   ============================================================ */
+.anim-number {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  transition: color 0.25s ease-out, text-shadow 0.25s ease-out;
+}
+
+.anim-number-up {
+  color: var(--jade-light);
+  text-shadow: 0 0 10px rgba(107, 160, 142, 0.55);
+}
+
+.anim-number-down {
+  color: var(--cinnabar);
+  text-shadow: 0 0 10px rgba(194, 58, 46, 0.55);
+}
+
+.anim-number-delta {
+  position: relative;
+  margin-left: 4px;
+  font-size: 0.75em;
+  font-weight: 400;
+  animation: delta-rise 1.1s ease-out forwards;
+}
+
+.anim-number-delta.up { color: var(--jade-light); }
+.anim-number-delta.down { color: var(--cinnabar); }
+
+@keyframes delta-rise {
+  0% { opacity: 0; transform: translateY(4px); }
+  20% { opacity: 1; transform: translateY(0); }
+  75% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-6px); }
+}
+
+/* ============================================================
+   危险状态：灵石赤字时顶栏边缘红晕（meta 层）
+   危险必须能在余光中察觉，不能只靠玩家主动去看
+   ============================================================ */
+.hud-danger-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+  box-shadow: inset 0 0 60px rgba(194, 58, 46, 0.32);
+  animation: danger-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes danger-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.95; }
+}
+
+/* ============================================================
+   减少动态效果：系统开启时用透明度替代位移与缩放
+   保留状态区分能力，不直接去掉所有提示
+   ============================================================ */
+@media (prefers-reduced-motion: reduce) {
+  button,
+  [role="button"],
+  .nav-pill,
+  .portrait-duty,
+  .btn-press,
+  .game-panel,
+  .mountain-scene-inner {
+    transition: opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease !important;
+    animation: none !important;
+  }
+
+  button.is-pressing,
+  [role="button"].is-pressing,
+  .nav-pill.is-pressing,
+  .portrait-duty.is-pressing {
+    transform: none;
+    filter: brightness(1.15);
+  }
+
+  .panel-enter,
+  .game-panel-drawer.panel-enter,
+  .game-panel-sheet.panel-enter {
+    animation: none !important;
+  }
+
+  .star-twinkle,
+  .spirit-particle,
+  .shooting-star,
+  .mountain-pan-arrow,
+  .hud-danger-vignette {
+    animation: none !important;
+  }
+
+  .hud-danger-vignette {
+    opacity: 0.7;
+  }
 }
 
 /* 卡片/条目通用微交互 */

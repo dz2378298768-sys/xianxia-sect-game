@@ -186,7 +186,7 @@ export const QuickRail: React.FC = () => {
       {/* 宗门事件：一屏 8 条 */}
       <Modal isOpen={open === 'events'} onClose={() => setOpen(null)} title="宗门事件" size="lg">
         {sectEvents.length === 0 ? (
-          <div className="py-10 text-center text-[13px] text-[var(--ink-400)]">山门清平，暂无事件</div>
+          <div className="py-10 text-center text-[13px] text-[var(--ink-400)]">山门清平，暂无异动</div>
         ) : (
           <div>
             {sectEvents.map(n => (
@@ -210,7 +210,7 @@ export const QuickRail: React.FC = () => {
       {/* 报告：月/季/年 */}
       <Modal isOpen={open === 'reports'} onClose={() => setOpen(null)} title="经营报告" size="sm">
         {reportKinds.length === 0 ? (
-          <div className="py-8 text-center text-[13px] text-[var(--ink-400)]">暂无报告</div>
+          <div className="py-8 text-center text-[13px] text-[var(--ink-400)]">本月报告尚未生成，推进月份后可在「报告」中查阅</div>
         ) : (
           <div>
             {reportKinds.map(kind => (

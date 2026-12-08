@@ -79,7 +79,7 @@ export const EldersPanel: React.FC = () => {
         {elders.length === 0 ? (
           <div className="text-center py-8">
             <Crown size={48} className="mx-auto text-sect-jade/20 mb-3" />
-            <p className="text-sect-jade/50">暂无长老</p>
+            <p className="text-sect-jade/50">门中尚无长老。核心弟子修至元婴期并积累足够劳绩后，可在此任命。</p>
             <p className="text-sect-jade/40 text-sm mt-1">
               核心弟子达到元婴期且贡献点满1000可任命为长老
             </p>

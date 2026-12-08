@@ -11,7 +11,7 @@ import { TimeControls } from '@/components/TimeControls';
 
 export const TopBar: React.FC = () => {
   // 手机横屏：时间控件并进本行，HUD 只占一条，给面板腾出竖向空间
-  const { isCompact } = useDevice();
+  const { isCompact, isPortrait } = useDevice();
   const { sectName, sectLevel, reputation, spiritStones, karma, disciples, buildings, herbInventory, ironInventory, paperInventory, setReturnToMenuConfirm, newGame, saveToSlot, redeemCodeUsed, useRedeemCode, grantAdReward, adRewardTotal, pendingEvents, openEvent } = useGameStore();
   const { sectInfoOpen, toggleSectInfo, setShowOpeningGuide } = useUIStore();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -60,8 +60,9 @@ export const TopBar: React.FC = () => {
               <div className="flex items-center gap-1.5">
                 <h1 className={`font-display text-[13px] text-[var(--gold-200)] tracking-wider truncate ${isCompact ? 'max-w-[92px]' : 'max-w-[110px]'}`}>{sectName || '修仙宗门'}</h1>
                 <span className="seal-badge text-[10px] px-1">{SectLevelNames[sectLevel]}</span>
-                {/* 手机横屏：资源并进同一行，HUD 只占一行 */}
-                {isCompact && (
+                {/* 手机横屏：资源并进同一行，HUD 只占一行。
+                    竖屏宽度不够，资源改到第二行，避免与时间控件重叠 */}
+                {isCompact && !isPortrait && (
                   <>
                     <span className="text-[11.5px] text-[var(--gold-300)]">灵石</span>
                     <span className={`text-[11.5px] font-bold ${spiritStones < 0 ? 'text-red-400' : 'text-[var(--gold-100)]'}`}>{Math.floor(spiritStones)}</span>
@@ -70,6 +71,16 @@ export const TopBar: React.FC = () => {
                   </>
                 )}
               </div>
+              {/* 竖屏：资源单独一行 */}
+              {isCompact && isPortrait && (
+                <div className="flex items-center gap-2 text-[11.5px] mt-0.5">
+                  <span className="text-[var(--gold-300)]">灵石</span>
+                  <span className={`font-bold ${spiritStones < 0 ? 'text-red-400' : 'text-[var(--gold-100)]'}`}>{Math.floor(spiritStones)}</span>
+                  <span className="text-[var(--ink-500)]">|</span>
+                  <span className="text-[var(--gold-300)]">声望</span>
+                  <span className="font-bold text-[var(--gold-100)]">{Math.floor(reputation)}</span>
+                </div>
+              )}
               {!isCompact && (
                 <div className="flex items-center gap-2 text-[10.5px] text-[var(--ink-300)] mt-0.5">
                   <span className="text-[var(--gold-300)]">声望</span>

@@ -309,7 +309,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({ buildingId }) => {
           <User size={16} className="text-sect-gold shrink-0" />
           <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto">
             {assignedDisciples.length === 0 ? (
-              <span className="text-xs text-sect-jade/40">暂无弟子在藏经阁</span>
+              <span className="text-xs text-sect-jade/40">藏经阁内尚无弟子研习</span>
             ) : assignedDisciples.map(disciple => (
               <button
                 key={disciple.id}

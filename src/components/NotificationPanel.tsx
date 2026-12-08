@@ -51,7 +51,7 @@ export const NotificationPanel: React.FC = () => {
           {notifications.length === 0 ? (
             <div className="py-8 text-center text-sect-jade/40">
               <Bell size={32} className="mx-auto mb-2 opacity-30" />
-              <p className="text-sm">暂无通知</p>
+              <p className="text-sm">山门清静，暂无消息</p>
             </div>
           ) : (
             <div className="divide-y divide-sect-gold/5">
