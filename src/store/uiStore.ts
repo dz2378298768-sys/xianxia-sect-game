@@ -31,6 +31,7 @@ interface UIState {
   showOpeningGuide: boolean;
   eventHistoryOpen: boolean;
   siegeReport: import('./siegeReport').SiegeReportData | null;
+  requestedDestination: 'economy' | 'promotion' | 'exploration' | null;
 
   setActivePanel: (panel: PanelType | null) => void;
   setSelectedDiscipleId: (id: string | null) => void;
@@ -46,6 +47,7 @@ interface UIState {
   setShowOpeningGuide: (open: boolean) => void;
   setEventHistoryOpen: (open: boolean) => void;
   setSiegeReport: (report: import('./siegeReport').SiegeReportData | null) => void;
+  requestDestination: (destination: 'economy' | 'promotion' | 'exploration' | null) => void;
 }
 
 export const useUIStore = create<UIState>((set) => ({
@@ -61,6 +63,7 @@ export const useUIStore = create<UIState>((set) => ({
   showOpeningGuide: false,
   eventHistoryOpen: false,
   siegeReport: null,
+  requestedDestination: null,
 
   setActivePanel: (panel) => set({ activePanel: panel }),
   setSelectedDiscipleId: (id) => set({ selectedDiscipleId: id }),
@@ -76,4 +79,5 @@ export const useUIStore = create<UIState>((set) => ({
   setShowOpeningGuide: (open) => set({ showOpeningGuide: open }),
   setEventHistoryOpen: (open) => set({ eventHistoryOpen: open }),
   setSiegeReport: (report) => set({ siegeReport: report }),
+  requestDestination: (destination) => set({ requestedDestination: destination }),
 }));

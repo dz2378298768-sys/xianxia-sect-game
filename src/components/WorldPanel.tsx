@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { useUIStore } from '@/store/uiStore';
 import { useGameStore } from '@/store/gameStore';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
@@ -810,7 +811,15 @@ type WorldTab = 'sects' | 'trials' | 'exploration';
 export const WorldPanel: React.FC = () => {
   const store = useGameStore();
   const { otherSects, trials, disciples, buildings, autoTrialEnabled, toggleAutoTrial, refreshTrials } = store;
-  const [activeTab, setActiveTab] = useState<WorldTab>('sects');
+  const requestedDestination = useUIStore(s => s.requestedDestination);
+  const requestDestination = useUIStore(s => s.requestDestination);
+  const [activeTab, setActiveTab] = useState<WorldTab>(() => requestedDestination === 'exploration' ? 'exploration' : 'sects');
+  React.useEffect(() => {
+    if (requestedDestination === 'exploration') {
+      setActiveTab('exploration');
+      requestDestination(null);
+    }
+  }, [requestedDestination, requestDestination]);
   // 天下宗门：列表只做摘要，点开才是完整情报弹窗
   const [selectedSectId, setSelectedSectId] = useState<string | null>(null);
 

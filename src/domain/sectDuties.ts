@@ -9,7 +9,7 @@ export interface SectDuty {
   title: string;
   reason: string;
   actionLabel?: string;
-  target?: { panel: PanelType; discipleId?: string };
+  target?: { panel: PanelType; discipleId?: string; destination?: 'economy' | 'promotion' | 'exploration' };
 }
 
 export interface SectDutyDisciple {
@@ -49,7 +49,7 @@ export function getSectDuties(state: SectDutyState): SectDuty[] {
       title: '灵石正在告急',
       reason: state.spiritStones < 0 ? '宗门已经入不敷出，继续推进可能触发停摆。' : '按当前月净收益，灵石储备很快会见底。',
       actionLabel: '查看经济',
-      target: { panel: 'affairs' },
+      target: { panel: 'affairs', destination: 'economy' },
     });
   }
 
@@ -117,7 +117,7 @@ export function getSectDuties(state: SectDutyState): SectDuty[] {
       title: '探索遭遇等待决断',
       reason: '探索队伍已经带回现场选择，继续推进时间前应先处理它。',
       actionLabel: '前往探索',
-      target: { panel: 'world' },
+      target: { panel: 'world', destination: 'exploration' },
     });
   }
 
@@ -129,7 +129,7 @@ export function getSectDuties(state: SectDutyState): SectDuty[] {
       title: `宗门晋升条件已达成`,
       reason: `晋升后将进入「${state.nextLevelName}」，解锁新的建筑与宗门行动。`,
       actionLabel: '查看宗务',
-      target: { panel: 'affairs' },
+      target: { panel: 'affairs', destination: 'promotion' },
     });
   }
 

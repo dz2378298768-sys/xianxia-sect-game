@@ -41,6 +41,13 @@ import { playBGM, hasBGMStarted } from '@/utils/audio';
  */
 const AffairsPanel: React.FC = () => {
   const [tab, setTab] = React.useState<'overview' | 'economy' | 'rules' | 'elders' | 'combat'>('overview');
+  const requestedDestination = useUIStore(s => s.requestedDestination);
+  const requestDestination = useUIStore(s => s.requestDestination);
+  React.useEffect(() => {
+    if (requestedDestination === 'economy') setTab('economy');
+    if (requestedDestination === 'promotion') setTab('overview');
+    if (requestedDestination === 'economy' || requestedDestination === 'promotion') requestDestination(null);
+  }, [requestedDestination, requestDestination]);
   const tabs = [
     { key: 'overview' as const, label: '总览' },
     { key: 'economy' as const, label: '经济' },

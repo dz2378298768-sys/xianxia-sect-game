@@ -4596,6 +4596,7 @@ export const useGameStore = create<GameState>()(
         for (let i = 0; i < maxTries && candidates.length < candidateCount; i++) {
           const c = createInitialDisciple('mortal', 'mortal', state.sectLevel);
           c.joinDate = { year: state.year, month: state.month };
+          c.milestones = [{ id: `joined-${c.id}`, date: { year: state.year, month: state.month }, type: 'joined', title: '拜入宗门', description: '正式成为宗门一员。' }];
           c.status = 'servant';
           c.realm = 'qi';
           c.contributionPoints = 0;
@@ -4613,6 +4614,7 @@ export const useGameStore = create<GameState>()(
         while (candidates.length < 3) {
           const c = createInitialDisciple('mortal', 'mortal', state.sectLevel);
           c.joinDate = { year: state.year, month: state.month };
+          c.milestones = [{ id: `joined-${c.id}`, date: { year: state.year, month: state.month }, type: 'joined', title: '拜入宗门', description: '正式成为宗门一员。' }];
           c.status = 'servant';
           c.realm = 'qi';
           c.contributionPoints = 0;
@@ -7245,12 +7247,11 @@ export const useGameStore = create<GameState>()(
         if (!state.tournamentHistory) state.tournamentHistory = [];
         // v17: 建筑变故/天灾的临时产出与修炼效果
         if (!state.activeEffects) state.activeEffects = [];
-        // v16: 自动化开关默认全开（自动任命长老 / 自动试炼 / 各区域自动探索）
-        // 旧档里这些值都是历史默认值 false，这里统一按新默认打开，玩家仍可手动关闭
+        // v16: 早期存档尚无自动化偏好字段；后续版本的配置属于玩家偏好，迁移时保留。
         if (version < 16) {
-          state.autoAppointElder = true;
-          state.autoTrialEnabled = true;
-          state.autoExploreRegions = { outer: true, forest: true, ruins: true, secret: true };
+          if (state.autoAppointElder === undefined) state.autoAppointElder = true;
+          if (state.autoTrialEnabled === undefined) state.autoTrialEnabled = true;
+          if (state.autoExploreRegions === undefined) state.autoExploreRegions = { outer: true, forest: true, ruins: true, secret: true };
         }
         // v14: 英灵祠（寿终弟子记录）
         if (!state.fallenDisciples) state.fallenDisciples = [];

@@ -41,6 +41,7 @@ export const OverviewPanel: React.FC = () => {
   const { canPromote, nextLevel } = canPromoteSect();
   const setActivePanel = useUIStore(s => s.setActivePanel);
   const setSelectedDiscipleId = useUIStore(s => s.setSelectedDiscipleId);
+  const requestDestination = useUIStore(s => s.requestDestination);
   const tradition = nextLevel ? getTraditionRequirement(nextLevel, useGameStore.getState()) : null;
   const nextLevelReq = nextLevel ? SectLevelRequirementsMap[nextLevel] : null;
 
@@ -159,6 +160,7 @@ export const OverviewPanel: React.FC = () => {
                       className={`w-full text-left p-2.5 border rounded transition-colors hover:bg-white/5 ${tone}`}
                       onClick={() => {
                         if (!duty.target) return;
+                        if (duty.target.destination) requestDestination(duty.target.destination);
                         setActivePanel(duty.target.panel);
                         if (duty.target.discipleId) setSelectedDiscipleId(duty.target.discipleId);
                       }}
