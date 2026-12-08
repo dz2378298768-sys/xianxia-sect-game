@@ -60,6 +60,7 @@ export const OverviewPanel: React.FC = () => {
     disciples,
     buildings,
     pendingEncounters: useGameStore.getState().pendingEncounters,
+    otherSects,
     canPromote,
     nextLevelName: nextLevel ? SectLevelNames[nextLevel] : undefined,
     lastNetIncome,

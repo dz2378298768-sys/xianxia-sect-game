@@ -29,6 +29,7 @@ export interface SectDutyState {
   disciples: SectDutyDisciple[];
   buildings: { id: string; status: string; assignedDisciples: string[] }[];
   pendingEncounters: unknown[];
+  otherSects?: { id: string; name: string; diplomaticStatus: string; favorability: number }[];
   canPromote: boolean;
   nextLevelName?: string;
   lastNetIncome: number | null;
@@ -92,6 +93,19 @@ export function getSectDuties(state: SectDutyState): SectDuty[] {
       reason: `当前境界进度 ${Math.floor(nearBreakthrough.realmProgress)}%，可以检查修炼岗位、功法与风险。`,
       actionLabel: '查看弟子',
       target: { panel: 'disciples', discipleId: nearBreakthrough.id },
+    });
+  }
+
+  const strainedAlly = state.otherSects?.find(s => s.diplomaticStatus === 'ally' && s.favorability < 35);
+  if (strainedAlly) {
+    duties.push({
+      id: `diplomacy-strained-${strainedAlly.id}`,
+      kind: 'risk',
+      priority: 70,
+      title: `${strainedAlly.name} 的盟约正在松动`,
+      reason: `当前好感仅 ${Math.floor(strainedAlly.favorability)}，继续忽视可能失去同盟支援。`,
+      actionLabel: '查看外交',
+      target: { panel: 'world' },
     });
   }
 

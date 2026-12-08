@@ -686,6 +686,7 @@ export const DisciplesPanel: React.FC = () => {
           const breakthroughRequired = getStageBreakthroughRequired(selectedDisciple.realm, selectedDisciple.realmStage);
           const cultivationPct = Math.min(100, (selectedDisciple.realmProgress / breakthroughRequired) * 100);
           const canBreakthrough = selectedDisciple.realmProgress >= breakthroughRequired;
+          const breakthroughReady = selectedDisciple.realmProgress >= breakthroughRequired;
           // 突破成功率预估：基础值 + 若持有对应突破丹时的加成值
           const nextRealmForPill = RealmOrder[RealmOrder.indexOf(selectedDisciple.realm) + 1];
           const breakthroughPill = selectedDisciple.realmStage === 'late'
@@ -698,6 +699,11 @@ export const DisciplesPanel: React.FC = () => {
           const breakthroughRateWithPill = heldPill
             ? getBreakthroughSuccessRate(selectedDisciple, true, PILL_CONFIGS[heldPill.type]?.breakthroughBonus ?? 0)
             : breakthroughRate;
+          const breakthroughAdvice = breakthroughReady
+            ? (selectedDisciple.realmStage === 'late'
+              ? (heldPill ? '已备好跨境界丹药，可在资源充足时尝试突破。' : '跨境界突破尚未准备丹药，直接尝试会承担更高风险。')
+              : '阶段修为已满，建议检查心境与岗位后再推进下个月。')
+            : `还需 ${Math.max(0, Math.ceil(breakthroughRequired - selectedDisciple.realmProgress))} 点修为进度。`;
           const satisfactionPct = Math.max(0, Math.min(100, selectedDisciple.satisfaction));
           const speedInfo = getEffectiveCultivationSpeed(selectedDisciple);
           const combatPower = calculateDiscipleCombatPower(selectedDisciple);
@@ -776,6 +782,9 @@ export const DisciplesPanel: React.FC = () => {
                         <span className="shrink-0 rounded-sm bg-sect-gold/20 px-1 text-[9px] leading-tight text-sect-gold">可突破</span>
                       ) : undefined}
                     />
+                    <p className={`text-[10px] leading-relaxed px-0.5 ${breakthroughReady ? 'text-amber-300' : 'text-sect-jade/55'}`}>
+                      {breakthroughAdvice}
+                    </p>
                     {/* 突破成功率：与结算同一公式，持丹时同时给出含丹药的期望值 */}
                     <div className="flex items-center justify-between text-[10px] leading-tight px-0.5">
                       <span className="text-sect-jade/50">突破成功率</span>
