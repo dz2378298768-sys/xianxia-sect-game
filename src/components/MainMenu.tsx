@@ -321,12 +321,16 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onStartNew, onContinue }) =>
                     variant="gold"
                     size="lg"
                     className="w-full justify-center"
+                    disabled={savedCount === 0}
+                    title={savedCount === 0 ? '尚无存档，请先开辟新宗' : '选择存档继续修行'}
                     onClick={() => { playClick(); setShowSlots(true); }}
                   >
                     <Play size={18} className="mr-2" />
                     继续游戏
-                    {savedCount > 0 && (
+                    {savedCount > 0 ? (
                       <span className="ml-2 text-[11px] opacity-70">· {savedCount} 个宗门</span>
+                    ) : (
+                      <span className="ml-2 text-[11px] opacity-70">· 暂无存档</span>
                     )}
                   </Button>
                   <Button

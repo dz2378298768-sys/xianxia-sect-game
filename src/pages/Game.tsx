@@ -4,6 +4,7 @@ import { useUIStore } from '@/store/uiStore';
 import { MountainScene } from '@/components/MountainScene';
 import { TopBar } from '@/components/TopBar';
 import { QuickRail } from '@/components/QuickRail';
+import { RailModals, type RailModal } from '@/components/RailModals';
 import { BottomNav } from '@/components/BottomNav';
 import { MainMenu } from '@/components/MainMenu';
 import { MonthlyReportModal } from '@/components/MonthlyReportModal';
@@ -181,7 +182,9 @@ const PortraitHome: React.FC = () => {
   const setActivePanel = useUIStore(s => s.setActivePanel);
   const requestDestination = useUIStore(s => s.requestDestination);
   const setSelectedDiscipleId = useUIStore(s => s.setSelectedDiscipleId);
-  const setMobileSidePanel = useUIStore(s => s.setMobileSidePanel);
+  const pendingEvents = useGameStore(s => s.pendingEvents);
+  const openEvent = useGameStore(s => s.openEvent);
+  const [railModal, setRailModal] = useState<RailModal>(null);
 
   const { canPromote: promotable, nextLevel } = canPromote();
   const sectLevel = useGameStore(s => s.sectLevel);
@@ -229,6 +232,7 @@ const PortraitHome: React.FC = () => {
 
   return (
     <div className="portrait-home">
+      {/* 山门近况：一眼看清家底，资源卡不再平铺成四块灰格 */}
       <div className="portrait-home-stats">
         <div className="portrait-stat">
           <span className="portrait-stat-label">灵石</span>
@@ -309,7 +313,7 @@ const PortraitHome: React.FC = () => {
           ))}
         </div>
         <div className="portrait-stage-foot">
-          {canPromote ? (
+          {promotable ? (
             <button
               className="portrait-stage-cta"
               onClick={() => { playClick(); requestDestination('promotion'); setActivePanel('affairs'); }}
@@ -328,12 +332,18 @@ const PortraitHome: React.FC = () => {
       <div className="portrait-quick">
         <span className="portrait-quick-label">山门事务</span>
         <div className="portrait-quick-row">
-          <PortraitQuickItem icon="scroll" label="任务" onClick={() => { playClick(); setMobileSidePanel('tasks'); }} />
-          <PortraitQuickItem icon="lantern" label="异闻" onClick={() => { playClick(); setMobileSidePanel('stats'); }} />
-          <PortraitQuickItem icon="chart" label="报告" onClick={() => { playClick(); setActivePanel('affairs'); }} />
-          <PortraitQuickItem icon="group" label="关注" onClick={() => { playClick(); setActivePanel('disciples'); }} />
+          <PortraitQuickItem icon="scroll" label="任务" onClick={() => { playClick(); setRailModal('tasks'); }} />
+          <PortraitQuickItem icon="lantern" label="异闻" onClick={() => {
+            playClick();
+            if (pendingEvents.length > 0) openEvent(pendingEvents[0].eventId);
+            else setRailModal('events');
+          }} />
+          <PortraitQuickItem icon="chart" label="报告" onClick={() => { playClick(); setRailModal('reports'); }} />
+          <PortraitQuickItem icon="group" label="关注" onClick={() => { playClick(); setRailModal('followed'); }} />
         </div>
       </div>
+
+      <RailModals open={railModal} onClose={() => setRailModal(null)} />
     </div>
   );
 };
