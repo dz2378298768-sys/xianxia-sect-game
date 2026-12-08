@@ -1204,7 +1204,7 @@ export const BuildingsPanel: React.FC = () => {
                                 : 'border-amber-400/20 bg-sect-ink-light/40'}`}
                             >
                               <SimpleAvatar seed={f.avatarSeed} size={20} status={f.status} realm={f.realm} name={f.name} />
-                              <span className="text-[11px] text-sect-jade">{f.name}</span>
+                              <span className="text-[11px] text-sect-jade">{f.name}{f.heirName && ` · 传人 ${f.heirName}`}</span>
                               <Badge variant="default" size="sm">{DiscipleStatusNames[f.status]}</Badge>
                               <span className="text-[10px] text-sect-jade/60">贡献 {f.contribution}</span>
                               <span className="text-[10px] text-amber-200/80">{tierName(getSpiritMeritTier(f.contribution))}</span>
@@ -1237,7 +1237,7 @@ export const BuildingsPanel: React.FC = () => {
                           return (
                             <div key={f.id} className="flex items-center gap-1.5 px-2 py-1 rounded bg-sect-ink-light/30">
                               <SimpleAvatar seed={f.avatarSeed} size={20} status={f.status} realm={f.realm} name={f.name} />
-                              <span className="text-[11px] text-sect-jade">{f.name}</span>
+                              <span className="text-[11px] text-sect-jade">{f.name}{f.heirName && ` · 传人 ${f.heirName}`}</span>
                               <Badge variant="default" size="sm">{DiscipleStatusNames[f.status]}</Badge>
                               <span className="text-[10px] text-sect-jade/60">
                                 {getRealmDisplay({ realm: f.realm, realmStage: 'early' })} · 贡献 {f.contribution}

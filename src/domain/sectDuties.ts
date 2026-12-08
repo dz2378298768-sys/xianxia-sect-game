@@ -1,3 +1,5 @@
+import type { Realm, RealmStage } from '@/types/disciple';
+import { getStageBreakthroughRequired } from '@/utils/gameLogic';
 import type { PanelType } from '@/store/uiStore';
 
 export type SectDutyKind = 'risk' | 'opportunity' | 'disciple';
@@ -16,7 +18,8 @@ export interface SectDutyDisciple {
   id: string;
   name: string;
   realmProgress: number;
-  realm: string;
+  realm: Realm;
+  realmStage: RealmStage;
   satisfaction: number;
   age: number;
   maxAge: number;
@@ -82,15 +85,17 @@ export function getSectDuties(state: SectDutyState): SectDuty[] {
   }
 
   const nearBreakthrough = state.disciples
-    .filter(d => d.realmProgress >= 85 && d.realmProgress < 100)
-    .sort((a, b) => b.realmProgress - a.realmProgress)[0];
+    .filter(d => d.realm !== 'spirit' || d.realmStage !== 'late')
+    .map(d => ({ ...d, percent: Math.min(100, 100 * d.realmProgress / getStageBreakthroughRequired(d.realm, d.realmStage)) }))
+    .filter(d => d.percent >= 85)
+    .sort((a, b) => b.percent - a.percent)[0];
   if (nearBreakthrough) {
     duties.push({
       id: `disciple-breakthrough-${nearBreakthrough.id}`,
       kind: 'disciple',
       priority: 80,
       title: `${nearBreakthrough.name} 接近突破`,
-      reason: `当前境界进度 ${Math.floor(nearBreakthrough.realmProgress)}%，可以检查修炼岗位、功法与风险。`,
+      reason: `当前境界进度 ${Math.floor(nearBreakthrough.percent)}%，可以检查修炼岗位、功法与风险。`,
       actionLabel: '查看弟子',
       target: { panel: 'disciples', discipleId: nearBreakthrough.id },
     });

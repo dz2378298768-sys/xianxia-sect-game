@@ -13,7 +13,7 @@ import {
 } from '@/types/game';
 import type { OtherSect, SectAlignment, SectRelation, DiplomaticStatus, Trial, TrialDifficulty } from '@/types/game';
 import type { Disciple } from '@/types/disciple';
-import { calculateDiscipleCombatPower, calculateSectCombatPower, estimateTrialSuccessRate } from '@/utils/gameLogic';
+import { ADULT_AGE, calculateDiscipleCombatPower, calculateSectCombatPower, estimateTrialSuccessRate } from '@/utils/gameLogic';
 import { getRealmDisplay, DiscipleStatusNames } from '@/types/disciple';
 import { EXPLORATION_REGIONS } from '@/data/exploration';
 import { Compass, Lock, Map } from 'lucide-react';
@@ -340,7 +340,8 @@ const WorldSectCard: React.FC<{ sect: OtherSect; ourCombatPower: number }> = ({ 
 
           {/* 交易 */}
           <div>
-            <div className="text-[10px] text-[var(--ink-400)] mb-1">交易</div>
+            <button className="text-xs underline mb-2" onClick={() => showMsg(store.signSupplyContract(sect.id))}>物资契约 · 30灵石换{sect.alignment === 'righteous' ? '30灵草' : sect.alignment === 'demonic' ? '12玄铁' : '16灵纸'}</button>
+            <div className="text-[10px] text-[var(--ink-400)] mb-1">需好感40，占用本年互动机会</div>
             {sect.relation === 'hostile' || sect.diplomaticStatus === 'rival' ? (
               <div className="w-full text-[10px] py-1.5 rounded border border-red-400/30 text-red-400/60 bg-red-400/5 flex items-center justify-center gap-1 cursor-not-allowed">
                 <SectIcon name="sword" size={11} strokeWidth={1.8} />
@@ -551,7 +552,7 @@ const TrialCard: React.FC<{ trial: Trial }> = ({ trial }) => {
 interface ExplorationSectionProps {
   disciples: Disciple[];
   trials: Trial[];
-  initiateExploration: (regionId: string, discipleId: string) => { ok: boolean; reason?: string };
+  initiateExploration: (regionId: string, discipleId: string, gatherHerbs?: boolean, assistantId?: string) => { ok: boolean; reason?: string };
   unlockedRegions: string[];
   autoExploreRegions: Record<string, boolean>;
   toggleAutoExplore: (regionId: string) => void;
@@ -565,6 +566,8 @@ const ExplorationSection: React.FC<ExplorationSectionProps> = ({
 }) => {
   // 每个区域独立管理选择的弟子（key=regionId, value=discipleId）
   const [selectedByRegion, setSelectedByRegion] = useState<Record<string, string | null>>({});
+  const [gatherHerbs, setGatherHerbs] = useState(false);
+  const [assistantId, setAssistantId] = useState('');
   const [dispatchMsg, setDispatchMsg] = useState<string | null>(null);
 
   // 探索区域配置
@@ -577,7 +580,7 @@ const ExplorationSection: React.FC<ExplorationSectionProps> = ({
 
   // 可派遣的弟子（非试炼中、非突破中），按战力降序
   const availableDisciples = [...disciples.filter(
-    d => !d.onTrialId && !d.isBreakingThrough
+    d => d.age >= ADULT_AGE && !d.onTrialId && !d.isBreakingThrough
   )].sort((a, b) => calculateDiscipleCombatPower(b) - calculateDiscipleCombatPower(a));
 
   const handleDispatch = (regionId: string) => {
@@ -586,7 +589,8 @@ const ExplorationSection: React.FC<ExplorationSectionProps> = ({
       setDispatchMsg('请先选择弟子');
       return;
     }
-    const result = initiateExploration(regionId, discipleId);
+    const result = initiateExploration(regionId, discipleId, regionId === 'outer' && gatherHerbs, regionId === 'outer' && assistantId ? assistantId : undefined);
+    if (result.ok && regionId === 'outer') setAssistantId('');
     setDispatchMsg(result.ok ? '探索队伍已出发！' : (result.reason ?? '派遣失败'));
     if (result.ok) {
       setSelectedByRegion(prev => ({ ...prev, [regionId]: null }));
@@ -636,7 +640,8 @@ const ExplorationSection: React.FC<ExplorationSectionProps> = ({
                   <div className="flex-1">
                     <div className="text-sm text-sect-jade">{t.name}</div>
                     <div className="text-xs text-sect-jade/60">
-                      弟子: {disciple?.name ?? '未知'} | 已进行 {t.durationMonths} 个月
+                      队长 {disciple?.name ?? '未知'} · 计划 {t.durationMonths} 个月
+                      <button className="ml-2 underline" onClick={() => useGameStore.getState().cancelTrial(t.id)}>撤回全队（放弃奖励）</button>
                     </div>
                   </div>
                   <div className="text-xs text-sky-400">
@@ -708,6 +713,17 @@ const ExplorationSection: React.FC<ExplorationSectionProps> = ({
 
               {isUnlocked && !isActive ? (
                 <div className="space-y-2">
+                  {region.id === 'outer' && <div className="space-y-2 text-xs text-sect-jade">
+                    <label>此行目的 <select value={gatherHerbs ? 'herbs' : 'scout'} onChange={e => setGatherHerbs(e.target.value === 'herbs')}>
+                      <option value="scout">巡山 · 成功得10灵石、3声望、5灵草</option>
+                      <option value="herbs">采药 · 花8灵石，成功得24灵草供炼丹</option>
+                    </select></label>
+                    <label className="block">随行弟子 <select value={assistantId} onChange={e => setAssistantId(e.target.value)}>
+                      <option value="">队长独行</option>
+                      {availableDisciples.filter(d => d.id !== selectedByRegion.outer).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+                    </select></label>
+                    <p>基础失败率 {Math.round(region.riskRate * (assistantId ? 0.6 : 1) * 100)}%，实际受队长战力影响。携伴另需5灵石，两人一同归宗。</p>
+                  </div>}
                   {/* 选中弟子显示 */}
                   <button
                     onClick={() => setSelectedByRegion(prev => ({ ...prev, [region.id]: prev[region.id] ? null : '_open_' }))}

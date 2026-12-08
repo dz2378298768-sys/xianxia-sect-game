@@ -2,7 +2,7 @@ import type { SectHistoryEntry, SectLevel } from '@/types/game';
 
 interface TraditionState {
   unlockedTalents: string[];
-  fallenDisciples: { enshrined: boolean }[];
+  fallenDisciples: { enshrined: boolean; heirName?: string }[];
 }
 
 export function getTraditionRequirement(level: SectLevel, state: TraditionState) {
@@ -10,8 +10,8 @@ export function getTraditionRequirement(level: SectLevel, state: TraditionState)
     return { label: '在宗务研习流派天赋', current: state.unlockedTalents.length, required: level === 'famous' ? 1 : 2 };
   }
   if (level === 'eternal') {
-    const hasHeritage = state.fallenDisciples.some(d => d.enshrined) || state.unlockedTalents.length >= 4;
-    return { label: '供奉一位英灵，或研习四项流派天赋', current: Number(hasHeritage), required: 1 };
+    const hasHeritage = state.fallenDisciples.some(d => Boolean(d.heirName));
+    return { label: '一位师父寿终时，由在宗弟子接过衣钵', current: Number(hasHeritage), required: 1 };
   }
   return null;
 }

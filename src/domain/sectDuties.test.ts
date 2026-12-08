@@ -24,7 +24,7 @@ describe('getSectDuties', () => {
       canPromote: true,
       nextLevelName: '声名鹊起',
       disciples: [{
-        id: 'd1', name: '青竹', realmProgress: 90, realm: 'qi', satisfaction: 20,
+        id: 'd1', name: '青竹', realmProgress: 90, realm: 'qi', realmStage: 'early', satisfaction: 20,
         age: 80, maxAge: 81, assignedBuilding: null, managingBuilding: null,
       }],
     });
@@ -38,7 +38,7 @@ describe('getSectDuties', () => {
     const state = {
       ...base,
       disciples: [{
-        id: 'd2', name: '明心', realmProgress: 90, realm: 'foundation', satisfaction: 75,
+        id: 'd2', name: '明心', realmProgress: 1e6, realm: 'foundation' as const, realmStage: 'late' as const, satisfaction: 75,
         age: 20, maxAge: 80, assignedBuilding: null, managingBuilding: null,
       }],
     };

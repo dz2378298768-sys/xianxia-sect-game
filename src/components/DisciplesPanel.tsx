@@ -783,7 +783,8 @@ export const DisciplesPanel: React.FC = () => {
                       ) : undefined}
                     />
                     <p className={`text-[10px] leading-relaxed px-0.5 ${breakthroughReady ? 'text-amber-300' : 'text-sect-jade/55'}`}>
-                      {breakthroughAdvice}
+                      {selectedDisciple.holdBreakthrough ? '暂缓中。备妥丹药后，可准许弟子在月结时冲关。' : breakthroughAdvice}
+                      <button className="ml-2 underline" onClick={() => useGameStore.getState().setBreakthroughHold(selectedDisciple.id, !selectedDisciple.holdBreakthrough)}>{selectedDisciple.holdBreakthrough ? '准许冲关' : '暂缓突破'}</button>
                     </p>
                     {/* 突破成功率：与结算同一公式，持丹时同时给出含丹药的期望值 */}
                     <div className="flex items-center justify-between text-[10px] leading-tight px-0.5">

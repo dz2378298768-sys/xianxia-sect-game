@@ -212,7 +212,7 @@ interface GameState {
   lastCalamityYear: number;               // 上次天灾触发年份
   welfareLastUsed: number; // 福利最后使用年份（三档共用冷却）
   resolveChoiceEvent: (choiceIndex: number) => void; // 处理分支选择
-  initiateExploration: (regionId: string, discipleId: string) => { ok: boolean; reason?: string }; // 发起探索
+  initiateExploration: (regionId: string, discipleId: string, gatherHerbs?: boolean, assistantId?: string) => { ok: boolean; reason?: string }; // 发起探索
   resolveExplorationEncounter: (choiceIndex: number) => void; // 处理探索遭遇
   recruitCandidates: Disciple[];           // 招收弟子候选列表（一次招 3~5 人让玩家挑）
   clearRecruitCandidates: () => void;      // 清空候选
@@ -273,6 +273,7 @@ interface GameState {
   appointElder: (discipleId: string) => { success: boolean; reason?: string }; // 任命核心弟子为长老
   resignElder: (discipleId: string) => { success: boolean; reason?: string }; // 卸任长老，降为核心弟子
   setAutoAppointElder: (enabled: boolean) => void; // 设置自动任命长老开关
+  setBreakthroughHold: (id: string, hold: boolean) => void;
   setDiscipleAutoDeduce: (discipleId: string, disable: boolean) => void; // 设置弟子自动推演开关
   updateSectTournamentFreqConfig: (frequency: TournamentFrequency, config: Partial<FrequencyTournamentConfig>) => void;   // 更新山门大比指定频率配置
   updateInterSectTournamentFreqConfig: (frequency: TournamentFrequency, config: Partial<FrequencyTournamentConfig>) => void; // 更新宗门大比指定频率配置
@@ -281,6 +282,7 @@ interface GameState {
   // 宗门互动系统
   changeSectFavorability: (sectId: string, delta: number) => void;       // 增减好感度
   setSectDiplomaticStatus: (sectId: string, status: DiplomaticStatus) => void;  // 设置外交状态（同盟/宿敌/附庸/中立）
+  signSupplyContract: (sectId: string) => string;
   toggleSectTrade: (sectId: string) => boolean;                          // 开启/关闭交易
   // 存档槽系统
   saveToSlot: (slotIndex: number) => void;                              // 保存当前游戏到指定槽位
@@ -1042,7 +1044,7 @@ export const useGameStore = create<GameState>()(
       },
 
       // 发起探索（创建探索试炼）
-      initiateExploration: (regionId: string, discipleId: string) => {
+      initiateExploration: (regionId: string, discipleId: string, gatherHerbs?: boolean, assistantId?: string) => {
         const state = get();
         if (!state.unlockedExplorationRegions.includes(regionId)) {
           return { ok: false, reason: '该区域尚未解锁' };
@@ -1054,6 +1056,13 @@ export const useGameStore = create<GameState>()(
         if (disciple.age < ADULT_AGE) return { ok: false, reason: '未成年弟子尚不能外出探索' };
         if (disciple.onTrialId) return { ok: false, reason: '该弟子已在执行任务' };
         if (disciple.isBreakingThrough) return { ok: false, reason: '该弟子正在突破' };
+
+        if (state.trials.some(t => t.type === region.trialType && t.status === 'in_progress')) return { ok: false, reason: '该区域已有探索队' };
+        const assistant = state.disciples.find(d => d.id === assistantId);
+        if (assistantId && (!assistant || assistant.id === discipleId || assistant.age < ADULT_AGE || assistant.onTrialId || assistant.isBreakingThrough)) return { ok: false, reason: '随行弟子当前无法出发' };
+        if (gatherHerbs && regionId !== 'outer') return { ok: false, reason: '仅山门外围可定向采药' };
+        const cost = (gatherHerbs ? 8 : 0) + (assistant ? 5 : 0);
+        if (cost > 0 && state.spiritStones < cost) return { ok: false, reason: '出行盘缠不足' };
 
         // 按区域设置基础保底奖励
         const baseRewards: TrialReward = (() => {
@@ -1075,13 +1084,13 @@ export const useGameStore = create<GameState>()(
         const newTrial: Trial = {
           id: generateId(),
           type: region.trialType as TrialType,
-          name: `探索·${region.name}`,
+          name: `${gatherHerbs ? '采药' : '探索'}·${region.name}`,
           description: `派遣弟子 ${disciple.name} 前往「${region.name}」探索游历，预计耗时 ${region.baseDurationMonths} 个月。`,
           difficulty: 'normal',
           requiredPower: region.minPower,
           durationMonths: region.baseDurationMonths,
-          rewards: baseRewards,
-          riskRate: region.riskRate,
+          rewards: gatherHerbs ? { herbs: 24, combatExperience: 1, description: '灵草 +24，可供丹房炼丹' } : baseRewards,
+          riskRate: region.riskRate * (assistant ? 0.6 : 1),
           injuryRate: region.riskRate * 0.5,
           status: 'in_progress',
           assignedDiscipleId: discipleId,
@@ -1092,10 +1101,11 @@ export const useGameStore = create<GameState>()(
         };
 
         const updatedDisciples = state.disciples.map(d =>
-          d.id === discipleId ? { ...d, onTrialId: newTrial.id } : d,
+          d.id === discipleId || d.id === assistantId ? { ...d, onTrialId: newTrial.id } : d,
         );
 
         set({
+          spiritStones: state.spiritStones - cost,
           trials: [...state.trials, newTrial],
           disciples: updatedDisciples,
           notifications: [
@@ -2150,7 +2160,7 @@ export const useGameStore = create<GameState>()(
             d2.status = 'mortal' as any; // 临时标记
           }
           
-          if (canAttemptBreakthrough(d2)) {
+          if (!d2.holdBreakthrough && canAttemptBreakthrough(d2)) {
             // 丹药仅在跨境界突破（late 阶段）时生效
             const isRealmAdvance = d2.realmStage === 'late';
             const pillForBreak: PillType | null = (() => {
@@ -2303,6 +2313,8 @@ export const useGameStore = create<GameState>()(
           status: f.status,
           realm: f.realm,
           contribution: f.contributionPoints,
+          heirName: f.heirName,
+          milestones: f.milestones,
           age: f.age,
           avatarSeed: f.avatarSeed,
           deathYear: year,
@@ -3166,7 +3178,7 @@ export const useGameStore = create<GameState>()(
           const newProgress = Math.min(100, trial.progress + progressInc);
 
           // 探索试炼：每月有概率触发遭遇事件（每个探索独立判断）
-          if (trial.type.startsWith('explore_') && !pendingEncountersAcc.some(e => e.trialId === trial.id)) {
+          if (trial.progress < 99 && trial.type.startsWith('explore_') && !pendingEncountersAcc.some(e => e.trialId === trial.id)) {
             const region = getRegionById(trial.type.replace('explore_', ''));
             if (region && Math.random() < region.encounterChance) {
               const encounters = getEncountersByRegion(region.id);
@@ -3205,6 +3217,9 @@ export const useGameStore = create<GameState>()(
           }
 
           if (newProgress >= 100) {
+            if (pendingEncountersAcc.some(e => e.trialId === trial.id)) return { ...trial, progress: 99 };
+            // 全队归宗，队长另行结算个人奖励或伤势。
+            finalDisciples = finalDisciples.map(d => d.onTrialId === trial.id ? { ...d, onTrialId: null } : d);
             // 试炼结束，结算
             const disciple = finalDisciples.find(d => d.id === trial.assignedDiscipleId);
             if (!disciple) {
@@ -5523,6 +5538,9 @@ export const useGameStore = create<GameState>()(
         set({ autoAppointElder: enabled });
       },
 
+      setBreakthroughHold: (id, hold) => set(state => ({
+        disciples: state.disciples.map(d => d.id === id ? { ...d, holdBreakthrough: hold } : d),
+      })),
       setDiscipleAutoDeduce: (discipleId: string, disable: boolean) => {
         const state = get();
         set({
@@ -5747,6 +5765,16 @@ export const useGameStore = create<GameState>()(
         set({ otherSects: newSects });
       },
 
+      signSupplyContract: (sectId) => {
+        const s = get();
+        const partner = s.otherSects.find(p => p.id === sectId);
+        if (!partner || partner.favorability < 40 || partner.relation === 'hostile' || partner.diplomaticStatus === 'rival') return '需非敌对且好感达到40';
+        if (partner.lastInteractionYear === s.year) return '今年已与该宗互动';
+        if (s.spiritStones < 30) return '签约需30灵石';
+        const stock = partner.alignment === 'righteous' ? { herbInventory: s.herbInventory + 30 } : partner.alignment === 'demonic' ? { ironInventory: s.ironInventory + 12 } : { paperInventory: s.paperInventory + 16 };
+        set({ ...stock, spiritStones: s.spiritStones - 30, otherSects: s.otherSects.map(p => p.id === sectId ? { ...p, lastInteractionYear: s.year } : p) });
+        return '契约已成，物资已入库';
+      },
       toggleSectTrade: (sectId) => {
         const state = get();
         const sect = state.otherSects.find(s => s.id === sectId);
@@ -5862,11 +5890,12 @@ export const useGameStore = create<GameState>()(
         const trial = state.trials.find(t => t.id === trialId);
         if (!trial || trial.status !== 'in_progress') return;
         set({
-          trials: state.trials.map(t =>
+          pendingEncounters: state.pendingEncounters.filter(e => e.trialId !== trialId),
+          trials: trial.type.startsWith('explore_') ? state.trials.filter(t => t.id !== trialId) : state.trials.map(t =>
             t.id === trialId ? { ...t, status: 'available' as const, assignedDiscipleId: null, progress: 0 } : t,
           ),
           disciples: state.disciples.map(d =>
-            d.id === trial.assignedDiscipleId ? { ...d, onTrialId: null } : d,
+            d.onTrialId === trialId ? { ...d, onTrialId: null } : d,
           ),
         });
       },

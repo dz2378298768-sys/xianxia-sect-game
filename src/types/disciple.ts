@@ -377,6 +377,7 @@ export interface DiscipleMilestone {
 }
 
 export interface Disciple {
+  holdBreakthrough?: boolean;
   id: string;
   name: string;
   age: number;

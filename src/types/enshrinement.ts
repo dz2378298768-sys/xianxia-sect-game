@@ -14,6 +14,8 @@ export interface FallenDisciple {
   /** 享年 */
   age: number;
   avatarSeed: Disciple['avatarSeed'];
+  heirName?: string;
+  milestones?: Disciple['milestones'];
   deathYear: number;
   deathMonth: number;
   /** 是否已供奉入祠 */

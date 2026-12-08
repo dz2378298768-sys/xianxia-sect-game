@@ -696,9 +696,9 @@ export function generatePreferences(personality: Personality, background: Backgr
 const TALENT_TIER_PROB: Record<SectLevel, number[]> = {
   founding: [10, 25, 40, 20, 5, 0, 0],
   known:    [ 5, 15, 35, 30, 13, 2, 0],
-  famous:   [ 2,  8, 25, 35, 22, 7, 1],
-  dominant: [ 0,  3, 15, 32, 30, 15, 5],
-  eternal:  [ 0,  1,  8, 25, 32, 24, 10],
+  famous:   [ 2,  8, 25, 35, 25, 4.8, 0.2],
+  dominant: [ 0,  3, 15, 32, 40, 9.5, 0.5],
+  eternal:  [ 0,  1,  8, 25, 49, 16, 1],
 };
 const TALENT_TIER_RANGES = [
   { min: 1, max: 20 },
@@ -2149,6 +2149,8 @@ export interface DiscipleDepartureResult {
   departureList: { name: string; status: string; reason: 'death' | 'defect'; detail: string }[];
   /** 寿终弟子原始记录（供英灵祠收录；叛逃不记录） */
   fallenDisciples: Array<{
+    heirName?: string;
+    milestones?: Disciple['milestones'];
     id: string;
     name: string;
     status: DiscipleStatus;
@@ -3068,7 +3070,8 @@ export function processDiscipleDepartures(
           heir = living[idx];
           if (heir.master === dep.name) {
             const inheritedContribution = Math.max(1, Math.floor((dep.contributionPoints ?? 0) * 0.1));
-            heir.contributionPoints = Math.min(9999, (heir.contributionPoints ?? 0) + inheritedContribution);
+            heir.contributionPoints = (heir.contributionPoints ?? 0) + inheritedContribution;
+            heir.combatExperience = Math.max(heir.combatExperience ?? 0, Math.floor((dep.combatExperience ?? 0) / 2));
             heir.milestones = [{
               id: `inheritance-${dep.id}-${heir.id}`,
               date,
@@ -3140,6 +3143,8 @@ export function processDiscipleDepartures(
 
       // 英灵祠收录：记录寿终弟子的生前功绩（叛逃者不记录）
       result.fallenDisciples.push({
+        heirName: heir && heir.master === dep.name ? heir.name : undefined,
+        milestones: dep.milestones,
         id: dep.id,
         name: dep.name,
         status: dep.status as DiscipleStatus,
