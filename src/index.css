@@ -2459,6 +2459,9 @@ button:disabled.is-pressing,
   .nav-next-turn-wrap { margin: 0 1px; }
   .bottom-nav-inner { padding: 4px 6px; gap: 1px; }
   .bottom-nav-group { gap: 1px; }
+  /* 极窄屏放不下阶段徽章，让位给宗门名，阶段信息在首页进度卡里仍可看 */
+  .sect-name-btn .seal-badge { display: none; }
+  .sect-name-btn h1 { min-width: 36px; }
 }
 
 /* ========================================
@@ -3399,6 +3402,19 @@ button:disabled.is-pressing,
 .clock-pause-btn-sm {
   width: 28px;
   height: 28px;
+}
+
+/* 竖屏窄屏：时间控件收紧，给宗门名留出可读宽度。
+   此前时间控件独占 253px，宗门名被压到 0~9px，内部文字和阶段徽章溢出压在时间上。
+   必须放在 .clock-inline 定义之后，否则会被同特异性的基础样式覆盖。 */
+@media (orientation: portrait) and (max-width: 500px) {
+  .clock-inline { gap: 3px; }
+  .clock-inline .clock-date-main { font-size: 11px; letter-spacing: 0; }
+  .clock-inline .clock-date-day { font-size: 9.5px; }
+  .clock-inline .clock-speed { gap: 1px; }
+  .clock-inline .clock-speed-btn { padding: 2px 3px; font-size: 9px; }
+  .clock-pause-btn-sm { width: 26px; height: 26px; }
+  .sect-name-btn h1 { min-width: 44px; }
 }
 
 /* ===== 主界面速览 HUD ===== */
@@ -4844,8 +4860,13 @@ button:disabled.is-pressing,
   .warehouse-banner-title { font-size: 13px; }
 }
 
-@media (max-width: 380px) {
-  .warehouse-grid { grid-template-columns: repeat(4, 1fr); }
+/* 竖屏手机：6 列会把物品名挤到换行、整块网格横向溢出被裁，
+   收成 3 列并把左侧分类栏压窄，每格足够放下 5 字物品名。 */
+@media (orientation: portrait) and (max-width: 500px) {
+  .warehouse-panel-layout { grid-template-columns: 64px 1fr; gap: 4px; }
+  .warehouse-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+  .warehouse-item { padding: 6px 3px 5px; }
+  .warehouse-item-name { font-size: 10px; }
 }
 
 /* ========================================
