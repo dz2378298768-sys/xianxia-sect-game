@@ -1018,7 +1018,7 @@ export const BuildingsPanel: React.FC = () => {
                   </div>
                   <div className="space-y-0.5 text-sect-jade/80 leading-snug">
                     <div>✓ 通天塔战力 <span className="text-yellow-300 font-mono">{SKYSCRAPER_TOWER_COMBAT_POWER.toLocaleString()}</span></div>
-                    <div>★ 弟子战力达 20 万方可挑战，胜利即飞升仙界，游戏胜利</div>
+                    <div>★ 弟子战力达 20 万方可挑战，胜利即飞升仙界，留下 500 灵石供后辈修行</div>
                     <div>⚠ 挑战失败，境界跌落一级，修为受损</div>
                   </div>
 

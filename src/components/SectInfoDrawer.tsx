@@ -1,3 +1,4 @@
+import { getTraditionRequirement } from '@/domain/sectContinuity';
 import React from 'react';
 import { useUIStore } from '@/store/uiStore';
 import { useGameStore } from '@/store/gameStore';
@@ -53,6 +54,7 @@ export const SectInfoDrawer: React.FC = () => {
 
   const { canPromote, nextLevel } = canPromoteSect();
   const currentLevelIndex = SectLevelOrder.indexOf(sectLevel);
+  const tradition = nextLevel ? getTraditionRequirement(nextLevel, useGameStore.getState()) : null;
   const nextLevelReq = nextLevel ? SectLevelRequirementsMap[nextLevel] : null;
 
   const sectCombatPowerResult = calculateSectCombatPower(disciples, buildings);
@@ -154,19 +156,8 @@ export const SectInfoDrawer: React.FC = () => {
                     const allLv2 = activeBuildings.every(b => b.level >= 2);
                     return <RequirementRow label="全建筑Lv2" current={allLv2 ? 1 : 0} required={1} color="bg-blue-500/70" displayBool />;
                   })()}
-                  {nextLevelReq.goldenDisciple && (() => {
-                    const hasGolden = disciples.some(d => d.realm === 'golden' || d.realm === 'nascent' || d.realm === 'spirit');
-                    return <RequirementRow label="金丹期弟子" current={hasGolden ? 1 : 0} required={1} color="bg-amber-500/70" displayBool />;
-                  })()}
-                  {nextLevelReq.nascentDisciple && (() => {
-                    const hasNascent = disciples.some(d => d.realm === 'nascent' || d.realm === 'spirit');
-                    return <RequirementRow label="元婴期弟子" current={hasNascent ? 1 : 0} required={1} color="bg-purple-500/70" displayBool />;
-                  })()}
-                  {nextLevelReq.spiritDisciple && (() => {
-                    const hasSpirit = disciples.some(d => d.realm === 'spirit');
-                    return <RequirementRow label="化神期弟子" current={hasSpirit ? 1 : 0} required={1} color="bg-emerald-500/70" displayBool />;
-                  })()}
-                  
+                  {tradition && <RequirementRow label={tradition.label} current={tradition.current} required={tradition.required} color="bg-amber-500/70" />}
+              {nextLevelReq.elderCount && <RequirementRow label="在任长老" current={disciples.filter(d => d.status === 'elder').length} required={nextLevelReq.elderCount} color="bg-purple-500/70" />}
                   {/* 消耗与晋升按钮 */}
                   <div className="flex items-center justify-between mt-1 pt-1.5 border-t border-[rgba(212,168,87,0.2)]">
                     <div className="text-[9px] text-[var(--ink-400)]">

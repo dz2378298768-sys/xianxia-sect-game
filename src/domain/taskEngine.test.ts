@@ -37,7 +37,8 @@ describe('taskEngine · 进度', () => {
     const hall = state.buildings.find(b => b.type === 'servant_hall')!;
     hall.level = 2;
     expect(getTaskProgress(TASK_MAP.M02, state).current).toBe(2);
-    expect(getTaskProgress(TASK_MAP.M07, state).current).toBe(1);
+    expect(getTaskProgress({ ...TASK_MAP.M07, metric: 'discipleRealmCount', params: { realm: 'golden' } }, state).current).toBe(1);
+    expect(getTaskProgress(TASK_MAP.M07, state).current).toBe(0);
   });
 
   it('计数指标读取正确（含境界细分）', () => {

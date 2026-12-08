@@ -90,7 +90,7 @@ describe('长跑回归：36 个月', () => {
         pendingEncounters: [],
       });
 
-      if (after.gameWon) break;
+
     }
 
     // 存档健康度：事件历史有记录，弟子规模没有被异常清空

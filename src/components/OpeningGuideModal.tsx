@@ -51,7 +51,7 @@ export const OpeningGuideModal: React.FC = () => {
     <div className="space-y-3">
       <p className="text-[12.5px] text-[var(--ink-200)] leading-relaxed">
         你接手的是一座只有山门、没有弟子的破落小宗。
-        目标只有一个：<b className="text-[var(--gold-200)]">把宗门一路晋升成仙门大宗</b>——弟子满堂、堂口林立、灵石不缺。
+        在宗务查看下次晋升条件，<b className="text-[var(--gold-200)]">把宗门一路晋升成仙门大宗</b>——弟子可以飞升离宗，宗门由后辈继续经营。
       </p>
 
       <div className="guide-loop">

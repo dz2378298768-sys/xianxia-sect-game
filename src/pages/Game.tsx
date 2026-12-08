@@ -7,7 +7,6 @@ import { QuickRail } from '@/components/QuickRail';
 import { BottomNav } from '@/components/BottomNav';
 import { MainMenu } from '@/components/MainMenu';
 import { MonthlyReportModal } from '@/components/MonthlyReportModal';
-import { VictoryModal } from '@/components/VictoryModal';
 import { BuildingsPanel } from '@/components/BuildingsPanel';
 import { DisciplesPanel } from '@/components/DisciplesPanel';
 import { WarehousePanel } from '@/components/WarehousePanel';
@@ -314,7 +313,6 @@ const GameLayout: React.FC = () => {
       <EventModal />
 
       {/* 飞升胜利弹窗 */}
-      <VictoryModal />
       <ShopPanel />
       <OpeningGuideModal />
       <SiegeReportModal />

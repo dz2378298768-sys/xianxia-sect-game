@@ -244,7 +244,7 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     primaryOutput: 'spiritStones',
     minDiscipleStatus: 'outer',
     unlockRequirement: { sectLevel: 'eternal' },
-    description: '通往仙界的通天塔；战力达 20 万的弟子可挑战通天塔，胜利则飞升仙界，游戏胜利',
+    description: '通往仙界的通天塔；战力达 20 万的弟子可挑战通天塔，胜利则飞升仙界，留下 500 灵石供后辈修行',
     discipleEffect: {
       type: 'morale',
       description: '飞升道具',

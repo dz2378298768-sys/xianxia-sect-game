@@ -1,3 +1,4 @@
+import { getTraditionRequirement } from '@/domain/sectContinuity';
 import React from 'react';
 import { useGameStore } from '@/store/gameStore';
 import { calculateSectCombatPower, calculateDiscipleCombatPower, calculateBuildingMaintenance, calculateBuildingOutput, getSchoolTalentBonuses, calculateMonthlyReputationGrowth, getBuildingEffectMultiplier } from '@/utils/gameLogic';
@@ -15,6 +16,7 @@ const HISTORY_TYPE_STYLES: Record<SectHistoryEntry['type'], { icon: string; colo
   sect_promote: { icon: '★', color: 'text-amber-400' },
   war_victory: { icon: '✦', color: 'text-green-400' },
   war_defeat: { icon: '✖', color: 'text-red-400' },
+  ascension: { icon: '仙', color: 'text-amber-400' },
   disciple_death: { icon: '☼', color: 'text-stone-400' },
   disciple_defect: { icon: '⚠', color: 'text-orange-500' },
   building_event: { icon: '◇', color: 'text-cyan-400' },
@@ -35,6 +37,7 @@ export const OverviewPanel: React.FC = () => {
   } = useGameStore();
 
   const { canPromote, nextLevel } = canPromoteSect();
+  const tradition = nextLevel ? getTraditionRequirement(nextLevel, useGameStore.getState()) : null;
   const nextLevelReq = nextLevel ? SectLevelRequirementsMap[nextLevel] : null;
 
   // 与月末结算同一口径：流派战力加成 + 阵堂/山门/通天塔
@@ -211,30 +214,8 @@ export const OverviewPanel: React.FC = () => {
                   color="bg-blue-500/70"
                 />
               )}
-              {nextLevelReq.goldenDisciple && (
-                <RequirementBar
-                  label="金丹期弟子"
-                  current={disciples.some(d => d.realm === 'golden' || d.realm === 'nascent' || d.realm === 'spirit') ? 1 : 0}
-                  required={1}
-                  color="bg-amber-500/70"
-                />
-              )}
-              {nextLevelReq.nascentDisciple && (
-                <RequirementBar
-                  label="元婴期弟子"
-                  current={disciples.some(d => d.realm === 'nascent' || d.realm === 'spirit') ? 1 : 0}
-                  required={1}
-                  color="bg-purple-500/70"
-                />
-              )}
-              {nextLevelReq.spiritDisciple && (
-                <RequirementBar
-                  label="化神期弟子"
-                  current={disciples.some(d => d.realm === 'spirit') ? 1 : 0}
-                  required={1}
-                  color="bg-emerald-500/70"
-                />
-              )}
+              {tradition && <RequirementBar label={tradition.label} current={tradition.current} required={tradition.required} color="bg-amber-500/70" />}
+              {nextLevelReq.elderCount && <RequirementBar label="在任长老" current={disciples.filter(d => d.status === 'elder').length} required={nextLevelReq.elderCount} color="bg-purple-500/70" />}
             </div>
 
             {/* 消耗与晋升按钮 */}

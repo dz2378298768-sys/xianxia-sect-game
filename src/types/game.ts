@@ -48,14 +48,12 @@ export const SectLevelRequirementsMap: Record<SectLevel, SectLevelRequirements> 
     reputation: 300, 
     spiritStones: 2000, 
     level2Buildings: 2, 
-    goldenDisciple: true,
     promotionCost: 1000,
   },
   dominant: { 
     reputation: 800, 
     spiritStones: 5000, 
     level3Buildings: 1, 
-    nascentDisciple: true,
     elderCount: 3,
     promotionCost: 3000,
   },
@@ -63,7 +61,6 @@ export const SectLevelRequirementsMap: Record<SectLevel, SectLevelRequirements> 
     reputation: 2000, 
     spiritStones: 20000, 
     allLevel2: true, 
-    spiritDisciple: true,
     elderCount: 5,
     promotionCost: 10000,
   },
@@ -317,6 +314,7 @@ export interface ContributionLog {
 
 /** 宗门历史事件类型 */
 export type SectHistoryType =
+  | 'ascension'
   | 'building_upgrade'  // 建筑升级
   | 'sect_promote'      // 宗门晋升
   | 'war_victory'       // 战争胜利

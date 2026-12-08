@@ -27,7 +27,6 @@ export const GameClock: React.FC = () => {
         || gs.pendingEncounters.length > 0
         || gs.returnToMenuConfirm
         || gs.sectCollapsed
-        || gs.gameWon
         || !!useUIStore.getState().siegeReport;
 
       if (!blocked) {

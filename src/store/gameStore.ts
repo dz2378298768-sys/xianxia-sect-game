@@ -1,3 +1,4 @@
+import { getTraditionRequirement, restoreAscension } from '@/domain/sectContinuity';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { useUIStore } from '@/store/uiStore';
@@ -147,7 +148,7 @@ interface GameState {
   monthlyTaskCounters: Record<string, number>;
   monthlyTaskIds: string[];
   claimedTasks: Record<string, { year: number; month: number }>;
-  // 游戏胜利（飞升）状态
+  // 是否曾有弟子飞升（保留旧档字段名）
   gameWon: boolean;
   victoryInfo: { discipleName: string; year: number; month: number } | null;
   herbInventory: number;
@@ -233,7 +234,6 @@ interface GameState {
   expireEvents: () => void;
   // 任务
   claimTaskReward: (taskId: string) => { ok: boolean; reason?: string; rewardsText?: string };
-  dismissVictory: () => void;
   startGame: () => void;
   // 兑换码：输入"xiuxian"获得1000灵石，一局一次
   useRedeemCode: (code: string) => { ok: boolean; reason?: string; reward?: number };
@@ -346,7 +346,7 @@ interface GameState {
   challengeCaveMansion: (challengerId: string, defenderId: string) => {
     success: boolean; reason?: string; winnerId?: string; loserId?: string;
   };
-  // 通天塔挑战：弟子战力达到 20 万方可挑战，胜利则飞升触发游戏胜利，失败则境界跌落一级
+  // 通天塔挑战：弟子战力达到 20 万方可挑战，胜利则飞升留下宗门遗泽，失败则境界跌落一级
   challengeSkyscraperTower: (discipleId: string) => {
     success: boolean; reason?: string; ascended?: boolean;
   };
@@ -3912,7 +3912,7 @@ export const useGameStore = create<GameState>()(
       tickWorldEvents: () => {
         const cur = get();
         if (!cur.gameStarted || cur.showMainMenu || cur.reportView) return;
-        if (cur.sectCollapsed || cur.gameWon) return;
+        if (cur.sectCollapsed) return;
         if (cur.pendingEncounters.length > 0) return;
 
         // 1) 随机异闻：只进待处理队列，不打断时间
@@ -4249,9 +4249,6 @@ export const useGameStore = create<GameState>()(
         return { ok: true, rewardsText: descs.join('、') };
       },
 
-      dismissVictory: () => {
-        set({ gameWon: false });
-      },
       
       markNotificationRead: (id: string) => {
         set(state => ({
@@ -5227,7 +5224,7 @@ export const useGameStore = create<GameState>()(
         success: boolean; reason?: string; ascended?: boolean;
       } => {
         const state = get();
-        if (state.gameWon) return { success: false, reason: '已有人飞升，游戏胜利' };
+
 
         const tower = state.buildings.find(b => b.type === 'skyscraper_tower' && b.status === 'active');
         if (!tower) return { success: false, reason: '宗门内无通天塔' };
@@ -5249,9 +5246,9 @@ export const useGameStore = create<GameState>()(
         const currentDate = { year: state.year, month: state.month };
 
         if (challengerWins) {
-          // 飞升：弟子离开宗门，触发游戏胜利
+          // 飞升：弟子离开宗门，留下宗门遗泽
           const newBuildings = state.buildings.map(b =>
-            b.assignedDisciples.includes(discipleId)
+            (b.assignedDisciples.includes(discipleId) || b.managerId === discipleId)
               ? {
                   ...b,
                   assignedDisciples: b.assignedDisciples.filter(id => id !== discipleId),
@@ -5265,9 +5262,12 @@ export const useGameStore = create<GameState>()(
             buildings: newBuildings,
             disciples: newDisciples,
             gameWon: true,
+            spiritStones: state.spiritStones + 500,
+            sectHistory: [{ id: `ascension-${discipleId}`, type: 'ascension' as const, date: currentDate,
+              title: `${disciple.name} 白日飞升`, description: '为后辈留下 500 灵石。' }, ...state.sectHistory].slice(0, 200),
             victoryInfo: { discipleName: disciple.name, year: currentDate.year, month: currentDate.month },
             notifications: [
-              createNotification('success', '飞升仙界', `${disciple.name} 战胜通天塔，白日飞升，踏足仙界！宗门基业大成！`, currentDate),
+              createNotification('success', '飞升仙界', `${disciple.name} 战胜通天塔，白日飞升，踏足仙界！为宗门留下 500 灵石。`, currentDate),
               ...state.notifications,
             ].slice(0, 50),
           });
@@ -5345,30 +5345,9 @@ export const useGameStore = create<GameState>()(
           }
         }
         
-        // 金丹期弟子检查
-        if (req.goldenDisciple) {
-          const hasGolden = state.disciples.some(d => d.realm === 'golden' || d.realm === 'nascent' || d.realm === 'spirit');
-          if (!hasGolden) {
-            reasons.push('需要至少1名金丹期弟子');
-          }
-        }
-        
-        // 元婴期弟子检查
-        if (req.nascentDisciple) {
-          const hasNascent = state.disciples.some(d => d.realm === 'nascent' || d.realm === 'spirit');
-          if (!hasNascent) {
-            reasons.push('需要至少1名元婴期弟子');
-          }
-        }
-        
-        // 化神期弟子检查
-        if (req.spiritDisciple) {
-          const hasSpirit = state.disciples.some(d => d.realm === 'spirit');
-          if (!hasSpirit) {
-            reasons.push('需要至少1名化神期弟子');
-          }
-        }
-        
+        const tradition = getTraditionRequirement(nextLevel, state);
+        if (tradition && tradition.current < tradition.required) reasons.push(tradition.label);
+
         // 长老数量检查
         if (req.elderCount) {
           const elderCount = state.disciples.filter(d => d.status === 'elder').length;
@@ -6316,6 +6295,7 @@ export const useGameStore = create<GameState>()(
         // 读取快照后替换全部 state，保留 action 函数（set 会合并）
         set({
           ...snapshot,
+          ...restoreAscension(snapshot),
           // 兼容旧存档：英灵祠记录字段缺失时补空数组
           fallenDisciples: snapshot.fallenDisciples ?? [],
           showMainMenu: false,
@@ -7250,10 +7230,11 @@ export const useGameStore = create<GameState>()(
     }),
     {
       name: 'sect-game-save',
-      version: 18,
+      version: 19,
       migrate: (persistedState: any, version) => {
         if (!persistedState) return persistedState;
         const state = persistedState as GameState;
+        if (version < 19) Object.assign(state, restoreAscension(state));
         // v18: 历届大比记录
         if (!state.tournamentHistory) state.tournamentHistory = [];
         // v17: 建筑变故/天灾的临时产出与修炼效果
