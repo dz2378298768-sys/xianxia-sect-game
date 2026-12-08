@@ -11,6 +11,7 @@ export interface FallenDisciple {
   realm: Realm;
   /** 寿终时贡献点 */
   contribution: number;
+  lifetimeWorkMerit?: number;
   /** 享年 */
   age: number;
   avatarSeed: Disciple['avatarSeed'];

@@ -25,6 +25,10 @@ function makeState(overrides: Partial<TaskStateView> = {}): TaskStateView {
 }
 
 describe('taskEngine · 进度', () => {
+  it('已学成的三项秘籍在弟子离宗后仍算入主线', () => {
+    expect(getTaskProgress(TASK_MAP.M13, makeState({ disciples: [], taskCounters: { booksCompleted: 3 } })).completed).toBe(true);
+  });
+
   it('派生指标：弟子数、建筑等级、境界人数', () => {
     const state = makeState();
     const disciples = [

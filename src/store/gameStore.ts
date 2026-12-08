@@ -41,7 +41,6 @@ import {
   getMaintenanceCostByLevel, calculateLectureBonus, SKYSCRAPER_TOWER_COMBAT_POWER,
   TRAINING_GROUND_LEVEL_TABLE,
   processDiscipleDepartures, mergeDepartureInventories,
-  processMasterInheritance,
   processMonthlyLineage, ADULT_AGE, getAmbitionEffects,
   checkSectCollapse, generateBuildingEvents, generateDiscipleRelationships, generateChoiceEvent,
 } from '@/utils/gameLogic';
@@ -70,7 +69,9 @@ import {
 } from '@/utils/gameLogic';
 import { randomInt, generateId } from '@/utils/random';
 import { recomputeCultivationSpeed, applySatisfactionPenalty, recomputeLifespan, computeMonthlyContribution, MAINTENANCE_MONTHLY_SCALE, computeDiscipleStipend } from '@/domain/balance';
-import { generateOtherSects, refreshSectRelations, generateTrials } from '@/utils/worldGenerator';
+import { PERSONALITY_SATISFACTION_MOD } from '@/types/disciple';
+import { applyBackground, assistantRiskMultiplier } from '@/utils/gameLogic';
+import { supplyQuote, generateOtherSects, refreshSectRelations, generateTrials } from '@/utils/worldGenerator';
 import type { SiegeReportData } from '@/store/siegeReport';
 import type { TournamentConfig, TournamentResult, TournamentFrequency, FrequencyTournamentConfig, TournamentHistoryEntry } from '@/types/tournament';
 import { TournamentRewardTypeNames } from '@/types/tournament';
@@ -1090,7 +1091,7 @@ export const useGameStore = create<GameState>()(
           requiredPower: region.minPower,
           durationMonths: region.baseDurationMonths,
           rewards: gatherHerbs ? { herbs: 24, combatExperience: 1, description: '灵草 +24，可供丹房炼丹' } : baseRewards,
-          riskRate: region.riskRate * (assistant ? 0.6 : 1),
+          riskRate: region.riskRate * assistantRiskMultiplier(assistant, gatherHerbs),
           injuryRate: region.riskRate * 0.5,
           status: 'in_progress',
           assignedDiscipleId: discipleId,
@@ -1822,7 +1823,16 @@ export const useGameStore = create<GameState>()(
           d2 = { ...d2, buffs: disciple.buffs, cultivationSpeed: disciple.cultivationSpeed }; // 恢复原始buffs和基础修炼速度
           
           // 处理每月学习进度
+          const learning = d2.learningBook;
           d2 = processMonthlyLearning(d2);
+          if (learning && !d2.learningBook) {
+            counterDelta.booksCompleted = (counterDelta.booksCompleted ?? 0) + 1;
+            const teacher = disciples.find(t => t.name === d2.master && t.designatedHeirId === d2.id && (t.learnedTechnique?.bookId === learning.bookId || t.learnedBattles?.some(b => b.bookId === learning.bookId)));
+            if (teacher) {
+              counterDelta.livingHeritage = (counterDelta.livingHeritage ?? 0) + 1;
+              d2.milestones = [{ id: `transmit-${year}-${month}-${d2.id}`, date: currentDate, type: 'event' as const, title: '亲传出师', description: `学成师父${teacher.name}掌握的秘籍，完成生前传艺。` }, ...(d2.milestones ?? [])].slice(0, 30);
+            }
+          }
 
           // AI 行为：未在学习中 + 有足够贡献 + 境界非 mortal/spirit，
           // 就挑更好的功法/战技学习（会自动淘汰低级旧书）
@@ -1981,7 +1991,7 @@ export const useGameStore = create<GameState>()(
             }
           }
           const workBefore = d2.contributionPoints;
-          d2 = { ...d2, contributionPoints: Math.max(0, d2.contributionPoints + workContribution) };
+          d2 = { ...d2, lifetimeWorkMerit: (d2.lifetimeWorkMerit ?? 0) + Math.max(0, baseWorkContribution), contributionPoints: Math.max(0, d2.contributionPoints + workContribution) };
           if (workContribution !== 0) {
             const buildingName = building?.name || '无工作';
             pushContributionLog(
@@ -2125,7 +2135,7 @@ export const useGameStore = create<GameState>()(
           // 更新满意度：志向影响对不满的敏感度（护宗/寻亲更耐受，复仇更易生怨）
           const prevSatisfaction = d2.satisfaction;
           const satLossMult = getAmbitionEffects(d2.ambition)?.satisfactionLossMult ?? 1;
-          const rawSatLoss = d2.maxSatisfactionLossWork + d2.maxSatisfactionLossResidence;
+          const rawSatLoss = (d2.maxSatisfactionLossWork + d2.maxSatisfactionLossResidence) * (d2.personality ? PERSONALITY_SATISFACTION_MOD[d2.personality] : 1);
           d2.satisfaction = Math.max(0, Math.min(100, 100 - Math.round(rawSatLoss * satLossMult)));
 
           // 满意度开始下降时通知（从 100% 首次下降）
@@ -2313,6 +2323,7 @@ export const useGameStore = create<GameState>()(
           status: f.status,
           realm: f.realm,
           contribution: f.contributionPoints,
+          lifetimeWorkMerit: updatedDisciples.find(d => d.id === f.id)?.lifetimeWorkMerit,
           heirName: f.heirName,
           milestones: f.milestones,
           age: f.age,
@@ -2344,6 +2355,7 @@ export const useGameStore = create<GameState>()(
             const realmIndex = RealmOrder.indexOf(d.realm);
             const minRealmIndex = RealmOrder.indexOf('qi' as Realm);
             const canPromote =
+              (d.lifetimeWorkMerit ?? d.contributionPoints) >= promotionRules.servantToOuter.minContribution &&
               d.contributionPoints >= promotionRules.servantToOuter.minContribution &&
               (d.hiddenTalents.rootBone >= promotionRules.servantToOuter.minRootBone ||
                realmIndex >= minRealmIndex); // 境界达到炼气期也可晋升（根骨不足时）
@@ -2404,6 +2416,7 @@ export const useGameStore = create<GameState>()(
             const minRealmIndex = RealmOrder.indexOf(promotionRules.outerToInner.minRealm);
             const canPromote = 
               realmIndex >= minRealmIndex &&
+              (d.lifetimeWorkMerit ?? d.contributionPoints) >= promotionRules.outerToInner.minContribution &&
               d.contributionPoints >= promotionRules.outerToInner.minContribution;
             
             if (canPromote) {
@@ -2445,6 +2458,7 @@ export const useGameStore = create<GameState>()(
             const minRealmIndex = RealmOrder.indexOf(promotionRules.innerToCore.minRealm);
             const canPromote = 
               realmIndex >= minRealmIndex &&
+              (d.lifetimeWorkMerit ?? d.contributionPoints) >= promotionRules.innerToCore.minContribution &&
               d.contributionPoints >= promotionRules.innerToCore.minContribution;
             
             if (canPromote) {
@@ -2491,7 +2505,7 @@ export const useGameStore = create<GameState>()(
           const coreCandidates = finalDisciples.filter(d =>
             d.status === 'core' &&
             RealmOrder.indexOf(d.realm) >= minElderRealmIdx &&
-            d.contributionPoints >= elderRule.minContribution
+            (d.lifetimeWorkMerit ?? d.contributionPoints) >= elderRule.minContribution
           ).sort((a, c) => c.contributionPoints - a.contributionPoints).slice(0, 3);
           const promotedElderIds = new Set(coreCandidates.map(d => d.id));
           finalDisciples = finalDisciples.map(d => {
@@ -3218,6 +3232,7 @@ export const useGameStore = create<GameState>()(
 
           if (newProgress >= 100) {
             if (pendingEncountersAcc.some(e => e.trialId === trial.id)) return { ...trial, progress: 99 };
+            const companions = new Set(finalDisciples.filter(d => d.onTrialId === trial.id && d.id !== trial.assignedDiscipleId).map(d => d.id));
             // 全队归宗，队长另行结算个人奖励或伤势。
             finalDisciples = finalDisciples.map(d => d.onTrialId === trial.id ? { ...d, onTrialId: null } : d);
             // 试炼结束，结算
@@ -3234,6 +3249,7 @@ export const useGameStore = create<GameState>()(
 
             if (isSuccess) {
               // 发放奖励
+              if (companions.size) finalDisciples = finalDisciples.map(d => companions.has(d.id) ? { ...d, combatExperience: Math.min(100, (d.combatExperience ?? 0) + 1) } : d);
               const r = trial.rewards;
               if (r.spiritStones) trialSpiritStones += r.spiritStones;
               if (r.reputation) trialReputation += r.reputation;
@@ -3630,7 +3646,7 @@ export const useGameStore = create<GameState>()(
 
         // 宗门气运系统：月度更新
         // 气运自然波动（随机微调 ±1）
-        const fortuneDrift = (Math.random() - 0.5) * 2;
+        const fortuneDrift = (Math.random() - 0.5) * 2 + newFallenDisciples.filter(f => f.heirName).length * 2 - depResult.defectedCount * 2;
         let newSectFortune = Math.max(-100, Math.min(100, state.sectFortune + fortuneDrift));
         // 检测天灾触发
         const calamityTriggered = checkCalamityTrigger(year, state.lastCalamityYear, newSectFortune, Math.random);
@@ -3793,6 +3809,9 @@ export const useGameStore = create<GameState>()(
         newNotifications.push(...wishResult.notifications);
 
         // 合并任务计数增量
+        if (state.taskCounters.booksCompleted === undefined) {
+          counterDelta.booksCompleted = (counterDelta.booksCompleted ?? 0) + state.disciples.reduce((n, d) => n + Number(Boolean(d.learnedTechnique)) + (d.learnedBattles?.length ?? 0), 0);
+        }
         let mergedTaskCounters = state.taskCounters;
         if (Object.keys(counterDelta).length > 0) {
           mergedTaskCounters = { ...state.taskCounters };
@@ -3887,6 +3906,18 @@ export const useGameStore = create<GameState>()(
           // 正邪度年度自然回归（每年向中立回归 1 点）
           karma: Math.max(-100, Math.min(100, state.karma + karmaYearlyRecover)),
         });
+        // 月结后复用堂主任命入口，以相同规则更新双向岗位与锁定状态。
+        for (const hall of state.buildings) {
+          if (!hall.managerId || activeIdSet.has(hall.managerId)) continue;
+          const live = get();
+          const currentHall = live.buildings.find(b => b.id === hall.id);
+          if (!currentHall || (currentHall.managerId && currentHall.managerId !== hall.managerId)) continue;
+          const heirId = depResult.fallenDisciples.find(f => f.id === hall.managerId)?.heirId;
+          const heir = live.disciples.find(d => d.id === heirId);
+          const eligible = heir && !heir.onTrialId && !heir.managingBuilding && RealmOrder.indexOf(heir.realm) >= RealmOrder.indexOf('golden') && !['outer_residence', 'inner_residence', 'core_residence', 'cave_mansion'].includes(hall.type);
+          live.setBuildingManager(hall.id, eligible ? heir.id : null);
+          if (eligible) set(s => ({ notifications: [createNotification('info', '堂口交接', `${heir.name} 接任${hall.name}堂主。`, currentDate), ...s.notifications].slice(0, 50) }));
+        }
         // 每月结束后同步排行榜（防抖 30 秒）
         const finalState = get();
         const totalPower = calculateSectCombatPower(finalState.disciples, finalState.buildings, schoolBonuses).totalPower;
@@ -4597,7 +4628,9 @@ export const useGameStore = create<GameState>()(
       
       recruitDisciple: (opts) => {
         const state = get();
-        // 生成/刷新候选按宗门等级收费；招入时再按候选主天赋单独收费
+        const batchMonth = state.year * 12 + state.month;
+        if (state.taskCounters.recruitBatchMonth === batchMonth || (!opts?.refresh && state.recruitCandidates.length)) return { candidates: state.recruitCandidates };
+        // 每月最多开启一次山门招募。
         const refreshCost = getRecruitRefreshCost(state.sectLevel);
         // 灵石不足：拒绝生成/刷新候选（返回空数组，UI 会显示无候选）
         if (state.spiritStones < refreshCost) {
@@ -4637,6 +4670,7 @@ export const useGameStore = create<GameState>()(
         }
         // 首次打开 & 刷新都扣刷新费；招入时按天赋另计
         set({
+          taskCounters: { ...state.taskCounters, recruitBatchMonth: batchMonth },
           recruitCandidates: candidates,
           spiritStones: state.spiritStones - refreshCost,
         });
@@ -5616,6 +5650,7 @@ export const useGameStore = create<GameState>()(
         );
 
         set({
+          taskCounters: result.ourRank > 0 && result.ourRank <= 3 ? incCounter(state.taskCounters, 'tournamentTop3') : state.taskCounters,
           lastSectTournamentResults: {
             ...state.lastSectTournamentResults,
             [frequency]: result,
@@ -5690,6 +5725,7 @@ export const useGameStore = create<GameState>()(
         );
 
         set({
+          taskCounters: result.ourRank > 0 && result.ourRank <= 3 ? incCounter(state.taskCounters, 'tournamentTop3') : state.taskCounters,
           lastInterSectTournamentResults: {
             ...state.lastInterSectTournamentResults,
             [frequency]: result,
@@ -5770,9 +5806,9 @@ export const useGameStore = create<GameState>()(
         const partner = s.otherSects.find(p => p.id === sectId);
         if (!partner || partner.favorability < 40 || partner.relation === 'hostile' || partner.diplomaticStatus === 'rival') return '需非敌对且好感达到40';
         if (partner.lastInteractionYear === s.year) return '今年已与该宗互动';
-        if (s.spiritStones < 30) return '签约需30灵石';
-        const stock = partner.alignment === 'righteous' ? { herbInventory: s.herbInventory + 30 } : partner.alignment === 'demonic' ? { ironInventory: s.ironInventory + 12 } : { paperInventory: s.paperInventory + 16 };
-        set({ ...stock, spiritStones: s.spiritStones - 30, otherSects: s.otherSects.map(p => p.id === sectId ? { ...p, lastInteractionYear: s.year } : p) });
+        const quote = supplyQuote(partner);
+        if (s.spiritStones < quote.cost) return `签约需${quote.cost}灵石（含运费）`;
+        set({ taskCounters: partner.diplomaticStatus === 'ally' ? incCounter(s.taskCounters, `allyTrade_${sectId}`) : s.taskCounters, [quote.field]: s[quote.field] + quote.amount, spiritStones: s.spiritStones - quote.cost, otherSects: s.otherSects.map(p => p.id === sectId ? { ...p, lastInteractionYear: s.year } : p) });
         return '契约已成，物资已入库';
       },
       toggleSectTrade: (sectId) => {
@@ -6329,6 +6365,8 @@ export const useGameStore = create<GameState>()(
         set({
           ...snapshot,
           ...restoreAscension(snapshot),
+          disciples: snapshot.disciples.map(applyBackground),
+          recruitCandidates: (snapshot.recruitCandidates ?? []).map(applyBackground),
           // 兼容旧存档：英灵祠记录字段缺失时补空数组
           fallenDisciples: snapshot.fallenDisciples ?? [],
           showMainMenu: false,
@@ -7054,7 +7092,9 @@ export const useGameStore = create<GameState>()(
         // ===== servant → outer =====
         if (d.status === 'servant') {
           const rule = rules.servantToOuter;
-          const contributionOk = d.contributionPoints >= rule.minContribution;
+          const contributionOk =
+            (d.lifetimeWorkMerit ?? d.contributionPoints) >= rule.minContribution &&
+            d.contributionPoints >= rule.minContribution;
           const rootBoneOk = d.hiddenTalents.rootBone >= rule.minRootBone;
           const realmOk = RealmOrder.indexOf(d.realm) >= RealmOrder.indexOf('qi' as Realm);
           const exceptionalOk = rule.enableExceptional && (d.hiddenTalents.rootBone >= rule.exceptionalThreshold);
@@ -7086,7 +7126,9 @@ export const useGameStore = create<GameState>()(
           const rule = rules.outerToInner;
           const minRealmIdx = RealmOrder.indexOf(rule.minRealm);
           const curRealmIdx = RealmOrder.indexOf(d.realm);
-          const contributionOk = d.contributionPoints >= rule.minContribution;
+          const contributionOk =
+            (d.lifetimeWorkMerit ?? d.contributionPoints) >= rule.minContribution &&
+            d.contributionPoints >= rule.minContribution;
           const realmOk = curRealmIdx >= minRealmIdx;
           if (contributionOk && realmOk) {
             return {
@@ -7109,7 +7151,9 @@ export const useGameStore = create<GameState>()(
           const rule = rules.innerToCore;
           const minRealmIdx = RealmOrder.indexOf(rule.minRealm);
           const curRealmIdx = RealmOrder.indexOf(d.realm);
-          const contributionOk = d.contributionPoints >= rule.minContribution;
+          const contributionOk =
+            (d.lifetimeWorkMerit ?? d.contributionPoints) >= rule.minContribution &&
+            d.contributionPoints >= rule.minContribution;
           const realmOk = curRealmIdx >= minRealmIdx;
           if (contributionOk && realmOk) {
             return {
@@ -7132,7 +7176,9 @@ export const useGameStore = create<GameState>()(
           const rule = rules.coreToElder;
           const minRealmIdx = RealmOrder.indexOf(rule.minRealm);
           const curRealmIdx = RealmOrder.indexOf(d.realm);
-          const contributionOk = d.contributionPoints >= rule.minContribution;
+          const contributionOk =
+            (d.lifetimeWorkMerit ?? d.contributionPoints) >= rule.minContribution &&
+            d.contributionPoints >= rule.minContribution;
           const realmOk = curRealmIdx >= minRealmIdx;
           if (contributionOk && realmOk) {
             return {
@@ -7169,7 +7215,9 @@ export const useGameStore = create<GameState>()(
         // 判断是否为破格提升（仅 servant→outer 可能破格）
         if (d.status === 'servant') {
           const rule = rules.servantToOuter;
-          const contributionOk = d.contributionPoints >= rule.minContribution;
+          const contributionOk =
+            (d.lifetimeWorkMerit ?? d.contributionPoints) >= rule.minContribution &&
+            d.contributionPoints >= rule.minContribution;
           const rootBoneOk = d.hiddenTalents.rootBone >= rule.minRootBone;
           const realmOk = RealmOrder.indexOf(d.realm) >= RealmOrder.indexOf('qi' as Realm);
           const exceptional = rule.enableExceptional && (d.hiddenTalents.rootBone >= rule.exceptionalThreshold);
@@ -7263,7 +7311,7 @@ export const useGameStore = create<GameState>()(
     }),
     {
       name: 'sect-game-save',
-      version: 20,
+      version: 21,
       migrate: (persistedState: any, version) => {
         if (!persistedState) return persistedState;
         const state = persistedState as GameState;
@@ -7556,6 +7604,8 @@ export const useGameStore = create<GameState>()(
         if (!(state as any).autoExploreRegions || typeof (state as any).autoExploreRegions !== 'object') {
           (state as any).autoExploreRegions = {};
         }
+        state.disciples = (state.disciples ?? []).map(applyBackground);
+        state.recruitCandidates = (state.recruitCandidates ?? []).map(applyBackground);
         return state;
       },
     }

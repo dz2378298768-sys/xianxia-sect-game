@@ -146,7 +146,7 @@ export const OverviewPanel: React.FC = () => {
           <section className="panel-section">
             <div className="flex items-center justify-between mb-2">
               <h3 className="panel-section-title mb-0">本月宗门要务</h3>
-              <span className="text-[10px] text-[var(--ink-400)]">{duties.length ? `${duties.length} 项待关注` : '暂无紧急事项'}</span>
+              <span className="text-[10px] text-[var(--ink-400)]">{duties.length ? `${duties.length} 项待关注` : '诸事顺遂'}</span>
             </div>
             {duties.length === 0 ? (
               <p className="text-xs text-[var(--ink-400)] leading-relaxed">宗门暂时运转平稳。可以安排弟子、推进建筑，或主动前往世界寻找机会。</p>
@@ -368,7 +368,7 @@ export const OverviewPanel: React.FC = () => {
           气运影响宗门吉凶——气运高时天灾概率降低，并可能触发正面机遇；气运低时天灾频发，需提前防备。
         </p>
         <p className="mt-1 text-[10px] leading-relaxed text-[var(--ink-500)]">
-          行善、大比夺冠、晋升可提升气运；作恶、弟子叛逃或寿终会降低气运
+          气运每月自然波动。弟子叛逃损伤气运，师徒完成衣钵交接则积累气运。气运偏低时，留足灵石应付灾损。
         </p>
         {activeCalamity && (
           <div className="mt-2 p-2 rounded-lg bg-red-500/10 border border-red-500/25">
@@ -458,7 +458,7 @@ export const OverviewPanel: React.FC = () => {
         <h3 className="panel-section-title">宗门历史</h3>
         {sectHistory.length === 0 ? (
           <div className="py-4 text-center text-sm text-[var(--ink-400)]">
-            暂无历史记录
+            宗门刚刚创立，尚无可记之事。弟子突破、宗门晋升都会在此留下记载。
           </div>
         ) : (
           <div className="max-h-80 overflow-y-auto">

@@ -42,12 +42,13 @@ export function getTaskProgress(task: TaskConfig, state: TaskStateView): TaskPro
       current = state.otherSects.filter(s => s.diplomaticStatus === 'ally').length;
       break;
     case 'vassalCount':
-      current = state.otherSects.filter(s => s.diplomaticStatus === 'vassal').length;
+      current = state.otherSects.filter(s => s.diplomaticStatus === 'vassal' || (task.id === 'M11' && s.diplomaticStatus === 'ally' && (state.taskCounters[`allyTrade_${s.id}`] ?? 0) >= 2)).length;
       break;
     case 'beastKinds':
       current = new Set(state.beastInventory.filter(b => b.quantity > 0).map(b => b.type)).size;
       break;
     case 'booksLearned':
+      if (task.id === 'M13' && state.taskCounters.booksCompleted !== undefined) { current = state.taskCounters.booksCompleted; break; }
       current = state.disciples.reduce(
         (n, d) => n + (d.learnedTechnique ? 1 : 0) + (d.learnedBattles?.length || 0),
         0,

@@ -29,7 +29,7 @@ import {
   History, ArrowDownUp, Backpack,
   Compass, Hammer, ScrollText, Users, Gift, Trophy, Package, Hand, Circle, ClipboardList,
 } from 'lucide-react';
-import { calculateDiscipleCombatPower, calculateDiscipleCombatPowerBreakdown, getStageBreakthroughRequired, calculateRecruitCost, getRecruitRefreshCost, ADULT_AGE, getBreakthroughSuccessRate, calculateDiscipleWelfareCost } from '@/utils/gameLogic';
+import { characterCultivationMultiplier, calculateDiscipleCombatPower, calculateDiscipleCombatPowerBreakdown, getStageBreakthroughRequired, calculateRecruitCost, getRecruitRefreshCost, ADULT_AGE, getBreakthroughSuccessRate, calculateDiscipleWelfareCost } from '@/utils/gameLogic';
 import { CombatPowerBreakdownView } from '@/components/CombatPowerBreakdown';
 import { CONSTITUTIONS, RARITY_COLORS, RARITY_NAMES } from '@/data/constitutions';
 import { SectIcon } from '@/components/icons/SectIcons';
@@ -111,9 +111,9 @@ const PERSONALITY_EFFECT_TEXT: Record<Personality, string> = {
   lazy: '修炼速度 -5%',
   aggressive: '战力 +5%，满意度易波动',
   peaceful: '满意度更稳定',
-  greedy: '对灵石奖励更敏感',
-  generous: '对宗门贡献更积极',
-  loner: '容易被离间，更易叛逃',
+  greedy: '岗位与居所不合适时，满意度损失 +30%',
+  generous: '偏向宗务专精，较容易结交朋友',
+  loner: '较难结交朋友，持续不满时更易叛逃',
   friendly: '容易结交朋友',
 };
 
@@ -274,7 +274,7 @@ function getEffectiveCultivationSpeed(disciple: any): { base: number; effective:
   const ambitionMult = disciple.ambition
     ? AMBITION_EFFECTS[disciple.ambition as Ambition].cultivationMult
     : 1;
-  const effective = base * satMultiplier * (1 + clampedBonus / 100) * ambitionMult;
+  const effective = base * satMultiplier * (1 + clampedBonus / 100) * ambitionMult * characterCultivationMultiplier(disciple);
   return { base, effective, totalBonus: clampedBonus, satMultiplier };
 }
 
@@ -387,7 +387,8 @@ export const DisciplesPanel: React.FC = () => {
   const atDiscipleCap = discipleCap !== null && disciples.length >= discipleCap;
   const childCount = disciples.filter(d => d.age < ADULT_AGE).length;
   const refreshCost = getRecruitRefreshCost(sectLevel);
-  const canRecruit = spiritStones >= refreshCost && !atDiscipleCap;
+  const batchUsed = useGameStore(s => s.taskCounters.recruitBatchMonth === s.year * 12 + s.month);
+  const canRecruit = !atDiscipleCap && (recruitCandidates.length > 0 || (!batchUsed && spiritStones >= refreshCost));
 
   const handleRecruit = () => {
     // 有候选就直接打开（候选已在上次生成时扣费，直接查看不重复扣）；否则生成候选并扣刷新费
@@ -546,7 +547,7 @@ export const DisciplesPanel: React.FC = () => {
 
           {filteredDisciples.length === 0 ? (
             <div className="text-center text-sect-jade/40 text-xs py-6">
-              暂无弟子
+              山门尚无弟子。前往「山门招募」寻访第一批弟子，宗门才能运转。
             </div>
           ) : filteredDisciples.map(disciple => {
             const isFollowed = followedDiscipleIds.includes(disciple.id);
@@ -701,7 +702,7 @@ export const DisciplesPanel: React.FC = () => {
             : breakthroughRate;
           const breakthroughAdvice = breakthroughReady
             ? (selectedDisciple.realmStage === 'late'
-              ? (heldPill ? '已备好跨境界丹药，可在资源充足时尝试突破。' : '跨境界突破尚未准备丹药，直接尝试会承担更高风险。')
+              ? (!nextRealmForPill ? '已达最高境界。' : !breakthroughPill ? '本次突破无需丹药，准许冲关后将在月结时尝试。' : heldPill ? '宗门库存有对应突破丹，可在月结时辅助冲关。' : '当前没有对应突破丹，可直接冲关，也可暂缓备药。')
               : '阶段修为已满，建议检查心境与岗位后再推进下个月。')
             : `还需 ${Math.max(0, Math.ceil(breakthroughRequired - selectedDisciple.realmProgress))} 点修为进度。`;
           const satisfactionPct = Math.max(0, Math.min(100, selectedDisciple.satisfaction));
@@ -783,7 +784,7 @@ export const DisciplesPanel: React.FC = () => {
                       ) : undefined}
                     />
                     <p className={`text-[10px] leading-relaxed px-0.5 ${breakthroughReady ? 'text-amber-300' : 'text-sect-jade/55'}`}>
-                      {selectedDisciple.holdBreakthrough ? '暂缓中。备妥丹药后，可准许弟子在月结时冲关。' : breakthroughAdvice}
+                      {selectedDisciple.holdBreakthrough ? '已暂缓。准许冲关后，弟子会在修为足够时随月结尝试突破。' : breakthroughAdvice}
                       <button className="ml-2 underline" onClick={() => useGameStore.getState().setBreakthroughHold(selectedDisciple.id, !selectedDisciple.holdBreakthrough)}>{selectedDisciple.holdBreakthrough ? '准许冲关' : '暂缓突破'}</button>
                     </p>
                     {/* 突破成功率：与结算同一公式，持丹时同时给出含丹药的期望值 */}
@@ -968,6 +969,8 @@ export const DisciplesPanel: React.FC = () => {
                           value={selectedSpecialty ? SpecialtyNames[selectedSpecialty] : '无'}
                         />
                         <DetailChip icon={<Building2 />} label="堂口" value={assignedBuildingName ?? '未分配'} />
+                        <span>在册劳绩 {selectedDisciple.lifetimeWorkMerit ?? 0}</span>
+                        {disciples.some(d => d.master === selectedDisciple.name) && <label>指定传人 <select value={selectedDisciple.designatedHeirId ?? ''} onChange={e => { const id = e.target.value; useGameStore.setState(s => ({ disciples: s.disciples.map(d => d.id === selectedDisciple.id ? { ...d, designatedHeirId: id || undefined } : d) })); }}><option value="">自动（在宗亲传名单首位）</option>{disciples.filter(d => d.master === selectedDisciple.name).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select> · 传人学成师父已掌握的秘籍，即完成生前传艺。</label>}
                         <DetailChip icon={<User />} label="师傅" value={selectedDisciple.master || '无师承'} />
                         <DetailChip
                           icon={<Sparkles />}
@@ -1915,7 +1918,7 @@ export const DisciplesPanel: React.FC = () => {
                 className="ml-auto text-sect-jade/60 hover:text-sect-gold transition-colors"
                 onClick={() => {
                   setShowRecruitModal(false);
-                  clearRecruitCandidates();
+                  // 关闭面板后保留本批来访者。
                 }}
               >
                 <SectIcon name="close" size={14} strokeWidth={2} />
@@ -2008,17 +2011,17 @@ export const DisciplesPanel: React.FC = () => {
                     }
                     recruitDisciple({ refresh: true });  // 重新生成一轮候选人，并扣刷新费
                   }}
-                  disabled={spiritStones < refreshCost}
-                  title={`换一批（${refreshCost} 灵石）`}
+                  disabled={batchUsed || spiritStones < refreshCost}
+                  title="每月可访求一批，重看现有候选免费"
                 >
-                  <UserPlus size={12} className="mr-1" /> 换一批 ({refreshCost})
+                  <UserPlus size={12} className="mr-1" /> {batchUsed ? '下月可再访求' : `访求新弟子 (${refreshCost})`}
                 </Button>
                 <Button
                   size="sm"
                   variant="ghost"
                   onClick={() => {
                     setShowRecruitModal(false);
-                    clearRecruitCandidates();
+                    // 关闭面板后保留本批来访者。
                   }}
                 >
                   完成

@@ -13,7 +13,8 @@ import {
 } from '@/types/game';
 import type { OtherSect, SectAlignment, SectRelation, DiplomaticStatus, Trial, TrialDifficulty } from '@/types/game';
 import type { Disciple } from '@/types/disciple';
-import { ADULT_AGE, calculateDiscipleCombatPower, calculateSectCombatPower, estimateTrialSuccessRate } from '@/utils/gameLogic';
+import { supplyQuote } from '@/utils/worldGenerator';
+import { assistantRiskMultiplier, ADULT_AGE, calculateDiscipleCombatPower, calculateSectCombatPower, estimateTrialSuccessRate } from '@/utils/gameLogic';
 import { getRealmDisplay, DiscipleStatusNames } from '@/types/disciple';
 import { EXPLORATION_REGIONS } from '@/data/exploration';
 import { Compass, Lock, Map } from 'lucide-react';
@@ -340,7 +341,7 @@ const WorldSectCard: React.FC<{ sect: OtherSect; ourCombatPower: number }> = ({ 
 
           {/* 交易 */}
           <div>
-            <button className="text-xs underline mb-2" onClick={() => showMsg(store.signSupplyContract(sect.id))}>物资契约 · 30灵石换{sect.alignment === 'righteous' ? '30灵草' : sect.alignment === 'demonic' ? '12玄铁' : '16灵纸'}</button>
+            <button className="text-xs underline mb-2" onClick={() => showMsg(store.signSupplyContract(sect.id))}>物资契约 · {supplyQuote(sect).cost}灵石（含运费）换{supplyQuote(sect).amount}{supplyQuote(sect).name}</button>
             <div className="text-[10px] text-[var(--ink-400)] mb-1">需好感40，占用本年互动机会</div>
             {sect.relation === 'hostile' || sect.diplomaticStatus === 'rival' ? (
               <div className="w-full text-[10px] py-1.5 rounded border border-red-400/30 text-red-400/60 bg-red-400/5 flex items-center justify-center gap-1 cursor-not-allowed">
@@ -660,6 +661,8 @@ const ExplorationSection: React.FC<ExplorationSectionProps> = ({
       {/* 探索区域 */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {regions.map(region => {
+          const candidates = availableDisciples.filter(d => region.id !== 'outer' || d.id !== assistantId);
+          const captain = candidates.find(d => d.id === selectedByRegion[region.id]);
           const isUnlocked = unlockedRegions.includes(region.id);
           const isActive = activeExplorations.some(t => t.type === region.trialType);
           // 自动探索默认开启，只有显式关闭过才显示为关
@@ -722,7 +725,7 @@ const ExplorationSection: React.FC<ExplorationSectionProps> = ({
                       <option value="">队长独行</option>
                       {availableDisciples.filter(d => d.id !== selectedByRegion.outer).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
                     </select></label>
-                    <p>基础失败率 {Math.round(region.riskRate * (assistantId ? 0.6 : 1) * 100)}%，实际受队长战力影响。携伴另需5灵石，两人一同归宗。</p>
+                    <p>{captain ? `预计失败率：独行 ${(100 * Math.max(0.02, region.riskRate / Math.max(0.5, calculateDiscipleCombatPower(captain) / Math.max(1, region.minPower)))).toFixed(1)}%，当前编队 ${(100 * Math.max(0.02, region.riskRate * assistantRiskMultiplier(availableDisciples.find(d => d.id === assistantId), gatherHerbs) / Math.max(0.5, calculateDiscipleCombatPower(captain) / Math.max(1, region.minPower)))).toFixed(1)}%。` : '选择队长后可比较失败率。'}携伴另需5灵石，成功后随行者得1点实战经验。战斗专精擅护队，丹道专精擅采药，实战经验可进一步降险。</p>
                   </div>}
                   {/* 选中弟子显示 */}
                   <button
@@ -734,13 +737,11 @@ const ExplorationSection: React.FC<ExplorationSectionProps> = ({
                         : 'rgba(255,255,255,0.05)',
                     }}
                   >
-                    {selectedByRegion[region.id] && selectedByRegion[region.id] !== '_open_' ? (
+                    {captain ? (
                       <span>
-                        {disciples.find(d => d.id === selectedByRegion[region.id])?.name ?? '选择弟子'}
+                        {captain.name}
                         <span className="text-sect-jade/50 ml-1">
-                          战力 {Math.floor(calculateDiscipleCombatPower(
-                            disciples.find(d => d.id === selectedByRegion[region.id])!
-                          )).toLocaleString()}
+                          战力 {Math.floor(calculateDiscipleCombatPower(captain)).toLocaleString()}
                         </span>
                       </span>
                     ) : (
@@ -752,10 +753,10 @@ const ExplorationSection: React.FC<ExplorationSectionProps> = ({
                   {/* 弟子列表（展开） */}
                   {selectedByRegion[region.id] === '_open_' && (
                     <div className="p-1.5 rounded border border-sky-500/20 bg-[rgba(20,28,40,0.95)] max-h-48 overflow-y-auto space-y-0.5">
-                      {availableDisciples.length === 0 ? (
+                      {candidates.length === 0 ? (
                         <div className="text-center text-[10px] text-sect-jade/40 py-2">暂无可派遣弟子</div>
                       ) : (
-                        availableDisciples.map(d => (
+                        candidates.map(d => (
                           <button
                             key={d.id}
                             onClick={() => setSelectedByRegion(prev => ({ ...prev, [region.id]: d.id }))}
@@ -779,7 +780,7 @@ const ExplorationSection: React.FC<ExplorationSectionProps> = ({
 
                   <button
                     onClick={() => handleDispatch(region.id)}
-                    disabled={!selectedByRegion[region.id] || selectedByRegion[region.id] === '_open_'}
+                    disabled={!captain}
                     className="w-full text-xs py-1.5 rounded transition-all"
                     style={{
                       background: selectedByRegion[region.id] && selectedByRegion[region.id] !== '_open_'
@@ -959,7 +960,7 @@ export const WorldPanel: React.FC = () => {
           </div>
 
           {otherSects.length === 0 ? (
-            <div className="py-8 text-center text-[12.5px] text-[var(--ink-400)]">暂无天下宗门情报</div>
+            <div className="py-8 text-center text-[12.5px] text-[var(--ink-400)]">尚未打听到其他宗门的情报。推进月份或派遣弟子外出，自会遇上。</div>
           ) : (
             <div className="flex flex-col">
               {otherSects.map(sect => (
@@ -1073,7 +1074,7 @@ export const WorldPanel: React.FC = () => {
 
             {trials.length === 0 ? (
               <div className="text-center py-8 text-sect-jade/40 text-sm">
-                暂无试炼任务，点击"刷新试炼"或等待年度刷新
+                眼下没有合适的试炼。点击「刷新试炼」重新寻访，或等待来年刷新。
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">

@@ -1,6 +1,7 @@
 import type { SectHistoryEntry, SectLevel } from '@/types/game';
 
 interface TraditionState {
+  taskCounters?: Record<string, number>;
   unlockedTalents: string[];
   fallenDisciples: { enshrined: boolean; heirName?: string }[];
 }
@@ -11,7 +12,7 @@ export function getTraditionRequirement(level: SectLevel, state: TraditionState)
   }
   if (level === 'eternal') {
     const hasHeritage = state.fallenDisciples.some(d => Boolean(d.heirName));
-    return { label: '一位师父寿终时，由在宗弟子接过衣钵', current: Number(hasHeritage), required: 1 };
+    return { label: '亲传承继遗泽，或在师父生前完成传艺', current: Number(hasHeritage || Boolean(state.taskCounters?.livingHeritage)), required: 1 };
   }
   return null;
 }

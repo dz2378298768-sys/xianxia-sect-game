@@ -28,6 +28,14 @@ const SECT_SUFFIX_BY_ALIGNMENT: Record<SectAlignment, string[]> = {
   neutral: ['谷', '庄', '楼', '岛', '坞', '会', '盟', '阁'],
 };
 
+export function supplyQuote(sect: Pick<OtherSect, 'specialty' | 'distance' | 'alignment'>) {
+  const specialty = sect.specialty ?? '';
+  const cost = 30 + Math.floor(Math.max(0, sect.distance || 0) / 1000) * 2;
+  const kind = /丹|医|木|御兽/.test(specialty) ? 'herbs' : /器|剑|机关|土遁/.test(specialty) ? 'iron' : /符|阵|星辰|天机/.test(specialty) ? 'paper' : ({ righteous: 'herbs', demonic: 'iron', neutral: 'paper' } as const)[sect.alignment];
+  const stock = { herbs: { field: 'herbInventory', amount: 30, name: '灵草' }, iron: { field: 'ironInventory', amount: 12, name: '玄铁' }, paper: { field: 'paperInventory', amount: 16, name: '灵纸' } } as const;
+  return { cost, ...stock[kind] };
+}
+
 const SECT_SPECIALTIES = [
   '剑修之道', '丹道闻名', '阵法传承', '炼器世家', '符箓精深',
   '御兽独步', '医道悬壶', '机关之术', '星辰占卜', '雷霆正法',

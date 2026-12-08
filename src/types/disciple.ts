@@ -377,7 +377,11 @@ export interface DiscipleMilestone {
 }
 
 export interface Disciple {
+  designatedHeirId?: string;
+  lifetimeWorkMerit?: number;
+  inheritedTalents?: HiddenTalents;
   holdBreakthrough?: boolean;
+  backgroundApplied?: boolean;
   id: string;
   name: string;
   age: number;

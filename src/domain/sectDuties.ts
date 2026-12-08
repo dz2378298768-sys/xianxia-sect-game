@@ -30,7 +30,7 @@ export interface SectDutyDisciple {
 export interface SectDutyState {
   spiritStones: number;
   disciples: SectDutyDisciple[];
-  buildings: { id: string; status: string; assignedDisciples: string[] }[];
+  buildings: { id: string; type?: string; status: string; assignedDisciples: string[] }[];
   pendingEncounters: unknown[];
   otherSects?: { id: string; name: string; diplomaticStatus: string; favorability: number }[];
   canPromote: boolean;
@@ -138,14 +138,14 @@ export function getSectDuties(state: SectDutyState): SectDuty[] {
     });
   }
 
-  const idleBuilding = state.buildings.find(b => b.status === 'active' && b.assignedDisciples.length === 0);
+  const idleBuilding = state.disciples.some(d => d.age >= 18 && !d.assignedBuilding && !d.managingBuilding) && state.buildings.find(b => b.type === 'servant_hall' && b.status === 'active' && b.assignedDisciples.length === 0);
   if (idleBuilding) {
     duties.push({
       id: `opportunity-idle-building-${idleBuilding.id}`,
       kind: 'opportunity',
       priority: 60,
-      title: '有建筑尚未安排弟子',
-      reason: '空置的生产或修炼建筑不会发挥完整效果。',
+      title: '杂役堂可安排人手',
+      reason: '有成年弟子尚未任职，可安排到空置的杂役堂做工，积累贡献。',
       actionLabel: '前往分配',
       target: { panel: 'buildings' },
     });

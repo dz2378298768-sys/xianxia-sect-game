@@ -60,7 +60,7 @@ export const TASKS: TaskConfig[] = [
   },
   {
     id: 'M09', type: 'main', chapter: 3,
-    title: '大比扬名', description: '在任意大比中进入前三。',
+    title: '大比选才', description: '通过一届大比选出进入前三的本门弟子，山门与跨宗大比均可。',
     metric: 'tournamentTop3', target: 1,
     prerequisite: ['M08'],
     rewards: { spiritStones: 600, reputation: 200 },
@@ -74,7 +74,7 @@ export const TASKS: TaskConfig[] = [
   },
   {
     id: 'M11', type: 'main', chapter: 3,
-    title: '威服一方', description: '使至少一个宗门成为附庸。',
+    title: '立足一方', description: '收服一个附庸，或与同一盟友完成两次年度物资契约。',
     metric: 'vassalCount', target: 1,
     prerequisite: ['M10'],
     rewards: { spiritStones: 800, reputation: 200 },

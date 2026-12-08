@@ -723,6 +723,32 @@ function generateTalentBySectLevel(sectLevel: SectLevel): number {
   return randomInt(1, 20);
 }
 
+export function assistantRiskMultiplier(assistant?: Disciple, gathering = false): number {
+  if (!assistant) return 1;
+  const specialty = getDiscipleSpecialty(assistant);
+  const suited = specialty === 'combat' || (gathering && specialty === 'alchemy');
+  return (suited ? 0.65 : 0.85) - Math.min(100, assistant.combatExperience ?? 0) / 500;
+}
+
+export function applyBackground(d: Disciple): Disciple {
+  if (!d.background || d.backgroundApplied || !d.hiddenTalents) return d;
+  const effect = BACKGROUND_EFFECTS[d.background];
+  if (!effect) return d;
+  const talents = { ...d.hiddenTalents };
+  for (const key of ['rootBone', 'spiritRhythm', 'constitution', 'daoFate'] as const) {
+    const bonus = effect[`${key}Bonus`];
+    if (bonus) talents[key] = Math.min(100, talents[key] + bonus);
+  }
+  const updated = { ...d, inheritedTalents: { ...d.hiddenTalents }, backgroundApplied: true, hiddenTalents: talents, talentDisplay: generateTalentDisplay(talents) };
+  return { ...updated, cultivationSpeed: recomputeCultivationSpeed(updated) };
+}
+
+export function characterCultivationMultiplier(d: Disciple): number {
+  const personality = d.personality ? PERSONALITY_CULTIVATION_MULT[d.personality] : 1;
+  const background = d.background ? BACKGROUND_EFFECTS[d.background]?.cultivationSpeedBonus ?? 0 : 0;
+  return personality * (1 + background / 100);
+}
+
 export function createInitialDisciple(status: DiscipleStatus = 'servant', realm: Realm = 'mortal', sectLevel: SectLevel = 'founding'): Disciple {
   const spiritRoots = generateSpiritRoots();
   const constitution = getRandomConstitution();
@@ -808,7 +834,7 @@ export function createInitialDisciple(status: DiscipleStatus = 'servant', realm:
 
   // 凡人基础速度由 0 改为 30（在引擎内），使其能累积修为突破到炼气。
   disciple.cultivationSpeed = recomputeCultivationSpeed(disciple);
-  return disciple;
+  return applyBackground(disciple);
 }
 
 // ==================== 血脉系统：道侣子嗣 ====================
@@ -831,8 +857,8 @@ export function createChildDisciple(
 ): Disciple {
   const child = createInitialDisciple('servant', 'mortal', sectLevel);
 
-  const ta = parentA.hiddenTalents;
-  const tb = parentB.hiddenTalents;
+  const ta = parentA.inheritedTalents ?? parentA.hiddenTalents;
+  const tb = parentB.inheritedTalents ?? parentB.hiddenTalents;
   const rootSource = random() < 0.5 ? ta : tb;
   const hiddenTalents: HiddenTalents = {
     rootBone: blendTalent(ta.rootBone, tb.rootBone, random),
@@ -876,7 +902,7 @@ export function createChildDisciple(
   child.crit = Math.floor(2 + hiddenTalents.spiritRhythm * 0.05 + (constitution.effects.critBonus || 0));
   child.maxHp = Math.floor(100 + hiddenTalents.constitution * 5 + (constitution.effects.hpBonus || 0));
   child.cultivationSpeed = recomputeCultivationSpeed(child);
-  return child;
+  return applyBackground({ ...child, backgroundApplied: false });
 }
 
 export interface LineageResult {
@@ -1330,7 +1356,7 @@ export function processMonthlyCultivation(disciple: Disciple): Disciple {
   // clamp：避免负加成（极端 buff 时）导致进度倒退；最高加成上限 250%（= 3.5 倍速度，约当 2 本高阶功法 + 讲经堂满配 + 洞府）
   const clampedBonus = Math.max(-50, Math.min(250, totalBonusPercent));
 
-  const speed = disciple.cultivationSpeed
+  const speed = disciple.cultivationSpeed * characterCultivationMultiplier(disciple)
     * (getAmbitionEffects(disciple.ambition)?.cultivationMult ?? 1)
     * (1 + clampedBonus / 100);
 
@@ -1675,7 +1701,7 @@ export function calculateDiscipleCombatPower(disciple: Disciple): number {
   const specialtyMult = getDiscipleSpecialty(disciple) === 'combat' ? 1.08 : 1;
 
   return Math.floor(
-    (basePower * (1 + totalBookBonus / 100 + combatExpBonus / 100) + equipmentBonus) * ambitionMult * specialtyMult,
+    (basePower * (1 + totalBookBonus / 100 + combatExpBonus / 100) + equipmentBonus) * ambitionMult * specialtyMult * (disciple.personality === 'aggressive' ? 1.05 : 1),
   );
 }
 
@@ -1743,7 +1769,7 @@ export function calculateDiscipleCombatPowerBreakdown(disciple: Disciple): Comba
   const ambitionMultiplier = getAmbitionEffects(disciple.ambition)?.combatMult ?? 1;
   // 专精加成：斗法专精 ×1.08
   const specialtyMultiplier = getDiscipleSpecialty(disciple) === 'combat' ? 1.08 : 1;
-  const total = Math.floor((basePower * (1 + bookBonusTotal / 100) + equipmentBonus) * ambitionMultiplier * specialtyMultiplier);
+  const total = Math.floor((basePower * (1 + bookBonusTotal / 100) + equipmentBonus) * ambitionMultiplier * specialtyMultiplier * (disciple.personality === 'aggressive' ? 1.05 : 1));
 
   return {
     realmBase: realmPower,
@@ -2149,6 +2175,7 @@ export interface DiscipleDepartureResult {
   departureList: { name: string; status: string; reason: 'death' | 'defect'; detail: string }[];
   /** 寿终弟子原始记录（供英灵祠收录；叛逃不记录） */
   fallenDisciples: Array<{
+    heirId?: string;
     heirName?: string;
     milestones?: Disciple['milestones'];
     id: string;
@@ -2186,7 +2213,8 @@ function findHeirId(decedent: Disciple, survivors: Disciple[]): string | null {
   const byName = (n: string | null | undefined): Disciple | undefined =>
     n ? survivors.find(d => d.name === n) : undefined;
   // 1) 亲传弟子：优先让明确的下一代接班
-  const apprentice = survivors.find(d => d.master === decedent.name);
+  const apprentices = survivors.filter(d => d.master === decedent.name);
+  const apprentice = apprentices.find(d => d.id === decedent.designatedHeirId) ?? apprentices[0];
   if (apprentice) return apprentice.id;
   // 2) 师傅
   const master = byName(decedent.master);
@@ -2305,7 +2333,8 @@ export function generateDiscipleRelationships(
     for (let j = i + 1; j < active.length; j++) {
       const a = active[i]; const b = active[j];
       if (a.friends.includes(b.name) || a.rival === b.name || a.daoPartner === b.name) continue;
-      if (random() > 0.03) continue;
+      const affinity = ((a.personality ? PERSONALITY_FRIEND_MULT[a.personality] : 1) + (b.personality ? PERSONALITY_FRIEND_MULT[b.personality] : 1)) / 2;
+      if (random() >= Math.min(1, chancePerPair * affinity)) continue;
       const realmGap = Math.abs(RealmOrder.indexOf(a.realm) - RealmOrder.indexOf(b.realm));
       if (realmGap <= 1 && random() < 0.5) {
         if (random() < 0.2 && !a.daoPartner && !b.daoPartner) {
@@ -2603,8 +2632,8 @@ export function generateChoiceEvent(
       choices: [
         { label: '全力开采', description: '投入灵石开辟新矿脉，长期收益可观。',
           effects: { spiritStoneChange: -200, reputationChange: 10, notificationText: '你投入200灵石开辟新矿脉，未来收益可期。' } },
-        { label: '暂缓开发', description: '当前资源紧张，先标记位置以后再说。',
-          effects: { notificationText: '你命人记录了灵脉位置，留待日后开发。' } },
+        { label: '放弃此次开采', description: '保留现有资源，让勘察弟子撤回山门。',
+          effects: { notificationText: '勘察弟子已归宗，此次开采结束。' } },
       ] },
     { id: 'disaster_aid', title: '灾民求助',
       description: '附近城镇遭遇妖灾，大量难民逃到山门前求助。弟子们等待你的决断。',
@@ -2914,31 +2943,10 @@ export function checkSectCollapse(
 /**
  * 师徒传承系统：师傅寿终时触发衣钵继承
  */
-export function processMasterInheritance(
-  master: Disciple, allDisciples: Disciple[],
-  createNotification: (type: 'info' | 'success' | 'warning' | 'danger', title: string, content: string, date: GameDate) => Notification,
-  date: GameDate, random: () => number = Math.random,
-): { notifications: Notification[]; updatedDisciples: Disciple[] } {
-  const notifications: Notification[] = [];
-  const updatedDisciples: Disciple[] = [];
-  const apprentices = allDisciples.filter(d => d.master === master.name);
-  if (apprentices.length === 0) return { notifications, updatedDisciples };
-  const apprentice = apprentices.reduce((best, d) => d.contributionPoints > best.contributionPoints ? d : best);
-  if (master.learnedTechnique && random() < 0.5) {
-    apprentice.learnedTechnique = master.learnedTechnique;
-    notifications.push(createNotification('success', '衣钵传承', `${apprentice.name}继承了师傅${master.name}的功法「${master.learnedTechnique.name}」。`, date));
-  }
-  if (master.equippedArtifact && random() < 0.4) {
-    apprentice.equippedArtifact = master.equippedArtifact;
-    notifications.push(createNotification('success', '衣钵传承', `${apprentice.name}继承了师傅${master.name}的法器。`, date));
-  }
-  const inheritedContribution = Math.floor(master.contributionPoints * 0.5);
-  if (inheritedContribution > 0) {
-    apprentice.contributionPoints += inheritedContribution;
-    notifications.push(createNotification('info', '衣钵传承', `${apprentice.name}继承了师傅${master.name}的 ${inheritedContribution} 点贡献。`, date));
-  }
-  updatedDisciples.push(apprentice);
-  return { notifications, updatedDisciples };
+function inheritTechnique(master: Disciple, apprentice: Disciple): string | undefined {
+  if (!master.learnedTechnique || Math.random() >= 0.5) return;
+  apprentice.learnedTechnique = master.learnedTechnique;
+  return master.learnedTechnique.name;
 }
 
 /**
@@ -3018,7 +3026,7 @@ export function processDiscipleDepartures(
     const defectProbMap: Record<DiscipleStatus, number> = {
       mortal: 0, servant: 0.12, outer: 0.08, inner: 0.05, core: 0.03, elder: 0.02,
     };
-    if (low >= 3 && Math.random() < (defectProbMap[d.status as DiscipleStatus] ?? 0.05)) {
+    if (low >= 3 && Math.random() < (defectProbMap[d.status as DiscipleStatus] ?? 0.05) * (d.personality ? PERSONALITY_DEFECTION_MULT[d.personality] : 1)) {
       result.defectedCount += 1;
       const income = STATUS_MONTHLY_INCOME_LS[d.status as DiscipleStatus] ?? 5;
       const takeout = Math.max(1, income) * randomInt(1, 3);
@@ -3072,19 +3080,22 @@ export function processDiscipleDepartures(
             const inheritedContribution = Math.max(1, Math.floor((dep.contributionPoints ?? 0) * 0.1));
             heir.contributionPoints = (heir.contributionPoints ?? 0) + inheritedContribution;
             heir.combatExperience = Math.max(heir.combatExperience ?? 0, Math.floor((dep.combatExperience ?? 0) / 2));
+            const technique = inheritTechnique(dep, heir);
+            const legacyText = `获得 ${inheritedContribution} 点宗门贡献${technique ? `，习得功法「${technique}」` : ''}。`;
+            result.notifications.push(createNotification('info', '衣钵传承', `${heir.name} 承继${dep.name}衣钵，${legacyText}`, date));
             heir.milestones = [{
               id: `inheritance-${dep.id}-${heir.id}`,
               date,
               type: 'event' as const,
               title: `承继${dep.name}衣钵`,
-              description: `接过师父留下的宗门职责与 ${inheritedContribution} 点贡献。`,
+              description: legacyText,
             }, ...(heir.milestones ?? [])].slice(0, 30);
             dep.milestones = [{
               id: `legacy-${dep.id}-${heir.id}`,
               date,
               type: 'death' as const,
               title: '衣钵相传',
-              description: `临终前将宗门职责交予弟子 ${heir.name}。`,
+              description: `由亲传弟子 ${heir.name} 承继衣钵。`,
             }, ...(dep.milestones ?? [])].slice(0, 30);
           }
         }
@@ -3143,6 +3154,7 @@ export function processDiscipleDepartures(
 
       // 英灵祠收录：记录寿终弟子的生前功绩（叛逃者不记录）
       result.fallenDisciples.push({
+        heirId: heir && heir.master === dep.name ? heir.id : undefined,
         heirName: heir && heir.master === dep.name ? heir.name : undefined,
         milestones: dep.milestones,
         id: dep.id,
@@ -3154,14 +3166,6 @@ export function processDiscipleDepartures(
         avatarSeed: dep.avatarSeed,
       });
 
-      // 师傅寿终时触发衣钵继承
-      const inheritanceResult = processMasterInheritance(dep, result.survivors, createNotification, date, Math.random);
-      result.notifications.push(...inheritanceResult.notifications);
-      // 更新继承人的状态
-      for (const updated of inheritanceResult.updatedDisciples) {
-        const idx = (result.survivors as any[]).findIndex((s: any) => s.id === updated.id);
-        if (idx >= 0) (result.survivors as any[])[idx] = updated;
-      }
     } else {
       const takeout = dep.__defectTakeout ?? 0;
       const detail = `因长期不满叛出山门，带走 ${takeout} 灵石`;

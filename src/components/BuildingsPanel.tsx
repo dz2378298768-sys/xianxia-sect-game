@@ -1206,7 +1206,7 @@ export const BuildingsPanel: React.FC = () => {
                               <SimpleAvatar seed={f.avatarSeed} size={20} status={f.status} realm={f.realm} name={f.name} />
                               <span className="text-[11px] text-sect-jade">{f.name}{f.heirName && ` · 传人 ${f.heirName}`}</span>
                               <Badge variant="default" size="sm">{DiscipleStatusNames[f.status]}</Badge>
-                              <span className="text-[10px] text-sect-jade/60">贡献 {f.contribution}</span>
+                              <span className="text-[10px] text-sect-jade/60">在册劳绩 {f.lifetimeWorkMerit ?? '未记录'} · 遗留贡献 {f.contribution}</span>
                               <span className="text-[10px] text-amber-200/80">{tierName(getSpiritMeritTier(f.contribution))}</span>
                               {dormant && <span className="text-[9px] text-red-300">休眠</span>}
                               <button
@@ -1240,7 +1240,7 @@ export const BuildingsPanel: React.FC = () => {
                               <span className="text-[11px] text-sect-jade">{f.name}{f.heirName && ` · 传人 ${f.heirName}`}</span>
                               <Badge variant="default" size="sm">{DiscipleStatusNames[f.status]}</Badge>
                               <span className="text-[10px] text-sect-jade/60">
-                                {getRealmDisplay({ realm: f.realm, realmStage: 'early' })} · 贡献 {f.contribution}
+                                {getRealmDisplay({ realm: f.realm, realmStage: 'early' })} · 在册劳绩 {f.lifetimeWorkMerit ?? '未记录'} · 遗留贡献 {f.contribution}
                               </span>
                               <Button
                                 variant="gold"

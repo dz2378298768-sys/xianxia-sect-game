@@ -60,11 +60,12 @@ function notifier(type: 'info' | 'success' | 'warning' | 'danger', title: string
 }
 
 describe('createChildDisciple — 血脉天赋继承', () => {
-  it('天赋取双亲均值（random=0.5 时无波动）', () => {
+  it('无波动时继承双亲均值，世家出身仅为根骨和灵韵各加五点', () => {
     const [a, b] = makeCouple();
     const child = createChildDisciple(a, b, gameDate, 'founding', () => 0.5);
-    expect(child.hiddenTalents.rootBone).toBe(70);
-    expect(child.hiddenTalents.spiritRhythm).toBe(70);
+    expect(child.hiddenTalents.rootBone).toBe(75);
+    expect(child.hiddenTalents.spiritRhythm).toBe(75);
+    expect(child.hiddenTalents.constitution).toBe(70);
     expect(child.hiddenTalents.daoFate).toBe(70);
   });
 
@@ -74,6 +75,15 @@ describe('createChildDisciple — 血脉天赋继承', () => {
     const pb = { ...b, hiddenTalents: { ...b.hiddenTalents, rootBone: 100 } };
     const child = createChildDisciple(pa as Disciple, pb as Disciple, gameDate, 'founding', () => 0.99);
     expect(child.hiddenTalents.rootBone).toBe(100);
+  });
+
+  it('世家天赋在两代婚配中仅对本人加一次', () => {
+    const [a, b] = makeCouple();
+    const daughter = createChildDisciple(a, b, gameDate, 'founding', () => 0.5);
+    const son = createChildDisciple(a, b, gameDate, 'founding', () => 0.5);
+    const grandchild = createChildDisciple(daughter, son, gameDate, 'founding', () => 0.5);
+    expect(grandchild.hiddenTalents.rootBone).toBe(75);
+    expect(grandchild.inheritedTalents?.rootBone).toBe(70);
   });
 
   it('新生儿为 0 岁、凡人境、继承姓氏与代数、记录父母', () => {
