@@ -47,3 +47,4 @@ release/
 # APK 构建临时归档目录（按需手动发布）
 release-apk/
 apk-output/
+/release-h5/
