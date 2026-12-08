@@ -48,3 +48,7 @@ release/
 release-apk/
 apk-output/
 /release-h5/
+
+# 本地打包中间产物
+/release-final/
+/release-v2/

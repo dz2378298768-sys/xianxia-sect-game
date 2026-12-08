@@ -32,7 +32,7 @@ npx cap copy android
 echo "[5/5] Gradle 打 release APK..."
 cd android
 # 用独立 Gradle，绕开 wrapper 的 Java 下载（Java 不读系统代理变量）
-APK_VERSION_CODE="${APK_VERSION_CODE:-65}"
+APK_VERSION_CODE="${APK_VERSION_CODE:-66}"
 gradle assembleRelease --no-daemon -PVERSION_CODE="$APK_VERSION_CODE" -PVERSION_NAME=1.9.18
 
 APK="$ROOT/android/app/build/outputs/apk/release/app-release.apk"
