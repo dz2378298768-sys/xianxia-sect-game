@@ -10,6 +10,8 @@ import {
 import type { SectHistoryEntry, SectSchool } from '@/types/game';
 import { BuildingTypeNames } from '@/types/building';
 import { computeDiscipleStipend } from '@/domain/balance';
+import { getSectDuties } from '@/domain/sectDuties';
+import { useUIStore } from '@/store/uiStore';
 
 const HISTORY_TYPE_STYLES: Record<SectHistoryEntry['type'], { icon: string; color: string }> = {
   building_upgrade: { icon: '▲', color: 'text-blue-400' },
@@ -37,6 +39,8 @@ export const OverviewPanel: React.FC = () => {
   } = useGameStore();
 
   const { canPromote, nextLevel } = canPromoteSect();
+  const setActivePanel = useUIStore(s => s.setActivePanel);
+  const setSelectedDiscipleId = useUIStore(s => s.setSelectedDiscipleId);
   const tradition = nextLevel ? getTraditionRequirement(nextLevel, useGameStore.getState()) : null;
   const nextLevelReq = nextLevel ? SectLevelRequirementsMap[nextLevel] : null;
 
@@ -50,6 +54,16 @@ export const OverviewPanel: React.FC = () => {
   const repGap = nextLevelReq ? Math.max(0, nextLevelReq.reputation - reputation) : 0;
   const repAtCap = reputation >= reputationCap;
   const activeBuildings = buildings.filter(b => b.status === 'active').length;
+  const lastNetIncome = useGameStore.getState().spiritStoneHistory.at(-1)?.netIncome ?? null;
+  const duties = getSectDuties({
+    spiritStones,
+    disciples,
+    buildings,
+    pendingEncounters: useGameStore.getState().pendingEncounters,
+    canPromote,
+    nextLevelName: nextLevel ? SectLevelNames[nextLevel] : undefined,
+    lastNetIncome,
+  });
 
   const servantCount = disciples.filter(d => d.status === 'servant').length;
   const outerCount = disciples.filter(d => d.status === 'outer').length;
@@ -127,6 +141,38 @@ export const OverviewPanel: React.FC = () => {
     <div className="panel-sheet">
       <div className="overview-grid">
         <div className="overview-col">
+          <section className="panel-section">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="panel-section-title mb-0">本月宗门要务</h3>
+              <span className="text-[10px] text-[var(--ink-400)]">{duties.length ? `${duties.length} 项待关注` : '暂无紧急事项'}</span>
+            </div>
+            {duties.length === 0 ? (
+              <p className="text-xs text-[var(--ink-400)] leading-relaxed">宗门暂时运转平稳。可以安排弟子、推进建筑，或主动前往世界寻找机会。</p>
+            ) : (
+              <div className="space-y-2">
+                {duties.map(duty => {
+                  const tone = duty.kind === 'risk' ? 'border-red-500/30 bg-red-500/5' : duty.kind === 'opportunity' ? 'border-amber-500/30 bg-amber-500/5' : 'border-sky-500/30 bg-sky-500/5';
+                  return (
+                    <button
+                      key={duty.id}
+                      className={`w-full text-left p-2.5 border rounded transition-colors hover:bg-white/5 ${tone}`}
+                      onClick={() => {
+                        if (!duty.target) return;
+                        setActivePanel(duty.target.panel);
+                        if (duty.target.discipleId) setSelectedDiscipleId(duty.target.discipleId);
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs text-[var(--gold-200)]">{duty.title}</span>
+                        {duty.actionLabel && <span className="text-[10px] text-[var(--jade-light)]">{duty.actionLabel} →</span>}
+                      </div>
+                      <p className="text-[10px] text-[var(--ink-300)] leading-relaxed mt-1">{duty.reason}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
           <div className="overview-col-title">宗门状态</div>
       {/* 宗门等级 */}
       <section className="panel-section">

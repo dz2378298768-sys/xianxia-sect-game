@@ -1,0 +1,136 @@
+import type { PanelType } from '@/store/uiStore';
+
+export type SectDutyKind = 'risk' | 'opportunity' | 'disciple';
+
+export interface SectDuty {
+  id: string;
+  kind: SectDutyKind;
+  priority: number;
+  title: string;
+  reason: string;
+  actionLabel?: string;
+  target?: { panel: PanelType; discipleId?: string };
+}
+
+export interface SectDutyDisciple {
+  id: string;
+  name: string;
+  realmProgress: number;
+  realm: string;
+  satisfaction: number;
+  age: number;
+  maxAge: number;
+  assignedBuilding: string | null;
+  managingBuilding: string | null;
+}
+
+export interface SectDutyState {
+  spiritStones: number;
+  disciples: SectDutyDisciple[];
+  buildings: { id: string; status: string; assignedDisciples: string[] }[];
+  pendingEncounters: unknown[];
+  canPromote: boolean;
+  nextLevelName?: string;
+  lastNetIncome: number | null;
+}
+
+/**
+ * 从权威状态推导当下最值得处理的三件事。只生成建议，不产生任何副作用。
+ */
+export function getSectDuties(state: SectDutyState): SectDuty[] {
+  const duties: SectDuty[] = [];
+
+  if (state.spiritStones < 0 || (state.lastNetIncome !== null && state.lastNetIncome < 0 && state.spiritStones < 100)) {
+    duties.push({
+      id: 'risk-spirit-stones',
+      kind: 'risk',
+      priority: 100,
+      title: '灵石正在告急',
+      reason: state.spiritStones < 0 ? '宗门已经入不敷出，继续推进可能触发停摆。' : '按当前月净收益，灵石储备很快会见底。',
+      actionLabel: '查看经济',
+      target: { panel: 'affairs' },
+    });
+  }
+
+  const lowSatisfaction = state.disciples.find(d => d.satisfaction < 40);
+  if (lowSatisfaction) {
+    duties.push({
+      id: `risk-satisfaction-${lowSatisfaction.id}`,
+      kind: 'risk',
+      priority: 90,
+      title: `${lowSatisfaction.name} 心境不稳`,
+      reason: `满意度仅 ${Math.floor(lowSatisfaction.satisfaction)}，继续忽视可能影响修炼与留宗。`,
+      actionLabel: '查看弟子',
+      target: { panel: 'disciples', discipleId: lowSatisfaction.id },
+    });
+  }
+
+  const agingDisciple = state.disciples
+    .filter(d => d.maxAge > 0 && d.maxAge - d.age <= 3)
+    .sort((a, b) => (a.maxAge - a.age) - (b.maxAge - b.age))[0];
+  if (agingDisciple) {
+    duties.push({
+      id: `disciple-lifespan-${agingDisciple.id}`,
+      kind: 'disciple',
+      priority: 85,
+      title: `${agingDisciple.name} 寿元将尽`,
+      reason: `预计剩余寿元不足三年，适合安排传承、交接或最后一次重要行动。`,
+      actionLabel: '查看弟子',
+      target: { panel: 'disciples', discipleId: agingDisciple.id },
+    });
+  }
+
+  const nearBreakthrough = state.disciples
+    .filter(d => d.realmProgress >= 85 && d.realmProgress < 100)
+    .sort((a, b) => b.realmProgress - a.realmProgress)[0];
+  if (nearBreakthrough) {
+    duties.push({
+      id: `disciple-breakthrough-${nearBreakthrough.id}`,
+      kind: 'disciple',
+      priority: 80,
+      title: `${nearBreakthrough.name} 接近突破`,
+      reason: `当前境界进度 ${Math.floor(nearBreakthrough.realmProgress)}%，可以检查修炼岗位、功法与风险。`,
+      actionLabel: '查看弟子',
+      target: { panel: 'disciples', discipleId: nearBreakthrough.id },
+    });
+  }
+
+  if (state.pendingEncounters.length > 0) {
+    duties.push({
+      id: 'opportunity-exploration-encounter',
+      kind: 'opportunity',
+      priority: 95,
+      title: '探索遭遇等待决断',
+      reason: '探索队伍已经带回现场选择，继续推进时间前应先处理它。',
+      actionLabel: '前往探索',
+      target: { panel: 'world' },
+    });
+  }
+
+  if (state.canPromote && state.nextLevelName) {
+    duties.push({
+      id: 'opportunity-sect-promotion',
+      kind: 'opportunity',
+      priority: 75,
+      title: `宗门晋升条件已达成`,
+      reason: `晋升后将进入「${state.nextLevelName}」，解锁新的建筑与宗门行动。`,
+      actionLabel: '查看宗务',
+      target: { panel: 'affairs' },
+    });
+  }
+
+  const idleBuilding = state.buildings.find(b => b.status === 'active' && b.assignedDisciples.length === 0);
+  if (idleBuilding) {
+    duties.push({
+      id: `opportunity-idle-building-${idleBuilding.id}`,
+      kind: 'opportunity',
+      priority: 60,
+      title: '有建筑尚未安排弟子',
+      reason: '空置的生产或修炼建筑不会发挥完整效果。',
+      actionLabel: '前往分配',
+      target: { panel: 'buildings' },
+    });
+  }
+
+  return duties.sort((a, b) => b.priority - a.priority).slice(0, 3);
+}
