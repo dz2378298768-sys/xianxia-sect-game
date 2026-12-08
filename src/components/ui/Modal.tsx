@@ -15,6 +15,9 @@ interface ModalProps {
   className?: string;
   /** 内容区去掉内边距，供自带通栏吸顶头的内容使用（如弟子详情） */
   flush?: boolean;
+  /** 固定弹窗高度（85vh），内容在内部滚动。用于带标签页的详情：避免切标签时
+      内容高度变化导致弹窗被撑大/缩小，居中布局下整体上下跳动。 */
+  fillHeight?: boolean;
 }
 
 export const Modal: React.FC<ModalProps> = ({
@@ -26,6 +29,7 @@ export const Modal: React.FC<ModalProps> = ({
   size = 'md',
   className,
   flush = false,
+  fillHeight = false,
 }) => {
   // 所有模态弹窗在打开期间统一暂停游戏时间
   const modalId = useId();
@@ -67,6 +71,7 @@ export const Modal: React.FC<ModalProps> = ({
           sizeClasses[size],
           'animate-modal-fade-in',
           'modal-body',
+          fillHeight && 'modal-fill-height',
           className
         )}
       >

@@ -678,6 +678,7 @@ export const DisciplesPanel: React.FC = () => {
         title="弟子详情"
         size="lg"
         flush
+        fillHeight
       >
         {selectedDisciple && (() => {
           const promoteInfo = canPromoteDisciple(selectedDisciple.id);

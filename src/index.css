@@ -1596,6 +1596,16 @@ button[class*="btn-"], [class*="Button"] {
 /* 通栏弹窗内容区无内边距，避免吸顶头相对视口错位 */
 .modal-content.modal-content-flush { padding: 0 !important; }
 
+/* 固定高度弹窗（带标签页的详情）：高度恒定，切标签时内容在内部滚动，
+   弹窗本身不随内容多少伸缩，避免居中布局下整体上下跳动。
+   max-height 仍保留为兜底，dvh 兼容不支持的浏览器回落到 85vh。 */
+.modal-body.modal-fill-height {
+  height: 85vh;
+  height: 85dvh;
+  max-height: 85vh;
+  max-height: 85dvh;
+}
+
 /* Badge 适配 */
 .badge, [class*="Badge"] {
   border-radius: 4px !important;
