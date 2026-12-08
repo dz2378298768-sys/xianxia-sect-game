@@ -1588,9 +1588,13 @@ button[class*="btn-"], [class*="Button"] {
   box-shadow: none !important;
 }
 
-/* 弹窗内通栏内容（弟子详情吸顶头）：抵消 .modal-content 默认 16px 内边距；
-   横屏紧凑模式下由媒体查询改成与 6px/4px 内边距匹配的值，避免横向溢出 */
-.detail-bleed { margin: -16px -16px 0; }
+/* 弹窗内通栏内容（弟子详情吸顶头）：
+   负边距会随媒体查询里的 padding 变化而错位，导致吸顶头被裁、标签栏上下跳。
+   统一交回 padding 控制：通栏容器自己贴边，内容区由内部各 Section 自己留白。 */
+.detail-bleed { margin: 0; }
+
+/* 通栏弹窗内容区无内边距，避免吸顶头相对视口错位 */
+.modal-content.modal-content-flush { padding: 0 !important; }
 
 /* Badge 适配 */
 .badge, [class*="Badge"] {

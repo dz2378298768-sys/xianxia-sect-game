@@ -1,4 +1,5 @@
-import React, { useId } from 'react';
+import React, { useEffect, useId } from 'react';
+import { createPortal } from 'react-dom';
 import { cn } from '@/lib/utils';
 import { X } from 'lucide-react';
 import { useModalPause } from '@/hooks/useModalPause';
@@ -12,6 +13,8 @@ interface ModalProps {
   footer?: React.ReactNode;
   size?: 'sm' | 'md' | 'lg' | 'xl';
   className?: string;
+  /** 内容区去掉内边距，供自带通栏吸顶头的内容使用（如弟子详情） */
+  flush?: boolean;
 }
 
 export const Modal: React.FC<ModalProps> = ({
@@ -22,10 +25,23 @@ export const Modal: React.FC<ModalProps> = ({
   footer,
   size = 'md',
   className,
+  flush = false,
 }) => {
   // 所有模态弹窗在打开期间统一暂停游戏时间
   const modalId = useId();
   useModalPause(modalId, isOpen);
+
+  // ESC 关闭：弹窗可能被嵌套在有 backdrop-filter 的面板里，键盘退出是最稳的兜底
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
   
@@ -36,7 +52,10 @@ export const Modal: React.FC<ModalProps> = ({
     xl: 'max-w-4xl',
   };
   
-  return (
+  // 用 Portal 挂到 document.body：弹窗常被嵌在带 backdrop-filter / transform 的
+  // 底部浮层里，这些属性会创建 containing block，让 fixed 定位相对面板而非视口，
+  // 结果是弹窗跑出屏幕、关闭按钮点不到。挂到 body 可彻底脱离这一层。
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 modal-overlay">
       <div
         className="absolute inset-0 bg-black/60 backdrop-blur-sm"
@@ -63,7 +82,7 @@ export const Modal: React.FC<ModalProps> = ({
             </button>
           </div>
         )}
-        <div className="p-4 overflow-y-auto modal-content flex-1 min-h-0">
+        <div className={cn('overflow-y-auto modal-content flex-1 min-h-0', flush ? 'modal-content-flush' : 'p-4')}>
           {children}
         </div>
         {footer && (
@@ -72,6 +91,7 @@ export const Modal: React.FC<ModalProps> = ({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

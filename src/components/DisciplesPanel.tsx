@@ -677,6 +677,7 @@ export const DisciplesPanel: React.FC = () => {
         onClose={() => { setSelectedDiscipleId(null); setKickConfirm(false); setWishMsg(null); }}
         title="弟子详情"
         size="lg"
+        flush
       >
         {selectedDisciple && (() => {
           const promoteInfo = canPromoteDisciple(selectedDisciple.id);
@@ -951,7 +952,7 @@ export const DisciplesPanel: React.FC = () => {
               </div>
 
               {/* ===== Tab 内容（单列，375px 不横向溢出） ===== */}
-              <div className="space-y-2.5 px-3 pt-2.5 pb-3">
+              <div className="space-y-2.5 px-4 pt-2.5 pb-4">
                 {/* ---------- 概览 ---------- */}
                 {detailTab === 'overview' && (
                   <>
@@ -969,7 +970,7 @@ export const DisciplesPanel: React.FC = () => {
                           value={selectedSpecialty ? SpecialtyNames[selectedSpecialty] : '无'}
                         />
                         <DetailChip icon={<Building2 />} label="堂口" value={assignedBuildingName ?? '未分配'} />
-                        <span>在册劳绩 {selectedDisciple.lifetimeWorkMerit ?? 0}</span>
+                        <DetailChip icon={<ScrollText />} label="在册劳绩" value={selectedDisciple.lifetimeWorkMerit ?? 0} />
                         {disciples.some(d => d.master === selectedDisciple.name) && <label>指定传人 <select value={selectedDisciple.designatedHeirId ?? ''} onChange={e => { const id = e.target.value; useGameStore.setState(s => ({ disciples: s.disciples.map(d => d.id === selectedDisciple.id ? { ...d, designatedHeirId: id || undefined } : d) })); }}><option value="">自动（在宗亲传名单首位）</option>{disciples.filter(d => d.master === selectedDisciple.name).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select> · 传人学成师父已掌握的秘籍，即完成生前传艺。</label>}
                         <DetailChip icon={<User />} label="师傅" value={selectedDisciple.master || '无师承'} />
                         <DetailChip
