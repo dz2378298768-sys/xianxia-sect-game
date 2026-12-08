@@ -2176,17 +2176,20 @@ function makeDepartureHistory(
 }
 
 /**
- * 寻找继承候选人（优先级：师傅→道侣→同门好友→无继承人）
+ * 寻找继承候选人（优先级：亲传弟子→师傅→道侣→同门好友→无继承人）
  * 注意：师傅/好友/道侣现在用的是「名字」字段，通过 name 反查弟子 id；
  *       这与当前 Disciple 类型定义一致（master: string|null, friends: string[]）。
  */
 function findHeirId(decedent: Disciple, survivors: Disciple[]): string | null {
   const byName = (n: string | null | undefined): Disciple | undefined =>
     n ? survivors.find(d => d.name === n) : undefined;
-  // 1) 师傅
+  // 1) 亲传弟子：优先让明确的下一代接班
+  const apprentice = survivors.find(d => d.master === decedent.name);
+  if (apprentice) return apprentice.id;
+  // 2) 师傅
   const master = byName(decedent.master);
   if (master) return master.id;
-  // 2) 同门好友（取第一个能找到的）
+  // 3) 同门好友（取第一个能找到的）
   for (const fn of decedent.friends || []) {
     const f = byName(fn);
     if (f) return f.id;
@@ -3063,6 +3066,24 @@ export function processDiscipleDepartures(
         if (idx >= 0) {
           living[idx] = { ...living[idx] };
           heir = living[idx];
+          if (heir.master === dep.name) {
+            const inheritedContribution = Math.max(1, Math.floor((dep.contributionPoints ?? 0) * 0.1));
+            heir.contributionPoints = Math.min(9999, (heir.contributionPoints ?? 0) + inheritedContribution);
+            heir.milestones = [{
+              id: `inheritance-${dep.id}-${heir.id}`,
+              date,
+              type: 'event' as const,
+              title: `承继${dep.name}衣钵`,
+              description: `接过师父留下的宗门职责与 ${inheritedContribution} 点贡献。`,
+            }, ...(heir.milestones ?? [])].slice(0, 30);
+            dep.milestones = [{
+              id: `legacy-${dep.id}-${heir.id}`,
+              date,
+              type: 'death' as const,
+              title: '衣钵相传',
+              description: `临终前将宗门职责交予弟子 ${heir.name}。`,
+            }, ...(dep.milestones ?? [])].slice(0, 30);
+          }
         }
       }
     }
