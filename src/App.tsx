@@ -1,4 +1,7 @@
-import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
+// 使用 HashRouter：Electron 以 file:// 加载 asar 内 index.html 时，
+// BrowserRouter 读到的 pathname 是磁盘路径而非 "/"，会匹配不到路由导致白屏。
+// HashRouter 在 file:// / http:// / Capacitor 下都能稳定工作。
+import { HashRouter as Router, Routes, Route } from "react-router-dom";
 import Game from "@/pages/Game";
 import { GlobalFeedback } from "@/components/GlobalFeedback";
 
