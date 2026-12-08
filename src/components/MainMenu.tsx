@@ -460,7 +460,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onStartNew, onContinue }) =>
               </div>
               <h3 className="font-display text-lg text-sect-gold mb-1">开辟新宗</h3>
               <p className="text-sect-jade/60 text-xs">
-                将占据第 {newSlotIndex + 1} 号存档位
+                进入游戏后，打开菜单中的「保存 / 读取」，选择存档位保存。
               </p>
             </div>
             <div className="mb-4">
