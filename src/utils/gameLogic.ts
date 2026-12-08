@@ -760,6 +760,7 @@ export function createInitialDisciple(status: DiscipleStatus = 'servant', realm:
     assignedBuilding: status === 'servant' ? 'servant_hall' : null,
     managingBuilding: null,
     joinDate: { year: 1, month: 1 },
+    milestones: [{ id: `joined-${generateId()}`, date: { year: 1, month: 1 }, type: 'joined', title: '拜入宗门', description: '正式成为宗门一员。' }],
     breakthroughAttempts: 0,
     breakthroughBonus: 0,
     isBreakingThrough: false,

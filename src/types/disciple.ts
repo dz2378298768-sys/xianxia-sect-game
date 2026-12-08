@@ -366,6 +366,16 @@ export interface DiscipleTournamentRecord {
   rewards: string[];               // 获得的奖励描述
 }
 
+export type DiscipleMilestoneType = 'joined' | 'promotion' | 'breakthrough' | 'exploration' | 'tournament' | 'event' | 'death' | 'ascension';
+
+export interface DiscipleMilestone {
+  id: string;
+  date: { year: number; month: number };
+  type: DiscipleMilestoneType;
+  title: string;
+  description: string;
+}
+
 export interface Disciple {
   id: string;
   name: string;
@@ -415,6 +425,7 @@ export interface Disciple {
   // 弟子背包：个人持有的丹药/法器/符箓/灵兽
   backpack?: DiscipleBackpackItem[];
   // 人物经历
+  milestones?: DiscipleMilestone[]; // 关键节点，旧存档缺省为空
   master: string | null;        // 师傅名称
   friends: string[];            // 好友名称列表
   daoPartner: string | null;    // 道侣名称（新增）

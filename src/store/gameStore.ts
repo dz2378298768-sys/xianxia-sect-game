@@ -625,7 +625,8 @@ const createInitialState = () => {
     },
     otherSects,
     trials: [],
-    autoTrialEnabled: true,
+    // 自动化是理解系统后的高级便利功能，新档默认由玩家主动派遣
+    autoTrialEnabled: false,
     encourageDaoPartners: true,
     followedDiscipleIds: [],
     wishes: [],
@@ -646,8 +647,8 @@ const createInitialState = () => {
     unlockedExplorationRegions: ['outer'],
     explorationMapFragments: 0,
     hasCompleteMap: false,
-    // 自动探索默认全开：解锁的四个区域都交由系统派遣
-    autoExploreRegions: { outer: true, forest: true, ruins: true, secret: true },
+    // 自动探索由玩家明确开启，避免系统在新档中替玩家派遣弟子
+    autoExploreRegions: { outer: false, forest: false, ruins: false, secret: false },
     sectCollapsed: false,
     sectCollapseReason: '',
     priceMultipliers: {},
@@ -2196,6 +2197,7 @@ export const useGameStore = create<GameState>()(
                 realm: result.newRealm,
                 realmStage: result.newStage,
                 realmProgress: result.newProgress,
+                milestones: [{ id: `breakthrough-${d2.id}-${year}-${month}-${result.newRealm}-${result.newStage}`, date: currentDate, type: 'breakthrough' as const, title: `突破至${getRealmDisplay({ realm: result.newRealm, realmStage: result.newStage })}`, description: `${d2.name} 修为精进，成功突破。` }, ...(d2.milestones ?? [])].slice(0, 30),
                 cultivationSpeed: recomputeCultivationSpeed(breakthroughed),
                 maxAge: realmChanged ? recomputeLifespan(breakthroughed) : d2.maxAge,
                 // 丹药延寿效果：首次服用有效
@@ -7210,7 +7212,7 @@ export const useGameStore = create<GameState>()(
         set(state => ({
           disciples: state.disciples.map(x =>
             x.id === discipleId
-              ? { ...x, status: nextStatus, contributionPoints: newBalance, assignedBuilding: newAssignedBuilding }
+              ? { ...x, status: nextStatus, contributionPoints: newBalance, assignedBuilding: newAssignedBuilding, milestones: [{ id: `promotion-${x.id}-${st.year}-${st.month}-${nextStatus}`, date: currentDate, type: 'promotion' as const, title: `晋升为${DiscipleStatusNames[nextStatus]}`, description: `${x.name} 凭贡献晋升身份。` }, ...(x.milestones ?? [])].slice(0, 30) }
               : x
           ),
           buildings: newBuildings,
@@ -7230,11 +7232,15 @@ export const useGameStore = create<GameState>()(
     }),
     {
       name: 'sect-game-save',
-      version: 19,
+      version: 20,
       migrate: (persistedState: any, version) => {
         if (!persistedState) return persistedState;
         const state = persistedState as GameState;
         if (version < 19) Object.assign(state, restoreAscension(state));
+        // v20: 关键人物履历；保留玩家已显式配置的探索/试炼自动化偏好
+        if (state.disciples) state.disciples = state.disciples.map((d: any) => ({ ...d, milestones: d.milestones ?? [] }));
+        if (!state.autoExploreRegions) state.autoExploreRegions = { outer: false, forest: false, ruins: false, secret: false };
+        if (state.autoTrialEnabled === undefined) state.autoTrialEnabled = false;
         // v18: 历届大比记录
         if (!state.tournamentHistory) state.tournamentHistory = [];
         // v17: 建筑变故/天灾的临时产出与修炼效果

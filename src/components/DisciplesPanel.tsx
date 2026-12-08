@@ -1631,6 +1631,21 @@ export const DisciplesPanel: React.FC = () => {
                       </div>
                     </Section>
 
+                    <Section title="修行履历" icon={<History size={14} />}>
+                      {(selectedDisciple.milestones ?? []).length === 0 ? (
+                        <p className="text-[11px] italic text-sect-jade/50">这名弟子的履历尚未留下关键节点。</p>
+                      ) : (
+                        <div className="space-y-1.5">
+                          {(selectedDisciple.milestones ?? []).slice(0, 12).map(m => (
+                            <div key={m.id} className="flex gap-2 border-l border-sect-gold/25 pl-2">
+                              <span className="shrink-0 text-[10px] text-sect-gold/60">第{m.date.year}年{m.date.month}月</span>
+                              <span className="min-w-0 text-[11px] text-sect-jade/80"><b className="text-sect-gold/90">{m.title}</b><br />{m.description}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </Section>
+
                     <Section title="人物事件" icon={<History size={14} />}>
                       {(() => {
                         // 合并贡献流水 + 大比历史，按时间倒序构建事件时间线
