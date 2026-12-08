@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>宗门录 · 双版本测试台</title>
+<style>
+  :root {
+    --ink-900: #0d1117;
+    --ink-800: #121926;
+    --ink-700: #1a2333;
+    --ink-500: #4a5568;
+    --gold-400: #b8903f;
+    --gold-300: #d4a857;
+    --gold-200: #e8d3a0;
+    --jade: #7fc9a8;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--ink-900);
+    color: var(--gold-200);
+    font-family: 'LXGW WenKai', 'Noto Serif SC', serif;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .toolbar {
+    flex: 0 0 auto;
+    padding: 10px 14px;
+    background: linear-gradient(180deg, #151d2c, #0f1622);
+    border-bottom: 1px solid rgba(212,168,87,.22);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+  }
+  .brand { display: flex; align-items: baseline; gap: 8px; margin-right: 6px; }
+  .brand b { font-size: 16px; color: var(--gold-300); letter-spacing: .12em; font-weight: 600; }
+  .brand span { font-size: 11px; color: rgba(232,211,160,.5); letter-spacing: .08em; }
+  .group { display: flex; align-items: center; gap: 6px; }
+  .group-label { font-size: 11px; color: rgba(232,211,160,.45); margin-right: 2px; white-space: nowrap; }
+  button {
+    font-family: inherit;
+    font-size: 12px;
+    color: var(--gold-200);
+    background: rgba(212,168,87,.08);
+    border: 1px solid rgba(212,168,87,.28);
+    border-radius: 5px;
+    padding: 6px 11px;
+    cursor: pointer;
+    transition: .15s;
+    white-space: nowrap;
+  }
+  button:hover { background: rgba(212,168,87,.18); border-color: var(--gold-300); }
+  button.active { background: rgba(212,168,87,.28); border-color: var(--gold-300); color: #fff5dc; }
+  button.ghost { background: transparent; border-color: rgba(232,211,160,.16); color: rgba(232,211,160,.7); }
+  button.warn { border-color: rgba(200,80,70,.4); color: #e79b92; background: rgba(200,80,70,.08); }
+  button.warn:hover { background: rgba(200,80,70,.2); }
+  input[type="number"] {
+    width: 62px; font-family: inherit; font-size: 12px;
+    background: rgba(0,0,0,.35); color: var(--gold-200);
+    border: 1px solid rgba(212,168,87,.25); border-radius: 4px; padding: 5px 6px;
+  }
+  select {
+    font-family: inherit; font-size: 12px;
+    background: rgba(0,0,0,.35); color: var(--gold-200);
+    border: 1px solid rgba(212,168,87,.25); border-radius: 4px; padding: 5px 6px;
+  }
+  .status {
+    flex: 0 0 auto;
+    padding: 5px 16px;
+    font-size: 11px;
+    color: rgba(232,211,160,.55);
+    background: #0b1019;
+    border-bottom: 1px solid rgba(212,168,87,.12);
+    display: flex;
+    gap: 18px;
+    flex-wrap: wrap;
+  }
+  .status b { color: var(--jade); font-weight: 500; }
+  .stage {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 18px;
+    background:
+      radial-gradient(ellipse at 50% -10%, rgba(212,168,87,.08), transparent 60%),
+      repeating-linear-gradient(0deg, transparent 0 39px, rgba(255,255,255,.015) 39px 40px),
+      repeating-linear-gradient(90deg, transparent 0 39px, rgba(255,255,255,.015) 39px 40px);
+  }
+  .slot { flex: 0 0 auto; }
+  .device {
+    transform-origin: top center;
+    background: #05070b;
+    box-shadow: 0 18px 60px rgba(0,0,0,.65), 0 0 0 1px rgba(212,168,87,.18);
+  }
+  .device.desktop { border-radius: 8px; padding: 26px 6px 6px; position: relative; }
+  .device.phone { border-radius: 30px; padding: 30px 7px; position: relative; }
+  .titlebar {
+    position: absolute; top: 0; left: 0; right: 0; height: 26px;
+    background: linear-gradient(180deg, #202b3d, #161e2d);
+    border-radius: 8px 8px 0 0;
+    display: flex; align-items: center; padding: 0 10px; gap: 6px;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .dot.r { background: #c9564c; } .dot.y { background: #c9a24c; } .dot.g { background: #5ea878; }
+  .titlebar span { margin-left: 8px; font-size: 10px; color: rgba(232,211,160,.4); }
+  .notch {
+    position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+    width: 84px; height: 16px; border-radius: 10px; background: #05070b;
+  }
+  .homebar {
+    position: absolute; bottom: 9px; left: 50%; transform: translateX(-50%);
+    width: 90px; height: 4px; border-radius: 3px; background: rgba(255,255,255,.28);
+  }
+  iframe { display: block; border: 0; background: var(--ink-900); }
+  .device.phone iframe { border-radius: 18px; }
+  .hint {
+    position: fixed; right: 16px; bottom: 12px; z-index: 5;
+    font-size: 10.5px; color: rgba(232,211,160,.35);
+    background: rgba(8,11,18,.75); padding: 5px 10px; border-radius: 4px;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+  <div class="toolbar">
+    <div class="brand"><b>宗门录</b><span>双版本测试台</span></div>
+
+    <div class="group">
+      <span class="group-label">设备</span>
+      <button data-preset="pc1440">电脑 1440×900</button>
+      <button data-preset="pc1280">电脑 1280×720</button>
+      <button data-preset="mobile">手机竖屏 390×844</button>
+      <button data-preset="landscape">手机横屏 844×390</button>
+      <button data-preset="pad">平板 820×1180</button>
+    </div>
+
+    <div class="group">
+      <span class="group-label">自定义</span>
+      <input type="number" id="cw" min="240" max="2560" value="390" />
+      <span style="color:rgba(232,211,160,.4)">×</span>
+      <input type="number" id="ch" min="240" max="2560" value="844" />
+      <button id="applySize">应用</button>
+    </div>
+
+    <div class="group">
+      <span class="group-label">缩放</span>
+      <select id="zoom">
+        <option value="fit">适应窗口</option>
+        <option value="1">100%</option>
+        <option value="0.75">75%</option>
+        <option value="0.5">50%</option>
+      </select>
+    </div>
+
+    <div class="group">
+      <button id="rotate" class="ghost" title="交换宽高">旋转</button>
+      <button id="reload" class="ghost">刷新游戏</button>
+      <button id="newwin" class="ghost">独立窗口</button>
+      <button id="clearSave" class="warn">清空存档</button>
+    </div>
+  </div>
+
+  <div class="status">
+    <span>逻辑分辨率 <b id="sSize">390 × 844</b></span>
+    <span>游戏布局 <b id="sLayout">竖屏 · 紧凑</b></span>
+    <span>显示缩放 <b id="sZoom">—</b></span>
+    <span id="sTip">存档与游戏同源共用，切换设备不会丢失进度</span>
+  </div>
+
+  <div class="stage" id="stage">
+    <div class="slot" id="slot">
+      <div class="device phone" id="device">
+        <div class="notch" id="notch"></div>
+        <div class="titlebar" id="titlebar" style="display:none">
+          <i class="dot r"></i><i class="dot y"></i><i class="dot g"></i><span>宗门录 · 修仙宗门管理</span>
+        </div>
+        <iframe id="game" src="./" title="宗门录游戏"></iframe>
+        <div class="homebar" id="homebar"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="hint">小提示：在测试台内正常游玩即可，进度会写进浏览器存档</div>
+
+<script>
+  const PRESETS = {
+    pc1440:   { w: 1440, h: 900,  kind: 'desktop' },
+    pc1280:   { w: 1280, h: 720,  kind: 'desktop' },
+    mobile:   { w: 390,  h: 844,  kind: 'phone' },
+    landscape:{ w: 844,  h: 390,  kind: 'phone' },
+    pad:      { w: 820,  h: 1180, kind: 'phone' },
+  };
+
+  const $ = id => document.getElementById(id);
+  const game = $('game'), device = $('device'), slot = $('slot'), stage = $('stage');
+  let W = 390, H = 844, KIND = 'phone', ZOOM = 'fit';
+
+  function describeLayout(w, h) {
+    const minDim = Math.min(w, h);
+    const isMobile = minDim <= 600 || w <= 768;
+    const isPortrait = h > w;
+    const isCompact = w <= 1024 || minDim <= 600 || isMobile;
+    if (isPortrait) return '竖屏首页 + 底部浮层';
+    if (isCompact) return '横屏紧凑 + 右侧抽屉';
+    return '电脑版 + 右侧抽屉';
+  }
+
+  function layout() {
+    game.style.width = W + 'px';
+    game.style.height = H + 'px';
+
+    const chromeV = KIND === 'phone' ? 48 : 32;
+    const chromeH = KIND === 'phone' ? 14 : 6;
+    const naturalW = W + chromeH;
+    const naturalH = H + chromeV;
+
+    let scale = 1;
+    if (ZOOM === 'fit') {
+      const availW = stage.clientWidth - 36;
+      const availH = stage.clientHeight - 36;
+      scale = Math.min(1, availW / naturalW, availH / naturalH);
+    } else {
+      scale = parseFloat(ZOOM);
+    }
+    scale = Math.max(0.15, scale);
+
+    device.style.transform = `scale(${scale})`;
+    slot.style.width = (naturalW * scale) + 'px';
+    slot.style.height = (naturalH * scale) + 'px';
+
+    $('sSize').textContent = `${W} × ${H}`;
+    $('sLayout').textContent = describeLayout(W, H);
+    $('sZoom').textContent = Math.round(scale * 100) + '%';
+    $('cw').value = W;
+    $('ch').value = H;
+  }
+
+  function setSize(w, h, kind) {
+    W = Math.max(240, Math.min(2560, Math.round(w)));
+    H = Math.max(240, Math.min(2560, Math.round(h)));
+    KIND = kind || (H > W ? 'phone' : 'desktop');
+    device.className = 'device ' + (KIND === 'phone' ? 'phone' : 'desktop');
+    $('notch').style.display = KIND === 'phone' ? '' : 'none';
+    $('homebar').style.display = KIND === 'phone' ? '' : 'none';
+    $('titlebar').style.display = KIND === 'desktop' ? '' : 'none';
+    document.querySelectorAll('[data-preset]').forEach(b => b.classList.remove('active'));
+    layout();
+  }
+
+  document.querySelectorAll('[data-preset]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const p = PRESETS[btn.dataset.preset];
+      setSize(p.w, p.h, p.kind);
+      document.querySelectorAll('[data-preset]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    });
+  });
+
+  $('applySize').addEventListener('click', () => {
+    document.querySelectorAll('[data-preset]').forEach(b => b.classList.remove('active'));
+    setSize(+$('cw').value, +$('ch').value);
+  });
+  $('rotate').addEventListener('click', () => {
+    document.querySelectorAll('[data-preset]').forEach(b => b.classList.remove('active'));
+    setSize(H, W);
+  });
+  $('zoom').addEventListener('change', e => { ZOOM = e.target.value; layout(); });
+  $('reload').addEventListener('click', () => { game.contentWindow.location.reload(); });
+  $('newwin').addEventListener('click', () => { window.open('./', '_blank'); });
+  $('clearSave').addEventListener('click', () => {
+    if (!confirm('清空存档？这会删除本浏览器里的宗门进度，且不可恢复。')) return;
+    try {
+      game.contentWindow.localStorage.removeItem('sect-game-save');
+      game.contentWindow.localStorage.removeItem('sect-save-slots');
+    } catch (e) { /* 同源下不会发生 */ }
+    game.contentWindow.location.reload();
+  });
+
+  window.addEventListener('resize', () => { if (ZOOM === 'fit') layout(); });
+  document.querySelector('[data-preset="mobile"]').classList.add('active');
+  setSize(390, 844, 'phone');
+</script>
+</body>
+</html>
