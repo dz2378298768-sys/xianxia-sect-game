@@ -1,57 +1,300 @@
-# React + TypeScript + Vite
+# 修仙宗门管理
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+> 一款仙侠题材的宗门经营模拟游戏。
+>
+> 你将成为一宗之主，在修仙世界中白手起家，招募弟子、建造设施、探索秘境、结交盟友，最终成就万古长青的不朽道统。
 
-Currently, two official plugins are available:
+![修仙宗门管理游戏界面](game-ui.png)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+---
 
-## Expanding the ESLint configuration
+## 快速认识这款游戏
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+| 项目 | 内容 |
+| --- | --- |
+| 游戏名称 | 修仙宗门管理 |
+| 当前版本 | 1.9.18 |
+| 游戏类型 | 宗门经营、弟子养成、轻量放置模拟 |
+| 核心节奏 | 每月一个回合，资源自动结算，玩家做关键决策 |
+| 支持平台 | 网页 H5、Windows 桌面端、Android APK |
+| 在线试玩 | https://xianxia-sect-game.vercel.app |
+| 主分支 | `main` |
 
-```js
-export default tseslint.config({
-  extends: [
-    // Remove ...tseslint.configs.recommended and replace with this
-    ...tseslint.configs.recommendedTypeChecked,
-    // Alternatively, use this for stricter rules
-    ...tseslint.configs.strictTypeChecked,
-    // Optionally, add this for stylistic rules
-    ...tseslint.configs.stylisticTypeChecked,
-  ],
-  languageOptions: {
-    // other options...
-    parserOptions: {
-      project: ['./tsconfig.node.json', './tsconfig.app.json'],
-      tsconfigRootDir: import.meta.dirname,
-    },
-  },
-})
+如果你只是想体验游戏，优先打开在线试玩链接即可。下面的开发命令主要给后续维护者使用。
+
+---
+
+## 游戏背景
+
+天地灵气复苏，修仙之路重现人间。
+
+你从一间茅屋、三五弟子开始，在这片充满机遇与危险的大陆上建立自己的宗门。从草创期的筚路蓝缕，到小有名气的安定发展，再到声名鹊起的一方势力，直至统领百里的霸主之姿，每一步都考验着你的经营智慧。
+
+宗门会经历五个阶段：
+
+| 阶段 | 气象 |
+| --- | --- |
+| 草创期 | 茅屋竹篱，三五弟子，勉强立足，百废待兴 |
+| 小有名气 | 青砖灰瓦，香火渐盛，周边村镇皆知，有稳定收入 |
+| 声名鹊起 | 朱墙碧瓦，云雾缭绕，一方势力，正邪皆闻 |
+| 一方霸主 | 金顶玉阶，灵光冲天，统领百里，诸侯之姿 |
+| 万古长青 | 仙宫悬浮，紫气东来，传承万载，不朽道统 |
+
+---
+
+## 核心玩法循环
+
+游戏的每一天都不是点不完的按钮，而是一年一月推进的宗门命运。
+
+1. **查看宗门状态**  
+   看灵石、声望、弟子、建筑、气运和月度收支，判断宗门当前是富足、紧绷，还是正在滑向危机。
+
+2. **安排弟子与建筑**  
+   招募弟子，分配岗位，建造或升级灵田、矿场、丹房、炼器坊、山门、讲经堂等设施。
+
+3. **推进时间结算**  
+   每过一个月，系统自动结算收入、维护费、修炼、建筑事件、弟子成长与各类通知。
+
+4. **处理事件与选择**  
+   宗门异闻、建筑变故、天灾、弟子状态变化会推动剧情向前走；玩家的选择会影响资源、关系与宗门历史。
+
+5. **向外扩张影响力**  
+   参与宗门大比、处理外交关系、探索未知区域、积累声望，让你的道统从山门走向天下。
+
+---
+
+## 主要系统
+
+### 宗门经营
+
+每个月是一轮经营决策。你需要维持灵石收支平衡，避免宗门长期赤字，同时把资源投入到建筑、弟子福利、扩张与大比等关键方向。
+
+游戏内包含：
+
+- 灵石、灵草、材料等资源体系
+- 每月收支、维护费与月度报告
+- 物价波动与市场交易
+- 宗门扩张、弟子福利等支出方向
+- 宗门等级与阶段晋升
+
+### 弟子养成
+
+弟子是宗门最宝贵的资源。每位弟子都有自己的根骨、灵韵、命数、性格、出身和成长轨迹。
+
+当前设定中包含：
+
+- 8 种性格：勤勉、懒散、好斗、平和、贪婪、慷慨、孤僻、友善
+- 8 种出身：凡人出身、修仙世家、游历散修、宗门遗孤、没落贵族、远古传承、御兽世家、炼器世家
+- 修炼境界：凡人、炼气、筑基、金丹、元婴、化神
+- 弟子身份：杂役、外门、内门、核心、长老等
+- 岗位分配、堂主管理、修炼加成、满意度与叛逃风险
+
+### 建筑设施
+
+建筑是宗门运转的骨架。不同建筑承担不同职能，有的负责产出资源，有的提升修炼，有的提供防御，有的承载特殊玩法。
+
+主要类别包括：
+
+| 类别 | 作用 | 示例 |
+| --- | --- | --- |
+| 生产类 | 稳定产出资源 | 灵田、矿场、丹房、炼器坊 |
+| 特殊类 | 提供修炼、防御、推演等加成 | 山门、讲经堂、藏经阁、灵兽原 |
+| 居住类 | 提供弟子容量 | 居所、洞府 |
+
+建筑可升级、可驻守弟子、可设置堂主，也可能触发自己的事件与变故。
+
+### 英灵祠
+
+英灵祠是阶段四加入的重点系统，目标是形成一条长期传承闭环：
+
+> 培养弟子，弟子立功，寿终后入祠，宗门获得长期庇佑。
+
+规则如下：
+
+- 只有**寿终**且有功绩的弟子可以入祠，叛逃者不可入祠
+- 生前贡献点需要达到 **100**
+- 建筑等级决定容量：Lv1 为 2 位，Lv2 为 4 位，Lv3 为 6 位
+- 贡献越高，庇佑越强：
+  - 贡献 100 至 299：每月声望 +1，全宗修炼 +1%
+  - 贡献 300 至 999：每月声望 +2，全宗修炼 +2%
+  - 贡献 1000 以上：每月声望 +3，全宗修炼 +3%
+- 建筑关闭时，英灵庇佑暂停
+- 超出容量的英灵会保留记录，但处于休眠状态，不提供加成
+
+这不是单纯多一个数值建筑，而是让弟子的一生真正进入宗门历史。
+
+### 探索与世界
+
+弟子可以走出宗门，前往不同区域寻找机缘：
+
+- 宗门周边：安全，适合新手
+- 妖兽森林：危险与收益并存
+- 古战场遗迹：上古遗宝与高风险事件
+- 天外秘境：高阶挑战与稀有收获
+
+探索会带来稀有材料、功法秘籍、灵石丹药，也可能造成受伤、被困或一无所获。
+
+### 宗门大比与外交
+
+宗门不是孤立存在的。你会与其他势力建立同盟、附庸、中立或敌对关系，也会参与天下宗门大比。
+
+大比系统包含：
+
+- 赛程、决赛与三甲
+- 赛前战力与支出预告
+- 历届榜单
+- 实物奖赏与宗门声望变化
+- 对手强度参考宗门实力
+
+### 事件、天灾与宗门历史
+
+宗门运行中会不断产生事件：建筑异象、弟子触发事件、选择分支、宗门报告、天灾变故等。这些事件共同构成宗门历史，让每一次开局都长出不同的故事。
+
+---
+
+## 界面导览
+
+| 面板 | 作用 |
+| --- | --- |
+| 宗务 / 总览 | 查看宗门整体状态与关键指标 |
+| 建筑 | 建造、升级、启停建筑，管理英灵祠等特殊设施 |
+| 弟子 | 查看弟子详情、培养、筛选、安排岗位 |
+| 经济 | 查看收支、物价、市场与财务趋势 |
+| 仓库 | 管理资源、丹药、材料与物品 |
+| 世界 | 查看外界势力、区域与情报 |
+| 活动 | 进入探索、大比等活动入口 |
+| 任务 | 查看目标、成就与引导 |
+| 商店 | 买卖资源，配置交易策略 |
+| 事件记录 | 回看已处理的异闻与重要事件 |
+
+---
+
+## 新手上手路线
+
+如果你是第一次进入游戏，可以按这条路线走：
+
+1. 输入宗门名称，点击创立宗门
+2. 打开总览面板，先看灵石、声望、弟子数量和月度收支
+3. 建造第一批基础建筑，例如灵田、居所或矿场
+4. 等待弟子加入，并把他们分配到合适岗位
+5. 推进一个月，查看月报，理解资源是怎么变化的
+6. 保持灵石收支为正，再逐步建设讲经堂、山门、藏经阁等设施
+7. 积累声望后，尝试探索、大比或更高级的建筑系统
+
+最重要的是：前期别急着铺开，先把灵石收支稳住。宗门活得久，才有机会长青。
+
+---
+
+## 当前开发状态
+
+- 阶段四规格集中在英灵祠系统，任务清单显示相关类型、逻辑、存档迁移、界面、场景和测试均已完成
+- 近期提交重点包括 TapTap 合规登录与实名准入、手机横屏界面重排、活动大比重做、建筑经济与弟子收益调整
+- 项目内已有 Vitest 测试，覆盖经济平衡、生产、事件、专长、弟子 AI、装备与英灵祠等模块
+- 文档中的下一阶段计划仍在持续推进，部分规划内容可能已经部分实现，具体以代码现状为准
+
+---
+
+## 后续路线图
+
+根据 `docs/下一阶段开发计划.md`，后续方向大致分为三档：
+
+### P0：基础深化与体验打磨
+
+- 炼丹、炼器、制符深化
+- 视觉升级与统一动效
+- 批量操作和信息呈现优化
+
+### P1：内容拓展
+
+- 探索与游历系统
+- 事件池扩充与连锁事件
+- 经济系统优化
+
+### P2：长期深度
+
+- 弟子个性化与个人故事线
+- 宗门传承、流派与天赋树
+- 天灾与宗门气运系统
+
+---
+
+## 项目结构
+
+| 路径 | 说明 |
+| --- | --- |
+| `src/components/` | 游戏界面与各类面板组件 |
+| `src/store/` | 游戏状态、存档、月度结算与核心 actions |
+| `src/domain/` | 纯玩法规则模块与单元测试 |
+| `src/data/` | 建筑、物品、弟子、商店等配置数据 |
+| `src/utils/gameLogic.ts` | 生成、结算、事件等核心通用逻辑 |
+| `src/types/` | TypeScript 类型定义 |
+| `docs/` | 游戏介绍、竞品分析、下一阶段计划 |
+| `spec.md` | 当前阶段详细规格 |
+| `tasks.md` | 当前阶段任务清单 |
+| `release-h5/` | H5 发布产物目录 |
+| `release-apk/` | Android 发布产物目录 |
+| `electron/` | 桌面端相关代码 |
+
+---
+
+## 开发与运行
+
+本项目使用 React、TypeScript、Vite、Zustand、Tailwind CSS，并通过 Capacitor 与 Electron 支持多端发布。
+
+### 本地开发
+
+```bash
+npm install
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+### 构建网页版
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default tseslint.config({
-  extends: [
-    // other configs...
-    // Enable lint rules for React
-    reactX.configs['recommended-typescript'],
-    // Enable lint rules for React DOM
-    reactDom.configs.recommended,
-  ],
-  languageOptions: {
-    // other options...
-    parserOptions: {
-      project: ['./tsconfig.node.json', './tsconfig.app.json'],
-      tsconfigRootDir: import.meta.dirname,
-    },
-  },
-})
+```bash
+npm run build
 ```
+
+### 打包 H5 压缩包
+
+```bash
+npm run build:h5-zip
+```
+
+### 构建 Windows 桌面端
+
+```bash
+npm run electron:build
+```
+
+### 构建 Android APK
+
+```bash
+npm run apk
+```
+
+### 检查与测试
+
+```bash
+npm run check
+npm test
+```
+
+移动端构建中包含 TapTap 合规登录、实名认证与准入流程，未登录或认证未通过时不会进入存档。
+
+---
+
+## 文档索引
+
+- [游戏介绍](docs/游戏介绍.md)
+- [下一阶段开发计划](docs/下一阶段开发计划.md)
+- [竞品分析与优化建议](docs/竞品分析与优化建议.md)
+- [阶段四规格：英灵祠](spec.md)
+- [任务清单：英灵祠](tasks.md)
+
+---
+
+## 一句话收尾
+
+这不是一个“点点按钮就结束”的宗门模拟器，而是一部由你执笔的修仙史。
+
+从一间茅屋开始，到万古长青为止。愿你的道统不灭，英灵有名。
