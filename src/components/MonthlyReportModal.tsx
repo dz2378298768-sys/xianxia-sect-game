@@ -12,6 +12,9 @@ import type { MonthlyReport, ReportKind } from '@/types/game';
 import { ReportKindNames } from '@/types/game';
 import { GAME_EVENT_MAP } from '@/data/events';
 import { EventRarityColors, EventRarityNames } from '@/types/event';
+import { DiscipleStatusNames } from '@/types/disciple';
+
+const discipleStatusText = (s: string): string => DiscipleStatusNames[s as keyof typeof DiscipleStatusNames] ?? s;
 
 const reportTitles: Record<ReportKind, string> = {
   monthly: '月度简报',
@@ -123,6 +126,25 @@ export const MonthlyReportModal: React.FC = () => {
           </div>
         </div>
 
+        {/* 供养摘要（specs/07 §3）：旧档月报无 food 字段时自动隐藏 */}
+        {report.food && (
+          <div className="rounded border border-sect-gold/15 px-2 py-1.5">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="text-sect-jade/70">全宗 {report.food.population} 人 · 产粮 {report.food.produced} / 口粮 {report.food.demand}</span>
+              <span className={report.food.shortage > 0 ? 'text-red-400' : 'text-green-400'}>
+                {report.food.shortage > 0 ? `缺粮 ${report.food.shortage.toFixed(0)}` : '口粮充足'}
+              </span>
+            </div>
+            {report.food.monthsOfFood !== null && report.food.monthsOfFood < 6 && (
+              <p className="mt-1 text-[10px] text-red-400">◆ 存粮约可支撑 {report.food.monthsOfFood.toFixed(1)} 个月，请尽快扩建农田或迁出人口。</p>
+            )}
+            {report.food.warning && <p className="mt-1 text-[10px] text-sect-jade/60">{report.food.warning}</p>}
+          </div>
+        )}
+        {report.governanceDeviation && (
+          <p className="text-[10px] text-sect-jade/60">掌门执行：{report.governanceDeviation}</p>
+        )}
+
         {/* 周期统计 */}
         {periodic && (
           <div className="grid grid-cols-4 gap-1.5 text-center text-[11px]">
@@ -206,7 +228,7 @@ export const MonthlyReportModal: React.FC = () => {
             </h3>
             <div className="flex flex-wrap gap-1">
               {allNewDisciples.slice(-12).map(d => (
-                <Badge key={d.id} variant="herb">{d.name} · {d.status}</Badge>
+                <Badge key={d.id} variant="herb">{d.name} · {discipleStatusText(d.status)}</Badge>
               ))}
             </div>
           </div>
@@ -287,7 +309,7 @@ export const MonthlyReportModal: React.FC = () => {
                       d.reason === 'defect' ? 'text-red-300' :
                       'text-orange-300'
                     }>{d.name}</span>
-                    <span className="text-sect-jade/50"> · {d.status}</span>
+                    <span className="text-sect-jade/50"> · {discipleStatusText(d.status)}</span>
                     <span className="text-sect-jade/60"> — {d.detail}</span>
                   </span>
                 </div>

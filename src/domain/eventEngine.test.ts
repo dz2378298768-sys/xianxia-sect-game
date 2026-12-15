@@ -21,6 +21,7 @@ function makeState(overrides: Partial<EventStateView> = {}): EventStateView {
     disciples: [createInitialDisciple('outer', 'qi'), createInitialDisciple('servant', 'qi')],
     buildings: createInitialBuildings(),
     otherSects: [],
+    treaties: [],
     pillInventory: [],
     artifactInventory: [],
     talismanInventory: [],

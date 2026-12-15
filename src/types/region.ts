@@ -1,0 +1,178 @@
+import type { GameDate } from '@/domain/reform/types';
+import type { Treaty } from '@/types/treaty';
+
+/** 区域节点：资源流、人口流、事件流和压力的来源，而不是背景图。 */
+export interface RegionNode {
+  id: string;
+  name: string;
+  tags: string[];
+  resourceProfile: Record<string, number>;
+  /** 危险度 0-100，影响探索风险与外部压力。 */
+  danger: number;
+  connectedRegionIds: string[];
+  controlledBy?: string;
+}
+
+/** 情报层级：玩家不直接看到所有真实数值。 */
+export type IntelligenceLevel = 'unknown' | 'rumor' | 'observed' | 'verified';
+
+/** 一条关于区域或势力的情报。真实数值不一定披露。 */
+export interface IntelRecord {
+  id: string;
+  subjectId: string;
+  level: IntelligenceLevel;
+  /** 向玩家展示的线索文案。 */
+  clue: string;
+  /** 已确认才披露的真实值；未确认时为 undefined。 */
+  confirmedValue?: number;
+  updatedAt: GameDate;
+}
+
+/** 外部势力的能力标签，决定它能采取哪些行动。 */
+export type PowerCapability = 'trade' | 'force' | 'espionage' | 'refuge' | 'tribute' | 'recruit';
+
+/** 外部势力：有明确利益、能力、边界和可交换筹码。 */
+export interface ExternalPower {
+  id: string;
+  name: string;
+  /** 势力类型，决定行为模式（商贾/武修/情报）。 */
+  archetype: 'merchant' | 'martial' | 'arcane';
+  regionIds: string[];
+  /** 战力/影响力规模，0-100。 */
+  strength: number;
+  /** 利益标签，与区域标签匹配时产生行动倾向。 */
+  interests: string[];
+  /** 关系 -100..100，正为友好。 */
+  relation: number;
+  capabilities: PowerCapability[];
+  /** 已签订但尚未完结的契约 ID。 */
+  treatyIds: string[];
+  /** 最近一次行动的依据，便于玩家从情报中提前获得线索。 */
+  lastActionBasis?: string;
+}
+
+export type ExternalActionKind = 'trade' | 'recruit' | 'pressure' | 'conflict' | 'aid' | 'withdraw';
+
+/** 外部势力的一次月度行动。 */
+export interface ExternalAction {
+  id: string;
+  powerId: string;
+  date: GameDate;
+  kind: ExternalActionKind;
+  regionId: string;
+  /** 行动依据（利益/关系/能力），可解释。 */
+  basis: string;
+  /** 对真实系统的影响，写入账本。 */
+  effects: { resourceId?: string; amount?: number; population?: number; security?: number; exploration?: number };
+  /** 情报线索，玩家据此提前获得部分信息。 */
+  clue: string;
+}
+
+/** 区域与外部势力的存档状态。 */
+export interface WorldState {
+  /** 当前宗门在世界地图上的根基是否失守；失守时需由玩家决定续局或道统断绝。 */
+  sectExiled?: boolean;
+  sectRegionId?: string;
+  regions: RegionNode[];
+  powers: ExternalPower[];
+  /** 已签署的契约（有效/到期/破裂均保留历史）。 */
+  treaties: Treaty[];
+  intel: IntelRecord[];
+  actions: ExternalAction[];
+  /** 已完成或违约的历史契约记录，用于关系变化解释。 */
+  relationLog: { id: string; date: GameDate; powerId: string; delta: number; reason: string }[];
+  /** 玩家经营的跨区域商路；路线收益在月结中体现。 */
+  tradeRoutes: TradeRoute[];
+}
+
+export interface TradeRoute {
+  id: string;
+  fromRegionId: string;
+  toRegionId: string;
+  resourceId: 'spiritStones' | 'herbs' | 'iron' | 'paper';
+  monthlyAmount: number;
+  /** 商路由哪一方维护：sect 表示宗门自营，其他值为势力 ID。 */
+  partnerPowerId?: string;
+  status: 'active' | 'disrupted';
+  createdAt: GameDate;
+  disruptedReason?: string;
+}
+
+export function createEmptyWorld(): WorldState {
+  return { regions: [], powers: [], treaties: [], intel: [], actions: [], relationLog: [], tradeRoutes: [] };
+}
+
+/** 读档兜底：字段缺失或损坏时返回结构完整的世界状态。 */
+export function normalizeWorld(value: unknown): WorldState {
+  const w = (value && typeof value === 'object' ? value : {}) as Partial<WorldState>;
+  const regions = Array.isArray(w.regions) ? w.regions.filter(isRegionLike) : [];
+  const powers = Array.isArray(w.powers) ? w.powers.filter(isPowerLike) : [];
+  return {
+    sectExiled: w.sectExiled === true,
+    sectRegionId: regions.some(region => region.id === w.sectRegionId) ? w.sectRegionId : undefined,
+    regions: regions.length ? regions : defaultRegions(),
+    powers: powers.length ? powers : defaultPowers(),
+    treaties: Array.isArray(w.treaties) ? w.treaties : [],
+    intel: Array.isArray(w.intel) ? w.intel : [],
+    actions: Array.isArray(w.actions) ? w.actions : [],
+    relationLog: Array.isArray(w.relationLog) ? w.relationLog : [],
+    tradeRoutes: Array.isArray(w.tradeRoutes) ? w.tradeRoutes.filter(isTradeRouteLike) : [],
+  };
+}
+
+function isRegionLike(r: unknown): r is RegionNode {
+  if (!r || typeof r !== 'object') return false;
+  const x = r as Partial<RegionNode>;
+  return typeof x.id === 'string' && typeof x.name === 'string' && typeof x.danger === 'number' && Array.isArray(x.connectedRegionIds);
+}
+
+function isTradeRouteLike(route: unknown): route is TradeRoute {
+  if (!route || typeof route !== 'object') return false;
+  const x = route as Partial<TradeRoute>;
+  return typeof x.id === 'string' && typeof x.fromRegionId === 'string' && typeof x.toRegionId === 'string'
+    && typeof x.monthlyAmount === 'number' && (x.status === 'active' || x.status === 'disrupted')
+    && typeof x.resourceId === 'string' && !!x.createdAt;
+}
+
+function isPowerLike(p: unknown): p is ExternalPower {
+  if (!p || typeof p !== 'object') return false;
+  const x = p as Partial<ExternalPower>;
+  return typeof x.id === 'string' && typeof x.name === 'string' && typeof x.relation === 'number' && Array.isArray(x.capabilities);
+}
+
+/** 区域默认图：山门、灵脉谷、妖兽森林、古战场。带资源标签、危险度与连线。 */
+export function defaultRegions(): RegionNode[] {
+  return [
+    { id: 'home', name: '宗门山门', tags: ['safe', 'spirit_vein'], resourceProfile: { spiritStones: 2 }, danger: 5, connectedRegionIds: ['vein', 'forest'] },
+    { id: 'vein', name: '青冥灵脉谷', tags: ['spirit_vein', 'herb'], resourceProfile: { spiritStones: 8, herbs: 5 }, danger: 25, connectedRegionIds: ['home', 'forest', 'ruins'] },
+    { id: 'forest', name: '妖兽森林', tags: ['herb', 'beast', 'danger'], resourceProfile: { herbs: 10, iron: 3 }, danger: 55, connectedRegionIds: ['home', 'vein', 'ruins'] },
+    { id: 'ruins', name: '上古战场遗迹', tags: ['relic', 'danger', 'spirit_vein'], resourceProfile: { iron: 8, spiritStones: 6 }, danger: 80, connectedRegionIds: ['vein', 'forest'] },
+  ];
+}
+
+/**
+ * 三个功能差异明显的势力：商贾（贸易/涨价）、武修（武力/施压）、情报（秘境/预警）。
+ * 它们的利益、能力、行动和契约筹码都不同，而不是换名字的数值对象。
+ */
+export function defaultPowers(): ExternalPower[] {
+  return [
+    {
+      id: 'merchant', name: '万宝灵商会', archetype: 'merchant',
+      regionIds: ['home', 'vein'], strength: 45,
+      interests: ['spirit_vein', 'trade'], relation: 10,
+      capabilities: ['trade', 'tribute'], treatyIds: [],
+    },
+    {
+      id: 'martial', name: '赤阳剑盟', archetype: 'martial',
+      regionIds: ['forest', 'ruins'], strength: 75,
+      interests: ['beast', 'danger'], relation: -10,
+      capabilities: ['force', 'recruit'], treatyIds: [],
+    },
+    {
+      id: 'arcane', name: '天机阁', archetype: 'arcane',
+      regionIds: ['vein', 'ruins'], strength: 60,
+      interests: ['relic', 'spirit_vein'], relation: 0,
+      capabilities: ['espionage', 'refuge'], treatyIds: [],
+    },
+  ];
+}

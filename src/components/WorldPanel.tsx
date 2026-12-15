@@ -3,24 +3,14 @@ import { useUIStore } from '@/store/uiStore';
 import { useGameStore } from '@/store/gameStore';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
-import { Modal } from '@/components/ui/Modal';
 import { SectIcon } from '@/components/icons/SectIcons';
 import { SimpleAvatar } from '@/components/ui/Avatar';
 import {
-  SectAlignmentNames, SectRelationNames, SectLevelNames,
-  DiplomaticStatusNames,
   TrialTypeNames, TrialTypeIcons, TrialDifficultyNames,
 } from '@/types/game';
-import type { OtherSect, SectAlignment, SectRelation, DiplomaticStatus, Trial, TrialDifficulty } from '@/types/game';
+import type { Trial, TrialDifficulty } from '@/types/game';
 import type { Disciple } from '@/types/disciple';
-import { supplyQuote } from '@/utils/worldGenerator';
-import { assistantRiskMultiplier, ADULT_AGE, calculateDiscipleCombatPower, calculateSectCombatPower, estimateTrialSuccessRate } from '@/utils/gameLogic';
-import { getRealmDisplay, DiscipleStatusNames } from '@/types/disciple';
-import { EXPLORATION_REGIONS } from '@/data/exploration';
-import { assetUrl } from '@/utils/assetUrl';
-import { Compass, Lock, Map } from 'lucide-react';
 
-// 境界颜色
 function getRealmColor(realm: string): string {
   const colors: Record<string, string> = {
     mortal: 'text-[var(--ink-300)]',
@@ -32,30 +22,10 @@ function getRealmColor(realm: string): string {
   };
   return colors[realm] || 'text-[var(--ink-300)]';
 }
-
-// 阵营对应的图片（经 assetUrl 处理，兼容 file:// 打包环境）
-const ALIGNMENT_IMAGE: Record<SectAlignment, string> = {
-  righteous: assetUrl('/world/sect-righteous.jpg'),
-  demonic: assetUrl('/world/sect-demonic.jpg'),
-  neutral: assetUrl('/world/sect-neutral.jpg'),
-};
-
-// 关系对应的图标
-const RELATION_ICON: Record<SectRelation, 'talisman' | 'crystal' | 'balance' | 'warning' | 'sword'> = {
-  ally: 'talisman',
-  friendly: 'crystal',
-  neutral: 'balance',
-  wary: 'warning',
-  hostile: 'sword',
-};
-
-// 外交状态对应的样式
-const DIPLO_STYLE: Record<DiplomaticStatus, string> = {
-  neutral: 'text-[var(--ink-300)] border-[var(--ink-400)]/30',
-  ally: 'text-[var(--jade-light)] border-[var(--jade-light)]/40',
-  rival: 'text-red-400 border-red-400/40',
-  vassal: 'text-[var(--gold-300)] border-[var(--gold-300)]/40',
-};
+import { assistantRiskMultiplier, ADULT_AGE, calculateDiscipleCombatPower, calculateSectCombatPower, estimateTrialSuccessRate } from '@/utils/gameLogic';
+import { getRealmDisplay, DiscipleStatusNames } from '@/types/disciple';
+import { EXPLORATION_REGIONS } from '@/data/exploration';
+import { Compass, Lock, Map } from 'lucide-react';
 
 // 难度样式
 const DIFF_STYLE: Record<TrialDifficulty, string> = {
@@ -63,340 +33,6 @@ const DIFF_STYLE: Record<TrialDifficulty, string> = {
   normal: 'text-[var(--gold-300)] border-[var(--gold-300)]/30 bg-[var(--gold-300)]/10',
   hard: 'text-orange-400 border-orange-400/30 bg-orange-400/10',
   extreme: 'text-red-400 border-red-400/30 bg-red-400/10',
-};
-
-// ===== 宗门卡片（含优化外交交互） =====
-const WorldSectCard: React.FC<{ sect: OtherSect; ourCombatPower: number }> = ({ sect, ourCombatPower }) => {
-  const store = useGameStore();
-  const [showActions, setShowActions] = useState(false);
-  const [giftAmount, setGiftAmount] = useState('100');
-  const [actionMsg, setActionMsg] = useState<string | null>(null);
-
-  const showMsg = (msg: string) => { setActionMsg(msg); window.setTimeout(() => setActionMsg(null), 2500); };
-
-  const bannerStyle: React.CSSProperties = sect.image
-    ? { backgroundImage: `url(${sect.image})` }
-    : { backgroundImage: `url(${ALIGNMENT_IMAGE[sect.alignment]})` };
-
-  const fav = sect.favorability ?? 50;
-  const favColor = fav >= 70 ? 'text-[var(--jade-light)]' : fav >= 40 ? 'text-[var(--gold-300)]' : 'text-red-400';
-  const favBarColor = fav >= 70 ? 'from-[var(--jade-light)] to-[var(--jade)]' : fav >= 40 ? 'from-[var(--gold-500)] to-[var(--gold-300)]' : 'from-red-600 to-red-400';
-
-  // 战力对比
-  const powerRatio = ourCombatPower / Math.max(1, sect.combatPower);
-  const powerLabel = powerRatio >= 1.3 ? '可压制' : powerRatio >= 1.0 ? '势均力敌' : powerRatio >= 0.5 ? '弱于对方' : '远弱于对方';
-  const powerColor = powerRatio >= 1.3 ? 'text-[var(--jade-light)]' : powerRatio >= 1.0 ? 'text-[var(--gold-300)]' : 'text-red-400';
-
-  // 行动预估：与 subjugateSect / giftSpiritStonesToSect 的结算公式保持一致
-  const winRate = Math.min(0.95, 0.5 + (powerRatio - 1) * 0.3);
-  const defeatLoss = Math.floor(sect.combatPower * 0.05);
-  const giftNum = Number(giftAmount) || 0;
-  const giftGain = Math.min(20, Math.floor(giftNum / 50) * 5);
-  const giftAfter = Math.max(0, Math.min(100, fav + giftGain));
-  // 讨伐成功后好感 -20，因此上贡按战败后的好感估算
-  const tributePerMonth = Math.floor(sect.combatPower * 0.05 * (Math.max(0, fav - 20) / 100));
-
-  return (
-    <div className="world-sect-card">
-      <div className="world-sect-banner" style={bannerStyle}>
-        <span className={`world-sect-alignment-badge alignment-${sect.alignment}`}>
-          {SectAlignmentNames[sect.alignment]}
-        </span>
-      </div>
-
-      <div className="flex items-center justify-between mb-1.5">
-        <div className="font-display text-sm text-[var(--gold-200)] truncate">{sect.name}</div>
-        <span className="text-[10px] text-[var(--ink-400)] shrink-0 ml-2">{SectLevelNames[sect.level]}</span>
-      </div>
-
-      <div className="text-[11px] text-[var(--ink-300)] mb-2 leading-relaxed line-clamp-2">
-        {sect.description}
-      </div>
-
-      {/* 战力详情 */}
-      <div className="grid grid-cols-3 gap-1 text-[10px] text-center mb-1">
-        <div className="bg-[rgba(30,40,60,0.6)] rounded px-1 py-1">
-          <div className="text-[var(--ink-400)]">战力</div>
-          <div className="text-[var(--cinnabar)] font-bold">{sect.combatPower.toLocaleString()}</div>
-        </div>
-        <div className="bg-[rgba(30,40,60,0.6)] rounded px-1 py-1">
-          <div className="text-[var(--ink-400)]">弟子</div>
-          <div className="text-[var(--jade-light)] font-bold">{sect.discipleCount}</div>
-        </div>
-        <div className="bg-[rgba(30,40,60,0.6)] rounded px-1 py-1">
-          <div className="text-[var(--ink-400)]">距离</div>
-          <div className="text-[var(--gold-300)] font-bold">{sect.distance}里</div>
-        </div>
-      </div>
-
-      {/* 战力对比 */}
-      <div className="text-[10px] text-center mb-2">
-        <span className="text-[var(--ink-400)]">本宗对比：</span>
-        <span className={powerColor}>{powerLabel} ({(powerRatio * 100).toFixed(0)}%)</span>
-      </div>
-
-      {/* 好感度条 */}
-      <div className="mb-2">
-        <div className="flex justify-between text-[10px] text-[var(--ink-400)] mb-0.5">
-          <span className="flex items-center gap-1">
-            <SectIcon name="crystal" size={11} strokeWidth={1.8} className={favColor} />
-            好感度
-          </span>
-          <span className={favColor}>{fav}/100</span>
-        </div>
-        <div className="h-1 rounded-full bg-[rgba(30,40,60,0.6)] overflow-hidden">
-          <div className={`h-full bg-gradient-to-r ${favBarColor} transition-all`} style={{ width: `${fav}%` }} />
-        </div>
-      </div>
-
-      <div className="flex items-center justify-between text-[10px] mb-2">
-        <span className="text-[var(--ink-400)] flex items-center gap-1">
-          <SectIcon name="book" size={11} strokeWidth={1.8} className="text-[var(--violet)]" />
-          <span className="truncate">{sect.specialty}</span>
-        </span>
-        <span className={`relation-${sect.relation} flex items-center gap-1 font-medium`}>
-          <SectIcon name={RELATION_ICON[sect.relation]} size={11} strokeWidth={1.8} />
-          {SectRelationNames[sect.relation]}
-        </span>
-      </div>
-
-      {/* 外交状态 + 交易状态 */}
-      <div className="flex items-center gap-1.5 mb-2">
-        <span className={`text-[10px] px-2 py-0.5 rounded border ${DIPLO_STYLE[sect.diplomaticStatus ?? 'neutral']}`}>
-          {DiplomaticStatusNames[sect.diplomaticStatus ?? 'neutral']}
-        </span>
-        {sect.tradeActive && (
-          <span className="text-[10px] px-2 py-0.5 rounded border border-[var(--gold-300)]/40 text-[var(--gold-300)] flex items-center gap-0.5">
-            <SectIcon name="gem" size={10} strokeWidth={1.8} />
-            交易中
-          </span>
-        )}
-      </div>
-
-      {/* 互动按钮 */}
-      <button
-        onClick={() => setShowActions(!showActions)}
-        className="w-full text-[11px] py-1.5 rounded border border-[var(--gold-300)]/30 text-[var(--gold-300)] hover:bg-[var(--gold-300)]/10 transition-colors flex items-center justify-center gap-1.5"
-      >
-        <SectIcon name="talisman" size={12} strokeWidth={1.8} />
-        {showActions ? '收起互动' : '宗门互动'}
-      </button>
-
-      {/* 年度互动状态提示：每宗门每年只能互动一次 */}
-      {sect.lastInteractionYear === store.year && (
-        <div className="mt-1 text-[9px] text-center text-[var(--ink-500)]">
-          今年已互动（每年仅一次）
-        </div>
-      )}
-
-      {actionMsg && (
-        <div className="mt-1.5 text-[10px] text-center text-[var(--gold-300)] bg-[var(--gold-300)]/10 rounded py-1">
-          {actionMsg}
-        </div>
-      )}
-
-      {showActions && (
-        <div className="mt-2 space-y-2 p-2 rounded bg-[rgba(20,28,40,0.8)] border border-[var(--gold-300)]/15">
-          {/* 赠送灵石 */}
-          <div>
-            <div className="text-[10px] text-[var(--ink-400)] mb-1">赠送灵石（加好感）</div>
-            <div className="flex gap-1">
-              <input
-                type="number"
-                className="flex-1 text-[11px] bg-[rgba(13,17,23,0.6)] border border-[var(--gold-300)]/20 rounded px-2 py-1 text-[var(--gold-200)] min-w-0"
-                value={giftAmount}
-                onChange={e => setGiftAmount(e.target.value)}
-                placeholder="灵石数"
-              />
-              <button
-                onClick={() => {
-                  const amt = parseInt(giftAmount, 10);
-                  if (Number.isNaN(amt) || amt <= 0) { showMsg('请输入有效数量'); return; }
-                  const r = store.giftSpiritStonesToSect(sect.id, amt);
-                  if (!r.ok) showMsg(r.reason || '赠送失败');
-                  else showMsg(`赠送 ${amt} 灵石成功`);
-                }}
-                className="text-[10px] py-1 px-2 rounded bg-[var(--jade-light)]/15 text-[var(--jade-light)] hover:bg-[var(--jade-light)]/25 transition-colors border border-[var(--jade-light)]/30 whitespace-nowrap"
-              >
-                赠送
-              </button>
-            </div>
-            <div className="text-[9px] text-[var(--ink-500)] mt-0.5">
-              每50灵石+5好感，上限+20
-              {giftNum > 0 && `（本次预计 +${giftGain} → ${giftAfter}）`}
-            </div>
-          </div>
-
-          {/* 行动预估：把胜率与收支提前摊开，方便决策 */}
-          <div className="text-[9px] leading-relaxed rounded bg-black/25 px-2 py-1.5 border border-[var(--gold-300)]/10">
-            <div className="flex justify-between">
-              <span className="text-[var(--ink-400)]">讨伐胜率</span>
-              <span className={powerRatio >= 1.3 ? 'text-[var(--jade-light)]' : 'text-orange-400'}>
-                {Math.round(winRate * 100)}%
-                {powerRatio < 1.3 && <span className="text-[var(--ink-500)]">（战力需≥130%）</span>}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-[var(--ink-400)]">胜 / 败</span>
-              <span className="text-[var(--ink-300)]">+100灵石+10声望 / -{defeatLoss}灵石-5声望</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-[var(--ink-400)]">附庸后上贡</span>
-              <span className="text-[var(--gold-300)]">约 {tributePerMonth} 灵石/月（好感≥30时）</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-[var(--ink-400)]">同盟条件</span>
-              <span className={fav >= 70 && powerRatio >= 0.5 ? 'text-[var(--jade-light)]' : 'text-[var(--ink-500)]'}>
-                好感≥70 且 战力≥50%
-              </span>
-            </div>
-          </div>
-
-          {/* 侮辱 */}
-          <div>
-            <button
-              onClick={() => { store.insultSect(sect.id); showMsg('已侮辱对方，好感-15'); }}
-              className="w-full text-[10px] py-1 rounded bg-red-400/15 text-red-400 hover:bg-red-400/25 transition-colors border border-red-400/30"
-            >
-              侮辱宗门（好感-15）
-            </button>
-          </div>
-
-          {/* 外交状态：带条件 */}
-          <div>
-            <div className="text-[10px] text-[var(--ink-400)] mb-1">外交行动</div>
-            <div className="grid grid-cols-2 gap-1">
-              {/* 同盟 */}
-              <button
-                onClick={() => {
-                  const r = store.requestAlliance(sect.id);
-                  if (!r.ok) showMsg(r.reason || '条件不满足');
-                  else showMsg('同盟缔结成功！');
-                }}
-                disabled={(sect.diplomaticStatus ?? 'neutral') === 'ally'}
-                className={`text-[10px] py-1 rounded border transition-all flex items-center justify-center gap-1 disabled:opacity-40 ${
-                  (sect.diplomaticStatus ?? 'neutral') === 'ally'
-                    ? `${DIPLO_STYLE.ally} bg-current/10`
-                    : 'text-[var(--jade-light)] border-[var(--jade-light)]/30 hover:bg-[var(--jade-light)]/10'
-                }`}
-              >
-                <SectIcon name="talisman" size={10} strokeWidth={1.8} />
-                同盟
-              </button>
-              {/* 宿敌 */}
-              <button
-                onClick={() => {
-                  const r = store.declareRivalry(sect.id);
-                  if (!r.ok) showMsg(r.reason || '条件不满足');
-                  else showMsg('已宣布宿敌！');
-                }}
-                disabled={(sect.diplomaticStatus ?? 'neutral') === 'rival'}
-                className={`text-[10px] py-1 rounded border transition-all flex items-center justify-center gap-1 disabled:opacity-40 ${
-                  (sect.diplomaticStatus ?? 'neutral') === 'rival'
-                    ? `${DIPLO_STYLE.rival} bg-current/10`
-                    : 'text-red-400 border-red-400/30 hover:bg-red-400/10'
-                }`}
-              >
-                <SectIcon name="sword" size={10} strokeWidth={1.8} />
-                宿敌
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-1 mt-1">
-              {/* 附庸（讨伐） */}
-              <button
-                onClick={() => {
-                  const r = store.subjugateSect(sect.id);
-                  showMsg(r.ok ? '讨伐成功！对方成为附庸' : (r.reason || '讨伐失败'));
-                }}
-                disabled={(sect.diplomaticStatus ?? 'neutral') === 'vassal'}
-                className={`text-[10px] py-1 rounded border transition-all flex items-center justify-center gap-1 disabled:opacity-40 ${
-                  (sect.diplomaticStatus ?? 'neutral') === 'vassal'
-                    ? `${DIPLO_STYLE.vassal} bg-current/10`
-                    : 'text-[var(--gold-300)] border-[var(--gold-300)]/30 hover:bg-[var(--gold-300)]/10'
-                }`}
-              >
-                <SectIcon name="crystal" size={10} strokeWidth={1.8} />
-                讨伐附庸
-              </button>
-              {/* 恢复中立 */}
-              <button
-                onClick={() => {
-                  store.setSectDiplomaticStatus(sect.id, 'neutral');
-                  showMsg('已恢复中立关系');
-                }}
-                disabled={(sect.diplomaticStatus ?? 'neutral') === 'neutral'}
-                className={`text-[10px] py-1 rounded border transition-all flex items-center justify-center gap-1 disabled:opacity-40 ${
-                  (sect.diplomaticStatus ?? 'neutral') === 'neutral'
-                    ? `${DIPLO_STYLE.neutral} bg-current/10`
-                    : 'text-[var(--ink-300)] border-[var(--ink-400)]/20 hover:border-[var(--gold-300)]/30'
-                }`}
-              >
-                <SectIcon name="balance" size={10} strokeWidth={1.8} />
-                恢复中立
-              </button>
-            </div>
-            <div className="text-[9px] text-[var(--ink-500)] mt-0.5 leading-tight">
-              同盟需好感≥70且战力≥50% · 宿敌需好感≤30 · 附庸需战力≥130%且战胜
-            </div>
-          </div>
-
-          {/* 交易 */}
-          <div>
-            <button className="text-xs underline mb-2" onClick={() => showMsg(store.signSupplyContract(sect.id))}>物资契约 · {supplyQuote(sect).cost}灵石（含运费）换{supplyQuote(sect).amount}{supplyQuote(sect).name}</button>
-            <div className="text-[10px] text-[var(--ink-400)] mb-1">需好感40，占用本年互动机会</div>
-            {sect.relation === 'hostile' || sect.diplomaticStatus === 'rival' ? (
-              <div className="w-full text-[10px] py-1.5 rounded border border-red-400/30 text-red-400/60 bg-red-400/5 flex items-center justify-center gap-1 cursor-not-allowed">
-                <SectIcon name="sword" size={11} strokeWidth={1.8} />
-                敌对宗门，不可交易
-              </div>
-            ) : sect.tradeActive ? (
-              <>
-                <div className="text-[9px] text-[var(--gold-300)]/80 mb-1 leading-tight">
-                  已投资：{sect.tradeInvestment} 灵石 | 好感加成：+{sect.tradeFavorBonus} | 月维护费：10灵石
-                </div>
-                <button
-                  onClick={() => {
-                    const ok = store.toggleSectTrade(sect.id);
-                    if (!ok) showMsg('结算失败');
-                  }}
-                  className="w-full text-[10px] py-1.5 rounded border transition-all flex items-center justify-center gap-1 bg-[var(--gold-300)]/15 text-[var(--gold-300)] border-[var(--gold-300)]/40 hover:bg-[var(--gold-300)]/25"
-                >
-                  <SectIcon name="gem" size={11} strokeWidth={1.8} />
-                  {sect.combatPowerAtTradeStart > 0
-                    ? `结束交易（预估回收 ${Math.floor(sect.tradeInvestment * (sect.combatPower / sect.combatPowerAtTradeStart))} 灵石）`
-                    : '结束交易'}
-                </button>
-                <div className="text-[9px] text-[var(--ink-500)] mt-0.5 leading-tight">
-                  回收 = 投资 × 对方战力增长率，战力增长越多收益越高
-                </div>
-              </>
-            ) : sect.lastInteractionYear === store.year ? (
-              <div className="w-full text-[10px] py-1.5 rounded border border-[var(--ink-400)]/20 text-[var(--ink-500)] bg-[var(--ink-400)]/5 flex items-center justify-center gap-1 cursor-not-allowed">
-                <SectIcon name="gem" size={11} strokeWidth={1.8} />
-                今年已互动（每年仅一次）
-              </div>
-            ) : (
-              <>
-                <button
-                  onClick={() => {
-                    const ok = store.toggleSectTrade(sect.id);
-                    if (!ok) showMsg('今年已互动或条件不满足');
-                  }}
-                  className="w-full text-[10px] py-1.5 rounded border transition-all flex items-center justify-center gap-1 bg-[var(--ink-400)]/10 text-[var(--ink-300)] border-[var(--ink-400)]/20 hover:border-[var(--gold-300)]/30"
-                >
-                  <SectIcon name="gem" size={11} strokeWidth={1.8} />
-                  开启交易
-                </button>
-                <div className="text-[9px] text-[var(--ink-500)] mt-0.5 leading-tight">
-                  每月维护费10灵石，每回合好感+1（上限20），关闭时按战力增长结算
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      )}
-    </div>
-  );
 };
 
 // ===== 试炼卡片 =====
@@ -824,40 +460,13 @@ const ExplorationSection: React.FC<ExplorationSectionProps> = ({
 };
 
 // ===== 主面板 =====
-type WorldTab = 'sects' | 'trials' | 'exploration';
+type WorldTab = 'trials' | 'exploration';
 
 export const WorldPanel: React.FC = () => {
   const store = useGameStore();
-  const { otherSects, trials, disciples, buildings, autoTrialEnabled, toggleAutoTrial, refreshTrials } = store;
-  const requestedDestination = useUIStore(s => s.requestedDestination);
-  const requestDestination = useUIStore(s => s.requestDestination);
-  const [activeTab, setActiveTab] = useState<WorldTab>(() => requestedDestination === 'exploration' ? 'exploration' : 'sects');
-  React.useEffect(() => {
-    if (requestedDestination === 'exploration') {
-      setActiveTab('exploration');
-      requestDestination(null);
-    }
-  }, [requestedDestination, requestDestination]);
-  // 天下宗门：列表只做摘要，点开才是完整情报弹窗
-  const [selectedSectId, setSelectedSectId] = useState<string | null>(null);
-
-  // 本宗战力
-  const ourCombatPower = useMemo(
-    () => calculateSectCombatPower(disciples, buildings).totalPower,
-    [disciples, buildings],
-  );
-
-  // 统计
-  const allyCount = otherSects.filter(s => s.relation === 'ally' || s.relation === 'friendly').length;
-  const hostileCount = otherSects.filter(s => s.relation === 'hostile' || s.relation === 'wary').length;
-  const righteousCount = otherSects.filter(s => s.alignment === 'righteous').length;
-  const demonicCount = otherSects.filter(s => s.alignment === 'demonic').length;
-
-  const allyDiploCount = otherSects.filter(s => s.diplomaticStatus === 'ally').length;
-  const rivalDiploCount = otherSects.filter(s => s.diplomaticStatus === 'rival').length;
-  const vassalDiploCount = otherSects.filter(s => s.diplomaticStatus === 'vassal').length;
-  const tradeCount = otherSects.filter(s => s.tradeActive).length;
-
+  const { trials, disciples, buildings, autoTrialEnabled, toggleAutoTrial, refreshTrials } = store;
+  const [activeTab, setActiveTab] = useState<WorldTab>('trials');
+  // 四方分区的「世界」页：只保留试炼与探索；外交契约统一在「区域」页。
   // 试炼统计（排除探索类型试炼，探索有独立页签）
   const isNormalTrial = (t: Trial) => !t.type.startsWith('explore_');
   const availableTrials = trials.filter(t => t.status === 'available' && isNormalTrial(t));
@@ -868,24 +477,11 @@ export const WorldPanel: React.FC = () => {
   return (
     <div className="panel-sheet">
       <p className="text-[11.5px] text-[var(--ink-400)]">
-        本宗战力 <span className="font-mono text-[var(--cinnabar)]">{ourCombatPower.toLocaleString()}</span>
-        <span className="mx-1.5 text-[var(--ink-500)]">·</span>
-        已知宗门 {otherSects.length}
+        试炼与探索独立于区域外交系统，执行结果不会重复计入外交结算。
       </p>
 
       {/* 子页签 */}
       <div className="flex gap-1.5 overflow-x-auto scrollbar-none">
-        <button
-          onClick={() => setActiveTab('sects')}
-          className={`filter-chip ${
-            activeTab === 'sects'
-              ? 'bg-[var(--gold-300)]/15 text-[var(--gold-300)] border border-[var(--gold-300)]/40'
-              : ''
-          }`}
-        >
-          <SectIcon name="group" size={14} strokeWidth={1.8} />
-          天下宗门
-        </button>
         <button
           onClick={() => setActiveTab('trials')}
           className={`filter-chip ${
@@ -913,96 +509,6 @@ export const WorldPanel: React.FC = () => {
         </button>
       </div>
 
-      {/* ===== 天下宗门页签 ===== */}
-      {activeTab === 'sects' && (
-        <>
-          {/* 概览：一行小指标，不再四张大卡占掉第一屏 */}
-          <div className="world-sect-summary">
-            <span>已知 <b>{otherSects.length}</b></span>
-            <span>盟友 <b className="text-[var(--jade-light)]">{allyCount}</b></span>
-            <span>敌对 <b className="text-[#e08a7d]">{hostileCount}</b></span>
-            <span>正/魔 <b>{righteousCount}/{demonicCount}</b></span>
-          </div>
-
-          {/* 外交状态 */}
-          {(allyDiploCount > 0 || rivalDiploCount > 0 || vassalDiploCount > 0 || tradeCount > 0) && (
-            <div className="world-diplo-chips flex flex-wrap gap-1.5">
-              {allyDiploCount > 0 && (
-                <div className="px-2 py-0.5 rounded-full bg-[rgba(74,122,107,0.15)] border border-[var(--jade-light)]/30 text-[11px] text-[var(--jade-light)] flex items-center gap-1">
-                  <SectIcon name="talisman" size={11} strokeWidth={1.8} />
-                  同盟 {allyDiploCount}
-                </div>
-              )}
-              {rivalDiploCount > 0 && (
-                <div className="px-2 py-0.5 rounded-full bg-[rgba(194,58,46,0.15)] border border-red-400/30 text-[11px] text-red-400 flex items-center gap-1">
-                  <SectIcon name="sword" size={11} strokeWidth={1.8} />
-                  宿敌 {rivalDiploCount}
-                </div>
-              )}
-              {vassalDiploCount > 0 && (
-                <div className="px-2 py-0.5 rounded-full bg-[rgba(212,168,87,0.15)] border border-[var(--gold-300)]/30 text-[11px] text-[var(--gold-300)] flex items-center gap-1">
-                  <SectIcon name="crystal" size={11} strokeWidth={1.8} />
-                  附庸 {vassalDiploCount}
-                </div>
-              )}
-              {tradeCount > 0 && (
-                <div className="px-2 py-0.5 rounded-full bg-[rgba(212,168,87,0.1)] border border-[var(--gold-300)]/20 text-[11px] text-[var(--gold-200)] flex items-center gap-1">
-                  <SectIcon name="gem" size={11} strokeWidth={1.8} />
-                  交易中 {tradeCount}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* 天下宗门列表：一行一个，点开看完整情报 */}
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-[13px] text-[var(--gold-200)]">天下宗门</h2>
-            <span className="text-[11px] text-[var(--ink-400)]">{otherSects.length} 个</span>
-          </div>
-
-          {otherSects.length === 0 ? (
-            <div className="py-8 text-center text-[12.5px] text-[var(--ink-400)]">尚未打听到其他宗门的情报。推进月份或派遣弟子外出，自会遇上。</div>
-          ) : (
-            <div className="flex flex-col">
-              {otherSects.map(sect => (
-                <button
-                  key={sect.id}
-                  type="button"
-                  className="world-sect-row"
-                  onClick={() => setSelectedSectId(sect.id)}
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-1.5">
-                      <span className="truncate font-display text-[12.5px] text-[var(--gold-200)]">{sect.name}</span>
-                      <span className="shrink-0 text-[10.5px] text-[var(--ink-400)]">{SectLevelNames[sect.level]}</span>
-                      <span className={`shrink-0 text-[10.5px] relation-${sect.relation}`}>{SectRelationNames[sect.relation]}</span>
-                    </span>
-                    <span className="mt-0.5 block truncate text-[11px] text-[var(--ink-500)]">{sect.specialty}</span>
-                  </span>
-                  <span className="shrink-0 text-right">
-                    <span className="block font-mono text-[12px] text-[#e08a7d]">{sect.combatPower.toLocaleString()}</span>
-                    <span className="block text-[10.5px] text-[var(--ink-400)]">好感 {sect.favorability ?? 50}</span>
-                  </span>
-                  <span className="shrink-0 text-[13px] text-[var(--ink-500)]">›</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </>
-      )}
-
-      {/* 宗门情报弹窗：完整属性 + 外交/赠礼操作都搬进来 */}
-      <Modal
-        isOpen={!!selectedSectId}
-        onClose={() => setSelectedSectId(null)}
-        title={otherSects.find(x => x.id === selectedSectId)?.name ?? '宗门情报'}
-        size="lg"
-      >
-        {(() => {
-          const sect = otherSects.find(x => x.id === selectedSectId);
-          return sect ? <WorldSectCard sect={sect} ourCombatPower={ourCombatPower} /> : null;
-        })()}
-      </Modal>
 
       {/* ===== 试炼页签 ===== */}
       {activeTab === 'trials' && (

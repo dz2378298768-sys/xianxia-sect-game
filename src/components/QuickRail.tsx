@@ -1,151 +1,229 @@
 import React, { useMemo, useState } from 'react';
 import { useGameStore } from '@/store/gameStore';
+import { useUIStore } from '@/store/uiStore';
 import { SectIcon } from '@/components/icons/SectIcons';
 import { RailModals, type RailModal } from '@/components/RailModals';
 import { GAME_EVENT_MAP } from '@/data/events';
 import { TASKS } from '@/data/tasks';
 import { canClaimTask } from '@/domain/taskEngine';
+import { getSectDuties, type SectDuty } from '@/domain/sectDuties';
 import type { TaskStateView } from '@/types/task';
 
-interface RailItemProps {
-  icon: React.ReactNode;
-  label: string;
-  count?: number;
-  dot?: boolean;
-  tone?: 'gold' | 'amber' | 'jade';
-  onClick: () => void;
+type FeedTab = 'duty' | 'omen' | 'chronicle';
+
+const FEED_TABS: { key: FeedTab; label: string }[] = [
+  { key: 'duty', label: '要务' },
+  { key: 'omen', label: '异闻' },
+  { key: 'chronicle', label: '纪事' },
+];
+
+const DUTY_TONE: Record<SectDuty['kind'], string> = {
+  risk: '风险',
+  opportunity: '机缘',
+  disciple: '门人',
+};
+
+interface QuickRailProps {
+  /** 紧凑横屏用窄栏；PC 用完整机要匣 */
+  variant?: 'rail' | 'compact';
 }
 
-/** 左侧状态入口：图标 + 名称 + 数量，30px 高 */
-const RailItem: React.FC<RailItemProps> = ({ icon, label, count, dot, tone = 'gold', onClick }) => (
-  <button
-    type="button"
-    onClick={onClick}
-    className={`quick-rail-item quick-rail-item-${tone}`}
-    title={label}
-  >
-    <span className="quick-rail-icon">{icon}</span>
-    <span className="quick-rail-label">{label}</span>
-    {typeof count === 'number' && count > 0 && (
-      <span className="quick-rail-count">{count}</span>
-    )}
-    {dot && <span className="quick-rail-dot" />}
-    <SectIcon name="arrowRight" size={11} strokeWidth={2} className="quick-rail-chevron" />
-  </button>
-);
-
 /**
- * 主界面左侧状态栏：任务 / 异闻 / 报告 / 宗门事件 / 关注弟子
- * 全部收成 30px 小条，点开才是弹窗；面板打开时整栏隐藏。
+ * 右侧机要匣：把原先散落的「任务 / 异闻 / 报告 / 事件 / 关注」收进同一块信息面。
+ * 所有条目都来自权威状态，不做第二套账；点击直接跳到对应分区或打开原弹窗。
  */
-export const QuickRail: React.FC = () => {
+export const QuickRail: React.FC<QuickRailProps> = ({ variant = 'rail' }) => {
   const {
-    disciples, buildings, reputation, spiritStones, sectLevel, otherSects, beastInventory, gameWon,
-    taskCounters, monthlyTaskCounters, claimedTasks, monthlyTaskIds,
-    pendingEvents, openEvent,
-    monthlyReport, quarterlyReport, annualReport, unreadReports,
-    notifications,
-    followedDiscipleIds,
+    disciples, buildings, reputation, spiritStones, sectLevel, otherSects, worldState,
+    beastInventory, gameWon, taskCounters, monthlyTaskCounters, claimedTasks, monthlyTaskIds,
+    pendingEvents, openEvent, monthlyReport, quarterlyReport, annualReport, unreadReports,
+    notifications, markNotificationRead, followedDiscipleIds,
   } = useGameStore();
+  const { requestView, setSelectedDiscipleId } = useUIStore();
 
-  const [collapsed, setCollapsed] = useState(false);
-  const [open, setOpen] = useState<RailModal>(null);
+  const [tab, setTab] = useState<FeedTab>('duty');
+  const [modal, setModal] = useState<RailModal>(null);
 
-  // 与任务面板同一口径：可领取数量
   const view: TaskStateView = {
-    sectLevel, reputation, spiritStones, disciples, buildings, otherSects, beastInventory, gameWon,
+    sectLevel, reputation, spiritStones, disciples, buildings, otherSects,
+    treaties: worldState?.treaties ?? [], beastInventory, gameWon,
     taskCounters, monthlyTaskCounters, claimedTasks, monthlyTaskIds,
   };
   const claimableCount = useMemo(
     () => TASKS.filter(t => (t.type !== 'monthly' || monthlyTaskIds.includes(t.id)) && canClaimTask(t, view).ok).length,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sectLevel, reputation, spiritStones, disciples, buildings, otherSects, beastInventory, gameWon, taskCounters, monthlyTaskCounters, claimedTasks, monthlyTaskIds],
+    [sectLevel, reputation, spiritStones, disciples, buildings, otherSects, worldState, beastInventory, gameWon, taskCounters, monthlyTaskCounters, claimedTasks, monthlyTaskIds],
   );
 
-  const sectEvents = useMemo(() => {
-    const PREFIXES = [
-      '新弟子加入', '突破成功', '突破失败', '弟子晋升',
-      '弟子分配', '弟子离去', '弟子不满', '宗门晋升',
-      '山门', '宗门', '灵石告急', '异闻现世', '事件自行发展',
-    ];
-    return notifications.filter(n =>
-      PREFIXES.some(p => n.title.startsWith(p))
-      || Object.values(GAME_EVENT_MAP).some(e => e.title === n.title),
-    ).slice(0, 40);
-  }, [notifications]);
-  const eventUnread = sectEvents.filter(n => !n.read).length;
+  const lastNet = useGameStore(s => {
+    const last = s.spiritStoneHistory[s.spiritStoneHistory.length - 1];
+    return last ? last.netIncome : null;
+  });
+  const canPromoteSect = useGameStore(s => s.canPromoteSect);
+  const { canPromote } = canPromoteSect();
 
-  const reportKinds = useMemo(() => {
-    const list: ('monthly' | 'quarterly' | 'annual')[] = [];
-    if (monthlyReport) list.push('monthly');
-    if (quarterlyReport) list.push('quarterly');
-    if (annualReport) list.push('annual');
-    return list;
-  }, [monthlyReport, quarterlyReport, annualReport]);
-  const hasUnreadReport = reportKinds.some(k => unreadReports[k]);
+  const duties = useMemo(() => getSectDuties({
+    spiritStones,
+    disciples,
+    buildings,
+    pendingEncounters: useGameStore.getState().pendingEncounters,
+    canPromote,
+    nextLevelName: undefined,
+    lastNetIncome: lastNet,
+  }), [spiritStones, disciples, buildings, canPromote, lastNet]);
+
+  const unreadChronicle = notifications.filter(n => !n.read).length;
+  const hasReport = [monthlyReport, quarterlyReport, annualReport].some(Boolean)
+    && Object.values(unreadReports).some(Boolean);
+
+  const counts: Record<FeedTab, number> = {
+    duty: duties.length + claimableCount,
+    omen: pendingEvents.length,
+    chronicle: unreadChronicle,
+  };
+
+  const openDuty = (duty: SectDuty) => {
+    if (!duty.target) return;
+    requestView(duty.target);
+    if (duty.target.discipleId) setSelectedDiscipleId(duty.target.discipleId);
+  };
 
   return (
     <>
-      <div className={`quick-rail ${collapsed ? 'quick-rail-collapsed' : ''}`}>
-        <button
-          type="button"
-          className="quick-rail-toggle"
-          onClick={() => setCollapsed(c => !c)}
-          title={collapsed ? '展开状态栏' : '收起状态栏'}
-        >
-          <SectIcon name={collapsed ? 'arrowRight' : 'minus'} size={12} strokeWidth={2} />
-          {collapsed && claimableCount + eventUnread + pendingEvents.length > 0 && (
-            <span className="quick-rail-collapsed-dot" />
-          )}
-        </button>
-
-        {collapsed ? (
-          <button type="button" className="quick-rail-stub" onClick={() => setCollapsed(false)} title="展开状态栏">
-            <span className="[writing-mode:vertical-rl] tracking-[2px] text-[11px] text-[var(--gold-200)]">状态</span>
-          </button>
-        ) : (
-          <div className="quick-rail-list">
-            <RailItem
-              icon={<SectIcon name="scroll" size={13} strokeWidth={1.8} />}
-              label="任务"
-              count={claimableCount}
-              onClick={() => setOpen('tasks')}
-            />
-            <RailItem
-              icon={<SectIcon name="warning" size={13} strokeWidth={1.8} />}
-              label="异闻"
-              count={pendingEvents.length}
-              tone="amber"
-              onClick={() => {
-                if (pendingEvents.length > 0) openEvent(pendingEvents[0].eventId);
-                else setOpen('events');
-              }}
-            />
-            <RailItem
-              icon={<SectIcon name="scrollText" size={13} strokeWidth={1.8} />}
-              label="报告"
-              dot={hasUnreadReport}
-              onClick={() => setOpen('reports')}
-            />
-            <RailItem
-              icon={<SectIcon name="list" size={13} strokeWidth={1.8} />}
-              label="事件"
-              count={eventUnread}
-              tone="jade"
-              onClick={() => setOpen('events')}
-            />
-            <RailItem
-              icon={<SectIcon name="disciple" size={13} strokeWidth={1.8} />}
-              label="关注"
-              count={followedDiscipleIds.length}
-              tone="jade"
-              onClick={() => setOpen('followed')}
-            />
+      <section className={`event-feed ${variant === 'compact' ? 'event-feed-compact' : ''}`} aria-label="机要房">
+        <header className="event-feed-head">
+          <div>
+            <div className="event-feed-title">机要房</div>
+            <div className="event-feed-sub">本月待决 · 异闻 · 纪事</div>
           </div>
-        )}
-      </div>
+          <div className="event-feed-seal">
+            <SectIcon name="scrollText" size={16} strokeWidth={1.7} />
+          </div>
+        </header>
 
-      <RailModals open={open} onClose={() => setOpen(null)} />
+        <div className="event-feed-tabs" role="tablist">
+          {FEED_TABS.map(item => (
+            <button
+              key={item.key}
+              role="tab"
+              aria-selected={tab === item.key}
+              className={`event-feed-tab ${tab === item.key ? 'is-active' : ''}`}
+              onClick={() => setTab(item.key)}
+            >
+              {item.label}
+              {counts[item.key] > 0 && <i>{counts[item.key]}</i>}
+            </button>
+          ))}
+        </div>
+
+        <div className="event-feed-list" role="tabpanel">
+          {tab === 'duty' && (
+            <>
+              {duties.length === 0 && claimableCount === 0 ? (
+                <div className="event-feed-empty">
+                  <span>诸事顺遂</span>
+                  <small>当前没有需要掌门定夺的要务。</small>
+                </div>
+              ) : (
+                <>
+                  {duties.map(duty => (
+                    <button key={duty.id} className="event-feed-item" onClick={() => openDuty(duty)}>
+                      <span className={`event-feed-kind kind-${duty.kind}`}>{DUTY_TONE[duty.kind]}</span>
+                      <span className="event-feed-item-title">{duty.title}</span>
+                      <span className="event-feed-item-desc">{duty.reason}</span>
+                      <span className="event-feed-go">{duty.actionLabel ?? '前往'} <SectIcon name="arrowRight" size={11} /></span>
+                    </button>
+                  ))}
+                  {claimableCount > 0 && (
+                    <button className="event-feed-item event-feed-item-compact" onClick={() => setModal('tasks')}>
+                      <span className="event-feed-kind kind-opportunity">任务</span>
+                      <span className="event-feed-item-title">{claimableCount} 项奖励可领取</span>
+                      <span className="event-feed-go">前往领取 <SectIcon name="arrowRight" size={11} /></span>
+                    </button>
+                  )}
+                  {notifications.length > 0 && (
+                    <div className="event-feed-subsection">
+                      <div className="feed-subsection-head">
+                        <span>山门近况</span>
+                        <button onClick={() => setTab('chronicle')}>全部纪事</button>
+                      </div>
+                      {notifications.slice(0, 4).map(n => (
+                        <button
+                          key={n.id}
+                          className={`feed-mini-log ${n.read ? '' : 'is-unread'}`}
+                          onClick={() => { markNotificationRead(n.id); setTab('chronicle'); }}
+                        >
+                          <i className={`log-${n.type}`} />
+                          <span>{n.title}</span>
+                          <small>{n.timestamp.month}月</small>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </>
+          )}
+
+          {tab === 'omen' && (
+            <>
+              {pendingEvents.length === 0 ? (
+                <div className="event-feed-empty">
+                  <span>风平浪静</span>
+                  <small>暂无等待决断的异闻。</small>
+                </div>
+              ) : pendingEvents.map(pending => (
+                <button
+                  key={pending.eventId}
+                  className="event-feed-item event-feed-item-omen"
+                  onClick={() => openEvent(pending.eventId)}
+                >
+                  <span className="event-feed-kind kind-risk">待决</span>
+                  <span className="event-feed-item-title">
+                    {GAME_EVENT_MAP[pending.eventId as keyof typeof GAME_EVENT_MAP]?.title ?? '异闻现世'}
+                  </span>
+                  <span className="event-feed-item-desc">事件已入山门，推进时间前请先定夺。</span>
+                  <span className="event-feed-go">立即处理 <SectIcon name="arrowRight" size={11} /></span>
+                </button>
+              ))}
+            </>
+          )}
+
+          {tab === 'chronicle' && (
+            <>
+              {notifications.length === 0 ? (
+                <div className="event-feed-empty">
+                  <span>纪事未启</span>
+                  <small>推进月份后，山门动态会记录在此。</small>
+                </div>
+              ) : notifications.slice(0, 12).map(n => (
+                <button
+                  key={n.id}
+                  className={`event-feed-log ${n.read ? '' : 'is-unread'}`}
+                  onClick={() => markNotificationRead(n.id)}
+                >
+                  <span className={`event-log-dot log-${n.type}`} />
+                  <span className="event-log-body">
+                    <b>{n.title}</b>
+                    <small>{n.content}</small>
+                  </span>
+                  <span className="event-log-date">{n.timestamp.year}年{n.timestamp.month}月</span>
+                </button>
+              ))}
+            </>
+          )}
+        </div>
+
+        <footer className="event-feed-foot">
+          <button onClick={() => setModal('tasks')} title="任务">任务</button>
+          <button onClick={() => setModal('reports')} title="报告">
+            报告{hasReport && <i />}
+          </button>
+          <button onClick={() => setModal('followed')} title="关注">关注 {followedDiscipleIds.length}</button>
+        </footer>
+      </section>
+
+      <RailModals open={modal} onClose={() => setModal(null)} />
     </>
   );
 };

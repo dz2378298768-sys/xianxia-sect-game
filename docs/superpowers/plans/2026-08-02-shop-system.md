@@ -1,5 +1,9 @@
 # 商店系统 Implementation Plan
 
+> **状态：历史实现计划（2026-08-02），已落地或已被后续架构取代。**
+> 现行总览见 `PROJECT.md`，规格见 `docs/specs/`。本文仅供追溯设计过程。
+
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 在 TopBar 右上角新增商店入口，弹窗式商店分 7 类商品（丹方/丹药/图谱/法器/符谱/符箓/灵兽），用灵石购买；成品类直接入对应库存，配方类解锁工作建筑生产权限（供计划D消费）。

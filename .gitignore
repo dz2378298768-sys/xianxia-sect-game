@@ -10,6 +10,8 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+dist-cloudverify
+dist-verify
 *.local
 
 # Editor directories and files
@@ -52,3 +54,5 @@ apk-output/
 # 本地打包中间产物
 /release-final/
 /release-v2/
+
+dist-labor-verify/

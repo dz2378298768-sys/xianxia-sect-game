@@ -299,7 +299,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({ buildingId }) => {
             藏经阁
           </h2>
           <p className="text-xs text-sect-jade/70 mt-0.5">
-            四层楼阁 · 收录万卷功法战技 · 当前 Lv.{building?.level || 1}
+            四层楼阁 · 收录万卷功法战技 · 当前 {building?.level || 1} 级
           </p>
         </div>
       </div>
@@ -638,7 +638,7 @@ const DeduceSection: React.FC<{
           <ScrollText size={12} /> 推演功法战技
         </div>
         <div className="text-[10px] text-sect-jade/40">
-          境界最高 {BookTierNames[maxTierForRealm]} · 藏经阁限 Lv.{buildingLevel}
+          境界最高 {BookTierNames[maxTierForRealm]} · 藏经阁限 {buildingLevel} 级
         </div>
       </div>
 

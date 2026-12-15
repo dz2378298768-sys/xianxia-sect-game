@@ -8,6 +8,7 @@ import type { SectLevel } from '@/types/game';
 import { RealmOrder } from '@/types/disciple';
 import type { Disciple } from '@/types/disciple';
 import type { OtherSect } from '@/types/game';
+import { hasAlliance, hasVassal, liveTreatyCount } from '@/domain/diplomacyFacts';
 
 type Rng = () => number;
 
@@ -57,8 +58,9 @@ export function canTriggerEvent(event: GameEventConfig, state: EventStateView): 
     }
     if (c.needsBuilding && !state.buildings.some(b => b.type === c.needsBuilding && b.status === 'active')) return false;
     if (c.requiresElderCount !== undefined && state.disciples.filter(d => d.status === 'elder').length < c.requiresElderCount) return false;
-    if (c.requiresAlly && !state.otherSects.some(s => s.diplomaticStatus === 'ally')) return false;
-    if (c.requiresVassal && !state.otherSects.some(s => s.diplomaticStatus === 'vassal')) return false;
+    if (c.requiresAlly && !hasAlliance(state.treaties)) return false;
+    if (c.requiresVassal && !hasVassal(state.treaties)) return false;
+    if (c.requiresTreaty && liveTreatyCount(state.treaties) === 0) return false;
     if (c.requiresDemonicHostile) {
       const hostile = state.otherSects.some(s => s.alignment === 'demonic' && (s.relation === 'hostile' || s.diplomaticStatus === 'rival'));
       if (!hostile) return false;
@@ -273,16 +275,6 @@ export function applyEventEffects(
       disciples = disciples.map(d => (ids.has(d.id)
         ? { ...d, satisfaction: clamp(d.satisfaction + amount, 0, 100) }
         : d));
-    }
-
-    if (effect.favorability !== undefined && otherSects.length > 0) {
-      const hostile = otherSects.filter(s => s.relation === 'hostile' || s.diplomaticStatus === 'rival');
-      const target = pickOne(hostile.length > 0 ? hostile : otherSects, rng);
-      if (target) {
-        otherSects = otherSects.map(s => (s.id === target.id
-          ? { ...s, favorability: clamp((s.favorability ?? 50) + effect.favorability!, 0, 100) }
-          : s));
-      }
     }
 
     if (effect.addPill) pillInventory = addInv(pillInventory as any, effect.addPill.type, effect.addPill.qty) as any;

@@ -16,7 +16,7 @@ export type TaskMetric =
   // 派生类
   | 'sectLevel' | 'reputation' | 'discipleCount' | 'elderCount' | 'spiritStones'
   | 'buildingLevel' | 'buildingCount' | 'discipleRealmCount'
-  | 'allyCount' | 'vassalCount' | 'beastKinds' | 'booksLearned' | 'gameWon'
+  | 'allyCount' | 'vassalCount' | 'treatyCount' | 'beastKinds' | 'booksLearned' | 'gameWon'
   // 计数类
   | 'breakthroughCount' | 'trialCompleteCount' | 'tournamentTop3' | 'tournamentChampion'
   | 'pillCraftCount' | 'artifactCraftCount' | 'talismanCraftCount'
@@ -67,6 +67,8 @@ export interface TaskStateView {
   disciples: import('@/types/disciple').Disciple[];
   buildings: import('@/types/building').Building[];
   otherSects: import('@/types/game').OtherSect[];
+  /** 外交契约事实源：同盟/附庸/契约数都从这里派生，不再读 otherSects.diplomaticStatus。 */
+  treaties: import('@/types/treaty').Treaty[];
   beastInventory: import('@/types/beast').BeastInventory[];
   gameWon: boolean;
   taskCounters: Record<string, number>;

@@ -32,6 +32,16 @@ interface BuildingEconomyCardProps {
 
 type Tone = 'red' | 'green' | 'orange' | 'blue';
 
+const PURPOSE_BY_TYPE: Record<string, string> = {
+  mountain_gate: '防御与声望中枢', lecture_hall: '提升听讲弟子修炼速度', servant_hall: '基础灵石收入与劳务岗位',
+  spirit_farm: '生产灵草', spirit_mine: '开采玄铁', secret_library: '学习功法、战技与推演',
+  pill_hall: '炼制丹药，供突破、延寿或出售', forge_hall: '炼制法器，供装备或出售', talisman_hall: '制作符箓，供战斗或出售',
+  array_hall: '提升全宗防御', spirit_beast_garden: '饲养灵兽，辅助战斗与陪伴', skyscraper_tower: '高战力弟子飞升试炼',
+  training_ground: '消耗贡献培养战力', outer_residence: '外门弟子居住与修炼', inner_residence: '内门弟子居住与修炼',
+  core_residence: '核心弟子居住与修炼', cave_mansion: '长老居所与夺府挑战', enshrinement_hall: '供奉英灵并获得全宗加成',
+  herb_garden: '专门生产灵草，供炼丹使用', material_workshop: '生产玄铁与灵纸，供炼器、制符使用', logistics_hall: '后勤调度与余料变卖',
+};
+
 const TONE_STYLES: Record<Tone, { border: string; bg: string; title: string; dot: string }> = {
   red: {
     border: 'border-red-400/20',
@@ -263,14 +273,15 @@ export function BuildingEconomyCard({ building, output, maintenance, upgradeCost
 
   return (
     <div className="rounded-2xl border border-sect-gold/20 bg-gradient-to-b from-sect-ink-light/35 to-sect-ink/20 overflow-hidden">
-      <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-sect-gold/15 bg-gradient-to-r from-sect-gold/10 to-transparent">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <ScrollText size={13} className="text-sect-gold shrink-0" />
-          <span className="font-display text-[11px] text-sect-gold tracking-wide">建筑数值档案</span>
+      <div className="px-3 py-2 border-b border-sect-gold/15 bg-gradient-to-r from-sect-gold/10 to-transparent">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <ScrollText size={13} className="text-sect-gold shrink-0" />
+            <span className="font-display text-[11px] text-sect-gold tracking-wide">建物作用</span>
+          </div>
+          <span className="text-[9px] text-sect-jade/70 whitespace-nowrap">{level}/{building.maxLevel} 级 · 在岗 {building.assignedDisciples.length}/{building.discipleCapacity}</span>
         </div>
-        <span className="text-[9px] text-sect-jade/50 whitespace-nowrap">
-          Lv.{level}/{building.maxLevel} · 在岗 {building.assignedDisciples.length}/{building.discipleCapacity}
-        </span>
+        <p className="mt-1 text-[11px] leading-relaxed text-sect-jade/90">{PURPOSE_BY_TYPE[building.type] ?? '宗门设施'}</p>
       </div>
 
       <div className="grid grid-cols-2 gap-2 p-2.5">

@@ -18,7 +18,7 @@ export const Section: React.FC<{
 }> = ({ title, icon, hint, children, className }) => (
   <section
     className={cn(
-      'rounded-lg border border-sect-gold/15 bg-[rgba(18,26,40,0.65)]',
+      'rounded-lg border border-sect-gold/15 bg-[rgba(216,198,162,0.5)]',
       className
     )}
   >
@@ -49,7 +49,7 @@ export const StatCell: React.FC<{
 }> = ({ label, value, hint, icon, valueClassName, className }) => (
   <div
     className={cn(
-      'min-w-0 rounded-md border border-sect-gold/10 bg-black/25 px-2 py-1.5',
+      'min-w-0 rounded-md border border-sect-gold/10 bg-[rgba(242,232,206,0.72)] px-2 py-1.5',
       className
     )}
   >
@@ -85,14 +85,16 @@ export const DetailBar: React.FC<{
   compact?: boolean;
   className?: string;
 }> = ({ label, pct, detail, valueNode, tone = 'cyan', extra, compact, className }) => {
-  const tones = {
-    cyan: 'bg-gradient-to-r from-cyan-600 to-cyan-300',
-    amber: 'bg-gradient-to-r from-amber-600 to-amber-300',
-    gold: 'bg-gradient-to-r from-sect-gold-dark to-sect-gold-light',
-    green: 'bg-gradient-to-r from-green-600 to-green-300',
-    yellow: 'bg-gradient-to-r from-yellow-600 to-yellow-300',
-    orange: 'bg-gradient-to-r from-orange-600 to-orange-300',
-    red: 'bg-gradient-to-r from-red-600 to-red-300',
+  // 暖纸语义色板（specs/12）：正向=竹青，等级/修为=古铜金，负面=朱砂。
+  // 用内联渐变替代 Tailwind 亮色渐变，避免青蓝/荧光绿与宣纸割裂。
+  const toneGradient: Record<string, string> = {
+    cyan: 'linear-gradient(90deg, #8a6a2a, #B08A4A)',
+    amber: 'linear-gradient(90deg, #96703a, #B08A4A)',
+    gold: 'linear-gradient(90deg, #8a6a2a, #C6A05E)',
+    green: 'linear-gradient(90deg, #5f7f68, #718D7A)',
+    yellow: 'linear-gradient(90deg, #96703a, #C6A05E)',
+    orange: 'linear-gradient(90deg, #9a5a2a, #B87a3e)',
+    red: 'linear-gradient(90deg, #8a2f22, #A83B2B)',
   };
   const clamped = Math.max(0, Math.min(100, pct));
   return (
@@ -105,10 +107,10 @@ export const DetailBar: React.FC<{
       >
         {label}
       </span>
-      <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-black/40">
+      <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[rgba(68,60,49,0.16)]">
         <div
-          className={cn('h-full rounded-full transition-all duration-300', tones[tone])}
-          style={{ width: `${clamped}%` }}
+          className="h-full rounded-full transition-all duration-300"
+          style={{ width: `${clamped}%`, background: toneGradient[tone] ?? toneGradient.cyan }}
         />
       </div>
       <div className="shrink-0 whitespace-nowrap text-[10px] leading-none tabular-nums text-sect-jade/70">

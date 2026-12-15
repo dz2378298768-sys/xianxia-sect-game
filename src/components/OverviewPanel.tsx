@@ -27,21 +27,19 @@ const HISTORY_TYPE_STYLES: Record<SectHistoryEntry['type'], { icon: string; colo
 
 export const OverviewPanel: React.FC = () => {
   const {
-    month, sectLevel, reputation, spiritStones,
-    disciples, buildings, nextMonth,
+    sectLevel, reputation, spiritStones,
+    disciples, buildings,
     canPromoteSect, promoteSect,
     sectHistory,
     sectSchool, unlockedTalents, selectSchool, unlockTalent,
     sectFortune, activeCalamity, calamityWarnings, activeEffects,
     priceMultipliers,
     expansionCount,
-    otherSects,
   } = useGameStore();
 
   const { canPromote, nextLevel } = canPromoteSect();
-  const setActivePanel = useUIStore(s => s.setActivePanel);
+  const requestView = useUIStore(s => s.requestView);
   const setSelectedDiscipleId = useUIStore(s => s.setSelectedDiscipleId);
-  const requestDestination = useUIStore(s => s.requestDestination);
   const tradition = nextLevel ? getTraditionRequirement(nextLevel, useGameStore.getState()) : null;
   const nextLevelReq = nextLevel ? SectLevelRequirementsMap[nextLevel] : null;
 
@@ -61,7 +59,6 @@ export const OverviewPanel: React.FC = () => {
     disciples,
     buildings,
     pendingEncounters: useGameStore.getState().pendingEncounters,
-    otherSects,
     canPromote,
     nextLevelName: nextLevel ? SectLevelNames[nextLevel] : undefined,
     lastNetIncome,
@@ -76,13 +73,10 @@ export const OverviewPanel: React.FC = () => {
   // 弟子月俸：与结算一致（汇总后按 1/3 折算取整）
   const discipleMaintenance = computeDiscipleStipend(disciples);
 
-  // 交易中的宗门每月扣 10 灵石维护费
-  const tradeMaintenance = otherSects.filter(s => s.tradeActive).length * 10;
-
   const totalMaintenance = buildings.reduce((sum, b) => {
     if (b.status !== 'active') return sum;
     return sum + calculateBuildingMaintenance(b);
-  }, 0) + discipleMaintenance + tradeMaintenance;
+  }, 0) + discipleMaintenance;
 
   // 建筑灵石产出 × 流派加成，再乘宗门扩张加成（每扩张一次 +5%）
   const ssMul = 1 + (schoolBonuses.spiritStoneOutputBonus || 0) / 100;
@@ -94,12 +88,7 @@ export const OverviewPanel: React.FC = () => {
     return sum + Math.floor(calculateBuildingOutput(b, assigned).spiritStones * ssMul * effectMul);
   }, 0);
 
-  // 附庸上贡：好感≥30 的附庸按「战力×5%×好感%」上贡（与结算一致）
-  const tribute = otherSects
-    .filter(s => s.diplomaticStatus === 'vassal' && (s.favorability ?? 50) >= 30)
-    .reduce((sum, s) => sum + Math.floor(s.combatPower * 0.05 * ((s.favorability ?? 50) / 100)), 0);
-
-  const totalOutput = Math.floor(buildingIncome * expansionMul) + tribute;
+  const totalOutput = Math.floor(buildingIncome * expansionMul);
 
   const netIncome = totalOutput - totalMaintenance;
 
@@ -160,8 +149,7 @@ export const OverviewPanel: React.FC = () => {
                       className={`w-full text-left p-2.5 border rounded transition-colors hover:bg-white/5 ${tone}`}
                       onClick={() => {
                         if (!duty.target) return;
-                        if (duty.target.destination) requestDestination(duty.target.destination);
-                        setActivePanel(duty.target.panel);
+                        requestView(duty.target);
                         if (duty.target.discipleId) setSelectedDiscipleId(duty.target.discipleId);
                       }}
                     >
@@ -241,7 +229,7 @@ export const OverviewPanel: React.FC = () => {
               )}
               {nextLevelReq.level2Buildings && (
                 <RequirementBar
-                  label="Lv2建筑"
+                  label="2 级建筑"
                   current={buildings.filter(b => b.level >= 2 && b.status === 'active').length}
                   required={nextLevelReq.level2Buildings}
                   color="bg-blue-500/70"
@@ -249,7 +237,7 @@ export const OverviewPanel: React.FC = () => {
               )}
               {nextLevelReq.level3Buildings && (
                 <RequirementBar
-                  label="Lv3建筑"
+                  label="3 级建筑"
                   current={buildings.filter(b => b.level >= 3 && b.status === 'active').length}
                   required={nextLevelReq.level3Buildings}
                   color="bg-indigo-500/70"
@@ -257,7 +245,7 @@ export const OverviewPanel: React.FC = () => {
               )}
               {nextLevelReq.allLevel2 && (
                 <RequirementBar
-                  label="全建筑Lv2"
+                  label="全建筑 2 级"
                   current={buildings.filter(b => b.status === 'active').every(b => b.level >= 2) ? 1 : 0}
                   required={1}
                   color="bg-blue-500/70"

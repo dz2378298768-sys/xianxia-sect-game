@@ -145,16 +145,16 @@ export const SectInfoDrawer: React.FC = () => {
                   )}
                   {nextLevelReq.level2Buildings && (() => {
                     const lv2Count = buildings.filter(b => b.level >= 2 && b.status === 'active').length;
-                    return <RequirementRow label="Lv2建筑" current={lv2Count} required={nextLevelReq.level2Buildings} color="bg-blue-500/70" />;
+                    return <RequirementRow label="2 级建筑" current={lv2Count} required={nextLevelReq.level2Buildings} color="bg-blue-500/70" />;
                   })()}
                   {nextLevelReq.level3Buildings && (() => {
                     const lv3Count = buildings.filter(b => b.level >= 3 && b.status === 'active').length;
-                    return <RequirementRow label="Lv3建筑" current={lv3Count} required={nextLevelReq.level3Buildings} color="bg-indigo-500/70" />;
+                    return <RequirementRow label="3 级建筑" current={lv3Count} required={nextLevelReq.level3Buildings} color="bg-indigo-500/70" />;
                   })()}
                   {nextLevelReq.allLevel2 && (() => {
                     const activeBuildings = buildings.filter(b => b.status === 'active');
                     const allLv2 = activeBuildings.every(b => b.level >= 2);
-                    return <RequirementRow label="全建筑Lv2" current={allLv2 ? 1 : 0} required={1} color="bg-blue-500/70" displayBool />;
+                    return <RequirementRow label="全建筑 2 级" current={allLv2 ? 1 : 0} required={1} color="bg-blue-500/70" displayBool />;
                   })()}
                   {tradition && <RequirementRow label={tradition.label} current={tradition.current} required={tradition.required} color="bg-amber-500/70" />}
               {nextLevelReq.elderCount && <RequirementRow label="在任长老" current={disciples.filter(d => d.status === 'elder').length} required={nextLevelReq.elderCount} color="bg-purple-500/70" />}

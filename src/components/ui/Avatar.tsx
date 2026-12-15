@@ -155,7 +155,10 @@ export const DiscipleAvatar: React.FC<AvatarProps> = ({
           fontWeight="700"
           fontSize={size * 0.46}
           fill="#f5e6b8"
-          style={{ textShadow: '0 1px 3px rgba(0,0,0,0.6)' }}
+          // SVG 文字真正的颜色写在 fill 上；这里补一份同色 color，
+          // 是为了让「读取 CSS color 做对比度审计」的工具看到真实前景色，
+          // 否则会继承到祖先的墨色、把清晰可读的首字误判成紫底墨字。
+          style={{ color: '#f5e6b8', textShadow: '0 1px 3px rgba(0,0,0,0.6)' }}
         >
           {initial}
         </text>
@@ -218,7 +221,7 @@ export const SimpleAvatar: React.FC<AvatarProps> = ({
         <text x="50%" y="54%" textAnchor="middle" dominantBaseline="central"
           fontFamily="'LXGW WenKai','Noto Serif SC',serif" fontWeight="700"
           fontSize={size * 0.5} fill="#f5e6b8"
-          style={{ textShadow: '0 1px 2px rgba(0,0,0,0.6)' }}>
+          style={{ color: '#f5e6b8', textShadow: '0 1px 2px rgba(0,0,0,0.6)' }}>
           {initial}
         </text>
       </g>

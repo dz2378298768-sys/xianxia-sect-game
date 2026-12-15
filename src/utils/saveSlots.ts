@@ -1,7 +1,11 @@
 import type { SectLevel } from '@/types/game';
+import type { ClockSnapshot } from '@/store/clockStore';
 
 /** 存档槽位数量 */
 export const SAVE_SLOT_COUNT = 6;
+/** 手动存档格式号。格式变更时旧存档直接拒绝读取，不做迁移。 */
+export const CURRENT_SAVE_FORMAT_VERSION = 2;
+export const UNSUPPORTED_SAVE_VERSION_MESSAGE = '存档版本不支持，请重开新档';
 /** localStorage 键：存档槽位元数据 + 完整快照 */
 const SLOTS_KEY = 'sect-save-slots';
 
@@ -19,6 +23,9 @@ export interface SaveSlotMeta {
 
 /** 完整存档槽位：摘要 + 游戏状态快照 */
 interface SaveSlot extends SaveSlotMeta {
+  formatVersion?: number;
+  /** 时钟日内进度快照。旧档缺失时读档方按月初暂停处理。 */
+  clockSnapshot?: ClockSnapshot;
   snapshot: any;
 }
 
@@ -67,20 +74,26 @@ export function getSlots(storage: Storage = getLocalStorage()): (SaveSlotMeta | 
   }
 }
 
-/** 保存当前游戏状态到指定槽位 */
-export function saveToSlot(index: number, state: GameStateLike, storage: Storage = getLocalStorage()): void {
+/** 保存当前游戏状态到指定槽位；clockSnapshot 传入时钟日内进度快照 */
+export function saveToSlot(index: number, state: GameStateLike, storage: Storage = getLocalStorage(), clockSnapshot?: ClockSnapshot): void {
   if (index < 0 || index >= SAVE_SLOT_COUNT) return;
   const slots = readRawSlots(storage);
   const meta = extractSlotMeta(state, index);
-  slots[index] = { ...meta, snapshot: JSON.parse(JSON.stringify(state)) };
+  slots[index] = { ...meta, formatVersion: CURRENT_SAVE_FORMAT_VERSION, clockSnapshot, snapshot: JSON.parse(JSON.stringify(state)) };
   storage.setItem(SLOTS_KEY, JSON.stringify(slots));
 }
 
-/** 从指定槽位加载完整游戏状态，空槽位返回 null */
-export function loadFromSlot(index: number, storage: Storage = getLocalStorage()): any | null {
+export type LoadSlotResult =
+  | { ok: true; snapshot: any; clockSnapshot?: ClockSnapshot }
+  | { ok: false; reason: 'empty' | 'unsupported_version' };
+
+/** 从指定槽位加载状态；空槽与不支持的存档版本分别返回明确结果。 */
+export function loadFromSlot(index: number, storage: Storage = getLocalStorage()): LoadSlotResult {
   const slots = readRawSlots(storage);
-  if (!slots[index]) return null;
-  return slots[index]!.snapshot;
+  const slot = slots[index];
+  if (!slot) return { ok: false, reason: 'empty' };
+  if (slot.formatVersion !== CURRENT_SAVE_FORMAT_VERSION) return { ok: false, reason: 'unsupported_version' };
+  return { ok: true, snapshot: slot.snapshot, clockSnapshot: slot.clockSnapshot };
 }
 
 /** 删除指定槽位 */

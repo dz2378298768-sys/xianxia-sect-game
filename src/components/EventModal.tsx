@@ -45,7 +45,6 @@ function formatEventEffects(effects: EventEffect[], mul: number): EffectChip[] {
       const { count, amount } = e.randomDisciplesSatisfaction;
       chips.push({ text: `${count}名随机弟子满意度 ${signed(amount)}`, tone: amount > 0 ? 'good' : 'bad' });
     }
-    if (e.favorability !== undefined) addNum(e.favorability, '随机宗门好感');
     if (e.addPill) chips.push({ text: `${PillTypeNames[e.addPill.type] ?? '丹药'} ×${e.addPill.qty}`, tone: 'good' });
     if (e.addArtifact) chips.push({ text: `${ArtifactTypeNames[e.addArtifact.type] ?? '法宝'} ×${e.addArtifact.qty}`, tone: 'good' });
     if (e.addTalisman) chips.push({ text: `${TalismanTypeNames[e.addTalisman.type] ?? '符箓'} ×${e.addTalisman.qty}`, tone: 'good' });

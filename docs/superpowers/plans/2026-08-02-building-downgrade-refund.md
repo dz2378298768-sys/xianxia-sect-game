@@ -1,5 +1,9 @@
 # 建筑降级返还增强 Implementation Plan
 
+> **状态：历史实现计划（2026-08-02），已落地或已被后续架构取代。**
+> 现行总览见 `PROJECT.md`，规格见 `docs/specs/`。本文仅供追溯设计过程。
+
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 让建筑升级同步扣除配置中的灵石/贡献/声望，降级时按原消耗等额返还三类资源，并抽取居所判定常量消除散落字面量。

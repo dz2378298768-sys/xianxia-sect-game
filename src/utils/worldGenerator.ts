@@ -206,9 +206,14 @@ export function generateOtherSects(count: number, playerLevel: SectLevel, player
   return sects;
 }
 
-// 刷新关系（每月调用，关系会随机变动）
-// 好感度小幅波动只改 baseFavorability，并保持 favorability = clamp(base + karmaApplied)
-export function refreshSectRelations(sects: OtherSect[]): OtherSect[] {
+/**
+ * 天下宗门关系（每月调用）：由「本宗正邪度 × 对方阵营」推导，不做随机漂移。
+ *
+ * 设计决定：原来的每月 15% 随机升降级让关系变成掷骰子，玩家做什么都影响不到它，
+ * 而大比又要按关系算下手轻重。现在因果可读——你越偏魔，正道宗门越敌对；
+ * 你越偏正，魔道宗门越敌对。同盟只能由外交契约授予，月结不擅自解除。
+ */
+export function refreshSectRelations(sects: OtherSect[], karma = 0): OtherSect[] {
   return sects.map(sect => {
     // 对老存档补齐字段（karmaFavorApplied / baseFavorability / tradeFavorBonus）
     const baseFav =
@@ -220,46 +225,45 @@ export function refreshSectRelations(sects: OtherSect[]): OtherSect[] {
         ? (sect as OtherSect).karmaFavorApplied
         : 0;
     const tradeBonus = (sect as OtherSect).tradeFavorBonus ?? 0;
-
-    // 15%概率关系变动
-    if (Math.random() < 0.15) {
-      const relations: SectRelation[] = ['ally', 'friendly', 'neutral', 'wary', 'hostile'];
-      const currentIdx = relations.indexOf(sect.relation);
-      // 倾向于向相邻关系变动
-      const delta = Math.random() < 0.5 ? -1 : 1;
-      const newIdx = Math.max(0, Math.min(relations.length - 1, currentIdx + delta));
-      // 好感度也小幅波动（只改 baseFavorability）
-      const favDelta = randomInt(-3, 3);
-      const newBase = Math.max(0, Math.min(100, baseFav + favDelta));
-      return {
-        ...sect,
-        baseFavorability: newBase,
-        karmaFavorApplied: karmaApplied,
-        tradeFavorBonus: tradeBonus,
-        relation: relations[newIdx],
-        favorability: Math.max(0, Math.min(100, newBase + karmaApplied + tradeBonus)),
-      };
+    const relation = deriveRelation(sect.alignment, karma, sect.relation);
+    const favorability = Math.max(0, Math.min(100, baseFav + karmaApplied + tradeBonus));
+    if (relation === sect.relation && favorability === sect.favorability
+      && typeof (sect as OtherSect).baseFavorability === 'number') {
+      return sect;
     }
-    // 不变动关系时也补齐字段，避免老存档缺字段
-    if (
-      typeof (sect as OtherSect).baseFavorability !== 'number' ||
-      typeof (sect as OtherSect).karmaFavorApplied !== 'number'
-    ) {
-      return {
-        ...sect,
-        baseFavorability: baseFav,
-        karmaFavorApplied: karmaApplied,
-        tradeFavorBonus: tradeBonus,
-        favorability: Math.max(0, Math.min(100, baseFav + karmaApplied + tradeBonus)),
-      };
-    }
-    // 即使不需要补齐老字段，也确保 favorability 包含 tradeFavorBonus
-    const currentFav = Math.max(0, Math.min(100, baseFav + karmaApplied + tradeBonus));
-    if (sect.favorability !== currentFav) {
-      return { ...sect, favorability: currentFav };
-    }
-    return sect;
+    return {
+      ...sect,
+      baseFavorability: baseFav,
+      karmaFavorApplied: karmaApplied,
+      tradeFavorBonus: tradeBonus,
+      relation,
+      favorability,
+    };
   });
+}
+
+/** 关系档位推导：越界才改档，避免每月抖动。 */
+export function deriveRelation(
+  alignment: OtherSect['alignment'],
+  karma: number,
+  current: SectRelation,
+): SectRelation {
+  if (current === 'ally') return current;
+  if (alignment === 'righteous') {
+    if (karma <= -60) return 'hostile';
+    if (karma <= -20) return 'wary';
+    if (karma >= 20) return 'friendly';
+    return 'neutral';
+  }
+  if (alignment === 'demonic') {
+    if (karma >= 60) return 'hostile';
+    if (karma >= 20) return 'wary';
+    if (karma <= -20) return 'friendly';
+    return 'neutral';
+  }
+  if (karma <= -60) return 'wary';
+  if (karma >= 60) return 'friendly';
+  return 'neutral';
 }
 
 // ===== 试炼生成系统 =====

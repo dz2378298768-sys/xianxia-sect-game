@@ -13,6 +13,8 @@ import {
   PersonalityNames, BackgroundStoryNames, BACKGROUND_EFFECTS,
 } from '@/types/disciple';
 import type { Realm, DiscipleBackpackItem, Ambition, Personality } from '@/types/disciple';
+import { SectIdentityNames } from '@/types/disciple';
+import { resolveIdentity, deriveIdentityFromStatus } from '@/domain/identityAuthority';
 import { BuildingTypeNames } from '@/types/building';
 import type { ContributionLogType } from '@/types/game';
 import { SectLevelDiscipleCap } from '@/types/game';
@@ -33,7 +35,7 @@ import { characterCultivationMultiplier, calculateDiscipleCombatPower, calculate
 import { CombatPowerBreakdownView } from '@/components/CombatPowerBreakdown';
 import { CONSTITUTIONS, RARITY_COLORS, RARITY_NAMES } from '@/data/constitutions';
 import { SectIcon } from '@/components/icons/SectIcons';
-import { getRootBoneEffectiveness } from '@/data/buildings';
+import { getRootBoneEffectiveness, BookTierNames, BookAttributeNames, BookTypeNames } from '@/data/buildings';
 import { applySatisfactionPenalty } from '@/domain/balance';
 import { getEffectiveWishStoneCost } from '@/utils/wishes';
 import { getDiscipleSpecialty, SpecialtyNames, SpecialtyDescriptions, SPECIALTY_BUILDINGS } from '@/domain/specialty';
@@ -147,7 +149,7 @@ const EquipmentSlotRow: React.FC<{
       </>
     ) : (
       <select
-        className="h-9 min-w-0 flex-1 rounded border border-sect-gold/30 bg-[rgba(13,17,23,0.6)] px-1.5 text-[11px] text-sect-jade"
+        className="h-9 min-w-0 flex-1 rounded border border-sect-gold/30 bg-[rgba(242,232,206,0.85)] px-1.5 text-[11px] text-sect-jade"
         value=""
         onChange={e => { if (e.target.value) onEquip(e.target.value); }}
       >
@@ -292,6 +294,7 @@ export const DisciplesPanel: React.FC = () => {
     recruitConfirmDisciple, clearRecruitCandidates, spiritStones, getBuildingById,
     sectLevel,
     followedDiscipleIds, toggleFollowDisciple, canPromoteDisciple, promoteDisciple, kickDisciple,
+    appointDiscipleIdentity,
     contributionLogs,
     equipItem, unequipItem, giveItemToDisciple, takeItemFromDisciple,
     artifactInventory, talismanInventory, beastInventory, pillInventory,
@@ -308,6 +311,7 @@ export const DisciplesPanel: React.FC = () => {
   const [showRecruitModal, setShowRecruitModal] = useState(false);
   const [recruitResultMsg, setRecruitResultMsg] = useState<string | null>(null);
   const [kickConfirm, setKickConfirm] = useState(false);
+  const [identityMenuOpen, setIdentityMenuOpen] = useState(false);
   const [showContributionLog, setShowContributionLog] = useState(false);
   const [showWelfare, setShowWelfare] = useState(false);
   const [giveKind, setGiveKind] = useState<'pill' | 'artifact' | 'talisman' | 'beast'>('pill');
@@ -758,6 +762,16 @@ export const DisciplesPanel: React.FC = () => {
                       <Badge variant={getStatusVariant(selectedDisciple.status)} className="shrink-0">
                         {DiscipleStatusNames[selectedDisciple.status]}
                       </Badge>
+                      {/* 身份权威层：社会身份与待遇阶位不同时，并列标注（如掌门/客卿/离宗/已故） */}
+                      {(() => {
+                        const identity = resolveIdentity(selectedDisciple);
+                        const standard = deriveIdentityFromStatus(selectedDisciple.status);
+                        return identity !== standard && (
+                          <Badge variant="gold" className="shrink-0">
+                            {SectIdentityNames[identity]}
+                          </Badge>
+                        );
+                      })()}
                     </div>
                     <div className="mt-0.5 flex min-w-0 items-center gap-1 text-[10px] leading-tight">
                       <span className={cn('shrink-0 font-medium', getRealmColor(selectedDisciple.realm))}>
@@ -860,8 +874,25 @@ export const DisciplesPanel: React.FC = () => {
                     />
                   </div>
 
-                  {/* 操作：晋升 / 驱逐（图标按钮，点击区 36px） */}
-                  <div className="flex shrink-0 items-center gap-1">
+                  {/* 操作：任命 / 晋升 / 驱逐（图标按钮，点击区 36px） */}
+                  <div className="relative flex shrink-0 items-center gap-1">
+                    {(() => {
+                      const curIdentity = resolveIdentity(selectedDisciple);
+                      const isSpecial = curIdentity === 'master' || curIdentity === 'guest';
+                      return (
+                        <Tooltip content="任命特殊身份" position="bottom">
+                          <button
+                            type="button"
+                            title="任命特殊身份"
+                            aria-label="任命特殊身份"
+                            className={`flex h-9 w-9 items-center justify-center rounded-md border transition-colors ${identityMenuOpen || isSpecial ? 'border-sect-gold/60 bg-sect-gold/25 text-sect-gold' : 'border-sect-gold/40 bg-sect-gold/10 text-sect-gold hover:bg-sect-gold/25'}`}
+                            onClick={() => setIdentityMenuOpen(v => !v)}
+                          >
+                            <Trophy size={16} />
+                          </button>
+                        </Tooltip>
+                      );
+                    })()}
                     {promoteInfo.canPromote && promoteInfo.nextStatus ? (
                       <Tooltip content={promoteHint} position="bottom">
                         <button
@@ -901,6 +932,37 @@ export const DisciplesPanel: React.FC = () => {
                         <LogOut size={16} />
                       </button>
                     </Tooltip>
+
+                    {/* 身份任命浮层：只改权威身份，不动待遇与境界 */}
+                    {identityMenuOpen && (() => {
+                      const curIdentity = resolveIdentity(selectedDisciple);
+                      const options: { key: 'master' | 'guest' | null; label: string; desc: string; active: boolean }[] = [
+                        { key: 'master', label: '立为掌门', desc: '授予 sect_master 任期', active: curIdentity === 'master' },
+                        { key: 'guest', label: '礼聘客卿', desc: '授予 guest 任期', active: curIdentity === 'guest' },
+                        { key: null, label: '撤销特殊身份', desc: '回归原待遇阶位', active: curIdentity !== 'master' && curIdentity !== 'guest' },
+                      ];
+                      return (
+                        <div className="absolute right-0 top-full z-40 mt-1 w-52 rounded-md border border-sect-gold/40 bg-[#1a1520] p-1 shadow-xl">
+                          <div className="px-2 py-1 text-[10px] text-sect-gold/70">身份任命 · 不改待遇与境界</div>
+                          {options.map(opt => (
+                            <button
+                              key={opt.label}
+                              type="button"
+                              disabled={opt.active}
+                              className={`flex w-full flex-col items-start gap-0.5 rounded px-2 py-1.5 text-left transition-colors ${opt.active ? 'cursor-default opacity-40' : 'hover:bg-sect-gold/15'}`}
+                              onClick={() => {
+                                const res = appointDiscipleIdentity(selectedDisciple.id, opt.key);
+                                if (!res.ok && res.reason) alert(res.reason);
+                                setIdentityMenuOpen(false);
+                              }}
+                            >
+                              <span className="text-[11px] text-[var(--ink-100)]">{opt.label}</span>
+                              <span className="text-[9px] text-sect-jade/45">{opt.desc}</span>
+                            </button>
+                          ))}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
 
@@ -1318,17 +1380,18 @@ export const DisciplesPanel: React.FC = () => {
                         <div className="min-h-[36px] w-full cursor-help">
                           {(() => {
                             const total = powerBreakdown.total || 1;
+                            // 暖纸语义色（specs/12）：境界=墨褐、资质=古铜金、功法=竹青、装备=朱砂
                             const segments = [
-                              { pct: (powerBreakdown.realmBase / total) * 100, color: '#3b82f6' },
+                              { pct: (powerBreakdown.realmBase / total) * 100, color: '#443C31' },
                               {
                                 pct: ((powerBreakdown.basePower - powerBreakdown.realmBase * (1 + powerBreakdown.talentBonus / 100)) / total) * 100,
-                                color: '#f59e0b',
+                                color: '#B08A4A',
                               },
-                              { pct: (powerBreakdown.basePower * (powerBreakdown.bookBonusTotal / 100) / total) * 100, color: '#10b981' },
-                              { pct: (powerBreakdown.equipmentBonus / total) * 100, color: '#ef4444' },
+                              { pct: (powerBreakdown.basePower * (powerBreakdown.bookBonusTotal / 100) / total) * 100, color: '#718D7A' },
+                              { pct: (powerBreakdown.equipmentBonus / total) * 100, color: '#A83B2B' },
                             ];
                             return (
-                              <div className="flex h-2 overflow-hidden rounded-full bg-black/40">
+                              <div className="flex h-2 overflow-hidden rounded-full bg-[rgba(68,60,49,0.16)]">
                                 {segments.map((s, i) => s.pct > 0 ? (
                                   <div key={i} style={{ width: `${s.pct}%`, background: s.color }} />
                                 ) : null)}
@@ -1461,10 +1524,10 @@ export const DisciplesPanel: React.FC = () => {
                             {selectedDisciple.learnedTechnique.name}
                           </div>
                           <div className="grid grid-cols-2 gap-1.5">
-                            <StatCell label="类型" value={selectedDisciple.learnedTechnique.type === 'technique' ? '功法' : '战技'} />
-                            <StatCell label="品阶" value={selectedDisciple.learnedTechnique.tier} />
+                            <StatCell label="类型" value={BookTypeNames[selectedDisciple.learnedTechnique.type] ?? '功法'} />
+                            <StatCell label="品阶" value={BookTierNames[selectedDisciple.learnedTechnique.tier] ?? selectedDisciple.learnedTechnique.tier} />
                             {selectedDisciple.learnedTechnique.attribute && (
-                              <StatCell label="属性" value={selectedDisciple.learnedTechnique.attribute} />
+                              <StatCell label="属性" value={BookAttributeNames[selectedDisciple.learnedTechnique.attribute] ?? selectedDisciple.learnedTechnique.attribute} />
                             )}
                             <StatCell
                               label="修炼加成"
@@ -1861,7 +1924,7 @@ export const DisciplesPanel: React.FC = () => {
                             className={cn(
                               'h-9 flex-1 rounded border text-[10px] transition-colors',
                               giveKind === k
-                                ? 'border-amber-400/50 bg-amber-500/15 text-amber-300'
+                                ? 'border-[var(--ui-bronze)] bg-[rgba(176,138,74,0.18)] text-[var(--ui-ink)]'
                                 : 'border-sect-jade/15 text-sect-jade/45 hover:text-sect-jade/70'
                             )}
                             onClick={() => setGiveKind(k)}
@@ -1871,7 +1934,7 @@ export const DisciplesPanel: React.FC = () => {
                         ))}
                       </div>
                       <select
-                        className="mt-1.5 h-9 w-full rounded border border-amber-500/20 bg-[rgba(13,17,23,0.6)] px-2 text-[11px] text-sect-jade"
+                        className="mt-1.5 h-9 w-full rounded border border-amber-500/20 bg-[rgba(242,232,206,0.85)] px-2 text-[11px] text-sect-jade"
                         value=""
                         onChange={e => {
                           if (e.target.value) {

@@ -1,5 +1,9 @@
 # 弟子AI与装备系统 Implementation Plan
 
+> **状态：历史实现计划（2026-08-02），已落地或已被后续架构取代。**
+> 现行总览见 `PROJECT.md`，规格见 `docs/specs/`。本文仅供追溯设计过程。
+
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 弟子新增装备穿戴（法器/符箓/灵兽三槽），战力计算集成装备加成；每月自动学习功法（贡献足够时优先）；autoAssignBuilding 加入贡献优先级（弟子没贡献时优先去高贡献工作建筑赚贡献），形成"赚贡献→学功法/穿装备/修炼→境界升级"的AI行为闭环。

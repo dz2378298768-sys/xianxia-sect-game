@@ -40,6 +40,19 @@
   --parchment: #f0e6d2;
   --parchment-dark: #d4c9b0;
   --parchment-aged: #c9b98f;
+
+  /* UI 视觉规范权威语义色（docs/specs/12-UI视觉设计规范.md）。
+     放 :root 确保全局可解析；.game-layout-desktop 会按 PC 作用域覆盖。 */
+  --ui-paper: #E9D9B5;
+  --ui-paper-light: #F2E8CE;
+  --ui-paper-dark: #D8C6A2;
+  --ui-ink: #443C31;
+  --ui-ink-soft: #7A6E5C;
+  --ui-select: #2A2520;
+  --ui-cinnabar: #A83B2B;
+  --ui-bronze: #B08A4A;
+  --ui-bamboo: #718D7A;
+  --ui-divider: rgba(68, 60, 49, 0.16);
 }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -54,6 +67,119 @@ body {
   user-select: none;
   overflow-x: hidden;
   max-width: 100%;
+}
+
+/* ===== 派系与施政议事堂：卷宗、朱印与清晰的议案焦点 ===== */
+.faction-command-panel {
+  --council-paper: rgba(24, 22, 18, 0.72);
+  --council-rule: rgba(201, 158, 82, 0.25);
+  min-height: 0;
+}
+.faction-panel-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid var(--council-rule);
+  background: linear-gradient(110deg, rgba(108, 67, 31, 0.24), rgba(24, 22, 18, 0.12) 62%, transparent);
+}
+.faction-panel-mark {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 42px;
+  flex: 0 0 auto;
+  color: var(--gold-100);
+  font-family: 'LXGW WenKai', 'Noto Serif SC', serif;
+  font-size: 19px;
+  border: 1px solid rgba(212, 168, 87, 0.58);
+  background: linear-gradient(145deg, rgba(113, 64, 34, 0.56), rgba(22, 19, 15, 0.82));
+  box-shadow: inset 0 0 0 2px rgba(212, 168, 87, 0.10), 0 3px 12px rgba(0, 0, 0, 0.24);
+  clip-path: polygon(0 0, 100% 0, 100% 88%, 50% 100%, 0 88%);
+}
+.faction-panel-kicker {
+  color: var(--gold-400);
+  font-size: 9px;
+  letter-spacing: 0.22em;
+}
+.faction-panel-title {
+  margin-top: 1px;
+  color: var(--gold-100);
+  font-family: 'LXGW WenKai', 'Noto Serif SC', serif;
+  font-size: 18px;
+  line-height: 1.2;
+  letter-spacing: 0.06em;
+}
+.faction-panel-hint {
+  margin-top: 3px;
+  color: var(--ink-400);
+  font-size: 10px;
+}
+.faction-panel-seal {
+  margin-left: auto;
+  flex: 0 0 auto;
+  padding: 4px 7px;
+  border: 1px solid rgba(194, 58, 46, 0.45);
+  color: #d78a70;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  transform: rotate(2deg);
+}
+.faction-panel-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 3px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 5px 8px;
+  border-bottom: 1px solid rgba(212, 168, 87, 0.16);
+  background: rgba(8, 10, 14, 0.46);
+}
+.faction-panel-tabs::-webkit-scrollbar { display: none; }
+.faction-panel-tabs .panel-segment {
+  min-width: max-content;
+  flex: 1 0 auto;
+  padding: 7px 9px;
+  color: var(--ink-300);
+  font-size: 10px;
+  transition: color 120ms ease, background 120ms ease, transform 120ms ease;
+}
+.faction-panel-tabs .panel-segment-active {
+  color: var(--gold-100);
+  background: linear-gradient(180deg, rgba(142, 99, 42, 0.32), rgba(66, 43, 24, 0.25));
+  box-shadow: inset 0 -2px 0 var(--gold-400);
+}
+.faction-panel-tabs .panel-segment:active { transform: translateY(1px); }
+.faction-tab-short { display: none; }
+.faction-panel-content {
+  scrollbar-color: rgba(184, 145, 62, 0.45) rgba(15, 17, 20, 0.28);
+  overscroll-behavior: contain;
+}
+.faction-panel-content > div { padding: 12px 14px 18px; }
+.faction-command-panel button:focus-visible,
+.faction-command-panel input:focus-visible,
+.faction-command-panel select:focus-visible {
+  outline: 2px solid var(--gold-200);
+  outline-offset: 2px;
+}
+.faction-command-panel [role='status'] {
+  padding: 7px 9px;
+  border-left: 2px solid var(--jade-light);
+  background: rgba(74, 122, 107, 0.12);
+}
+@media (max-width: 520px) {
+  .faction-panel-heading { padding: 9px 10px 8px; gap: 9px; }
+  .faction-panel-mark { width: 32px; height: 36px; font-size: 16px; }
+  .faction-panel-title { font-size: 16px; }
+  .faction-panel-seal { font-size: 8px; padding: 3px 5px; }
+  .faction-panel-tabs { gap: 1px; padding: 4px 5px; }
+  .faction-panel-tabs .panel-segment { flex: 1 0 auto; padding: 7px 8px; font-size: 10px; }
+  .faction-tab-full { display: none; }
+  .faction-tab-short { display: inline; }
+  .faction-panel-content > div { padding: 9px 10px 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .faction-panel-tabs .panel-segment { transition: none; }
 }
 
 /* ===== 文字可读性增强 ===== */
@@ -1299,8 +1425,11 @@ body {
   align-items: center;
   gap: 6px;
   padding: 8px 20px;
-  background: linear-gradient(180deg, var(--gold-300) 0%, var(--gold-400) 100%);
-  color: var(--ink-800);
+  /* 主按钮：古铜渐变 + 纸白字。
+     早先用 --gold-300/--gold-400 + --ink-800；这两个旧变量在暖纸收口后
+     都变成深褐，导致「深字压深底」——按钮看起来像一块没有文字的金色方块。 */
+  background: linear-gradient(180deg, var(--ui-bronze, #B08A4A) 0%, #8A6A2A 100%);
+  color: var(--ui-paper-light, #F2E8CE);
   font-family: 'LXGW WenKai', serif;
   font-size: 14px;
   font-weight: 600;
@@ -1311,6 +1440,7 @@ body {
   box-shadow: 0 2px 8px rgba(139, 106, 42, 0.3);
   position: relative;
   overflow: hidden;
+  text-shadow: 0 1px 1px rgba(60, 44, 16, 0.45);
 }
 
 .btn-ink:hover {
@@ -2303,8 +2433,9 @@ button:disabled.is-pressing,
   color: #e8e4d9 !important;
 }
 
-/* 按钮/可交互元素的文字保持可读 */
-.btn-ink { color: var(--gold-200) !important; }
+/* 按钮/可交互元素的文字保持可读：主按钮为古铜渐变，字用纸白（原先强制 gold-200，
+   在暖纸收口后 gold-200 变成深褐，等于深字压深底） */
+.btn-ink { color: var(--ui-paper-light, #F2E8CE) !important; }
 
 /* ===== 字体大小统一层级 =====
  * 整个游戏使用统一的字体层级，避免不同面板间字体大小不一致
@@ -2481,7 +2612,7 @@ button:disabled.is-pressing,
 /* ========================================
    移动端横屏：全局 UI 等比缩小
    核心原理：Tailwind 用 rem 单位，rem 基于 html font-size。
-  /* 默认 16px → 降到 11px，/p-/gap- 等 rem 类自动缩小 ~31%。 */
+   默认 16px → 降到 11px，/p-/gap- 等 rem 类自动缩小 ~31%。
    再对少数 px 硬编码元素做定向修正。
    同时消除沉浸式下的白边（viewport-fit=cover + 100vw/100vh 撑满）。
    ======================================== */
@@ -4442,8 +4573,9 @@ button:disabled.is-pressing,
    ======================================== */
 .building-avatar-grid {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 4px;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 7px;
+  align-items: stretch;
 }
 
 .building-avatar-item {
@@ -4451,14 +4583,16 @@ button:disabled.is-pressing,
   flex-direction: column;
   align-items: center;
   cursor: pointer;
-  padding: 3px;
-  border-radius: 6px;
-  border: 1px solid transparent;
-  transition: all 0.2s ease;
+  padding: 7px 6px;
+  border-radius: 9px;
+  border: 1px solid rgba(212, 168, 87, 0.12);
+  background: rgba(13, 17, 23, 0.34);
+  transition: border-color 160ms ease-out, background 160ms ease-out, transform 160ms ease-out;
   position: relative;
 }
 
 .building-avatar-item:hover {
+  transform: translateY(-1px);
   border-color: rgba(212, 168, 87, 0.4);
   background: rgba(212, 168, 87, 0.08);
 }
@@ -4493,6 +4627,20 @@ button:disabled.is-pressing,
   text-overflow: ellipsis;
   width: 100%;
   font-family: 'LXGW WenKai', serif;
+}
+
+.building-avatar-purpose {
+  width: 100%;
+  min-height: 26px;
+  margin-top: 2px;
+  color: var(--ink-300);
+  font-size: 9px;
+  line-height: 1.35;
+  text-align: center;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .building-avatar-level {
@@ -4574,7 +4722,12 @@ button:disabled.is-pressing,
 /* 横屏紧凑：建筑头像网格更小 */
 @media (orientation: landscape) and (max-height: 520px) {
   .building-avatar-grid {
+    grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
     gap: 3px;
+  }
+  .building-avatar-purpose {
+    min-height: 24px;
+    font-size: 8px;
   }
   .building-avatar-name {
     font-size: 9px;
@@ -6547,3 +6700,3007 @@ button:disabled.is-pressing,
   z-index: 2;
 }
 .disciple-list-grid { grid-auto-rows: 58px; }
+
+/* ============================================================
+   第六轮 UI 重整理：材质层轻强化（不改既有配色/字体/风格）
+   - 面板头加一道斜切金纹，读作「卷轴封边」
+   - 分区激活项加顶部细金线，强化层级
+   - 极淡噪点层消除矢量感，纯 CSS 无图片依赖
+   所有增强均可用 prefers-reduced-motion 降级。
+   ============================================================ */
+.game-panel-head {
+  position: relative;
+  overflow: hidden;
+}
+.game-panel-head::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 46px;
+  height: 100%;
+  background: linear-gradient(105deg, transparent 0 55%, rgba(212, 168, 87, 0.14) 55% 100%);
+  pointer-events: none;
+}
+
+.panel-segment-active {
+  position: relative;
+}
+.panel-segment-active::before {
+  content: '';
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  top: 0;
+  height: 2px;
+  background: var(--gold-100);
+  border-radius: 0 0 2px 2px;
+  opacity: 0.9;
+}
+
+/* 极淡的横向丝纹：宣纸/竹简质感，透明度极低不影响可读性 */
+.game-panel .panel-scrollbar {
+  position: relative;
+}
+.game-panel .panel-scrollbar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgba(212, 168, 87, 0.012) 0px,
+    rgba(212, 168, 87, 0.012) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+  pointer-events: none;
+  z-index: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-panel-head::after,
+  .panel-segment-active::before {
+    display: none;
+  }
+}
+
+/* ============================================================
+   第七轮 UI 重整理：面板内部细节收口
+   第六轮统一了外壳（分区导航 + 分段控件 + 材质层），但面板内部仍是
+   早期批次各自为政的 Tailwind 灰橙配色，与全局「金墨卷宗」体系割裂；
+   部分面板还内嵌一套与外层相同的实心金标签，形成"标签套标签"。
+   本轮只做作用域 CSS（.game-panel .panel-scrollbar 内），零逻辑改动：
+   1) 内层二级标签降级为下划线式，与外层实心金胶囊拉开层级
+   2) 中性灰 → 冷墨、强调橙 → 金，红绿仅收敛色相不改语义
+   3) 统一卡面/分隔线，补焦点圈与等宽数字
+   所有规则仅在面板内容区生效，不影响山景、顶栏、主菜单与模态框。
+   ============================================================ */
+
+/* ---- 1) 内层二级标签降级：外层实心金胶囊保留，内层改为下划线文字 ---- */
+.game-panel .panel-scrollbar .flex-1 .panel-segmented {
+  gap: 2px;
+  padding: 0 12px 4px;
+  border-bottom: 1px solid rgba(212, 168, 87, 0.14);
+}
+.game-panel .panel-scrollbar .flex-1 .panel-segment {
+  min-height: 26px;
+  padding: 0 10px;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--ink-400);
+  font-size: 12px;
+}
+.game-panel .panel-scrollbar .flex-1 .panel-segment:hover {
+  color: var(--ink-200);
+  background: transparent;
+}
+.game-panel .panel-scrollbar .flex-1 .panel-segment-active {
+  color: var(--gold-200);
+  font-weight: 600;
+  background: transparent;
+  border-bottom-color: var(--gold-300);
+  box-shadow: none;
+}
+.game-panel .panel-scrollbar .flex-1 .panel-segment-active:hover {
+  color: var(--gold-200);
+  background: transparent;
+}
+.game-panel .panel-scrollbar .flex-1 .panel-segment-active::before { display: none; }
+
+/* ---- 2) 中性灰 → 冷墨：亮度保持，仅把暖灰色相收进墨蓝体系 ---- */
+.game-panel .panel-scrollbar .text-stone-200 { color: var(--ink-100); }
+.game-panel .panel-scrollbar .text-stone-300 { color: var(--ink-200); }
+.game-panel .panel-scrollbar .text-stone-400 { color: var(--ink-300); }
+.game-panel .panel-scrollbar .text-stone-500,
+.game-panel .panel-scrollbar .text-stone-600 { color: var(--ink-400); }
+
+/* ---- 3) 强调橙 → 金：与全局 gold 令牌对齐 ---- */
+.game-panel .panel-scrollbar .text-amber-100 { color: var(--gold-100); }
+.game-panel .panel-scrollbar .text-amber-200 { color: var(--gold-200); }
+.game-panel .panel-scrollbar .text-amber-300,
+.game-panel .panel-scrollbar .text-amber-400 { color: var(--gold-300); }
+.game-panel .panel-scrollbar .text-amber-500 { color: var(--gold-400); }
+.game-panel .panel-scrollbar .text-amber-600 { color: var(--gold-500); }
+
+/* ---- 4) 暖黄/橙 → 金：yellow/orange 在面板里承担"警示/关注"，归入 gold ---- */
+.game-panel .panel-scrollbar .text-yellow-300,
+.game-panel .panel-scrollbar .text-yellow-400 { color: var(--gold-300); }
+.game-panel .panel-scrollbar .text-orange-300,
+.game-panel .panel-scrollbar .text-orange-400 { color: #d99a6a; }
+
+/* ---- 4b) 语义红绿：只收敛色相到项目色板，正负/风险语义不变 ---- */
+.game-panel .panel-scrollbar .text-red-300,
+.game-panel .panel-scrollbar .text-rose-300 { color: #eaa094; }
+.game-panel .panel-scrollbar .text-red-400,
+.game-panel .panel-scrollbar .text-rose-400,
+.game-panel .panel-scrollbar .text-red-400\/80,
+.game-panel .panel-scrollbar .text-red-400\/70,
+.game-panel .panel-scrollbar .text-red-400\/60 { color: #e8857a; }
+.game-panel .panel-scrollbar .text-green-400,
+.game-panel .panel-scrollbar .text-emerald-300 { color: var(--sect-herb-light); }
+.game-panel .panel-scrollbar .text-emerald-400 { color: var(--jade-light); }
+
+/* ---- 4c) 冷色点缀 → 项目 azure / violet：信息、灵性、因缘三类语义 ---- */
+.game-panel .panel-scrollbar .text-sky-400,
+.game-panel .panel-scrollbar .text-sky-400\/80,
+.game-panel .panel-scrollbar .text-blue-400,
+.game-panel .panel-scrollbar .text-blue-400\/60,
+.game-panel .panel-scrollbar .text-cyan-400 { color: #6fa8d8; }
+.game-panel .panel-scrollbar .text-sky-300,
+.game-panel .panel-scrollbar .text-cyan-300 { color: #8cc0e8; }
+.game-panel .panel-scrollbar .text-violet-300,
+.game-panel .panel-scrollbar .text-violet-400,
+.game-panel .panel-scrollbar .text-purple-300,
+.game-panel .panel-scrollbar .text-purple-400 { color: var(--sect-spirit-light); }
+
+/* ---- 5) 卡面与分隔线统一：暗面 + 金墨描边 ---- */
+.game-panel .panel-scrollbar .bg-stone-900\/30 { background-color: rgba(13, 17, 23, 0.42); }
+.game-panel .panel-scrollbar .bg-stone-900\/40 { background-color: rgba(13, 17, 23, 0.55); }
+.game-panel .panel-scrollbar .bg-stone-900\/50 { background-color: rgba(13, 17, 23, 0.6); }
+.game-panel .panel-scrollbar .bg-stone-900 { background-color: rgba(13, 17, 23, 0.8); }
+.game-panel .panel-scrollbar .bg-stone-800\/60 { background-color: rgba(26, 35, 50, 0.6); }
+.game-panel .panel-scrollbar .bg-stone-800 { background-color: rgba(26, 35, 50, 0.7); }
+.game-panel .panel-scrollbar .border-stone-700\/50 { border-color: rgba(212, 168, 87, 0.14); }
+.game-panel .panel-scrollbar .border-stone-700\/60 { border-color: rgba(212, 168, 87, 0.16); }
+.game-panel .panel-scrollbar .border-stone-700 { border-color: rgba(212, 168, 87, 0.2); }
+.game-panel .panel-scrollbar .border-stone-600 { border-color: rgba(212, 168, 87, 0.24); }
+.game-panel .panel-scrollbar .border-amber-700\/50 { border-color: rgba(212, 168, 87, 0.34); }
+.game-panel .panel-scrollbar .border-amber-600\/70 { border-color: rgba(212, 168, 87, 0.55); }
+.game-panel .panel-scrollbar .bg-amber-900\/20 { background-color: rgba(212, 168, 87, 0.09); }
+.game-panel .panel-scrollbar .bg-amber-950\/30,
+.game-panel .panel-scrollbar .bg-amber-900\/30 { background-color: rgba(212, 168, 87, 0.09); }
+.game-panel .panel-scrollbar .bg-amber-600\/40 { background-color: rgba(184, 145, 62, 0.5); }
+/* 半透明语义底：风险/增益/亏空三类，统一到朱砂、木灵、青玉的低透明底 */
+.game-panel .panel-scrollbar .bg-red-500\/10,
+.game-panel .panel-scrollbar .bg-red-500\/5 { background-color: rgba(194, 58, 46, 0.1); }
+.game-panel .panel-scrollbar .bg-red-500\/15 { background-color: rgba(194, 58, 46, 0.15); }
+.game-panel .panel-scrollbar .bg-emerald-500\/15,
+.game-panel .panel-scrollbar .bg-emerald-500\/10,
+.game-panel .panel-scrollbar .bg-green-500\/10 { background-color: rgba(74, 122, 107, 0.16); }
+
+/* ---- 6) 交互细节：等宽数字 + 可见焦点圈（可访问性） ---- */
+.game-panel .panel-scrollbar { font-variant-numeric: tabular-nums; }
+.game-panel button:focus-visible,
+.game-panel [role="tab"]:focus-visible,
+.game-panel [role="button"]:focus-visible,
+.game-panel input:focus-visible,
+.game-panel select:focus-visible {
+  outline: 2px solid var(--gold-200);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .game-panel button:active,
+  .game-panel [role="button"]:active { transform: none; }
+}
+
+/* ============================================================
+   宗门堪舆沙盘（地图视图）——作用域收口在 game-panel 内
+   延续金墨体系：地形底纹 + 类别印记 + 等级角标 + 运转灯，
+   把原来扁平的土黄方格做成一张可辨地形、可读状态的宗门地志。
+   ============================================================ */
+.game-panel .sect-atlas { color: var(--ink-200); }
+
+/* 区域铭牌：金箔压印 + 朱印 */
+.game-panel .atlas-plaque {
+  position: relative; display: flex; flex-wrap: wrap; align-items: center;
+  justify-content: space-between; gap: 4px 10px; margin-bottom: 8px;
+  padding: 6px 10px 6px 8px; border-radius: 3px;
+  background: linear-gradient(100deg, rgba(184,145,62,0.16), rgba(184,145,62,0.03) 62%, transparent);
+  border-left: 2px solid var(--gold-400);
+  border-top: 1px solid rgba(212,168,87,0.22);
+  border-bottom: 1px solid rgba(212,168,87,0.12);
+}
+.game-panel .atlas-plaque::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(135deg, rgba(245,230,184,0.04) 0 6px, transparent 6px 12px);
+  opacity: .5;
+}
+.game-panel .atlas-plaque-title {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 13px; font-weight: 600; letter-spacing: .06em; color: var(--gold-100);
+}
+.game-panel .atlas-plaque-seal {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; border-radius: 3px;
+  background: #8a2b22; color: #f5e6b8; font-size: 12px; font-weight: 700;
+  box-shadow: inset 0 0 0 1px rgba(245,230,184,.35), 0 1px 4px rgba(0,0,0,.5);
+}
+.game-panel .atlas-plaque-meta {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  font-size: 10.5px; color: var(--ink-400);
+}
+.game-panel .atlas-tags { color: var(--gold-300); }
+.game-panel .atlas-efficiency { color: #6fae96; }
+.game-panel .atlas-count { color: var(--ink-400); font-variant-numeric: tabular-nums; }
+
+/* 地块网格 */
+.game-panel .atlas-grid {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
+}
+.game-panel .atlas-plot {
+  position: relative; aspect-ratio: 1 / 1; min-height: 46px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 1px; border-radius: 3px; overflow: hidden;
+  border: 1px solid rgba(138,160,180,0.16);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.03), 0 1px 3px rgba(0,0,0,.28);
+}
+/* 地形底纹：不同地形给不同低饱和渐层 + 细网格，绝不纯色平铺 */
+.game-panel .atlas-plot.terrain-spirit { background: radial-gradient(circle at 30% 20%, rgba(74,148,128,.30), transparent 72%), #121a1c; }
+.game-panel .atlas-plot.terrain-ore    { background: radial-gradient(circle at 70% 25%, rgba(150,110,70,.30), transparent 72%), #1a1713; }
+.game-panel .atlas-plot.terrain-soil   { background: radial-gradient(circle at 35% 75%, rgba(94,132,80,.28), transparent 72%), #151a14; }
+.game-panel .atlas-plot.terrain-ridge  { background: radial-gradient(circle at 60% 20%, rgba(110,124,140,.22), transparent 72%), #14181e; }
+.game-panel .atlas-plot.terrain-valley { background: radial-gradient(circle at 40% 30%, rgba(150,128,80,.20), transparent 72%), #14171a; }
+.game-panel .atlas-plot::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background-image:
+    linear-gradient(rgba(245,230,184,.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(245,230,184,.05) 1px, transparent 1px);
+  background-size: 8px 8px; opacity: .6;
+}
+/* 已建设施：类别色描边 + 印记字 */
+.game-panel .atlas-plot--built { border-color: rgba(212,168,87,.5); }
+.game-panel .atlas-plot--built.tone-gold   { border-left: 3px solid var(--gold-300); }
+.game-panel .atlas-plot--built.tone-jade   { border-left: 3px solid #6fae96; }
+.game-panel .atlas-plot--built.tone-soil   { border-left: 3px solid #8fa860; }
+.game-panel .atlas-plot--built.tone-violet { border-left: 3px solid #9c86c4; }
+.game-panel .atlas-plot--built.tone-iron   { border-left: 3px solid #a9714f; }
+.game-panel .atlas-plot--built.atlas-plot--idle { filter: grayscale(.7) brightness(.75); }
+.game-panel .atlas-plot-mark {
+  position: relative; z-index: 1;
+  font-size: 17px; line-height: 1; font-weight: 700; color: var(--gold-100);
+  text-shadow: 0 1px 3px rgba(0,0,0,.6);
+}
+.game-panel .atlas-plot-name {
+  position: relative; z-index: 1; font-size: 9.5px; line-height: 1.1;
+  color: var(--gold-200); letter-spacing: .04em;
+}
+.game-panel .atlas-plot-level {
+  position: absolute; top: 2px; right: 3px; z-index: 1;
+  font-size: 9px; color: var(--gold-100); font-variant-numeric: tabular-nums;
+  min-width: 12px; text-align: center;
+  background: rgba(0,0,0,.35); border-radius: 2px; padding: 0 2px;
+}
+.game-panel .atlas-plot-led {
+  position: absolute; bottom: 3px; right: 3px; z-index: 1;
+  width: 5px; height: 5px; border-radius: 50%;
+}
+.game-panel .atlas-plot-led.is-on  { background: #6fce9a; box-shadow: 0 0 5px #6fce9a; }
+.game-panel .atlas-plot-led.is-off { background: #7a6a5a; }
+.game-panel .atlas-plot--empty { border-style: dashed; border-color: rgba(138,160,180,.12); }
+.game-panel .atlas-plot-vacant { font-size: 18px; color: rgba(138,160,180,.28); line-height: 1; }
+
+/* 容量总览 */
+.game-panel .atlas-summary {
+  margin-top: 4px; padding: 9px 11px; border-radius: 3px;
+  background: linear-gradient(180deg, rgba(26,35,50,.7), rgba(13,17,23,.5));
+  border: 1px solid rgba(212,168,87,.22);
+}
+.game-panel .atlas-summary-head {
+  display: flex; justify-content: space-between; align-items: baseline;
+  font-size: 11.5px; color: var(--ink-300); margin-bottom: 6px;
+}
+.game-panel .atlas-summary-head .font-mono { color: var(--gold-100); }
+.game-panel .atlas-bar {
+  height: 6px; border-radius: 3px; background: rgba(0,0,0,.4); overflow: hidden;
+  box-shadow: inset 0 1px 2px rgba(0,0,0,.5);
+}
+.game-panel .atlas-bar > span {
+  display: block; height: 100%; border-radius: 3px;
+  background: linear-gradient(90deg, var(--gold-500), var(--gold-200));
+  transition: width var(--dur-base, 320ms) var(--ease-out, ease-out);
+}
+.game-panel .atlas-summary-sub { margin-top: 6px; font-size: 10.5px; color: var(--ink-400); }
+.game-panel .atlas-warning { margin-top: 4px; font-size: 10.5px; color: #e08b7e; }
+
+/* 图例 */
+.game-panel .atlas-legend {
+  display: flex; flex-wrap: wrap; gap: 6px 12px;
+  font-size: 10px; color: var(--ink-400);
+}
+.game-panel .atlas-legend-item { display: inline-flex; align-items: center; gap: 4px; }
+.game-panel .atlas-legend-item i {
+  width: 8px; height: 8px; border-radius: 2px; display: inline-block;
+  border-left: 3px solid currentColor; background: rgba(255,255,255,.05);
+}
+.game-panel .atlas-legend-item.tone-gold   { color: var(--gold-300); }
+.game-panel .atlas-legend-item.tone-jade   { color: #6fae96; }
+.game-panel .atlas-legend-item.tone-soil   { color: #8fa860; }
+.game-panel .atlas-legend-item.tone-violet { color: #9c86c4; }
+.game-panel .atlas-legend-item.tone-iron   { color: #a9714f; }
+.game-panel .atlas-legend-item i.atlas-legend-led  { border: none; border-radius: 50%; background: #6fce9a; box-shadow: 0 0 5px #6fce9a; }
+.game-panel .atlas-legend-item i.atlas-legend-idle { border: none; border-radius: 50%; background: #7a6a5a; }
+
+/* 入场：三个区块错峰浮现，尊重降级 */
+@media (prefers-reduced-motion: no-preference) {
+  .game-panel .sect-atlas > .atlas-region,
+  .game-panel .sect-atlas > .atlas-summary,
+  .game-panel .sect-atlas > .atlas-legend {
+    animation: atlas-reveal 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .game-panel .sect-atlas > .atlas-region:nth-child(2) { animation-delay: 90ms; }
+  .game-panel .sect-atlas > .atlas-summary { animation-delay: 150ms; }
+  .game-panel .sect-atlas > .atlas-legend  { animation-delay: 210ms; }
+}
+@keyframes atlas-reveal {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* ============================================================
+   第七轮：P 社式指挥台外壳（仅 PC）
+   左侧五岳令 / 顶部府库天平 / 右侧天时机要 / 底部执政案。
+   所有区块共用一套青玉铜匣材质：斜角、发丝金边、发丝刻度、暖金强调。
+   ============================================================ */
+.game-layout-desktop {
+  --panel-edge: rgba(68, 60, 49, 0.22);
+  --panel-edge-strong: rgba(68, 60, 49, 0.4);
+  --panel-deep: var(--ui-paper);
+  --panel-soft: var(--ui-paper-light);
+
+  /* P0：把旧色变量别名指向规范语义色，PC 作用域内一次收口 */
+  --ink-100: var(--ui-ink);
+  --ink-200: var(--ui-ink);
+  --ink-300: var(--ui-ink);
+  --ink-400: var(--ui-ink-soft);
+  --ink-500: var(--ui-ink-soft);
+  --gold-100: var(--ui-ink);
+  --gold-200: var(--ui-ink-soft);
+  --gold-300: var(--ui-ink);
+  --gold-400: var(--ui-bronze);
+  --gold-500: var(--ui-bronze);
+  --cinnabar: var(--ui-cinnabar);
+}
+
+.game-layout-desktop .game-hud { z-index: 44; }
+
+/* ---------- 顶部府库天平 ---------- */
+.game-layout-desktop .command-topbar {
+  position: relative;
+  height: 58px;
+  margin: 10px 12px 0;
+  pointer-events: auto;
+  display: flex;
+  background: linear-gradient(180deg, rgba(18, 25, 34, 0.97) 0%, rgba(8, 12, 18, 0.96) 100%);
+  border: 1px solid var(--panel-edge);
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(245, 230, 184, 0.12);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.game-layout-desktop .command-topbar::before {
+  content: '';
+  position: absolute;
+  left: 18px; right: 24px; top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gold-200), transparent);
+  opacity: 0.75;
+}
+
+.game-layout-desktop .command-topbar-inner {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+}
+
+.game-layout-desktop .command-identity {
+  flex: 0 0 226px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  text-align: left;
+  border-right: 1px solid rgba(212, 168, 87, 0.18);
+  color: inherit;
+  transition: background 160ms ease-out;
+}
+
+.game-layout-desktop .command-identity:hover,
+.game-layout-desktop .command-identity.is-active {
+  background: rgba(212, 168, 87, 0.08);
+}
+
+.game-layout-desktop .command-crest {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  clip-path: polygon(50% 0, 100% 22%, 100% 78%, 50% 100%, 0 78%, 0 22%);
+  background: linear-gradient(145deg, #d8b76b 0%, #9c742d 55%, #6c4d1c 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 238, 190, 0.42);
+  color: #1b1409;
+}
+
+.game-layout-desktop .command-crest span {
+  font-family: 'LXGW WenKai', serif;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.game-layout-desktop .command-sect-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.game-layout-desktop .command-sect-name {
+  font-family: 'LXGW WenKai', serif;
+  font-size: 16px;
+  letter-spacing: 1px;
+  color: var(--gold-100);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 128px;
+}
+
+.game-layout-desktop .command-sect-sub {
+  margin-top: 2px;
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: var(--ink-400);
+}
+
+.game-layout-desktop .command-resources {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+}
+
+.game-layout-desktop .resource-cell {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 12px;
+  border-right: 1px solid rgba(212, 168, 87, 0.12);
+  position: relative;
+  overflow: hidden;
+}
+
+.game-layout-desktop .resource-cell::after {
+  content: '';
+  position: absolute;
+  left: 12px; right: 12px; bottom: 7px;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(212, 168, 87, 0.3), transparent);
+}
+
+.game-layout-desktop .resource-cell-primary { background: rgba(212, 168, 87, 0.055); }
+.game-layout-desktop .resource-cell-stock { flex: 1.5; }
+
+.game-layout-desktop .resource-label {
+  font-size: 9.5px;
+  letter-spacing: 1.6px;
+  color: var(--ink-400);
+  white-space: nowrap;
+}
+
+.game-layout-desktop .resource-cell b {
+  font-family: 'LXGW WenKai', serif;
+  font-size: 17px;
+  line-height: 1;
+  font-weight: 600;
+  color: var(--gold-100);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.game-layout-desktop .resource-cell b i {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--ink-400);
+}
+
+.game-layout-desktop .resource-cell-stock b { font-size: 12px; letter-spacing: 0.4px; }
+.game-layout-desktop .resource-cell b.is-danger { color: #e8857a; }
+.game-layout-desktop .resource-cell b.is-good { color: #8fc7af; }
+
+.game-layout-desktop .command-topbar-tail {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  padding: 0 14px 0 10px;
+}
+
+.game-layout-desktop .command-pending-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid rgba(194, 58, 46, 0.55);
+  background: rgba(194, 58, 46, 0.14);
+  color: #f0b1a7;
+  font-size: 11px;
+  white-space: nowrap;
+  transition: background 160ms ease-out, transform 160ms ease-out;
+}
+
+.game-layout-desktop .command-pending-chip:hover {
+  background: rgba(194, 58, 46, 0.26);
+  transform: translateY(-1px);
+}
+
+/* ---------- 左侧五岳令 ---------- */
+.game-layout-desktop .command-nav {
+  position: fixed;
+  left: 12px;
+  top: calc(var(--hud-h, 84px) + 12px);
+  bottom: 14px;
+  width: 178px;
+  z-index: 38;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: linear-gradient(180deg, rgba(15, 22, 30, 0.97), rgba(7, 11, 17, 0.96));
+  border: 1px solid var(--panel-edge);
+  box-shadow: 8px 0 30px rgba(0, 0, 0, 0.45), inset 1px 0 0 rgba(245, 230, 184, 0.06);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  animation: command-shell-in 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.game-layout-desktop .command-nav::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 12px; right: 12px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gold-200), transparent);
+}
+
+.game-layout-desktop .command-nav-head {
+  flex: 0 0 58px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  border-bottom: 1px solid rgba(212, 168, 87, 0.16);
+}
+
+.game-layout-desktop .command-nav-seal {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  font-family: 'LXGW WenKai', serif;
+  font-size: 16px;
+  color: #f3dfae;
+  border: 1px solid rgba(212, 168, 87, 0.55);
+  background: rgba(194, 58, 46, 0.16);
+  box-shadow: inset 0 0 12px rgba(194, 58, 46, 0.22);
+}
+
+.game-layout-desktop .command-nav-head b {
+  display: block;
+  font-family: 'LXGW WenKai', serif;
+  font-size: 14px;
+  letter-spacing: 2px;
+  color: var(--gold-100);
+}
+
+.game-layout-desktop .command-nav-head small {
+  display: block;
+  margin-top: 1px;
+  font-size: 9px;
+  letter-spacing: 1.5px;
+  color: var(--ink-400);
+}
+
+.game-layout-desktop .command-nav-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.game-layout-desktop .command-nav-item {
+  position: relative;
+  width: 100%;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 9px;
+  text-align: left;
+  color: var(--ink-200);
+  border: 1px solid rgba(212, 168, 87, 0.12);
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.025), rgba(255, 255, 255, 0));
+  transition: transform 160ms ease-out, border-color 160ms ease-out, background 160ms ease-out;
+  animation: command-nav-in 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.game-layout-desktop .command-nav-item:hover {
+  transform: translateX(3px);
+  border-color: rgba(212, 168, 87, 0.38);
+  background: rgba(212, 168, 87, 0.07);
+}
+
+.game-layout-desktop .command-nav-item.is-active {
+  border-color: rgba(212, 168, 87, 0.55);
+  background: linear-gradient(90deg, rgba(212, 168, 87, 0.2), rgba(212, 168, 87, 0.025));
+  box-shadow: inset 3px 0 0 var(--gold-300);
+}
+
+.game-layout-desktop .command-nav-icon {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  color: var(--gold-300);
+  border: 1px solid rgba(212, 168, 87, 0.2);
+  background: rgba(8, 12, 18, 0.55);
+}
+
+.game-layout-desktop .command-nav-item.is-active .command-nav-icon {
+  color: #231708;
+  background: linear-gradient(135deg, #f1d58a, #b8913e);
+  border-color: rgba(255, 235, 180, 0.6);
+}
+
+.game-layout-desktop .command-nav-copy { min-width: 0; }
+.game-layout-desktop .command-nav-copy b {
+  display: block;
+  font-family: 'LXGW WenKai', serif;
+  font-size: 13px;
+  letter-spacing: 1px;
+  color: var(--gold-100);
+}
+
+.game-layout-desktop .command-nav-copy small {
+  display: block;
+  margin-top: 2px;
+  font-size: 9px;
+  color: var(--ink-400);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.game-layout-desktop .command-nav-flare {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  margin-top: -2.5px;
+  background: var(--gold-200);
+  box-shadow: 0 0 8px var(--gold-200);
+  transform: rotate(45deg);
+}
+
+.game-layout-desktop .command-nav-foot {
+  flex: 0 0 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-top: 1px solid rgba(212, 168, 87, 0.14);
+  font-size: 9px;
+  letter-spacing: 0.8px;
+  color: var(--ink-400);
+}
+
+.game-layout-desktop .command-nav-foot-mark { color: var(--gold-400); font-size: 8px; }
+
+/* ---------- 右侧天时 + 机要 ---------- */
+.game-layout-desktop .desktop-right-rail {
+  position: absolute;
+  right: 12px;
+  top: calc(var(--hud-h, 84px) + 10px);
+  bottom: 14px;
+  width: 292px;
+  z-index: 36;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: command-rail-in 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.game-layout-desktop .right-time-panel,
+.game-layout-desktop .event-feed {
+  background: linear-gradient(180deg, rgba(15, 22, 30, 0.96), rgba(7, 11, 17, 0.95));
+  border: 1px solid var(--panel-edge);
+  box-shadow: -8px 0 30px rgba(0, 0, 0, 0.42), inset 1px 0 0 rgba(245, 230, 184, 0.05);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.game-layout-desktop .right-time-panel {
+  flex: 0 0 auto;
+  padding: 9px;
+}
+
+.game-layout-desktop .right-time-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.game-layout-desktop .right-time-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: 'LXGW WenKai', serif;
+  font-size: 13px;
+  letter-spacing: 2px;
+  color: var(--gold-100);
+}
+
+.game-layout-desktop .right-time-seal {
+  font-size: 9px;
+  letter-spacing: 1px;
+  padding: 2px 6px;
+  color: var(--gold-300);
+  border: 1px solid rgba(212, 168, 87, 0.3);
+}
+
+.game-layout-desktop .right-time-panel .clock-bar {
+  position: relative;
+  width: 100%;
+  margin: 0;
+  padding: 8px;
+  border-radius: 0;
+  background: rgba(5, 8, 14, 0.62);
+  border: 1px solid rgba(212, 168, 87, 0.14);
+  box-shadow: none;
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  grid-template-areas:
+    "date speed pause"
+    "track track track";
+  gap: 8px;
+}
+
+.game-layout-desktop .right-time-panel .clock-date { grid-area: date; }
+.game-layout-desktop .right-time-panel .clock-speed { grid-area: speed; }
+.game-layout-desktop .right-time-panel .clock-pause-btn { grid-area: pause; width: 32px; height: 32px; }
+.game-layout-desktop .right-time-panel .clock-track { grid-area: track; width: 100%; height: 7px; }
+.game-layout-desktop .right-time-panel .clock-date-main { font-size: 12.5px; }
+.game-layout-desktop .right-time-panel .clock-date-day { font-size: 10.5px; }
+.game-layout-desktop .right-time-panel .clock-speed-btn { padding: 3px 5px; font-size: 10px; }
+.game-layout-desktop .right-time-panel .clock-paused-tag {
+  position: absolute;
+  right: 48px;
+  top: -10px;
+  font-size: 9px;
+}
+
+/* ---------- 机要房 ---------- */
+.game-layout-desktop .event-feed {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  flex: 1;
+  width: auto;
+  max-height: none;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 0;
+  margin: 0;
+}
+
+.game-layout-desktop .event-feed-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 11px 8px;
+  border-bottom: 1px solid rgba(212, 168, 87, 0.16);
+}
+
+.game-layout-desktop .event-feed-title {
+  font-family: 'LXGW WenKai', serif;
+  font-size: 14px;
+  letter-spacing: 2px;
+  color: var(--gold-100);
+}
+
+.game-layout-desktop .event-feed-sub {
+  margin-top: 2px;
+  font-size: 9px;
+  letter-spacing: 1px;
+  color: var(--ink-400);
+}
+
+.game-layout-desktop .event-feed-seal {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  color: var(--gold-300);
+  border: 1px solid rgba(212, 168, 87, 0.28);
+  background: rgba(212, 168, 87, 0.06);
+}
+
+.game-layout-desktop .event-feed-tabs {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 3px;
+  padding: 6px 8px 0;
+  border-bottom: 1px solid rgba(212, 168, 87, 0.12);
+}
+
+.game-layout-desktop .event-feed-tab {
+  flex: 1;
+  height: 29px;
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: var(--ink-400);
+  background: transparent;
+  border-bottom: 2px solid transparent;
+  transition: color 160ms ease-out, border-color 160ms ease-out;
+}
+
+.game-layout-desktop .event-feed-tab:hover { color: var(--gold-200); }
+.game-layout-desktop .event-feed-tab.is-active {
+  color: var(--gold-100);
+  border-bottom-color: var(--gold-300);
+}
+
+.game-layout-desktop .event-feed-tab i {
+  display: inline-block;
+  min-width: 15px;
+  margin-left: 4px;
+  padding: 1px 3px;
+  font-style: normal;
+  font-size: 9px;
+  line-height: 1;
+  color: #fff;
+  background: var(--cinnabar);
+  border-radius: 8px;
+}
+
+.game-layout-desktop .event-feed-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.game-layout-desktop .event-feed-item {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "kind title go"
+    "kind desc go";
+  align-items: center;
+  gap: 2px 7px;
+  padding: 8px;
+  text-align: left;
+  border: 1px solid rgba(212, 168, 87, 0.14);
+  background: rgba(255, 255, 255, 0.022);
+  transition: border-color 160ms ease-out, background 160ms ease-out, transform 160ms ease-out;
+}
+
+.game-layout-desktop .event-feed-item:hover {
+  transform: translateX(-2px);
+  border-color: rgba(212, 168, 87, 0.4);
+  background: rgba(212, 168, 87, 0.07);
+}
+
+.game-layout-desktop .event-feed-kind {
+  grid-area: kind;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  font-size: 9px;
+  letter-spacing: 0.5px;
+  color: var(--gold-200);
+  border: 1px solid rgba(212, 168, 87, 0.3);
+  background: rgba(212, 168, 87, 0.07);
+}
+
+.game-layout-desktop .event-feed-kind.kind-risk { color: #eaa094; border-color: rgba(194, 58, 46, 0.45); background: rgba(194, 58, 46, 0.12); }
+.game-layout-desktop .event-feed-kind.kind-opportunity { color: #f0cf8a; }
+.game-layout-desktop .event-feed-kind.kind-disciple { color: #9fd0bc; border-color: rgba(107, 160, 142, 0.35); background: rgba(107, 160, 142, 0.1); }
+
+.game-layout-desktop .event-feed-item-title {
+  grid-area: title;
+  font-size: 12px;
+  color: var(--gold-100);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.game-layout-desktop .event-feed-item-desc {
+  grid-area: desc;
+  font-size: 10px;
+  line-height: 1.45;
+  color: var(--ink-400);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.game-layout-desktop .event-feed-go {
+  grid-area: go;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 9.5px;
+  color: var(--gold-300);
+  white-space: nowrap;
+}
+
+.game-layout-desktop .event-feed-item-omen { border-color: rgba(194, 58, 46, 0.35); background: rgba(194, 58, 46, 0.08); }
+
+.game-layout-desktop .event-feed-subsection {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(212, 168, 87, 0.16);
+}
+
+.game-layout-desktop .feed-subsection-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 6px;
+  font-size: 10px;
+  letter-spacing: 1px;
+  color: var(--gold-300);
+}
+
+.game-layout-desktop .feed-subsection-head button {
+  font-size: 9.5px;
+  letter-spacing: 0.5px;
+  color: var(--ink-400);
+}
+
+.game-layout-desktop .feed-subsection-head button:hover { color: var(--gold-100); }
+
+.game-layout-desktop .feed-mini-log {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 7px;
+  border-left: 1px solid rgba(212, 168, 87, 0.16);
+  text-align: left;
+  background: rgba(255, 255, 255, 0.015);
+  transition: background 160ms ease-out;
+}
+
+.game-layout-desktop .feed-mini-log:hover { background: rgba(212, 168, 87, 0.07); }
+.game-layout-desktop .feed-mini-log i {
+  width: 5px;
+  height: 5px;
+  flex-shrink: 0;
+  background: var(--ink-500);
+  transform: rotate(45deg);
+}
+.game-layout-desktop .feed-mini-log i.log-warning { background: #e0a24a; }
+.game-layout-desktop .feed-mini-log i.log-danger { background: #e8857a; }
+.game-layout-desktop .feed-mini-log i.log-success { background: #8fc7af; }
+.game-layout-desktop .feed-mini-log span {
+  flex: 1;
+  min-width: 0;
+  font-size: 10.5px;
+  color: var(--ink-300);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.game-layout-desktop .feed-mini-log.is-unread span { color: var(--gold-100); }
+.game-layout-desktop .feed-mini-log small { flex-shrink: 0; font-size: 9px; color: var(--ink-500); }
+
+.game-layout-desktop .event-feed-empty {
+  margin: auto;
+  padding: 24px 12px;
+  text-align: center;
+}
+
+.game-layout-desktop .event-feed-empty span {
+  display: block;
+  font-family: 'LXGW WenKai', serif;
+  font-size: 14px;
+  color: var(--gold-200);
+  letter-spacing: 2px;
+}
+
+.game-layout-desktop .event-feed-empty small {
+  display: block;
+  margin-top: 6px;
+  font-size: 10px;
+  color: var(--ink-400);
+}
+
+.game-layout-desktop .event-feed-log {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 6px;
+  border-bottom: 1px solid rgba(212, 168, 87, 0.08);
+  text-align: left;
+  background: transparent;
+}
+
+.game-layout-desktop .event-feed-log:hover { background: rgba(212, 168, 87, 0.05); }
+.game-layout-desktop .event-feed-log.is-unread .event-log-body b { color: var(--gold-100); }
+
+.game-layout-desktop .event-log-dot {
+  width: 6px;
+  height: 6px;
+  margin-top: 5px;
+  flex-shrink: 0;
+  background: var(--ink-500);
+  transform: rotate(45deg);
+}
+
+.game-layout-desktop .event-log-dot.log-warning { background: #e0a24a; }
+.game-layout-desktop .event-log-dot.log-danger { background: #e8857a; }
+.game-layout-desktop .event-log-dot.log-success { background: #8fc7af; }
+
+.game-layout-desktop .event-log-body { flex: 1; min-width: 0; }
+.game-layout-desktop .event-log-body b {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-200);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.game-layout-desktop .event-log-body small {
+  display: block;
+  margin-top: 2px;
+  font-size: 9.5px;
+  line-height: 1.45;
+  color: var(--ink-400);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.game-layout-desktop .event-log-date {
+  flex-shrink: 0;
+  font-size: 9px;
+  color: var(--ink-500);
+}
+
+.game-layout-desktop .event-feed-foot {
+  flex: 0 0 34px;
+  display: flex;
+  border-top: 1px solid rgba(212, 168, 87, 0.16);
+}
+
+.game-layout-desktop .event-feed-foot button {
+  flex: 1;
+  position: relative;
+  font-size: 10px;
+  letter-spacing: 1px;
+  color: var(--ink-300);
+  border-right: 1px solid rgba(212, 168, 87, 0.1);
+  transition: color 160ms ease-out, background 160ms ease-out;
+}
+
+.game-layout-desktop .event-feed-foot button:last-child { border-right: 0; }
+.game-layout-desktop .event-feed-foot button:hover { color: var(--gold-100); background: rgba(212, 168, 87, 0.08); }
+.game-layout-desktop .event-feed-foot button i {
+  position: absolute;
+  top: 6px;
+  right: 12px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--cinnabar);
+}
+
+/* ---------- 系统机关弹层 ---------- */
+.system-inline, .system-rail { position: relative; }
+.system-inline-trigger { padding: 4px; color: var(--ink-300); transition: color 160ms ease-out; }
+.system-inline-trigger:hover { color: var(--gold-200); }
+
+.system-rail-trigger {
+  width: 100%;
+  height: 40px;
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 10px;
+  color: var(--gold-100);
+  border: 1px solid rgba(212, 168, 87, 0.22);
+  background: rgba(212, 168, 87, 0.055);
+  text-align: left;
+  transition: background 160ms ease-out, border-color 160ms ease-out;
+}
+
+.system-rail-trigger:hover { background: rgba(212, 168, 87, 0.13); border-color: rgba(212, 168, 87, 0.45); }
+.system-rail-trigger-label b { display: block; font-family: 'LXGW WenKai', serif; font-size: 12px; letter-spacing: 1px; }
+.system-rail-trigger-label small { display: block; margin-top: 1px; font-size: 9px; color: var(--ink-400); }
+
+.system-menu-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  width: 164px;
+  padding: 5px;
+  z-index: 90;
+  border: 1px solid rgba(212, 168, 87, 0.35);
+  background: rgba(8, 12, 18, 0.98);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+}
+
+.game-layout-desktop .system-menu-popover { right: 8px; top: calc(100% + 6px); }
+
+.system-menu-item {
+  width: 100%;
+  padding: 8px 10px;
+  font-size: 11px;
+  text-align: left;
+  color: var(--gold-200);
+  transition: background 140ms ease-out, color 140ms ease-out;
+}
+
+.system-menu-item:hover:not(:disabled) { background: rgba(212, 168, 87, 0.1); color: var(--gold-100); }
+.system-menu-item:disabled { color: var(--ink-500); cursor: not-allowed; }
+.system-menu-item-danger { color: #e8857a; }
+.system-menu-divider { height: 1px; margin: 4px 6px; background: rgba(212, 168, 87, 0.16); }
+.system-save-toast {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  padding: 5px 9px;
+  font-size: 10px;
+  color: var(--gold-100);
+  background: rgba(8, 12, 18, 0.96);
+  border: 1px solid rgba(212, 168, 87, 0.35);
+  white-space: nowrap;
+  z-index: 91;
+}
+
+.system-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(3, 5, 9, 0.78);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.system-modal {
+  width: min(360px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid rgba(212, 168, 87, 0.36);
+  background: linear-gradient(180deg, rgba(17, 24, 33, 0.98), rgba(8, 12, 18, 0.98));
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+}
+
+.system-modal-save { width: min(420px, 100%); }
+
+.system-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(212, 168, 87, 0.18);
+}
+
+.system-modal-head h3 { font-family: 'LXGW WenKai', serif; font-size: 15px; letter-spacing: 2px; color: var(--gold-100); }
+.system-modal-head button { font-size: 11px; color: var(--ink-300); }
+.system-modal-head button:hover { color: var(--gold-200); }
+
+.system-save-slot {
+  display: flex;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid rgba(212, 168, 87, 0.12);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.system-save-slot-title { font-size: 11px; color: var(--gold-200); }
+.system-save-slot-meta { margin-top: 2px; font-size: 9.5px; color: var(--ink-400); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.system-save-slot-empty { margin-top: 2px; font-size: 9.5px; color: var(--ink-500); }
+
+.system-input {
+  width: 100%;
+  padding: 9px 10px;
+  font-size: 12px;
+  color: var(--ink-100);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(212, 168, 87, 0.2);
+  outline: none;
+}
+
+.system-input:focus { border-color: rgba(212, 168, 87, 0.6); }
+.system-hint { font-size: 11px; }
+.system-hint.is-ok { color: #8fc7af; }
+.system-hint.is-bad { color: #e8857a; }
+
+.system-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid rgba(212, 168, 87, 0.12);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.system-setting-title { font-size: 12px; color: var(--gold-100); }
+.system-setting-desc { margin-top: 2px; font-size: 9.5px; color: var(--ink-400); }
+
+.system-switch {
+  width: 44px;
+  height: 24px;
+  flex-shrink: 0;
+  padding: 2px;
+  border: 1px solid rgba(212, 168, 87, 0.25);
+  background: rgba(255, 255, 255, 0.06);
+  transition: background 160ms ease-out;
+}
+
+.system-switch span {
+  display: block;
+  width: 18px;
+  height: 18px;
+  background: var(--ink-300);
+  transition: transform 160ms ease-out, background 160ms ease-out;
+}
+
+.system-switch.is-on { background: rgba(212, 168, 87, 0.28); }
+.system-switch.is-on span { transform: translateX(20px); background: var(--gold-100); }
+.system-version { text-align: center; font-size: 9px; color: var(--ink-500); }
+
+/* ---------- 底部执政案 ---------- */
+.game-layout-desktop .command-deck {
+  position: absolute;
+  left: 202px;
+  right: 316px;
+  bottom: 14px;
+  height: 108px;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: minmax(280px, 1.55fr) minmax(230px, 1fr) 178px;
+  overflow: hidden;
+  pointer-events: auto;
+  background: linear-gradient(180deg, rgba(15, 22, 30, 0.95), rgba(7, 11, 17, 0.95));
+  border: 1px solid var(--panel-edge);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(245, 230, 184, 0.08);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  animation: command-deck-in 480ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.game-layout-desktop .command-deck::before {
+  content: '';
+  position: absolute;
+  left: 16px; right: 16px; top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gold-200), transparent);
+}
+
+.game-layout-desktop .command-deck-duty {
+  min-width: 0;
+  padding: 9px 13px;
+  border-right: 1px solid rgba(212, 168, 87, 0.14);
+}
+
+.game-layout-desktop .deck-section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+
+.game-layout-desktop .deck-kicker {
+  padding: 2px 5px;
+  font-size: 8.5px;
+  letter-spacing: 2px;
+  color: #eaa094;
+  border: 1px solid rgba(194, 58, 46, 0.4);
+}
+
+.game-layout-desktop .deck-title { font-family: 'LXGW WenKai', serif; font-size: 14px; letter-spacing: 2px; color: var(--gold-100); }
+.game-layout-desktop .deck-count { margin-left: auto; font-size: 9.5px; color: var(--ink-400); }
+
+.game-layout-desktop .deck-duty-main {
+  width: 100%;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 9px;
+  text-align: left;
+  border: 1px solid rgba(212, 168, 87, 0.16);
+  background: rgba(255, 255, 255, 0.025);
+  transition: border-color 160ms ease-out, background 160ms ease-out;
+}
+
+.game-layout-desktop .deck-duty-main:hover { border-color: rgba(212, 168, 87, 0.45); background: rgba(212, 168, 87, 0.08); }
+
+.game-layout-desktop .deck-duty-mark {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  color: var(--gold-200);
+  border: 1px solid rgba(212, 168, 87, 0.3);
+}
+
+.game-layout-desktop .deck-duty-mark.risk { color: #eaa094; border-color: rgba(194, 58, 46, 0.45); }
+.game-layout-desktop .deck-duty-mark.disciple { color: #9fd0bc; border-color: rgba(107, 160, 142, 0.4); }
+
+.game-layout-desktop .deck-duty-copy { flex: 1; min-width: 0; }
+.game-layout-desktop .deck-duty-copy b {
+  display: block;
+  font-family: 'LXGW WenKai', serif;
+  font-size: 13px;
+  color: var(--gold-100);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.game-layout-desktop .deck-duty-copy small {
+  display: block;
+  margin-top: 3px;
+  font-size: 10px;
+  color: var(--ink-400);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.game-layout-desktop .deck-duty-action {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  color: var(--gold-300);
+}
+
+.game-layout-desktop .deck-duty-empty {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  padding: 0 10px;
+  font-size: 11px;
+  color: var(--ink-400);
+  border: 1px dashed rgba(212, 168, 87, 0.18);
+}
+
+.game-layout-desktop .command-deck-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  min-width: 0;
+}
+
+.game-layout-desktop .deck-metric {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--gold-300);
+  border-right: 1px solid rgba(212, 168, 87, 0.1);
+  transition: background 160ms ease-out;
+}
+
+.game-layout-desktop .deck-metric:hover { background: rgba(212, 168, 87, 0.07); }
+.game-layout-desktop .deck-metric span { font-size: 9.5px; letter-spacing: 1px; color: var(--ink-400); }
+.game-layout-desktop .deck-metric b {
+  font-family: 'LXGW WenKai', serif;
+  font-size: 18px;
+  color: var(--gold-100);
+  font-variant-numeric: tabular-nums;
+}
+.game-layout-desktop .deck-metric b i { font-style: normal; font-size: 10px; color: var(--ink-400); }
+.game-layout-desktop .deck-metric b.is-danger { color: #e8857a; }
+.game-layout-desktop .deck-metric b.is-good { color: #8fc7af; }
+
+.game-layout-desktop .command-deck-cta {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  padding: 11px;
+  background: radial-gradient(circle at 90% 10%, rgba(212, 168, 87, 0.14), transparent 65%);
+}
+
+.game-layout-desktop .deck-cta-copy span { font-size: 11px; color: var(--gold-200); }
+.game-layout-desktop .deck-cta-copy small { display: block; margin-top: 3px; font-size: 9px; color: var(--ink-400); }
+
+.game-layout-desktop .command-deck-cta button {
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-family: 'LXGW WenKai', serif;
+  font-size: 12px;
+  letter-spacing: 1px;
+  color: #1b1409;
+  background: linear-gradient(135deg, #f1d58a, #b8913e);
+  border: 1px solid rgba(255, 235, 180, 0.55);
+  box-shadow: 0 4px 14px rgba(212, 168, 87, 0.25);
+  transition: transform 160ms ease-out, filter 160ms ease-out;
+}
+
+.game-layout-desktop .command-deck-cta button:hover { transform: translateY(-1px); filter: brightness(1.08); }
+.game-layout-desktop .command-deck-cta button:active { transform: translateY(1px); }
+
+/* ---------- 面板收进左右纵轴之间 ---------- */
+.game-layout-desktop .game-panel-drawer {
+  left: 202px;
+  right: 316px;
+  width: auto;
+  min-width: 0;
+  top: calc(var(--hud-h, 84px) + 12px);
+  bottom: 14px;
+  border: 1px solid var(--panel-edge);
+  border-radius: 0;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.58), inset 1px 0 0 rgba(245, 230, 184, 0.06);
+}
+
+.game-layout-desktop .sect-info-backdrop { z-index: 60; }
+.game-layout-desktop .sect-info-backdrop + div {
+  left: 202px !important;
+  right: 316px !important;
+  top: calc(var(--hud-h, 84px) + 12px) !important;
+  bottom: 14px !important;
+  z-index: 61;
+  border: 1px solid var(--panel-edge);
+  border-radius: 0;
+}
+
+/* ---------- 紧凑横屏：机要匣退到右侧窄栏 ---------- */
+.event-feed-compact {
+  position: absolute;
+  right: 8px;
+  top: calc(var(--hud-h, 84px) + 48px);
+  bottom: 66px;
+  width: 202px;
+  z-index: 28;
+}
+.event-feed-compact .event-feed-item-desc { display: none; }
+.event-feed-compact .event-feed-item { grid-template-areas: "kind title" "kind go"; grid-template-columns: 30px minmax(0, 1fr); }
+.event-feed-compact .event-feed-go { grid-area: go; }
+
+/* ---------- 入场序列与降级 ---------- */
+@keyframes command-shell-in {
+  from { opacity: 0; transform: translateX(-12px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes command-nav-in {
+  from { opacity: 0; transform: translateX(-8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes command-rail-in {
+  from { opacity: 0; transform: translateX(12px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes command-deck-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-layout-desktop .command-nav,
+  .game-layout-desktop .command-nav-item,
+  .game-layout-desktop .desktop-right-rail,
+  .game-layout-desktop .command-deck {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+
+
+/* ============================================================
+   P0 · 东方山门视觉规范落地（docs/specs/12-UI视觉设计规范.md）
+   路线：A 传统策略打底 + 少量 B 仙侠点缀。
+   三材质封顶：暖纸(面板) / 铜金(稀缺点缀) / 山水(世界背景)。
+   硬约束：无竖纹、无墨绿、金色面积 < 5%、左导航连续化、字号三档。
+   说明：ui 系列为唯一权威语义色；下面把旧 ink/gold 系列作为
+   "别名"指向语义色，让既有组件规则一次收口，杜绝散落 hex。
+   ============================================================ */
+.game-layout-desktop {
+  /* 权威语义色（唯一来源，规范 1.3） */
+  --ui-paper: #E9D9B5;
+  --ui-paper-light: #F2E8CE;
+  --ui-paper-dark: #D8C6A2;
+  --ui-ink: #443C31;
+  --ui-ink-soft: #7A6E5C;
+  --ui-select: #2A2520;
+  --ui-cinnabar: #A83B2B;
+  --ui-bronze: #B08A4A;
+  --ui-bamboo: #718D7A;
+  --ui-divider: rgba(68, 60, 49, 0.16);
+
+  /* 统一边线与底色，金色退出默认装饰位 */
+  --panel-edge: rgba(68, 60, 49, 0.22);
+  --panel-edge-strong: rgba(68, 60, 49, 0.4);
+  --panel-deep: var(--ui-paper);
+  --panel-soft: var(--ui-paper-light);
+
+  /* 兼容别名：既有 var(--ink-*)/var(--gold-*) 统一解析到语义色 */
+  --ink-100: var(--ui-ink);
+  --ink-200: var(--ui-ink);
+  --ink-300: var(--ui-ink);
+  --ink-400: var(--ui-ink-soft);
+  --ink-500: var(--ui-ink-soft);
+  --gold-100: var(--ui-ink);
+  --gold-200: var(--ui-ink-soft);
+  --gold-300: var(--ui-ink);
+  --gold-400: var(--ui-bronze);
+  --gold-500: var(--ui-bronze);
+  --cinnabar: var(--ui-cinnabar);
+}
+
+/* ---- 主面板基调：同一张纸，单一外框，轻阴影；不逐块堆渐变 ---- */
+.game-layout-desktop .command-topbar,
+.game-layout-desktop .command-nav,
+.game-layout-desktop .right-time-panel,
+.game-layout-desktop .event-feed,
+.game-layout-desktop .command-deck {
+  background: var(--ui-paper);
+  background-image: linear-gradient(180deg, var(--ui-paper-light) 0%, var(--ui-paper) 100%);
+  border: 1px solid var(--ui-divider);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  color: var(--ui-ink);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* 匾额题头：单条古铜分隔线（金色稀缺位之一：标题下分隔线） */
+.game-layout-desktop .command-topbar::before,
+.game-layout-desktop .command-nav::before,
+.game-layout-desktop .command-deck::before {
+  background: linear-gradient(90deg, transparent, var(--ui-bronze), transparent);
+  opacity: 0.5;
+}
+
+/* ================= 顶栏：账册式资源栏 ================= */
+.game-layout-desktop .command-identity { border-right-color: var(--ui-divider); }
+.game-layout-desktop .command-identity:hover,
+.game-layout-desktop .command-identity.is-active { background: rgba(68, 60, 49, 0.06); }
+
+/* 印信收敛为墨褐朱印，去掉金属渐变，只留一点朱砂 */
+.game-layout-desktop .command-crest {
+  clip-path: none;
+  border-radius: 2px;
+  background: var(--ui-select);
+  color: var(--ui-paper-light);
+  box-shadow: inset 0 0 0 1px rgba(168, 59, 43, 0.55);
+}
+.game-layout-desktop .command-crest span { font-size: 17px; }
+
+.game-layout-desktop .command-sect-name { font-size: 15px; color: var(--ui-ink); }
+.game-layout-desktop .command-sect-sub { color: var(--ui-ink-soft); font-size: 9px; }
+.game-layout-desktop .command-sect-line .seal-badge {
+  color: var(--ui-cinnabar);
+  border-color: rgba(168, 59, 43, 0.5);
+  background: transparent;
+}
+
+/* 资源格：数值 26px 衬线大数字，标签 11px 弱化，单条分隔线 */
+.game-layout-desktop .resource-cell {
+  border-right-color: var(--ui-divider);
+  gap: 1px;
+  padding: 0 11px;
+}
+.game-layout-desktop .resource-cell::after { display: none; }
+.game-layout-desktop .resource-label {
+  font-family: 'Noto Serif SC', serif;
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  color: var(--ui-ink-soft);
+}
+.game-layout-desktop .resource-cell b {
+  font-family: 'Noto Serif SC', serif;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.05;
+  color: var(--ui-ink);
+  font-variant-numeric: tabular-nums;
+}
+.game-layout-desktop .resource-cell b i { font-size: 11px; color: var(--ui-ink-soft); }
+.game-layout-desktop .resource-cell-primary { background: rgba(68, 60, 49, 0.05); }
+.game-layout-desktop .resource-cell-stock b {
+  font-family: 'Noto Serif SC', serif;
+  font-size: 12px;
+  letter-spacing: 0.2px;
+  color: var(--ui-ink);
+}
+/* 正负状态只改文字色：竹青 / 朱砂 */
+.game-layout-desktop .resource-cell b.is-danger { color: var(--ui-cinnabar); }
+.game-layout-desktop .resource-cell b.is-good { color: var(--ui-bamboo); }
+
+.game-layout-desktop .command-pending-chip {
+  border-color: rgba(168, 59, 43, 0.45);
+  background: rgba(168, 59, 43, 0.08);
+  color: var(--ui-cinnabar);
+  font-size: 11px;
+}
+.game-layout-desktop .command-pending-chip:hover { background: rgba(168, 59, 43, 0.16); }
+
+/* ================= 左五岳令：一整块连续导航，去卡片化 ================= */
+.game-layout-desktop .command-nav-head { border-bottom-color: var(--ui-divider); background: transparent; }
+.game-layout-desktop .command-nav-seal {
+  color: var(--ui-cinnabar);
+  border-color: rgba(168, 59, 43, 0.45);
+  background: rgba(168, 59, 43, 0.08);
+  box-shadow: none;
+  font-size: 15px;
+}
+.game-layout-desktop .command-nav-head b { color: var(--ui-ink); font-size: 15px; }
+.game-layout-desktop .command-nav-head small { color: var(--ui-ink-soft); font-size: 9px; }
+
+.game-layout-desktop .command-nav-list { padding: 4px 0; gap: 0; }
+.game-layout-desktop .command-nav-item {
+  min-height: 54px;
+  border: 0;
+  border-top: 1px solid var(--ui-divider);
+  background: transparent;
+  box-shadow: none;
+  color: var(--ui-ink);
+  padding: 6px 14px;
+  gap: 11px;
+  transition: background 140ms ease-out;
+  animation: none;
+}
+.game-layout-desktop .command-nav-item:first-child { border-top: 0; }
+.game-layout-desktop .command-nav-item:hover {
+  transform: none;
+  background: rgba(68, 60, 49, 0.06);
+  border-color: var(--ui-divider);
+}
+/* 选中：墨褐深底 + 浅字（策略风沉稳态），不用金色 */
+.game-layout-desktop .command-nav-item.is-active {
+  border-color: transparent;
+  background: var(--ui-select);
+  box-shadow: inset 3px 0 0 var(--ui-cinnabar);
+}
+.game-layout-desktop .command-nav-copy b { color: var(--ui-ink); font-size: 14px; }
+.game-layout-desktop .command-nav-copy small { color: var(--ui-ink-soft); font-size: 9.5px; }
+.game-layout-desktop .command-nav-item.is-active .command-nav-copy b { color: var(--ui-paper-light); }
+.game-layout-desktop .command-nav-item.is-active .command-nav-copy small { color: rgba(242, 232, 206, 0.7); }
+
+/* 图标继承语义色，无独立金框/底块 */
+.game-layout-desktop .command-nav-icon {
+  width: 30px; height: 30px;
+  border: 0;
+  background: transparent;
+  color: var(--ui-ink-soft);
+}
+.game-layout-desktop .command-nav-item.is-active .command-nav-icon {
+  color: var(--ui-paper-light);
+  background: transparent;
+  border: 0;
+}
+.game-layout-desktop .command-nav-flare { display: none; }
+.game-layout-desktop .command-nav-foot { color: var(--ui-ink-soft); border-top-color: var(--ui-divider); }
+.game-layout-desktop .command-nav-foot-mark { color: var(--ui-cinnabar); }
+
+/* ================= 右栏：天时 + 机要房 ================= */
+.game-layout-desktop .right-time-head,
+.game-layout-desktop .event-feed-head { border-bottom-color: var(--ui-divider); background: transparent; }
+.game-layout-desktop .right-time-title { color: var(--ui-ink); font-size: 15px; }
+.game-layout-desktop .right-time-seal {
+  color: var(--ui-cinnabar);
+  border-color: rgba(168, 59, 43, 0.45);
+  background: rgba(168, 59, 43, 0.08);
+  box-shadow: none;
+}
+.game-layout-desktop .event-feed-title { color: var(--ui-ink); font-size: 15px; }
+.game-layout-desktop .event-feed-sub { color: var(--ui-ink-soft); font-size: 9.5px; }
+.game-layout-desktop .event-feed-seal {
+  color: var(--ui-cinnabar);
+  border-color: rgba(168, 59, 43, 0.45);
+  background: rgba(168, 59, 43, 0.08);
+}
+.game-layout-desktop .right-time-panel .clock-bar {
+  background: rgba(68, 60, 49, 0.06);
+  border-color: var(--ui-divider);
+}
+
+/* 机要条目：标题 13px 墨褐 / 描述 11px 弱化，层级分明；无大块红底 */
+.game-layout-desktop .event-feed-tab { color: var(--ui-ink-soft); font-size: 12px; }
+.game-layout-desktop .event-feed-tab.is-active { color: var(--ui-ink); border-bottom-color: var(--ui-cinnabar); }
+.game-layout-desktop .event-feed-tab i { background: var(--ui-cinnabar); color: var(--ui-paper-light); }
+.game-layout-desktop .event-feed-item {
+  border-color: var(--ui-divider);
+  background: rgba(242, 232, 206, 0.5);
+}
+.game-layout-desktop .event-feed-item:hover {
+  background: rgba(242, 232, 206, 0.92);
+  border-color: rgba(68, 60, 49, 0.3);
+}
+.game-layout-desktop .event-feed-item-title { color: var(--ui-ink); font-size: 13px; }
+.game-layout-desktop .event-feed-item-desc { color: var(--ui-ink-soft); font-size: 11px; }
+.game-layout-desktop .event-feed-go { color: var(--ui-ink); }
+.game-layout-desktop .event-feed-kind {
+  border-radius: 2px;
+  font-size: 10px;
+  background: rgba(68, 60, 49, 0.08);
+  color: var(--ui-ink);
+}
+.game-layout-desktop .event-feed-kind.kind-risk,
+.game-layout-desktop .event-feed-kind.kind-opportunity { color: var(--ui-cinnabar); background: rgba(168, 59, 43, 0.1); }
+.game-layout-desktop .event-feed-foot { border-top-color: var(--ui-divider); }
+.game-layout-desktop .event-feed-foot button { color: var(--ui-ink); }
+.game-layout-desktop .event-feed-foot button:hover { background: rgba(68, 60, 49, 0.06); }
+.game-layout-desktop .event-feed-foot button i { background: var(--ui-cinnabar); }
+.game-layout-desktop .event-feed-empty span { color: var(--ui-ink); }
+.game-layout-desktop .event-feed-empty small { color: var(--ui-ink-soft); }
+.game-layout-desktop .feed-mini-log,
+.game-layout-desktop .event-feed-log { border-color: var(--ui-divider); }
+.game-layout-desktop .feed-mini-log span,
+.game-layout-desktop .event-log-body b { color: var(--ui-ink); }
+.game-layout-desktop .feed-mini-log small,
+.game-layout-desktop .event-log-body small,
+.game-layout-desktop .event-log-date { color: var(--ui-ink-soft); }
+
+/* ================= 执政案：账册末页，朱砂主钮 ================= */
+.game-layout-desktop .deck-kicker { color: var(--ui-ink-soft); }
+.game-layout-desktop .deck-title { color: var(--ui-ink); font-size: 15px; }
+.game-layout-desktop .deck-count { color: var(--ui-cinnabar); }
+.game-layout-desktop .deck-duty-main {
+  border-color: var(--ui-divider);
+  background: rgba(242, 232, 206, 0.55);
+}
+.game-layout-desktop .deck-duty-main:hover { background: rgba(242, 232, 206, 0.9); }
+.game-layout-desktop .deck-duty-mark {
+  border: 0;
+  background: rgba(68, 60, 49, 0.08);
+  color: var(--ui-ink);
+}
+.game-layout-desktop .deck-duty-main b { color: var(--ui-ink); font-size: 13px; }
+.game-layout-desktop .deck-duty-main small { color: var(--ui-ink-soft); font-size: 11px; }
+.game-layout-desktop .deck-duty-action { color: var(--ui-ink); }
+.game-layout-desktop .deck-metric { border-color: var(--ui-divider); }
+.game-layout-desktop .deck-metric span { color: var(--ui-ink-soft); font-size: 11px; }
+.game-layout-desktop .deck-metric b { color: var(--ui-ink); font-size: 20px; }
+.game-layout-desktop .deck-metric b i { color: var(--ui-ink-soft); font-size: 11px; }
+.game-layout-desktop .deck-metric b.is-good { color: var(--ui-bamboo); }
+.game-layout-desktop .deck-metric b.is-danger { color: var(--ui-cinnabar); }
+.game-layout-desktop .deck-cta-copy span { color: var(--ui-ink); }
+.game-layout-desktop .deck-cta-copy small { color: var(--ui-ink-soft); }
+/* 页面少数高权重按钮：朱砂底 + 浅字（规范允许） */
+.game-layout-desktop .command-deck-cta button {
+  background: var(--ui-cinnabar);
+  color: var(--ui-paper-light);
+  border: 1px solid var(--ui-cinnabar);
+  box-shadow: none;
+}
+.game-layout-desktop .command-deck-cta button:hover { background: #8F3023; }
+
+/* ============================================================
+   宗门聚落沙盘：中心建造场景
+   ============================================================ */
+.sect-map-workspace {
+  position: absolute;
+  inset: 12px 330px 100px 112px;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+}
+.settlement-view {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  color: #f0ead8;
+  border: 1px solid rgba(226, 202, 146, 0.24);
+  background: linear-gradient(180deg, rgba(17, 30, 37, 0.2), rgba(13, 22, 27, 0.7));
+  box-shadow: 0 18px 44px rgba(6, 12, 14, 0.3), inset 0 0 0 4px rgba(233, 217, 181, 0.035);
+}
+.settlement-toolbar, .settlement-footer {
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 15px;
+  background: linear-gradient(90deg, rgba(15, 25, 28, 0.88), rgba(17, 27, 28, 0.55));
+  border-bottom: 1px solid rgba(226, 202, 146, 0.17);
+}
+.settlement-toolbar h2 { margin: 2px 0 0; color: #f0ead8; font-family: 'LXGW WenKai', serif; font-size: 20px; font-weight: 600; letter-spacing: 2px; }
+.settlement-kicker { color: #c7b17b; font: 9px 'Cinzel', serif; letter-spacing: 2px; }
+.settlement-toolbar-actions { display: flex; gap: 8px; }
+.settlement-toolbar select, .settlement-build-button {
+  min-height: 38px; padding: 0 12px; color: #e9dfc6; border: 1px solid rgba(226, 202, 146, 0.3); background: rgba(10, 19, 21, 0.76);
+}
+.settlement-build-button { color: #1c241f; background: #c8aa69; font-weight: 700; }
+.settlement-build-button:hover { background: #dfc282; }
+.settlement-canvas {
+  position: relative; flex: 1; min-height: 280px; overflow: hidden; isolation: isolate;
+  background: radial-gradient(ellipse at 50% 48%, rgba(94, 120, 92, 0.44), transparent 62%), linear-gradient(180deg, #617b77 0%, #789078 42%, #4e695d 100%);
+}
+.settlement-canvas::before { content: ''; position: absolute; inset: 0; z-index: -1; opacity: .35; background-image: radial-gradient(rgba(246,233,198,.22) .7px, transparent .8px); background-size: 8px 8px; }
+.settlement-mountain { position: absolute; z-index: -1; width: 42%; height: 48%; top: 6%; background: linear-gradient(145deg, rgba(196,202,166,.65), rgba(57,82,78,.2) 56%, transparent 58%); clip-path: polygon(0 100%, 27% 30%, 39% 55%, 66% 0, 100% 100%); filter: drop-shadow(0 12px 12px rgba(13,32,35,.2)); }
+.settlement-mountain-back { left: -5%; opacity: .75; transform: scale(1.2); }
+.settlement-mountain-front { right: -5%; top: 15%; opacity: .44; transform: scale(1.1); }
+.settlement-stream { position: absolute; top: 34%; right: 3%; width: 22%; height: 74%; transform: rotate(25deg); border-left: 10px solid rgba(170, 212, 201, 0.38); border-radius: 50%; filter: blur(3px); }
+.settlement-district-label { position: absolute; top: 8%; left: 5%; color: rgba(245, 235, 202, 0.76); font-family: 'LXGW WenKai', serif; font-size: 13px; letter-spacing: 3px; writing-mode: vertical-rl; }
+.settlement-grid { position: absolute; inset: 3% 2% 3%; }
+.settlement-tile { position: absolute; width: 20%; height: 14%; padding: 0; transform: translate(-50%, -50%); border: 0; background: transparent; }
+.settlement-tile-top { position: absolute; inset: 0; background: linear-gradient(145deg, rgba(157,174,129,.88), rgba(91,126,93,.9)); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); border: 1px solid rgba(229,216,168,.36); filter: drop-shadow(0 4px 1px rgba(28,55,43,.55)); transition: filter 160ms ease, background 160ms ease; }
+.settlement-tile:nth-child(3n) .settlement-tile-top { background: linear-gradient(145deg, rgba(180,171,124,.88), rgba(120,137,96,.9)); }
+.settlement-tile:nth-child(4n) .settlement-tile-top { background: linear-gradient(145deg, rgba(125,158,133,.9), rgba(70,114,91,.92)); }
+.settlement-tile.is-vacant:hover .settlement-tile-top, .settlement-tile.is-selected .settlement-tile-top { background: linear-gradient(145deg, rgba(210,189,123,.95), rgba(129,151,96,.94)); filter: drop-shadow(0 0 9px rgba(228,199,126,.75)); }
+.settlement-road-mark { position: absolute; left: 8%; right: 8%; top: 44%; height: 12%; border-radius: 99px; background: #b7a889; box-shadow: 0 2px 1px rgba(30,42,33,.5); transform: rotate(-25deg); }
+.settlement-building { position: absolute; left: 50%; top: -58%; width: 65%; height: 142%; z-index: 2; transform: translate(-50%, -10%); pointer-events: none; filter: drop-shadow(0 6px 4px rgba(20,31,27,.5)); }
+.settlement-building-ground { position: absolute; left: 14%; right: 14%; bottom: 7%; height: 28%; background: linear-gradient(145deg, #c3ad7b, #89774f); clip-path: polygon(50% 0,100% 50%,50% 100%,0 50%); border: 1px solid rgba(245,222,162,.55); }
+.settlement-building-body { position: absolute; left: 27%; right: 27%; bottom: 23%; height: 39%; background: linear-gradient(90deg,#79644a 0%,#c3a77a 24%,#e0c99d 50%,#9d805b 100%); clip-path: polygon(8% 0,92% 0,100% 100%,0 100%); }
+.settlement-building-roof { position: absolute; left: 12%; right: 12%; bottom: 49%; height: 42%; background: linear-gradient(145deg,#8e4937,#b96548 48%,#63372d); clip-path: polygon(50% 0,100% 55%,83% 62%,78% 46%,50% 72%,22% 46%,17% 62%,0 55%); filter: drop-shadow(0 2px 1px rgba(30,24,18,.6)); }
+.settlement-building img { position: absolute; z-index: 2; inset: -6% 0 6%; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 5px 3px rgba(20,31,27,.62)); }
+.settlement-building b { position: absolute; z-index: 4; bottom: -8px; left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 2px 6px; color: #f2e8ce; background: rgba(34,39,32,.88); font-size: 9px; font-weight: 600; }
+.settlement-building small { position: absolute; z-index: 4; bottom: -22px; left: 50%; transform: translateX(-50%); white-space: nowrap; color: #eee1c2; font-size: 8px; text-shadow: 0 1px 3px #18201c; }
+.settlement-building-shadow { position: absolute; z-index: -1; left: 18%; right: 18%; bottom: 6%; height: 15%; border-radius: 50%; background: rgba(24,37,29,.5); filter: blur(4px); }
+.settlement-building-basic_production .settlement-building-roof { background: linear-gradient(145deg,#7d6845,#b39458 50%,#66573b); }
+.settlement-building-specialized_production .settlement-building-roof { background: linear-gradient(145deg,#514b73,#8c79a8 50%,#3b3859); }
+.settlement-building-defense_public .settlement-building-roof { background: linear-gradient(145deg,#465860,#82918b 50%,#343f43); }
+.settlement-building-residence_cultivation .settlement-building-roof { background: linear-gradient(145deg,#426b54,#7c9b69 50%,#344f42); }
+.settlement-building.is-idle { filter: grayscale(.55) drop-shadow(0 4px 3px rgba(20,31,27,.5)); opacity: .75; }
+.settlement-tile:focus-visible { outline: 2px solid #f1d28c; outline-offset: 3px; }
+.settlement-population { position: absolute; z-index: 5; inset: 0; pointer-events: none; }
+.settlement-walker { position: absolute; left: calc(25% + var(--walker-shift, 0%)); top: calc(54% + var(--walker-lane, 0%)); width: 11px; height: 20px; animation: settlement-walk 7s ease-in-out infinite alternate; }
+.settlement-walker-head { position: absolute; top: 0; left: 3px; width: 6px; height: 6px; border-radius: 50%; background: #e9c996; box-shadow: 0 0 0 1px rgba(54,42,29,.55); }
+.settlement-walker-body { position: absolute; left: 2px; top: 6px; width: 8px; height: 8px; background: #b5533f; clip-path: polygon(20% 0,80% 0,100% 100%,0 100%); }
+.settlement-walker-robe { position: absolute; left: 0; top: 12px; width: 11px; height: 7px; background: #d2b982; clip-path: polygon(20% 0,80% 0,100% 100%,0 100%); }
+.settlement-walker.is-working .settlement-walker-body { background: #546e59; }
+.settlement-walker.disciple-tone-1 .settlement-walker-body { background: #58738a; }
+.settlement-walker.disciple-tone-2 .settlement-walker-body { background: #8b7046; }
+.settlement-walker.disciple-tone-3 .settlement-walker-body { background: #705b78; }
+.settlement-walker-1 { --walker-shift: 14%; --walker-lane: 8%; animation-delay: -2s; }
+.settlement-walker-2 { --walker-shift: 28%; --walker-lane: -9%; animation-delay: -4s; }
+.settlement-walker-3 { --walker-shift: 43%; --walker-lane: 3%; animation-delay: -1s; }
+.settlement-walker-4 { --walker-shift: 57%; --walker-lane: 13%; animation-delay: -5s; }
+.settlement-walker-5 { --walker-shift: 70%; --walker-lane: -6%; animation-delay: -3s; }
+@keyframes settlement-walk { from { translate: -14px 0; } to { translate: 18px -5px; } }
+.settlement-compass { position: absolute; top: 14px; right: 16px; display: grid; color: #f0e6c6; text-align: center; font: 12px 'Cinzel', serif; }
+.settlement-compass span { font-size: 24px; line-height: 1; }
+.settlement-selection { position: absolute; z-index: 6; left: 14px; bottom: 14px; display: grid; gap: 3px; min-width: 190px; padding: 10px 12px; color: #f0ead8; background: rgba(16,25,25,.88); border-left: 2px solid #c8aa69; box-shadow: 0 6px 24px rgba(0,0,0,.28); }
+.settlement-selection span { color: #d6d0bd; font-size: 11px; }
+.settlement-selection button { justify-self: start; color: #e2c47d; font-size: 11px; text-decoration: underline; }
+.settlement-scale { position: absolute; right: 15px; bottom: 17px; display: flex; align-items: center; gap: 7px; color: rgba(244,235,205,.78); font-size: 9px; }
+.settlement-scale i { width: 32px; height: 1px; background: #e1d1a5; }
+.settlement-footer { justify-content: flex-start; flex-wrap: wrap; min-height: 42px; border-top: 1px solid rgba(226,202,146,.15); border-bottom: 0; font-size: 10px; color: #ddd4bc; }
+.settlement-footer > span { display: inline-flex; align-items: center; gap: 5px; }
+.settlement-footer i { width: 8px; height: 8px; display: inline-block; background: #c8aa69; }
+.settlement-footer .settlement-legend-road { background: #b7a889; }
+.settlement-footer .settlement-legend-people { border-radius: 50%; background: #e6d5a6; }
+.settlement-hint { margin-left: auto; color: #c3b893; }
+.settlement-management { display: flex; flex-direction: column; min-height: 0; overflow: hidden; border: 1px solid rgba(105,82,46,.3); background: rgba(239,226,195,.96); color: #443c31; box-shadow: 0 10px 35px rgba(10,16,14,.22); }
+.settlement-management-head { display: flex; align-items: center; justify-content: space-between; padding: 14px; border-bottom: 1px solid rgba(68,60,49,.16); }
+.settlement-management-head span { display: block; font-family: 'LXGW WenKai',serif; font-size: 16px; }
+.settlement-management-head small { display: block; margin-top: 3px; color: #6d6250; font-size: 10px; }
+.settlement-management-seal { display: grid !important; place-items: center; width: 32px; height: 32px; color: #9b3426; border: 1px solid rgba(155,52,38,.4); }
+.settlement-mode-tabs { display: grid; grid-template-columns: repeat(4,1fr); border-bottom: 1px solid rgba(68,60,49,.16); }
+.settlement-mode-tabs button { min-height: 40px; color: #746953; font-size: 11px; border-bottom: 2px solid transparent; }
+.settlement-mode-tabs button.is-active { color: #443c31; border-bottom-color: #a83b2b; background: rgba(68,60,49,.05); }
+.settlement-management-body { flex: 1; min-height: 0; overflow: auto; }
+.settlement-management-body .sect-atlas { padding: 12px; }
+.settlement-management-body .atlas-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.settlement-management-body .atlas-plot { min-height: 58px; }
+.settlement-management-body .atlas-summary { margin-top: 10px; }
+@media (max-width: 1100px) and (min-width: 761px) {
+  .sect-map-workspace { inset: 8px 275px 82px 82px; grid-template-columns: minmax(0,1fr) 265px; gap: 8px; }
+  .settlement-toolbar { padding: 8px 10px; }
+  .settlement-toolbar h2 { font-size: 16px; }
+  .settlement-canvas { min-height: 240px; }
+  .settlement-tile { width: 25%; height: 15%; }
+  .settlement-building { width: 72%; height: 140%; }
+  .settlement-building small { display: none; }
+}
+@media (max-width: 760px) {
+  .sect-map-workspace { position: relative; inset: auto; display: flex; flex-direction: column; height: 100%; gap: 8px; padding: 8px; overflow: auto; }
+  .settlement-view { flex: 0 0 52vh; min-height: 340px; }
+  .settlement-management { flex: 1 0 300px; }
+  .settlement-tile { width: 24%; height: 14%; }
+  .settlement-building { width: 70%; height: 136%; }
+  .settlement-building small { display: none; }
+  .settlement-toolbar h2 { font-size: 16px; }
+  .settlement-toolbar select, .settlement-build-button { min-height: 36px; padding-inline: 8px; font-size: 11px; }
+  .settlement-footer { font-size: 9px; }
+  .settlement-hint { display: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .settlement-walker { animation: none; }
+  .settlement-tile-top { transition: none; }
+}
+
+/* ============================================================
+   P1 · 中央舆图（规范 4.1 / 4.2 / 4.3）
+   建筑节点：圆形照片头像 → 方角图签；去金框/悬浮光环，落地阴影；
+   标签改纸色小铭牌；hover 才出现描边与信息，聚焦经营区。
+   背景降噪：降低星/灵气/雾气存在感，让山门建筑成第一焦点。
+   作用域：仅 PC（.game-layout-desktop），不动紧凑屏。
+   ============================================================ */
+.game-layout-desktop .sect-panorama-bg { filter: saturate(0.92) brightness(0.94); }
+.game-layout-desktop .panorama-vignette {
+  background: linear-gradient(180deg, rgba(6, 10, 18, 0.42) 0%, rgba(6, 10, 18, 0.1) 26%, transparent 48%, rgba(6, 10, 18, 0.14) 100%);
+}
+.game-layout-desktop .star-twinkle { opacity: 0.28 !important; }
+.game-layout-desktop .spirit-particle { opacity: 0.32; }
+.game-layout-desktop .shooting-star { opacity: 0.35; }
+.game-layout-desktop .foreground-mist { opacity: 0.6; }
+
+/* 建筑图签：方角微圆、去金边，落地质感 */
+.game-layout-desktop .building-img {
+  border-radius: 3px;
+  border: 1px solid rgba(233, 217, 181, 0.55);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.55);
+  filter: saturate(0.95);
+  transition: box-shadow 150ms ease-out, border-color 150ms ease-out, transform 150ms ease-out;
+}
+.game-layout-desktop .building-img-fallback {
+  border-radius: 3px;
+  border: 1px solid rgba(233, 217, 181, 0.5);
+  background: rgba(42, 37, 32, 0.88);
+  color: var(--ui-paper-light);
+}
+/* 去掉悬浮光环与石台，换成贴地薄影 */
+.game-layout-desktop .building-glow { display: none; }
+.game-layout-desktop .building-pedestal {
+  bottom: -2px;
+  width: 72px;
+  height: 8px;
+  background: radial-gradient(ellipse, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.22) 55%, transparent 80%);
+  filter: blur(3px);
+}
+.game-layout-desktop .building-node { filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.45)); }
+.game-layout-desktop .building-layer-1 { filter: drop-shadow(0 2px 3px rgba(0,0,0,0.4)) brightness(0.9); }
+.game-layout-desktop .building-layer-3 { filter: drop-shadow(0 4px 7px rgba(0,0,0,0.55)) brightness(1.02); }
+
+/* 标签：纸色小铭牌，不发光 */
+.game-layout-desktop .building-label {
+  font-family: 'Noto Serif SC', serif;
+  font-size: 11px;
+  color: var(--ui-paper-light);
+  background: rgba(42, 37, 32, 0.78);
+  border: 1px solid rgba(233, 217, 181, 0.32);
+  border-radius: 2px;
+  padding: 1px 6px;
+  margin-top: 3px;
+  text-shadow: none;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+}
+.game-layout-desktop .building-level {
+  font-family: 'Noto Serif SC', serif;
+  color: var(--ui-paper-light);
+  background: rgba(42, 37, 32, 0.7);
+  padding: 0 5px;
+  border-radius: 2px;
+  text-shadow: none;
+}
+
+/* 聚焦态（hover）：描边 + 铭牌提亮，操作入口本来就是点击进入面板 */
+.game-layout-desktop .building-node:hover { filter: none; z-index: 20; }
+.game-layout-desktop .building-node:hover .building-img {
+  border-color: var(--ui-cinnabar);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(168, 59, 43, 0.6);
+}
+.game-layout-desktop .building-node:hover .building-label {
+  background: var(--ui-select);
+  border-color: var(--ui-cinnabar);
+  color: #fff;
+}
+
+/* 运转中的建筑：去掉金色呼吸光晕，改为铭牌朱砂小点表示"运转中" */
+.game-layout-desktop .building-active .building-glow { animation: none; }
+.game-layout-desktop .building-active .building-label::after {
+  content: '';
+  display: inline-block;
+  width: 5px; height: 5px;
+  margin-left: 5px;
+  border-radius: 50%;
+  background: var(--ui-cinnabar);
+  vertical-align: middle;
+}
+
+/* ============================================================
+   P1 · 卷宗内部暖纸统一（规范 3.1 / 4.3，P0 遗留）
+   外壳 HUD 已是暖纸，卷宗内部还是深色 → 两层皮。
+   做法：容器与内层背景翻暖纸、边框翻赭石；文字色在 P0 已由
+   旧的 ink/gold 系列别名收口为墨色，这里只处理背景/边框。
+   作用域：全部面板通用（含卷宗内所有 Tailwind 映射类）。
+   ============================================================ */
+.game-panel {
+  background: var(--ui-paper) !important;
+  background-image: linear-gradient(180deg, var(--ui-paper-light) 0%, var(--ui-paper) 100%) !important;
+  border-color: var(--ui-divider) !important;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4) !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: var(--ui-ink);
+}
+
+/* 面板头：赭石分隔线，去金纹斜切 */
+.game-panel-head { background: rgba(242, 232, 206, 0.7); border-bottom: 1px solid var(--ui-divider); }
+.game-panel-head::after { display: none; }
+.game-panel-close { color: var(--ui-ink-soft); border-color: var(--ui-divider); }
+.game-panel-close:hover { background: rgba(68, 60, 49, 0.08); color: var(--ui-ink); }
+
+/* 内层背景：深色 → 暖纸浅底（覆盖既有映射） */
+.game-panel .panel-scrollbar .bg-stone-900\/30 { background-color: rgba(68, 60, 49, 0.05) !important; }
+.game-panel .panel-scrollbar .bg-stone-900\/40 { background-color: rgba(68, 60, 49, 0.06) !important; }
+.game-panel .panel-scrollbar .bg-stone-900\/50 { background-color: rgba(68, 60, 49, 0.07) !important; }
+.game-panel .panel-scrollbar .bg-stone-900 { background-color: rgba(68, 60, 49, 0.08) !important; }
+.game-panel .panel-scrollbar .bg-stone-800\/60 { background-color: rgba(216, 198, 162, 0.45) !important; }
+.game-panel .panel-scrollbar .bg-stone-800 { background-color: rgba(216, 198, 162, 0.55) !important; }
+.game-panel .panel-scrollbar .border-stone-700\/50 { border-color: var(--ui-divider) !important; }
+.game-panel .panel-scrollbar .border-stone-700\/60 { border-color: var(--ui-divider) !important; }
+.game-panel .panel-scrollbar .border-stone-700 { border-color: rgba(68, 60, 49, 0.24) !important; }
+.game-panel .panel-scrollbar .border-stone-600 { border-color: rgba(68, 60, 49, 0.3) !important; }
+.game-panel .panel-scrollbar .border-amber-700\/50 { border-color: rgba(176, 138, 74, 0.4) !important; }
+.game-panel .panel-scrollbar .border-amber-600\/70 { border-color: rgba(176, 138, 74, 0.6) !important; }
+.game-panel .panel-scrollbar .bg-amber-900\/20 { background-color: rgba(176, 138, 74, 0.12) !important; }
+.game-panel .panel-scrollbar .bg-amber-950\/30,
+.game-panel .panel-scrollbar .bg-amber-900\/30 { background-color: rgba(176, 138, 74, 0.12) !important; }
+.game-panel .panel-scrollbar .bg-amber-600\/40 { background-color: rgba(176, 138, 74, 0.4) !important; }
+/* 语义底：朱砂 / 竹青，仍低透明 */
+.game-panel .panel-scrollbar .bg-red-500\/10,
+.game-panel .panel-scrollbar .bg-red-500\/5 { background-color: rgba(168, 59, 43, 0.1) !important; }
+.game-panel .panel-scrollbar .bg-red-500\/15 { background-color: rgba(168, 59, 43, 0.15) !important; }
+.game-panel .panel-scrollbar .bg-emerald-500\/15,
+.game-panel .panel-scrollbar .bg-emerald-500\/10,
+.game-panel .panel-scrollbar .bg-green-500\/10 { background-color: rgba(113, 141, 122, 0.2) !important; }
+
+/* 语义文字：红/绿收敛到朱砂/竹青（覆盖旧硬编码） */
+.game-panel .panel-scrollbar .text-red-300,
+.game-panel .panel-scrollbar .text-rose-300,
+.game-panel .panel-scrollbar .text-red-400,
+.game-panel .panel-scrollbar .text-rose-400,
+.game-panel .panel-scrollbar .text-red-400\/80,
+.game-panel .panel-scrollbar .text-red-400\/70,
+.game-panel .panel-scrollbar .text-red-400\/60 { color: var(--ui-cinnabar) !important; }
+.game-panel .panel-scrollbar .text-green-400,
+.game-panel .panel-scrollbar .text-emerald-300,
+.game-panel .panel-scrollbar .text-emerald-400 { color: #3F5C4B !important; }
+
+/* 分段控件：连续纸底 + 激活朱砂下划线（去金纹顶线） */
+.game-panel .panel-scrollbar .flex-1 .panel-segmented { background: rgba(68, 60, 49, 0.06); }
+.game-panel .panel-scrollbar .flex-1 .panel-segment { color: var(--ui-ink-soft); }
+.game-panel .panel-scrollbar .flex-1 .panel-segment:hover { background: rgba(68, 60, 49, 0.06); }
+.game-panel .panel-scrollbar .flex-1 .panel-segment-active { background: var(--ui-select); color: var(--ui-paper-light); }
+.game-panel .panel-scrollbar .flex-1 .panel-segment-active::before { display: none; }
+.panel-segment-active::before { display: none; }
+
+/* 丝纹层在暖纸上意义不大，去掉 */
+.game-panel .panel-scrollbar::before { display: none; }
+
+/* ---- P1 卷宗统一补强：主体滚动区深色渐变 + 地块深色，需覆盖 ---- */
+.game-panel .panel-scrollbar {
+  background: var(--ui-paper) !important;
+  background-image: none !important;
+  color: var(--ui-ink) !important;
+}
+.game-panel-head { color: var(--ui-ink) !important; }
+
+/* 地形地块：深色 → 暖纸变体，保留一点地形色相区分 */
+.game-panel .atlas-plot,
+.game-panel .atlas-plot.terrain-spirit,
+.game-panel .atlas-plot.terrain-ore,
+.game-panel .atlas-plot.terrain-soil,
+.game-panel .atlas-plot.terrain-ridge,
+.game-panel .atlas-plot.terrain-valley {
+  background: var(--ui-paper-light) !important;
+  background-image: none !important;
+  color: var(--ui-ink) !important;
+}
+.game-panel .atlas-plot.terrain-spirit { background-color: #e4ecd9 !important; }
+.game-panel .atlas-plot.terrain-ore    { background-color: #ede2cd !important; }
+.game-panel .atlas-plot.terrain-soil   { background-color: #e6e3c9 !important; }
+.game-panel .atlas-plot.terrain-ridge  { background-color: #e2e4e4 !important; }
+.game-panel .atlas-plot.terrain-valley { background-color: #ece5d2 !important; }
+.game-panel .atlas-plot--built { background-color: var(--ui-paper-light) !important; }
+.game-panel .atlas-plot--idle { filter: grayscale(0.5) brightness(0.94) !important; }
+.game-panel .atlas-plot-name,
+.game-panel .atlas-plot-mark,
+.game-panel .atlas-plot-level { color: var(--ui-ink) !important; }
+.game-panel .atlas-efficiency { color: var(--ui-bamboo) !important; }
+.game-panel .atlas-tags { color: var(--ui-ink-soft) !important; }
+
+/* 分区铭牌：金色渐变 → 赭石浅底 */
+.game-panel .atlas-plaque {
+  background-image: linear-gradient(100deg, rgba(176, 138, 74, 0.14), rgba(216, 198, 162, 0.2)) !important;
+}
+
+/* ---- P1 地块可读性微调：纸色暗一点、印记加重、地形色拉开 ---- */
+.game-panel .atlas-plot { border-color: rgba(68, 60, 49, 0.22) !important; }
+.game-panel .atlas-plot::before { display: none !important; }
+.game-panel .atlas-plot.terrain-spirit { background-color: #d8e4cf !important; }
+.game-panel .atlas-plot.terrain-ore    { background-color: #e8dbc0 !important; }
+.game-panel .atlas-plot.terrain-soil   { background-color: #e3dfbe !important; }
+.game-panel .atlas-plot.terrain-ridge  { background-color: #d9dde0 !important; }
+.game-panel .atlas-plot.terrain-valley { background-color: #e7dcc0 !important; }
+.game-panel .atlas-plot-mark {
+  font-weight: 700 !important;
+  color: var(--ui-select) !important;
+  text-shadow: none !important;
+}
+.game-panel .atlas-plot-name,
+.game-panel .atlas-plot-level { font-weight: 600 !important; color: var(--ui-ink) !important; }
+
+/* ---- P1 收口：辅助文字加深（暖纸可读性），亮绿进度转竹青 ---- */
+.game-layout-desktop {
+  --ui-ink-soft: #5F5343; /* 从 #7A6E5C 加深，暖纸上小字更清晰 */
+}
+/* 面板内依赖 ink-400/500 的辅助文字同步加深 */
+.game-panel .panel-scrollbar .text-stone-400,
+.game-panel .panel-scrollbar .text-stone-500,
+.game-panel .panel-scrollbar .text-stone-600 { color: #5F5343 !important; }
+/* 进度条/成功态的亮绿 → 竹青（规范正面色），避免暖纸上跳脱 */
+.game-panel .panel-scrollbar [class*="bg-green-500"],
+.game-panel .panel-scrollbar [class*="bg-emerald-500"],
+.game-panel .panel-scrollbar [class*="bg-lime-500"] { background-color: var(--ui-bamboo) !important; }
+
+/* ---- P1 收口：自定义类深色块（门人卡/筛选钮）→ 暖纸 ---- */
+.game-panel .filter-select {
+  background: rgba(68, 60, 49, 0.06) !important;
+  color: var(--ui-ink) !important;
+  border-color: var(--ui-divider) !important;
+}
+.game-panel .disciple-rect-card {
+  background: rgba(242, 232, 206, 0.72) !important;
+  border-color: var(--ui-divider) !important;
+}
+.game-panel .disciple-rect-card:hover { background: rgba(242, 232, 206, 0.95) !important; }
+
+/* ---- P1 收口：冷色点缀（境界/因缘）暖纸上收敛到墨褐与竹青 ---- */
+.game-panel .panel-scrollbar .text-sky-400,
+.game-panel .panel-scrollbar .text-sky-400\/80,
+.game-panel .panel-scrollbar .text-blue-400,
+.game-panel .panel-scrollbar .text-blue-400\/60,
+.game-panel .panel-scrollbar .text-cyan-400,
+.game-panel .panel-scrollbar .text-sky-300,
+.game-panel .panel-scrollbar .text-cyan-300 { color: var(--ui-ink-soft) !important; }
+.game-panel .panel-scrollbar .text-violet-300,
+.game-panel .panel-scrollbar .text-violet-400,
+.game-panel .panel-scrollbar .text-purple-300,
+.game-panel .panel-scrollbar .text-purple-400 { color: var(--ui-bamboo) !important; }
+
+/* ---- P1 收口：空地块提示暖纸化（原浅蓝 0.28 太淡，改墨褐可读） ---- */
+.game-panel .atlas-plot-vacant { color: rgba(68, 60, 49, 0.5) !important; }
+
+/* ============================================================
+   P2 · 交互反馈收口（规范 5 / 6）
+   hover 底色微变、选中墨褐/朱砂、可领取朱砂角标、已完成竹青、
+   禁用降对比、过渡 120-160ms + prefers-reduced-motion。
+   ============================================================ */
+.game-layout-desktop button,
+.game-layout-desktop [role="button"],
+.game-layout-desktop [role="tab"] {
+  transition: background-color 140ms ease-out, border-color 140ms ease-out, color 140ms ease-out, transform 140ms ease-out, box-shadow 140ms ease-out;
+}
+.game-layout-desktop button:disabled,
+.game-layout-desktop [aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: not-allowed;
+  filter: none;
+}
+
+/* 地块可点反馈：hover 提亮 + 墨褐描边，选中朱砂侧标 */
+.game-panel .atlas-plot {
+  transition: background-color 140ms ease-out, border-color 140ms ease-out, transform 140ms ease-out, box-shadow 140ms ease-out !important;
+  cursor: pointer;
+}
+.game-panel .atlas-plot:hover {
+  border-color: rgba(68, 60, 49, 0.4) !important;
+  box-shadow: inset 0 0 0 1px rgba(168, 59, 43, 0.28) !important;
+  transform: translateY(-1px);
+}
+.game-panel .atlas-plot.is-selected,
+.game-panel .atlas-plot.atlas-plot--selected {
+  box-shadow: inset 3px 0 0 var(--ui-cinnabar) !important;
+}
+
+/* 机要/任务条目 keyline：可领取朱砂点、已完成竹青点 */
+.game-layout-desktop .event-feed-item {
+  transition: background-color 140ms ease-out, border-color 140ms ease-out, transform 140ms ease-out;
+  cursor: pointer;
+}
+.game-layout-desktop .event-feed-item:hover { transform: translateX(2px); }
+.game-layout-desktop .event-feed-item:active { transform: translateX(1px); }
+
+/* 三级字号层级（规范 2）：辅助标签更小更弱，避免满屏同权重 */
+.game-layout-desktop .command-nav-copy small,
+.game-layout-desktop .deck-cta-copy small { letter-spacing: 0.3px; }
+
+/* 减弱动画：系统偏好时全部关闭过渡与位移动画 */
+@media (prefers-reduced-motion: reduce) {
+  .game-layout-desktop button,
+  .game-layout-desktop [role="button"],
+  .game-layout-desktop [role="tab"],
+  .game-layout-desktop .event-feed-item,
+  .game-panel .atlas-plot {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    transform: none !important;
+  }
+}
+
+/* ============================================================
+   全屏弹窗宣纸化（规范 1/3：面板底=暖纸，禁深色面板）
+   说明：这些 modal 挂在遮罩层、不在 .panel-scrollbar 内，
+   此前一直走 .scroll-panel-dark 的深蓝黑基础定义，与暖纸体系割裂。
+   这里只覆盖"面板内之外"的弹窗，面板内的平面分区保持 523 行规则不变。
+   ============================================================ */
+.game-layout-desktop .scroll-panel-dark:not(.panel-scrollbar .scroll-panel-dark) {
+  background: var(--ui-paper) !important;
+  border: 1px solid var(--ui-bronze) !important;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.35) !important;
+  color: var(--ui-ink) !important;
+}
+.game-layout-desktop .scroll-panel-dark:not(.panel-scrollbar .scroll-panel-dark)::before,
+.game-layout-desktop .scroll-panel-dark:not(.panel-scrollbar .scroll-panel-dark)::after {
+  background: linear-gradient(90deg, transparent, var(--ui-bronze), transparent);
+}
+/* 弹窗内遗留的深色内联底/蓝色效果块，统一收敛到纸面语义色 */
+.game-layout-desktop .scroll-panel-dark:not(.panel-scrollbar .scroll-panel-dark) [style*="13,17,23"],
+.game-layout-desktop .scroll-panel-dark:not(.panel-scrollbar .scroll-panel-dark) [style*="13, 17, 23"] {
+  background: var(--ui-paper-light) !important;
+  border-color: var(--ui-divider) !important;
+}
+
+/* ============================================================
+   弹窗暖纸化（规范 12：面板底=暖纸、墨褐字、金色稀缺、冷色收敛）
+   根因：Modal 用 createPortal 挂到 document.body，脱离 .game-layout-desktop
+   作用域，P0 的 --ui-* / --gold-* 映射对它无效；弹窗仍用为深色底设计的
+   --sect-jade(#c9d1d9 近白) / --sect-gold(#d4a857) 浅色字 + 深色 utility 块。
+   这里给 .modal-body 单独建立暖纸作用域，统一所有走 Modal 的弹窗。
+   语义保留：rose=朱砂(警告) / emerald=竹青(正向) / amber/yellow=古铜金(稀有)
+   / violet·purple·fuchsia·sky·blue 冷色=墨褐或竹青(境界/灵根)。
+   ============================================================ */
+.modal-overlay .modal-body {
+  /* 语义变量重映射：浅字→墨褐，金→古铜金，玉→竹青 */
+  --sect-jade: var(--ui-ink, #443C31);
+  --sect-jade-light: var(--ui-bamboo, #718D7A);
+  --sect-gold: var(--ui-bronze, #B08A4A);
+  --sect-gold-light: var(--ui-bronze, #B08A4A);
+  --sect-gold-200: var(--ui-ink, #443C31);
+  --sect-gold-300: var(--ui-bronze, #B08A4A);
+  --sect-gold-400: var(--ui-bronze, #B08A4A);
+  --sect-herb: var(--ui-bamboo, #718D7A);
+  --sect-herb-light: var(--ui-bamboo, #718D7A);
+  --sect-spirit: var(--ui-ink-soft, #7A6E5C);
+  --sect-spirit-light: var(--ui-ink-soft, #7A6E5C);
+  --sect-pill: var(--ui-cinnabar, #A83B2B);
+  --sect-pill-light: var(--ui-cinnabar, #A83B2B);
+  --ink-100: var(--ui-ink, #443C31);
+  --ink-200: var(--ui-ink, #443C31);
+  --ink-300: var(--ui-ink-soft, #7A6E5C);
+  --ink-400: var(--ui-ink-soft, #7A6E5C);
+  --gold-200: var(--ui-ink, #443C31);
+  --gold-300: var(--ui-bronze, #B08A4A);
+  --gold-400: var(--ui-bronze, #B08A4A);
+
+  /* 容器：宣纸底 + 墨褐细边 + 柔和投影 */
+  background: var(--ui-paper, #E9D9B5) !important;
+  border: 1px solid rgba(68, 60, 49, 0.35) !important;
+  color: var(--ui-ink, #443C31) !important;
+  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.5) !important;
+}
+
+/* 标题渐变金字 → 墨褐（避免暖纸上金色看不清） */
+.modal-overlay .modal-body .text-gold-gradient {
+  background: none !important;
+  -webkit-text-fill-color: var(--ui-ink, #443C31) !important;
+  color: var(--ui-ink, #443C31) !important;
+}
+.modal-overlay .modal-header,
+.modal-overlay .modal-footer { border-color: rgba(68, 60, 49, 0.2) !important; }
+
+/* 深色 utility 块 → 纸面（保留层次：深一档用 paper-dark，浅一档用 paper-light） */
+.modal-overlay .modal-body .bg-black\/25 { background: rgba(216, 198, 162, 0.55) !important; }
+.modal-overlay .modal-body .bg-black\/20,
+.modal-overlay .modal-body .bg-black\/40 { background: rgba(216, 198, 162, 0.5) !important; }
+.modal-overlay .modal-body .bg-white\/5 { background: rgba(255, 255, 255, 0.35) !important; }
+.modal-overlay .modal-body .bg-white\/10 { background: rgba(255, 255, 255, 0.45) !important; }
+.modal-overlay .modal-body [class*="bg-sect-ink"] { background: rgba(216, 198, 162, 0.5) !important; }
+.modal-overlay .modal-body [class*="bg-[#14"],
+.modal-overlay .modal-body [class*="bg-[#1a"],
+.modal-overlay .modal-body [class*="bg-[#1b"] { background: rgba(216, 198, 162, 0.55) !important; }
+
+/* 冷色语义 → 暖纸语义（境界/灵根/资质等） */
+.modal-overlay .modal-body .text-violet-100,
+.modal-overlay .modal-body .text-violet-300,
+.modal-overlay .modal-body .text-purple-300,
+.modal-overlay .modal-body .text-purple-400,
+.modal-overlay .modal-body .text-fuchsia-100,
+.modal-overlay .modal-body .text-fuchsia-300 { color: var(--ui-ink-soft, #7A6E5C) !important; }
+.modal-overlay .modal-body .text-sky-100,
+.modal-overlay .modal-body .text-blue-400 { color: var(--ui-ink-soft, #7A6E5C) !important; }
+.modal-overlay .modal-body .text-amber-100,
+.modal-overlay .modal-body .text-amber-200,
+.modal-overlay .modal-body .text-amber-300,
+.modal-overlay .modal-body .text-yellow-100,
+.modal-overlay .modal-body .text-yellow-300,
+.modal-overlay .modal-body .text-yellow-400 { color: var(--ui-bronze, #B08A4A) !important; }
+.modal-overlay .modal-body .text-rose-200,
+.modal-overlay .modal-body .text-rose-300 { color: var(--ui-cinnabar, #A83B2B) !important; }
+.modal-overlay .modal-body .text-emerald-200,
+.modal-overlay .modal-body .text-emerald-300 { color: var(--ui-bamboo, #718D7A) !important; }
+
+/* tab 选中态：墨褐深底浅字（规范选中态），未选中保持墨褐字
+   注意：只认真正的分页签（border-sect-gold/25）。早先同时命中 bg-sect-gold/15，
+   会把报表开关、收藏按钮等小件一起刷成近黑底 + 暗金字（不可读），故收窄。 */
+.modal-overlay .modal-body button[class*="border-sect-gold/25"] { background: var(--ui-select, #2A2520) !important; }
+.modal-overlay .modal-body button[class*="border-sect-gold/25"] .text-sect-gold { color: var(--ui-paper-light, #F2E8CE) !important; }
+
+/* 进度条 / 彩色条：暖纸凹槽 + 语义填充 */
+.modal-overlay .modal-body .bg-\[rgba\(255\,255\,255\,0\.08\)\] { background: rgba(68, 60, 49, 0.16) !important; }
+
+/* ---- 弹窗暖纸化·透明度类兜底 ----
+   Tailwind 的 text-sect-jade/55 等透明度类把 :root 浅色值固化进 rgb()，
+   不走变量重映射，必须按类名逐个覆盖。保留透明度层次，只换墨褐/古铜金色相。 ---- */
+.modal-overlay .modal-body [class*="text-sect-jade"] {
+  color: rgba(68, 60, 49, 0.9) !important;
+}
+.modal-overlay .modal-body .text-sect-jade\/85 { color: rgba(68, 60, 49, 0.88) !important; }
+.modal-overlay .modal-body .text-sect-jade\/80 { color: rgba(68, 60, 49, 0.84) !important; }
+.modal-overlay .modal-body .text-sect-jade\/70 { color: rgba(68, 60, 49, 0.78) !important; }
+.modal-overlay .modal-body .text-sect-jade\/60 { color: rgba(68, 60, 49, 0.72) !important; }
+.modal-overlay .modal-body .text-sect-jade\/55 { color: rgba(68, 60, 49, 0.68) !important; }
+.modal-overlay .modal-body .text-sect-jade\/50 { color: rgba(68, 60, 49, 0.64) !important; }
+.modal-overlay .modal-body .text-sect-jade\/45 { color: rgba(68, 60, 49, 0.6) !important; }
+.modal-overlay .modal-body .text-sect-jade\/40 { color: rgba(68, 60, 49, 0.68) !important; }
+.modal-overlay .modal-body .text-sect-jade\/30 { color: rgba(68, 60, 49, 0.6) !important; }
+.modal-overlay .modal-body .text-sect-jade\/25 { color: rgba(68, 60, 49, 0.54) !important; }
+.modal-overlay .modal-body [class*="text-sect-gold"] {
+  color: #8a6a2a !important; /* 深古铜金，暖纸上可读 */
+}
+.modal-overlay .modal-body [class*="hover\\:text-sect-gold"]:hover { color: #A83B2B !important; }
+
+/* 资质徽章底：sect-jade/gold 透明底 → 纸面深浅档 */
+.modal-overlay .modal-body [class*="bg-sect-jade"] { background: rgba(216, 198, 162, 0.7) !important; }
+.modal-overlay .modal-body [class*="bg-sect-gold"] { background: rgba(176, 138, 74, 0.18) !important; }
+.modal-overlay .modal-body [class*="border-sect-jade"],
+.modal-overlay .modal-body [class*="border-sect-gold"] { border-color: rgba(68, 60, 49, 0.3) !important; }
+
+/* 修为/满意度进度条内联渐变：蓝→竹青、亮绿→竹青深 */
+.modal-overlay .modal-body [style*="linear-gradient"] { filter: none; }
+
+/* ---- 弹窗暖纸化·任意值色块与进度条（最后一刀）---- */
+/* Section 卡片深蓝底 rgba(18,26,40,.65) → 纸面浅褐，让卡片"浮"在宣纸上 */
+.modal-overlay .modal-body [class*="bg-[rgba(18,26,40"],
+.modal-overlay .modal-body [class*="bg-\\[rgba\\(18\\,26\\,40"] {
+  background: rgba(216, 198, 162, 0.55) !important;
+}
+/* 进度条：青蓝/亮绿 → 竹青与古铜金（正向用竹青，修为用古铜金） */
+.modal-overlay .modal-body .from-cyan-600.to-cyan-300,
+.modal-overlay .modal-body [class*="from-cyan-600"] {
+  background: linear-gradient(to right, #5f7f68, #718D7A) !important;
+}
+.modal-overlay .modal-body .from-green-600.to-green-300,
+.modal-overlay .modal-body [class*="from-green-600"] {
+  background: linear-gradient(to right, #8a6a2a, #B08A4A) !important;
+}
+.modal-overlay .modal-body .from-emerald-600,
+.modal-overlay .modal-body .from-blue-500 { background: linear-gradient(to right, #5f7f68, #718D7A) !important; }
+
+/* ============================================================
+   全屏弹窗暖纸化·设备无关版
+   上一版以 .game-layout-desktop 为锚点，导致紧凑布局（手机/窄屏）
+   与主菜单新档弹窗仍走深色定义，同一功能两种皮肤。
+   改用「全屏遮罩 .fixed.inset-0」作锚点：与设备无关，只命中弹窗。
+   ============================================================ */
+.fixed.inset-0 .scroll-panel-dark {
+  background: var(--ui-paper) !important;
+  border: 1px solid var(--ui-bronze) !important;
+  color: var(--ui-ink) !important;
+  box-shadow: 0 14px 44px rgba(0, 0, 0, 0.42), inset 0 0 0 1px rgba(255, 255, 255, 0.35) !important;
+}
+.fixed.inset-0 .scroll-panel-dark [class*="text-sect-jade"] { color: rgba(68, 60, 49, 0.9) !important; }
+.fixed.inset-0 .scroll-panel-dark [class*="text-sect-gold"] { color: #8a6a2a !important; }
+.fixed.inset-0 .scroll-panel-dark [class*="border-sect-gold"] { border-color: rgba(68, 60, 49, 0.28) !important; }
+/* 弹窗内遗留深色输入框/内联底：统一到纸面浅档，文字用墨褐 */
+.fixed.inset-0 .scroll-panel-dark [class*="13,17,23"],
+.fixed.inset-0 .scroll-panel-dark [class*="14,18,26"],
+.fixed.inset-0 .scroll-panel-dark input,
+.fixed.inset-0 .scroll-panel-dark select,
+.fixed.inset-0 .scroll-panel-dark textarea {
+  background: rgba(242, 232, 206, 0.92) !important;
+  color: var(--ui-ink) !important;
+  border-color: rgba(68, 60, 49, 0.28) !important;
+}
+.fixed.inset-0 .scroll-panel-dark input::placeholder,
+.fixed.inset-0 .scroll-panel-dark textarea::placeholder {
+  color: rgba(68, 60, 49, 0.42) !important;
+}
+
+/* ============================================================
+   面板容器变量收口（与布局无关）
+   旧色变量 ink / gold 系列是深色主题的浅蓝与浅金，此前只在
+   .game-layout-desktop 作用域被重映射；紧凑/移动布局没有，导致
+   暖纸面板上的未选中页签、说明文字是 rgb(176,196,212) 浅蓝，
+   对比度极低。这里下沉到「面板容器」层，两种布局一次收口。
+   ============================================================ */
+.game-panel,
+.panel-scrollbar {
+  --ink-100: var(--ui-ink);
+  --ink-200: var(--ui-ink);
+  --ink-300: var(--ui-ink);
+  --ink-400: var(--ui-ink-soft);
+  --ink-500: var(--ui-ink-soft);
+  --gold-100: var(--ui-ink);
+  --gold-200: var(--ui-ink-soft);
+  --gold-300: var(--ui-ink);
+  --gold-400: var(--ui-bronze);
+  --gold-500: var(--ui-bronze);
+  --sect-jade: var(--ui-ink);
+  --sect-jade-light: var(--ui-bamboo);
+  --sect-gold: var(--ui-bronze);
+  --sect-gold-light: var(--ui-bronze);
+  --panel-edge: rgba(68, 60, 49, 0.22);
+  --panel-edge-strong: rgba(68, 60, 49, 0.4);
+  --panel-deep: var(--ui-paper);
+  --panel-soft: var(--ui-paper-light);
+}
+
+/* 例外：宗门舆图仍压在深色山水上，节点标签必须保持浅色，
+   否则会被上面的收口变成墨褐，直接看不见。 */
+.panel-scrollbar .building-label {
+  color: rgba(242, 232, 206, 0.95) !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85) !important;
+}
+.panel-scrollbar .building-level {
+  color: rgba(242, 232, 206, 0.78) !important;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9) !important;
+}
+.panel-scrollbar .building-node:hover .building-label { color: #FFF3D2 !important; }
+
+/* ============================================================
+   可读性修正（暖纸底专用）
+   对比度审计结果：暖纸上仍有若干「为深色底设计」的浅色字，
+   实测对比度低到 1.1:1（几乎不可见）。统一改为深一档语义色。
+   ============================================================ */
+
+/* 深竹青：正文链接、日期、绿标签在暖纸上的可读色 */
+.game-panel,
+.panel-scrollbar,
+.modal-overlay .modal-body {
+  --jade-light: #47624F;
+  --jade: #3F5A4A;
+}
+
+/* 顶栏时钟：PC 顶栏是暖纸，未选中的倍速按钮此前是 rgba(176,196,212,.65)，对比度 1.11 */
+.game-layout-desktop .clock-speed-btn {
+  color: rgba(68, 60, 49, 0.62);
+  border-color: rgba(68, 60, 49, 0.18);
+}
+.game-layout-desktop .clock-speed-btn:hover {
+  color: #8A6A2A;
+  border-color: rgba(176, 138, 74, 0.5);
+}
+.game-layout-desktop .clock-date-day { color: #47624F; }
+/* 紧凑布局顶栏压在深色山水上，倍速按钮必须保持浅色（选中态除外，它是金底深字） */
+.game-layout:not(.game-layout-desktop) .clock-speed-btn:not(.clock-speed-btn-active) { color: rgba(232, 228, 217, 0.66); }
+.game-layout:not(.game-layout-desktop) .clock-speed-btn:hover { color: #E8C77A; }
+
+/* 事件流分类标签：浅绿/浅金在暖纸上发虚 */
+.game-layout-desktop .event-feed-kind.kind-disciple {
+  color: #3F5A4A;
+  background: rgba(71, 98, 79, 0.1);
+  border-color: rgba(71, 98, 79, 0.3);
+}
+.game-layout-desktop .event-feed-kind.kind-risk { color: #A83B2B; }
+.game-layout-desktop .event-feed-kind.kind-opportunity { color: #8A6A2A; }
+
+/* 面板内绿/红 Tailwind 语义色加深（原本是浅绿 #6BA08E / 浅红） */
+.panel-scrollbar .text-emerald-400,
+.panel-scrollbar .text-emerald-300,
+.game-panel .text-emerald-400,
+.game-panel .text-emerald-300 { color: #47624F; }
+.panel-scrollbar .text-green-400,
+.game-panel .text-green-400 { color: #47624F; }
+.panel-scrollbar .text-red-400,
+.game-panel .text-red-400 { color: #A83B2B; }
+.panel-scrollbar .bg-green-500\/10,
+.game-panel .bg-green-500\/10 { background: rgba(71, 98, 79, 0.12); }
+.panel-scrollbar .bg-red-500\/10,
+.game-panel .bg-red-500\/10 { background: rgba(168, 59, 43, 0.1); }
+.panel-scrollbar .border-green-500\/40,
+.game-panel .border-green-500\/40 { border-color: rgba(71, 98, 79, 0.4); }
+
+/* 正向数值（口粮/月净）在暖纸上也偏浅 */
+.game-layout-desktop .resource-cell b.is-good,
+.game-layout-desktop .deck-metric b.is-good { color: #3F6B52; }
+
+/* 选中页签：深墨底 + 纸白字（此前渐变底色被收口成深褐，字仍是深墨，几乎重合） */
+.game-panel .panel-segment-active,
+.panel-scrollbar .panel-segment-active {
+  color: var(--ui-paper-light, #F2E8CE) !important;
+  background: linear-gradient(180deg, #3A332B 0%, #2A2520 100%) !important;
+  border-color: #2A2520 !important;
+}
+
+/* ============================================================
+   暖纸上的 Tailwind 语义色统一映射（弹窗 + 面板）
+   问题：弟子详情的境界/资质/速度用 text-green-400 / text-cyan-400 /
+   text-sky-200 / text-orange-300，都是深色底时代的荧光色，
+   在暖纸上实测对比度 1.07~1.13，等于看不见。
+   ============================================================ */
+.modal-overlay .modal-body [class*="text-green-"],
+.modal-overlay .modal-body [class*="text-emerald-"],
+.modal-overlay .modal-body [class*="text-teal-"],
+.modal-overlay .modal-body [class*="text-lime-"],
+.panel-scrollbar [class*="text-green-"],
+.panel-scrollbar [class*="text-emerald-"],
+.panel-scrollbar [class*="text-teal-"],
+.panel-scrollbar [class*="text-lime-"] { color: #3F5C4B !important; }
+
+.modal-overlay .modal-body [class*="text-cyan-"],
+.modal-overlay .modal-body [class*="text-sky-"],
+.modal-overlay .modal-body [class*="text-blue-"],
+.modal-overlay .modal-body [class*="text-indigo-"],
+.panel-scrollbar [class*="text-cyan-"],
+.panel-scrollbar [class*="text-sky-"],
+.panel-scrollbar [class*="text-blue-"],
+.panel-scrollbar [class*="text-indigo-"] { color: #46596A !important; }
+
+.modal-overlay .modal-body [class*="text-orange-"],
+.modal-overlay .modal-body [class*="text-amber-"],
+.modal-overlay .modal-body [class*="text-yellow-"],
+.panel-scrollbar [class*="text-orange-"],
+.panel-scrollbar [class*="text-amber-"],
+.panel-scrollbar [class*="text-yellow-"] { color: #8A6A2A !important; }
+
+.modal-overlay .modal-body [class*="text-red-"],
+.modal-overlay .modal-body [class*="text-rose-"],
+.panel-scrollbar [class*="text-red-"],
+.panel-scrollbar [class*="text-rose-"] { color: #A83B2B !important; }
+
+.modal-overlay .modal-body [class*="text-violet-"],
+.modal-overlay .modal-body [class*="text-purple-"],
+.modal-overlay .modal-body [class*="text-fuchsia-"],
+.panel-scrollbar [class*="text-violet-"],
+.panel-scrollbar [class*="text-purple-"] { color: #5F5343 !important; }
+
+/* 对应底色也收一档，避免荧光色块落在暖纸上 */
+.modal-overlay .modal-body [class*="bg-green-500"],
+.modal-overlay .modal-body [class*="bg-emerald-500"],
+.panel-scrollbar [class*="bg-green-500"] { background: rgba(63, 92, 75, 0.12) !important; }
+.modal-overlay .modal-body [class*="bg-red-500"],
+.panel-scrollbar [class*="bg-red-500"] { background: rgba(168, 59, 43, 0.1) !important; }
+.modal-overlay .modal-body [class*="bg-amber-500"],
+.panel-scrollbar [class*="bg-amber-500"] { background: rgba(176, 138, 74, 0.16) !important; }
+
+/* ============================================================
+   机关匣（系统菜单 / 存档 / 设置）暖纸化
+   这些组件用独立类名，不走 .scroll-panel-dark / .modal-body，
+   此前一直是深蓝黑底 + 深墨字，实测像一块黑膏药贴在暖纸 HUD 上。
+   ============================================================ */
+.system-menu-popover {
+  background: var(--ui-paper) !important;
+  border: 1px solid rgba(68, 60, 49, 0.32) !important;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35) !important;
+  border-radius: 6px;
+}
+.system-menu-item { color: var(--ui-ink) !important; }
+.system-menu-item:hover:not(:disabled) { background: rgba(68, 60, 49, 0.08) !important; }
+.system-menu-item:disabled { color: rgba(68, 60, 49, 0.38) !important; }
+.system-menu-item-danger { color: #A83B2B !important; }
+.system-menu-divider { background: rgba(68, 60, 49, 0.16) !important; }
+.system-save-toast {
+  background: var(--ui-paper) !important;
+  border: 1px solid rgba(68, 60, 49, 0.3) !important;
+  color: var(--ui-ink) !important;
+}
+
+.system-modal {
+  background: var(--ui-paper) !important;
+  border: 1px solid rgba(68, 60, 49, 0.35) !important;
+  color: var(--ui-ink) !important;
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.45) !important;
+  border-radius: 8px;
+}
+.system-modal-head { border-bottom-color: rgba(68, 60, 49, 0.2) !important; }
+.system-modal-head h3 { color: var(--ui-ink) !important; }
+.system-modal-head button { color: var(--ui-ink-soft) !important; }
+.system-modal-head button:hover { color: #8A6A2A !important; }
+
+.system-save-slot {
+  background: var(--ui-paper-light) !important;
+  border: 1px solid rgba(68, 60, 49, 0.14) !important;
+  border-radius: 6px;
+}
+.system-save-slot-title { color: var(--ui-ink) !important; }
+.system-save-slot-meta { color: var(--ui-ink-soft) !important; }
+.system-save-slot-empty { color: rgba(68, 60, 49, 0.5) !important; }
+
+.system-input {
+  background: var(--ui-paper-light) !important;
+  color: var(--ui-ink) !important;
+  border: 1px solid rgba(68, 60, 49, 0.25) !important;
+  border-radius: 4px;
+}
+.system-input:focus { border-color: #8A6A2A !important; }
+.system-hint.is-ok { color: #3F6B52 !important; }
+.system-hint.is-bad { color: #A83B2B !important; }
+
+.system-setting-row {
+  background: var(--ui-paper-light) !important;
+  border: 1px solid rgba(68, 60, 49, 0.14) !important;
+  border-radius: 6px;
+}
+.system-setting-title { color: var(--ui-ink) !important; }
+.system-setting-desc { color: var(--ui-ink-soft) !important; }
+.system-switch { border-color: rgba(68, 60, 49, 0.3) !important; background: rgba(68, 60, 49, 0.12) !important; }
+.system-switch.is-on { background: #718D7A !important; border-color: #5F7F68 !important; }
+
+/* 顶栏声音快捷开关：设置面板藏得深，这个一眼可见、一点即用 */
+.quick-sound-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  padding: 4px;
+  border-radius: 6px;
+  color: var(--ink-300);
+  transition: color 160ms ease-out, background 160ms ease-out;
+}
+.quick-sound-btn:hover {
+  color: var(--gold-200);
+  background: rgba(146, 122, 78, 0.12);
+}
+.command-topbar-tail .quick-sound-btn { margin-left: 8px; }
+
+/* ============================================================
+   米色纸面上的浅字兜底（2026-12-15）
+   tailwind.config.js 把 text-sect-jade 固定为 #e8e4d9（近白），
+   text-sect-gold 固定为 #d4a857（浅金）；前面的 CSS 变量别名
+   改不到这些固定色类，导致暖纸底上对比度接近 1:1。
+   这里只在暖纸作用域里把这两族文字压到墨褐/深铜，保留透明度层级。
+   ============================================================ */
+:is(.game-layout-desktop, .game-panel, .panel-scrollbar, .modal-overlay .modal-body, .system-menu-popover, .system-modal) [class*="text-sect-jade"] {
+  color: var(--ui-ink) !important;
+}
+:is(.game-layout-desktop, .game-panel, .panel-scrollbar, .modal-overlay .modal-body, .system-menu-popover, .system-modal) [class*="text-sect-gold"] {
+  color: #8A6A2A !important;
+}
+
+/* 原透明度层级：太淡的装饰字提高一档，正文档位保持全墨色 */
+:is(.game-layout-desktop, .game-panel, .panel-scrollbar, .modal-overlay .modal-body) :is(
+  [class*="text-sect-jade/20"],
+  [class*="text-sect-jade/25"],
+  [class*="text-sect-jade/30"]
+) { color: rgba(68, 60, 49, 0.45) !important; }
+:is(.game-layout-desktop, .game-panel, .panel-scrollbar, .modal-overlay .modal-body) :is(
+  [class*="text-sect-jade/40"],
+  [class*="text-sect-jade/45"],
+  [class*="text-sect-jade/50"]
+) { color: rgba(68, 60, 49, 0.72) !important; }
+:is(.game-layout-desktop, .game-panel, .panel-scrollbar, .modal-overlay .modal-body) :is(
+  [class*="text-sect-jade/55"],
+  [class*="text-sect-jade/60"],
+  [class*="text-sect-jade/70"],
+  [class*="text-sect-jade/75"],
+  [class*="text-sect-jade/80"],
+  [class*="text-sect-jade/85"],
+  [class*="text-sect-jade/90"]
+) { color: var(--ui-ink) !important; }
+
+:is(.game-layout-desktop, .game-panel, .panel-scrollbar, .modal-overlay .modal-body) :is(
+  [class*="text-sect-gold/50"],
+  [class*="text-sect-gold/60"],
+  [class*="text-sect-gold/70"]
+) { color: rgba(138, 106, 42, 0.9) !important; }
+
+/* 灰色族在旧组件里是深色底时代的浅灰，纸面上同样压成墨褐 */
+:is(.game-layout-desktop, .game-panel, .panel-scrollbar, .modal-overlay .modal-body) :is(
+  [class*="text-gray-300"],
+  [class*="text-zinc-300"],
+  [class*="text-slate-300"]
+) { color: var(--ui-ink) !important; }
+
+/* 深色选中页签仍用纸白字，不能被上面的兜底覆盖 */
+.modal-overlay .modal-body button[class*="border-sect-gold/25"] .text-sect-gold {
+  color: var(--ui-paper-light, #F2E8CE) !important;
+}
+
+/* ============================================================
+   米纸浅彩字兜底（2026-12-15 二轮全面板审计）
+   背景：tailwind.config.js 的 text-sect-spirit/herb/pill 三族
+   是固定浅彩色，上一轮只覆盖了 jade/gold，这三个漏网；
+   另有一批「为深色底设计」的自定义浅色类落在暖纸卡片上。
+   本块只在暖纸作用域内压深，深色底上的浅字（朱砂徽章、
+   选中页签、库房深色横幅、建筑等级角标）保持原样。
+   ============================================================ */
+:is(.game-layout-desktop, .game-panel, .panel-scrollbar, .modal-overlay .modal-body, .system-menu-popover, .system-modal) [class*="text-sect-spirit"] {
+  color: #5B4A8A !important; /* 灵气浅紫 → 深紫 */
+}
+:is(.game-layout-desktop, .game-panel, .panel-scrollbar, .modal-overlay .modal-body) [class*="text-sect-herb"] {
+  color: #3F5A4A !important; /* 草木浅绿 → 深竹青 */
+}
+:is(.game-layout-desktop, .game-panel, .panel-scrollbar, .modal-overlay .modal-body) [class*="text-sect-pill"] {
+  color: #9C4A2F !important; /* 丹药浅橙 → 深赭 */
+}
+
+/* 新手引导弹窗：浅金环路标签 / 箭头 / 说明压深 */
+.guide-loop-label { color: #8A6A2A !important; }
+.guide-loop-arrow { color: #8A6A2A !important; }
+.guide-loop-desc,
+.guide-stat-label { color: rgba(68, 60, 49, 0.74) !important; }
+
+/* 派系面板：浅金小标题与朱砂浅橙印 */
+.faction-panel-kicker { color: #8A6A2A !important; }
+.faction-panel-seal { color: #A3482E !important; }
+
+/* 时钟暂停标签：浅黄字改深墨（底色本身是浅金） */
+.game-layout-desktop .clock-paused-tag { color: #6B5320 !important; }
+
+/* 区域图图例：浅彩 → 可读深色（只作用于面板内） */
+.game-panel .atlas-legend-item.tone-gold   { color: #8A6A2A !important; }
+.game-panel .atlas-legend-item.tone-jade   { color: #3F5A4A !important; }
+.game-panel .atlas-legend-item.tone-soil   { color: #6B5320 !important; }
+.game-panel .atlas-legend-item.tone-violet { color: #5B4A8A !important; }
+.game-panel .atlas-legend-item.tone-iron   { color: #9C4A2F !important; }
+
+/* ---- 深底容器内的文字恢复浅色（上一轮全局压深误伤的修正） ----
+   这些容器实际是深色底（侧栏 rgba(18,24,36,.65)、横幅 #0d1117、
+   建筑/丹药角标 rgba(0,0,0,.7)），文字若沿用暖纸墨色会深字压深底。 */
+.warehouse-nav-item,
+.warehouse-nav-label,
+.warehouse-nav-count,
+.warehouse-nav-item-active,
+.warehouse-nav-item-active .warehouse-nav-count {
+  color: #F2E8CE !important;
+}
+.warehouse-banner-title,
+.warehouse-banner-sub {
+  color: #F2E8CE !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8) !important;
+}
+.warehouse-item-name { color: #E8D9B5 !important; }
+.warehouse-item-qty-zero { color: #E8D9B5 !important; }
+.warehouse-item-tier,
+.building-avatar-level {
+  color: #F2E8CE !important;
+}
+
+/* 时钟倍速按钮：半透明深褐在米纸上仅 3.0:1，加深到实墨 */
+.game-layout-desktop .clock-speed-btn,
+.game-layout-desktop .clock-speed-btn-active { color: #443C31 !important; }
+.game-layout-desktop .clock-speed-btn:hover { color: #8A6A2A !important; }
+
+/* 区域图效率标签浅绿 → 深竹青 */
+.game-panel .atlas-efficiency { color: #3F5A4A !important; }
+
+/* 引导说明字再提一档（小字 9.5px 需更高对比） */
+.guide-loop-desc,
+.guide-stat-label { color: rgba(68, 60, 49, 0.84) !important; }
+
+/* ============================================================
+   九州灵脉图 · 山河志：世界地图与宗门沙盘共用纸绢、山水、朱砂印记
+   ============================================================ */
+.world-atlas-wrap {
+  --atlas-ink: #352f27;
+  --atlas-muted: #625849;
+  --atlas-paper: #e7dcc0;
+  --atlas-cinnabar: #963d2e;
+  padding: 16px;
+  color: var(--atlas-ink);
+  background: linear-gradient(145deg, #f0e7d0 0%, #e4d7b8 100%);
+}
+.world-atlas-heading { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin: 0 0 12px; }
+.world-atlas-overline { color: #75613e; font: 10px 'Noto Serif SC', serif; letter-spacing: .2em; }
+.world-atlas-heading h2 { margin: 3px 0 0; color: #393127; font: 600 24px 'Noto Serif SC', serif; letter-spacing: .12em; }
+.world-atlas-heading p { max-width: 240px; margin: 0 0 3px; color: #615746; font: 12px/1.7 'Noto Serif SC', serif; text-align: right; }
+.world-atlas {
+  position: relative; isolation: isolate; min-height: 370px; overflow: hidden;
+  border: 1px solid rgba(78, 64, 43, .44);
+  background: #d9dfcd;
+  box-shadow: inset 0 0 0 1px rgba(243, 233, 206, .48), 0 5px 14px rgba(56, 45, 29, .1);
+}
+.world-atlas-paper { position: absolute; z-index: -1; inset: 0; opacity: .24; background-image: linear-gradient(rgba(74, 103, 79, .09) 1px, transparent 1px), linear-gradient(90deg, rgba(74, 103, 79, .09) 1px, transparent 1px); background-size: 32px 32px; }
+.world-atlas-mountains, .world-atlas-river { display: none; }
+.world-atlas-routes { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.world-route-line { stroke: rgba(105, 77, 48, .46); stroke-width: .55; stroke-dasharray: 2 1.5; }
+.world-route-line.is-trading { stroke: #9a603a; stroke-width: .85; stroke-dasharray: 1.6 1; }
+.world-route-line.is-disrupted { stroke: #963d2e; stroke-width: .8; stroke-dasharray: .8 1.5; }
+.world-expedition-line { stroke: #557b82; stroke-width: .45; stroke-dasharray: 1.2 1.8; opacity: .72; }
+.world-atlas-sea-label { position: absolute; right: 5%; top: 22%; color: rgba(48, 91, 99, .68); font: italic 13px 'Noto Serif SC', serif; letter-spacing: .22em; writing-mode: vertical-rl; }
+.world-atlas-sea-west { left: 5%; right: auto; top: 64%; }
+.world-map-node { position: absolute; z-index: 2; display: grid; justify-items: start; gap: 2px; min-width: 120px; min-height: 54px; padding: 6px 9px 6px 39px; transform: translate(-50%, -50%); color: #3b3329; text-align: left; background: rgba(237, 227, 201, .92); border: 1px solid rgba(82, 66, 43, .4); box-shadow: 0 3px 8px rgba(53, 46, 34, .2); transition: transform 160ms ease, box-shadow 160ms ease, background 160ms ease; }
+.world-node-seal { position: absolute; left: 7px; top: 8px; display: grid; place-items: center; width: 25px; height: 31px; color: #f3e7cb; font: 14px 'Noto Serif SC', serif; background: #647a62; border: 1px solid rgba(255,255,255,.42); box-shadow: 1px 2px 3px rgba(0,0,0,.2); }
+.world-map-node b { font: 600 12px 'Noto Serif SC', serif; white-space: nowrap; }
+.world-map-node small { color: #675c4d; font-size: 9px; white-space: nowrap; }
+.world-map-node:hover, .world-map-node.is-selected { z-index: 4; transform: translate(-50%, -54%); background: #f4ead1; box-shadow: 0 6px 14px rgba(54, 46, 32, .28); }
+.world-map-node.is-selected { border-color: #963d2e; }
+.world-map-node.is-exploration { border-style: dashed; background: rgba(229, 220, 193, .95); }
+.world-map-node.is-exploration .world-node-seal { background: #557b82; }
+.world-map-node.is-selected .world-node-seal, .world-map-node.is-home .world-node-seal { background: #963d2e; }
+.world-map-node.is-dangerous .world-node-seal { background: #665248; }
+.world-map-node:focus-visible { outline: 2px solid #963d2e; outline-offset: 3px; }
+.world-sect-marker { position: absolute; z-index: 3; display: flex; align-items: center; gap: 5px; min-height: 32px; padding: 3px 8px 3px 4px; transform: translate(-50%, -50%); color: #28382e; background: rgba(241, 238, 218, .94); border: 1px solid rgba(67, 86, 67, .62); border-radius: 999px; box-shadow: 0 2px 5px rgba(34, 49, 38, .18); cursor: pointer; white-space: nowrap; }
+.world-sect-marker i { display: grid; place-items: center; width: 24px; height: 24px; color: #f8edd9; background: #657d62; border-radius: 50%; font: normal 11px 'Noto Serif SC', serif; }
+.world-sect-marker span { max-width: 110px; overflow: hidden; text-overflow: ellipsis; font: 600 10px 'Noto Serif SC', serif; }
+.world-sect-marker.alignment-demonic i { background: #79504b; }
+.world-sect-marker.alignment-neutral i { background: #69777a; }
+.world-sect-marker.relation-hostile { border-color: #9c5145; }
+.world-sect-marker.relation-ally { border-color: #54815a; }
+.world-sect-marker:focus-visible { outline: 2px solid #963d2e; outline-offset: 3px; }
+.world-node-trade { position: absolute; right: -6px; top: -7px; display: grid; place-items: center; width: 20px; height: 20px; color: #fff7e8; font: normal 10px 'Noto Serif SC', serif; background: #9a603a; border-radius: 50%; }
+.world-atlas-compass { position: absolute; right: 15px; top: 13px; display: grid; justify-items: center; color: #58462e; font: 10px 'Noto Serif SC', serif; }
+.world-atlas-compass b { font-size: 22px; line-height: 1; }
+.world-atlas-caption { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); color: rgba(62, 53, 39, .72); font: 10px 'Noto Serif SC', serif; letter-spacing: .16em; white-space: nowrap; }
+.world-region-dossier { margin-top: 12px; padding: 13px 15px; border: 1px solid rgba(91, 72, 45, .28); border-left: 3px solid #963d2e; background: rgba(247, 239, 219, .82); }
+.world-dossier-title { display: flex; align-items: center; gap: 10px; }
+.world-dossier-glyph { display: grid; place-items: center; width: 36px; height: 42px; color: #f6ead0; font: 20px 'Noto Serif SC', serif; background: #963d2e; }
+.world-dossier-title small { color: #716044; font: 10px 'Noto Serif SC', serif; letter-spacing: .08em; }
+.world-dossier-title h3 { margin: 1px 0 0; font: 600 18px 'Noto Serif SC', serif; }
+.world-dossier-title strong { margin-left: auto; padding: 4px 8px; color: #40563f; border: 1px solid rgba(64,86,63,.3); font: 11px 'Noto Serif SC', serif; }
+.world-dossier-title .danger-mid { color: #875b2d; border-color: rgba(135,91,45,.36); }
+.world-dossier-title .danger-high { color: #963d2e; border-color: rgba(150,61,46,.4); }
+.world-dossier-tale { margin: 10px 0; color: #51483a; font: 12px/1.8 'Noto Serif SC', serif; }
+.world-dossier-facts { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; }
+.world-dossier-facts > div { padding: 7px 9px; background: rgba(114, 99, 69, .07); }
+.world-dossier-facts small, .world-dossier-facts b { display: block; }
+.world-dossier-facts small { margin-bottom: 3px; color: #786849; font-size: 10px; }
+.world-dossier-facts b { color: #40382e; font-size: 11px; line-height: 1.6; font-weight: 600; }
+.world-dossier-warning, .world-sect-link, .world-exploration-link { margin-top: 8px; padding: 7px 9px; color: #614834; font-size: 10px; line-height: 1.7; background: rgba(151, 104, 54, .09); }
+.world-sect-link { display: grid; color: #425843; background: rgba(78, 111, 76, .1); }
+.world-exploration-link { display: grid; gap: 3px; color: #36555a; background: rgba(70, 119, 126, .11); }
+.world-exploration-link b { color: #2f646e; }
+.world-atlas-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; color: #5d5241; font-size: 10px; }
+.world-atlas-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.world-atlas-legend i { width: 9px; height: 9px; display: inline-block; border: 1px solid rgba(56,46,34,.3); background: #71876e; }
+.world-atlas-legend .legend-home { background: #963d2e; }
+.world-atlas-legend .legend-danger { background: #665248; }
+.world-atlas-legend .legend-route { width: 16px; height: 2px; border: 0; background: #8b6b43; }
+.world-atlas-legend .legend-trade { border-radius: 50%; background: #9a603a; }
+.world-atlas-legend .legend-expedition { width: 16px; height: 0; border: 0; border-top: 1px dashed #557b82; background: transparent; }
+.world-atlas-empty { padding: 30px; color: #625849; text-align: center; }
+.world-atlas-wrap :focus-visible { outline: 2px solid #963d2e; outline-offset: 2px; }
+
+.settlement-view { border-color: rgba(227, 210, 165, .46); background: linear-gradient(180deg, rgba(34, 48, 39, .38), rgba(18, 30, 27, .78)); }
+.settlement-canvas { background: radial-gradient(ellipse at 50% 52%, rgba(193, 186, 130, .32), transparent 48%), linear-gradient(180deg, #879487 0%, #a5a17b 52%, #566b58 100%); }
+.settlement-scene-note { position: absolute; z-index: 3; left: 14px; top: 12px; padding: 5px 9px; color: #f4ecd8; background: rgba(33, 48, 40, .72); border-left: 2px solid #d2b474; font-size: 10px; letter-spacing: .04em; }
+.settlement-canvas::after { content: ''; position: absolute; z-index: -1; inset: 0; opacity: .32; background: repeating-linear-gradient(165deg, transparent 0 24px, rgba(239, 227, 187, .18) 25px, transparent 27px); pointer-events: none; }
+.settlement-mountain { background: linear-gradient(145deg, rgba(229, 220, 181, .68), rgba(92, 117, 89, .34) 56%, transparent 72%); }
+.settlement-stream { border-left-color: rgba(151, 207, 203, .58); filter: blur(2px) drop-shadow(0 0 8px rgba(151,207,203,.2)); }
+.settlement-tile-top { background: linear-gradient(145deg, rgba(174, 182, 130, .94), rgba(93, 128, 87, .95)); box-shadow: inset 0 0 0 1px rgba(235, 223, 176, .3); }
+.settlement-tile:nth-child(3n) .settlement-tile-top { background: linear-gradient(145deg, rgba(193, 175, 124, .94), rgba(130, 139, 91, .95)); }
+.settlement-tile:nth-child(4n) .settlement-tile-top { background: linear-gradient(145deg, rgba(143, 174, 142, .94), rgba(69, 121, 95, .96)); }
+.settlement-road-mark { height: 15%; background: linear-gradient(180deg, #c7b897, #8d8065); box-shadow: 0 2px 2px rgba(30,42,33,.55), inset 0 1px rgba(255,255,255,.35); }
+.settlement-building { width: 54%; height: 118%; top: -48%; filter: drop-shadow(0 5px 3px rgba(20,31,27,.48)); }
+.settlement-building img { inset: 0 0 8%; width: 100%; height: 92%; object-fit: contain; filter: drop-shadow(0 5px 3px rgba(20,31,27,.48)) saturate(.96); }
+.settlement-building b { color: #f3e8cf; background: rgba(36, 43, 33, .9); border: 1px solid rgba(227,210,165,.22); }
+.settlement-walker { background: #eee1bd; box-shadow: 0 2px 4px rgba(20,30,24,.72); }
+.settlement-management { background: linear-gradient(150deg, #f1e6cc, #e4d5b5); }
+@media (max-width: 760px) {
+  .world-atlas-wrap { padding: 10px; }
+  .world-atlas-heading { align-items: start; flex-direction: column; gap: 4px; }
+  .world-atlas-heading h2 { font-size: 20px; }
+  .world-atlas-heading p { text-align: left; }
+  .world-atlas { min-height: 330px; }
+  .world-map-node { min-width: 102px; min-height: 48px; padding: 5px 6px 5px 34px; }
+  .world-map-node b { font-size: 10px; }
+  .world-map-node small { font-size: 8px; }
+  .world-node-seal { left: 5px; top: 7px; width: 23px; height: 29px; }
+  .world-atlas-caption { left: 10px; transform: none; font-size: 8px; }
+  .world-dossier-facts { grid-template-columns: 1fr; }
+  .world-dossier-facts b { font-size: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .world-map-node { transition: none; }
+}
+
+/* Real-time settlement canvas and one shared selection for mouse / keyboard. */
+.sect-map-workspace.is-embedded { position: relative; inset: auto; min-height: 620px; height: 100%; padding: 8px; grid-template-columns: minmax(0, 1fr) 310px; }
+.sect-map-workspace .settlement-toolbar { flex-wrap: wrap; gap: 6px; }
+.sect-map-workspace .settlement-toolbar small { font-size: 12px; color: #dfdac8; }
+.sect-map-workspace .settlement-toolbar-actions { flex-wrap: wrap; }
+.sect-map-workspace .settlement-footer { font-size: 12px; gap: 8px; }
+.sect-three-scene { position: absolute; inset: 0; }
+.sect-three-scene canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.sect-camera { position: absolute; top: 12px; left: 12px; display: flex; flex-wrap: wrap; gap: 6px; z-index: 2; max-width: calc(100% - 24px); }
+.sect-camera button, .sect-camera span { min-height: 36px; padding: 7px 12px; color: #fff1d4; font-size: 12px; background: #213c36eb; border: 1px solid #d7c59b66; box-shadow: 0 2px 6px #142a2633; }
+.sect-plot-grid { position: absolute; inset: 0; overflow: auto; display: grid; align-content: center; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 64px 14px 16px; background: #263e35ed; }
+.sect-plot-grid button { min-height: 44px; padding: 5px; color: #efe6cb; font-size: 12px; border: 1px solid #9caa8655; background: #3d5548; }
+.sect-plot-grid button[aria-pressed='true'] { color: #261f16; background: #ddbf78; border-color: #fff1bd; }
+.settlement-management-body { padding: 14px; font-size: 13px; line-height: 1.7; color: #3c362b; }
+.settlement-management-body p { margin: 8px 0; overflow-wrap: anywhere; }
+.game-layout-desktop .sect-map-workspace.is-embedded { min-height: 0; height: 100%; }
+.game-layout-desktop .sect-map-workspace.is-embedded .settlement-view,
+.game-layout-desktop .sect-map-workspace.is-embedded .settlement-management { min-height: 0; }
+.game-layout-desktop .sect-map-workspace.is-embedded .settlement-management-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.game-layout-desktop .sect-map-workspace.is-embedded .settlement-canvas { min-height: 150px; }
+@media (orientation: landscape) and (max-height: 760px) and (min-width: 1025px) {
+  .game-layout-desktop .sect-map-workspace:not(.is-embedded) { inset-block: 8px 64px; }
+  .game-layout-desktop .settlement-view,
+  .game-layout-desktop .settlement-management { min-height: 0; }
+  .game-layout-desktop .settlement-management-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .game-layout-desktop .settlement-canvas { min-height: 145px; }
+}
+.settlement-management-body article { padding: 13px 0; border-bottom: 1px solid #64523830; }
+.settlement-management-body small { font-size: 12px; color: #655742; }
+.settlement-management-body select { width: 100%; padding: 9px; background: #f7edda; color: #3c362b; border: 1px solid #a99978; }
+.settlement-management-body button { min-height: 36px; padding: 5px 9px; color: #493c26; border: 1px solid #a99978; background: #fff5db66; font-size: 12px; }
+.settlement-management-body button:disabled { opacity: .5; cursor: not-allowed; }
+.settlement-management-body button.primary { color: #fff3d9; background: #315344; border-color: #315344; }
+.sect-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.settlement-management-body .sect-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; margin-top: 6px; text-align: left; }
+.sect-line span:last-child { font-size: 12px; }
+.sect-warning { color: #933a24; }
+.sect-feedback { padding: 9px; background: #d7bc7733; border-left: 3px solid #92723a; }
+.sect-focus { padding: 10px; background: #fbf1db; border: 1px solid #beaa78; margin-bottom: 14px; }
+.sect-focus > button { margin-top: 8px; }
+.settlement-mode-tabs button { font-size: 13px; }
+.sect-map-workspace button:focus-visible, .sect-map-workspace select:focus-visible { outline: 3px solid #bd8136; outline-offset: 2px; }
+.world-sect-marker[aria-pressed='true'] { outline: 3px solid #9c6541; outline-offset: 2px; z-index: 5; }
+.world-sect-index { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: #534634; }
+.world-sect-index button, .world-back-region { padding: 6px 10px; min-height: 36px; color: #3c4a37; background: #e5dfc8; border: 1px solid #7e8d7166; }
+.world-sect-index button[aria-pressed='true'] { color: #fff1d7; background: #425c48; }
+.world-sect-index button:focus-visible, .world-back-region:focus-visible { outline: 2px solid #963d2e; outline-offset: 3px; }
+@media (max-width: 760px) {
+  .sect-map-workspace.is-embedded { height: auto; display: flex; min-height: 0; }
+  .sect-map-workspace .settlement-view { min-height: 410px; flex: 0 0 55vh; }
+  .sect-map-workspace .settlement-management { min-height: 350px; flex: 1 0 auto; overflow: visible; }
+  .sect-map-workspace .settlement-management-body { overflow: visible; }
+  .sect-map-workspace .settlement-footer { font-size: 11px; }
+}
+@container (max-width: 700px) {
+  .sect-map-workspace.is-embedded { display: flex; flex-direction: column; overflow: auto; }
+  .sect-map-workspace.is-embedded .settlement-view { min-height: 420px; }
+  .sect-map-workspace.is-embedded .settlement-management { min-height: 350px; overflow: visible; }
+}

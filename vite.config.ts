@@ -12,6 +12,9 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
 export default defineConfig({
   // 关键：Capacitor Android 使用 file:// 协议加载，必须用相对路径
   base: './',
+  // WorkBuddy 预览通过代理域名访问，允许该 Host；监听外部接口供预览代理转发。
+  server: { host: '0.0.0.0', allowedHosts: true },
+  preview: { host: '0.0.0.0', allowedHosts: true },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),

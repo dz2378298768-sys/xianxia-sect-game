@@ -1,5 +1,6 @@
 import type { TaskConfig, TaskProgress, TaskStateView } from '@/types/task';
 import { SectLevelOrder } from '@/types/game';
+import { allianceTreatyCount, liveTreatyCount, vassalTreatyCount } from '@/domain/diplomacyFacts';
 
 function applyScale(base: number, target: number): number {
   if (target <= 0) return 1;
@@ -39,10 +40,13 @@ export function getTaskProgress(task: TaskConfig, state: TaskStateView): TaskPro
       current = state.disciples.filter(d => d.realm === p.realm).length;
       break;
     case 'allyCount':
-      current = state.otherSects.filter(s => s.diplomaticStatus === 'ally').length;
+      current = allianceTreatyCount(state.treaties);
       break;
     case 'vassalCount':
-      current = state.otherSects.filter(s => s.diplomaticStatus === 'vassal' || (task.id === 'M11' && s.diplomaticStatus === 'ally' && (state.taskCounters[`allyTrade_${s.id}`] ?? 0) >= 2)).length;
+      current = vassalTreatyCount(state.treaties);
+      break;
+    case 'treatyCount':
+      current = liveTreatyCount(state.treaties);
       break;
     case 'beastKinds':
       current = new Set(state.beastInventory.filter(b => b.quantity > 0).map(b => b.type)).size;

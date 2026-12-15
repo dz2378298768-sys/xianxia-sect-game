@@ -7,6 +7,7 @@ import type { Ambition } from '@/types/disciple';
 import type { Building, BuildingType } from '@/types/building';
 import { RESIDENCE_TYPES_WITH_CAVE } from '@/types/building';
 import { BUILDING_CONFIGS, INITIAL_BUILDING_TYPES, getRootBoneEffectiveness, BookTierNames, BOOK_TIER_BONUSES } from '@/data/buildings';
+import { laborCapacityOf } from '@/domain/laborPool';
 import type { BookConfig, BookTier, BookType, BookAttribute } from '@/data/buildings';
 import { getRandomConstitution, CONSTITUTIONS } from '@/data/constitutions';
 import { generateId, generateDiscipleName, generateChildName, randomInt, randomFloat, clamp } from '@/utils/random';
@@ -24,6 +25,7 @@ import type { TalismanInventory, TalismanType } from '@/types/talisman';
 import type { BeastInventory, BeastType } from '@/types/beast';
 import { SPECIAL_MATERIALS, BASIC_MATERIALS } from '@/data/specialMaterials';
 import { getDiscipleSpecialty, specialtyMatchesBuilding } from '@/domain/specialty';
+import { deriveIdentityFromStatus } from '@/domain/identityAuthority';
 
 /** 成年年龄：未满此岁的弟子（主要是道侣子嗣）只修炼、不劳作 */
 export const ADULT_AGE = 16;
@@ -69,6 +71,8 @@ export function autoAssignBuilding(disciple: Disciple, buildings: Building[]): {
   // 而非堆在山门(防御驻守)或讲经堂(听讲)等非生产场所。
   const WORK_HALL_TYPES = new Set([
     'servant_hall', 'pill_hall', 'forge_hall', 'talisman_hall', 'array_hall', 'spirit_beast_garden',
+    // 细分生产建筑（丹道/器道专精适配），与中间代灵田/灵矿一并纳入生产优先级
+    'herb_garden', 'material_workshop', 'spirit_farm', 'spirit_mine',
   ]);
 
   // 按建筑类型计算单名弟子的天赋匹配度（越高越适合在该堂工作）
@@ -81,6 +85,10 @@ export function autoAssignBuilding(disciple: Disciple, buildings: Building[]): {
       case 'talisman_hall':       return spiritRhythm * 0.8 + daoFate * 0.7;
       case 'array_hall':          return rootBone * 0.6 + spiritRhythm * 0.4 + 15;
       case 'spirit_beast_garden': return daoFate * 1.0 + rootBone * 0.3;
+      case 'herb_garden':         return spiritRhythm * 1.3 + 10;
+      case 'spirit_farm':         return spiritRhythm * 1.1 + 15;
+      case 'material_workshop':   return rootBone * 0.7 + spiritRhythm * 0.6 + 10;
+      case 'spirit_mine':         return rootBone * 1.2 + 10;
       case 'mountain_gate':       return daoFate * 0.5 + 10;
       case 'lecture_hall':        return spiritRhythm * 0.6 + rootBone * 0.4 + 15;
       default:                    return 30;
@@ -248,7 +256,11 @@ export function autoAssignResidence(disciple: Disciple, buildings: Building[]): 
 
     if (!available && i === targetIndex) {
       const closedResidence = buildingsWithoutDisciple.find(b =>
-        b.type === type && b.status === 'closed'
+        b.type === type &&
+        b.status === 'closed' &&
+        // 复活前必须确认真的有床位：满员的关闭居所一旦复活，下一个人就会被硬塞进去，
+        // 造成「外门居所 14/10」这种超编永远消化不掉。
+        b.assignedDisciples.length < b.discipleCapacity
       );
       if (closedResidence) {
         buildingsWithoutDisciple = buildingsWithoutDisciple.map(b =>
@@ -261,7 +273,12 @@ export function autoAssignResidence(disciple: Disciple, buildings: Building[]): 
     if (available) {
       const newBuildings = buildingsWithoutDisciple.map(b =>
         b.id === available.id
-          ? { ...b, assignedDisciples: [...b.assignedDisciples, disciple.id] }
+          ? {
+              ...b,
+              assignedDisciples: b.assignedDisciples.includes(disciple.id)
+                ? b.assignedDisciples
+                : [...b.assignedDisciples, disciple.id],
+            }
           : b
       );
       return { buildingId: available.id, newBuildings };
@@ -396,6 +413,17 @@ export function monthlyReassign(
 ): { disciples: Disciple[]; buildings: Building[] } {
   let currentBuildings = buildings.map(b => ({ ...b, assignedDisciples: [...b.assignedDisciples] }));
   let currentDisciples = disciples.map(d => ({ ...d }));
+
+  // 存量自愈：历史 bug（如「复活满员关闭居所」）会让居所超编，或让同一弟子在同一建筑里重复登记。
+  // 每月同步时先按容量裁剪：保留先登记者，多出来的床位下一轮由 autoAssignResidence 重新争抢，
+  // 避免超编数字一直挂在界面上、也无法通过正常操作消化。
+  currentBuildings = currentBuildings.map(b => {
+    const deduped = Array.from(new Set(b.assignedDisciples));
+    if (deduped.length > b.discipleCapacity) {
+      return { ...b, assignedDisciples: deduped.slice(0, Math.max(0, b.discipleCapacity)) };
+    }
+    return deduped.length === b.assignedDisciples.length ? b : { ...b, assignedDisciples: deduped };
+  });
 
   const RESIDENCE_TYPES_SET = new Set<string>(RESIDENCE_TYPES_WITH_CAVE);
   const statusOrder: DiscipleStatus[] = ['mortal', 'servant', 'outer', 'inner', 'core', 'elder'];
@@ -618,6 +646,10 @@ export const MAINTENANCE_COST_TABLE: Record<string, number[]> = {
   cave_mansion: [30, 60, 120, 240, 400],
   enshrinement_hall: [30, 60, 120],
   skyscraper_tower: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+  // 第二步：五类职能新建筑的维护表（首项与 baseMaintenanceCost 对齐）
+  herb_garden: [12, 28, 56, 100, 160],
+  material_workshop: [16, 36, 76, 136, 216],
+  logistics_hall: [10, 24, 52, 92, 144],
 };
 
 export function getMaintenanceCostByLevel(type: string, level: number): number {
@@ -749,12 +781,12 @@ export function characterCultivationMultiplier(d: Disciple): number {
   return personality * (1 + background / 100);
 }
 
-export function createInitialDisciple(status: DiscipleStatus = 'servant', realm: Realm = 'mortal', sectLevel: SectLevel = 'founding'): Disciple {
+export function createInitialDisciple(status: DiscipleStatus = 'servant', realm: Realm = 'mortal', sectLevel: SectLevel = 'founding', rootBone?: number): Disciple {
   const spiritRoots = generateSpiritRoots();
   const constitution = getRandomConstitution();
   
   const hiddenTalents: HiddenTalents = {
-    rootBone: generateTalentBySectLevel(sectLevel),
+    rootBone: rootBone ?? generateTalentBySectLevel(sectLevel),
     spiritRhythm: generateTalentBySectLevel(sectLevel),
     constitution: generateTalentBySectLevel(sectLevel),
     daoFate: generateTalentBySectLevel(sectLevel),
@@ -772,6 +804,10 @@ export function createInitialDisciple(status: DiscipleStatus = 'servant', realm:
     age: status === 'mortal' ? randomInt(12, 18) : randomInt(16, 30),
     maxAge,
     status,
+    // 身份权威层：社会身份默认派生自待遇阶位，与 status/realm 三者独立存储。
+    identity: deriveIdentityFromStatus(status),
+    identityHistory: [],
+    tenures: [],
     realm,
     realmStage: 'early',
     // 2026-08-04：凡人初始进度从"直接满"改为 0，使其需 6 个月修炼后才能突破
@@ -789,6 +825,7 @@ export function createInitialDisciple(status: DiscipleStatus = 'servant', realm:
     milestones: [{ id: `joined-${generateId()}`, date: { year: 1, month: 1 }, type: 'joined', title: '拜入宗门', description: '正式成为宗门一员。' }],
     breakthroughAttempts: 0,
     breakthroughBonus: 0,
+    rootScar: 0,
     isBreakingThrough: false,
     isAttendingLecture: false,
     isLecturing: false,
@@ -1005,6 +1042,8 @@ export function createInitialBuildings(): Building[] {
       elderBonus: 0,
       discipleCapacity: config.discipleCapacity,
       assignedDisciples: [],
+      laborSlots: laborCapacityOf(type),
+      assignedLabor: 0,
       managerId: null,
       description: config.description,
       category: config.category,
@@ -1031,6 +1070,8 @@ export function createInitialBuildings(): Building[] {
     elderBonus: 0,
     discipleCapacity: libraryConfig.discipleCapacity,
     assignedDisciples: [],
+    laborSlots: laborCapacityOf('secret_library'),
+    assignedLabor: 0,
     managerId: null,
     description: libraryConfig.description,
     category: libraryConfig.category,
@@ -1041,21 +1082,24 @@ export function createInitialBuildings(): Building[] {
     unlockRequirement: libraryConfig.unlockRequirement,
   });
   
-  // 初始1个外门居所（默认关闭，避免灵石消耗）
+  // 初始1个外门居所（开局即开放：新手村要有能住人的地方，具名弟子开局就有床位）
   const outerResConfig = BUILDING_CONFIGS['outer_residence'];
   buildings.push({
     id: 'outer_residence_0',
     type: 'outer_residence',
     name: '外门居所',
-    level: 1,
+    level: 10,
     maxLevel: outerResConfig.maxLevel,
-    status: 'closed',
+    status: 'active',
     baseOutput: { ...outerResConfig.baseOutput },
     baseMaintenanceCost: outerResConfig.baseMaintenanceCost,
     upgradeCosts: outerResConfig.upgradeCosts,
     elderBonus: 0,
-    discipleCapacity: getResidenceCapacityByLevel('outer_residence', 1),
+    // 开局普通成员九十人 + 十名具名苗子共一百人；床位先提供满人口容量。
+    discipleCapacity: getResidenceCapacityByLevel('outer_residence', 10),
     assignedDisciples: [],
+    laborSlots: laborCapacityOf('outer_residence'),
+    assignedLabor: 0,
     managerId: null,
     description: outerResConfig.description,
     category: outerResConfig.category,
@@ -1263,6 +1307,11 @@ export function attemptBreakthrough(disciple: Disciple, hasPill: boolean = false
   newRealm: Realm;
   newStage: RealmStage;
   newProgress: number;
+  /** 失败代价（specs/05 §3）：仅失败时非 0；成功时全为 0 */
+  scarDelta: number;
+  lifespanCost: number;
+  hpCostPercent: number;
+  healedScar: number;
 } {
   const currentStageIdx = RealmStageOrder.indexOf(disciple.realmStage);
   const isRealmAdvance = disciple.realmStage === 'late';
@@ -1274,7 +1323,7 @@ export function attemptBreakthrough(disciple: Disciple, hasPill: boolean = false
     const currentIndex = RealmOrder.indexOf(disciple.realm);
     const nextRealm = RealmOrder[currentIndex + 1];
     if (!nextRealm) {
-      return { success: false, newRealm: disciple.realm, newStage: disciple.realmStage, newProgress: disciple.realmProgress };
+      return { success: false, newRealm: disciple.realm, newStage: disciple.realmStage, newProgress: disciple.realmProgress, scarDelta: 0, lifespanCost: 0, hpCostPercent: 0, healedScar: 0 };
     }
     newRealm = nextRealm;
     newStage = 'early';
@@ -1290,23 +1339,37 @@ export function attemptBreakthrough(disciple: Disciple, hasPill: boolean = false
   const success = roll < successRate;
 
   if (success) {
+    // 成功突破会洗去一部分旧伤，但不会一次清零（伤是真实的历史代价）
+    const healedScar = Math.min(20, disciple.rootScar ?? 0);
     return {
       success: true,
       newRealm,
       newStage,
       newProgress: 0,
-    };
-  } else {
-    // 失败后进度回退
-    const regressAmount = disciple.realmProgress * (breakthroughData.regressPercent / 100);
-    const newProgress = Math.max(0, disciple.realmProgress - regressAmount);
-    return {
-      success: false,
-      newRealm: disciple.realm,
-      newStage: disciple.realmStage,
-      newProgress,
+      scarDelta: 0,
+      lifespanCost: 0,
+      hpCostPercent: 0,
+      healedScar,
     };
   }
+
+  // 失败代价（specs/05 §3）：进度回退 + 根基伤 + 寿元/健康代价。
+  // 跨境界（大关）代价明显更重；同境界小进阶只留轻伤，避免每月都在掉寿元。
+  const regressAmount = disciple.realmProgress * (breakthroughData.regressPercent / 100);
+  const newProgress = Math.max(0, disciple.realmProgress - regressAmount);
+  const scarDelta = isRealmAdvance ? 18 : 8;
+  const lifespanCost = isRealmAdvance ? 2 : 0;
+  const hpCostPercent = isRealmAdvance ? 10 : 4;
+  return {
+    success: false,
+    newRealm: disciple.realm,
+    newStage: disciple.realmStage,
+    newProgress,
+    scarDelta,
+    lifespanCost,
+    hpCostPercent,
+    healedScar: 0,
+  };
 }
 
 export function processMonthlyCultivation(disciple: Disciple): Disciple {
@@ -1409,7 +1472,9 @@ export function generateMonthlyReport(
   newDisciples: { id: string; name: string; status: string }[],
   reputationChange: number,
   departures: { name: string; status: string; reason: 'death' | 'defect' | 'resign'; detail: string }[] = [],
-  events: string[] = []
+  events: string[] = [],
+  food?: MonthlyReport['food'],
+  governanceDeviation?: string | null
 ): MonthlyReport {
   return {
     date,
@@ -1421,6 +1486,8 @@ export function generateMonthlyReport(
     departures,
     events,
     reputationChange,
+    ...(food ? { food } : {}),
+    ...(governanceDeviation ? { governanceDeviation } : {}),
   };
 }
 
@@ -1946,7 +2013,7 @@ export function calculateSectCombatPower(
       multiplier: gateBonus,
       description: isGrandArray
         ? `山门10级满员化为护山大阵，战力+${(gateBonus * 100).toFixed(0)}%`
-        : `山门Lv.${mountainGate.level}满员，战力+${(gateBonus * 100).toFixed(0)}%`,
+        : `山门${mountainGate.level}级满员，战力+${(gateBonus * 100).toFixed(0)}%`,
     });
   }
 
@@ -1957,7 +2024,7 @@ export function calculateSectCombatPower(
     bonuses.push({
       name: '通天塔',
       multiplier: levelBonus,
-      description: `通天塔Lv.${skyscraperTower.level}，战力+${(levelBonus * 100).toFixed(0)}%`,
+      description: `通天塔${skyscraperTower.level}级，战力+${(levelBonus * 100).toFixed(0)}%`,
     });
   }
   
@@ -1968,7 +2035,7 @@ export function calculateSectCombatPower(
     bonuses.push({
       name: '阵堂布阵',
       multiplier: arrayBonus,
-      description: `阵堂Lv.${arrayHall.level}，全宗防御+${(arrayBonus * 100).toFixed(0)}%`,
+      description: `阵堂${arrayHall.level}级，全宗防御+${(arrayBonus * 100).toFixed(0)}%`,
     });
   }
 
@@ -2181,6 +2248,7 @@ export interface DiscipleDepartureResult {
     id: string;
     name: string;
     status: DiscipleStatus;
+    identity?: import('@/types/disciple').SectIdentity;
     realm: Realm;
     contributionPoints: number;
     age: number;
@@ -3160,6 +3228,7 @@ export function processDiscipleDepartures(
         id: dep.id,
         name: dep.name,
         status: dep.status as DiscipleStatus,
+        identity: 'deceased',
         realm: dep.realm,
         contributionPoints: dep.contributionPoints ?? 0,
         age: Math.floor(dep.age),

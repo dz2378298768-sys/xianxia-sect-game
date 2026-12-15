@@ -14,6 +14,7 @@ function makeState(overrides: Partial<TaskStateView> = {}): TaskStateView {
     disciples: [createInitialDisciple('servant', 'qi')],
     buildings: createInitialBuildings(),
     otherSects: [],
+    treaties: [],
     beastInventory: [],
     gameWon: false,
     taskCounters: {},
@@ -96,5 +97,40 @@ describe('taskEngine · 月度任务', () => {
   it('任务池共 39 个且 ID 唯一', () => {
     expect(TASKS).toHaveLength(39);
     expect(new Set(TASKS.map(t => t.id)).size).toBe(39);
+  });
+});
+
+describe('taskEngine · 外交契约口径', () => {
+  const makeTreaty = (over: Partial<import('@/types/treaty').Treaty> = {}): import('@/types/treaty').Treaty => ({
+    id: 't1', parties: ['sect', 'martial'], terms: [{ id: 'supply', kind: 'supply', obligation: 'x', benefit: 'y' }],
+    startDate: { year: 1, month: 1 }, breachState: 'valid', fulfilledMonths: 0, ...over,
+  });
+
+  it('主线 M11 靠任意有效契约达成，不再依赖永不更新的 otherSects.diplomaticStatus', () => {
+    expect(getTaskProgress(TASK_MAP.M11, makeState()).completed).toBe(false);
+    const withTreaty = makeState({ treaties: [makeTreaty()] });
+    expect(getTaskProgress(TASK_MAP.M11, withTreaty).completed).toBe(true);
+  });
+
+  it('同盟 S09 只认 protection 条款；附庸认纳贡（流入我方）的 tribute 条款', () => {
+    const supplyOnly = makeState({ treaties: [makeTreaty()] });
+    expect(getTaskProgress(TASK_MAP.S09, supplyOnly).completed).toBe(false);
+    expect(getTaskProgress(TASK_MAP.M11, supplyOnly).completed).toBe(true);
+
+    const alliance = makeState({ treaties: [makeTreaty({ terms: [{ id: 'p', kind: 'protection', obligation: 'a', benefit: 'b' }] })] });
+    expect(getTaskProgress(TASK_MAP.S09, alliance).completed).toBe(true);
+  });
+
+  it('成就 A04 目标 3 份契约，与外部势力总数一致，可达', () => {
+    const three = makeState({ treaties: [
+      makeTreaty({ id: 'a' }), makeTreaty({ id: 'b' }), makeTreaty({ id: 'c' }),
+    ] });
+    expect(getTaskProgress(TASK_MAP.A04, three).completed).toBe(true);
+    expect(TASK_MAP.A04.target).toBeLessThanOrEqual(3);
+  });
+
+  it('已过期或破裂的契约不计入', () => {
+    const expired = makeState({ treaties: [makeTreaty({ breachState: 'expired' })] });
+    expect(getTaskProgress(TASK_MAP.M11, expired).completed).toBe(false);
   });
 });

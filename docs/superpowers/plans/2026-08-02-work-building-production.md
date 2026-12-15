@@ -1,5 +1,9 @@
 # 工作建筑产出机制重构 Implementation Plan
 
+> **状态：历史实现计划（2026-08-02），已落地或已被后续架构取代。**
+> 现行总览见 `PROJECT.md`，规格见 `docs/specs/`。本文仅供追溯设计过程。
+
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 工作建筑（丹堂/炼器堂/符堂）改为消耗材料按配方生产成品：玩家可调整每座建筑的生产目标，每月结算时按配方消耗灵草/灵铁/符纸，产出丹药/法器/符箓入库存；杂役堂改为产出三类基础材料；灵兽原产出灵兽（计划B已实现）。

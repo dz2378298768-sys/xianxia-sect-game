@@ -1,0 +1,296 @@
+import type { BuildingType } from '@/types/building';
+import { BUILDING_CONFIGS } from '@/data/buildings';
+import type { JobType, PopulationGroup } from './types';
+import { populationTotal } from './population';
+import { defaultFacilityIdForJob, eligibleLabor, STARTING_FARM_LABOR_SLOTS, STARTING_FOOD_PER_FARMER, STARTING_SERVANT_LABOR_SLOTS, STARTING_SERVANT_INCOME_PER_WORKER } from './laborRules';
+
+export type FacilityCategory =
+  | 'organization_hub'
+  | 'residence_cultivation'
+  | 'basic_production'
+  | 'specialized_production'
+  | 'defense_public';
+
+export const FACILITY_CATEGORY_NAMES: Record<FacilityCategory, string> = {
+  organization_hub: '组织中枢',
+  residence_cultivation: '居住与修炼',
+  basic_production: '基础生产',
+  specialized_production: '专业生产',
+  defense_public: '防御与公共设施',
+};
+
+/** 建筑统一运行规则：容量、岗位、输入、输出、影响范围、维护。 */
+export interface FacilityRule {
+  capacity: number;
+  laborSlots: number;
+  inputRequirements: Record<string, number>;
+  outputProfile: Record<string, number>;
+  maintenance: number;
+  influenceRadius: number;
+}
+
+export interface JobSlot {
+  id: string;
+  jobType: JobType;
+  capacity: number;
+  outputMultiplier: number;
+}
+
+export interface Facility {
+  id: string;
+  locationId: string;
+  type: 'residence' | 'farm' | 'workshop' | 'mine' | 'hall' | 'school';
+  level: number;
+  capacity: number;
+  jobSlots: JobSlot[];
+  resourceLinks: string[];
+  /** 每名有效劳力每月产出；仅由月结读取，不另行维护第二套库存。 */
+  laborOutput?: Record<string, number>;
+  /** 每名有效劳力每月消耗，材料不足时按可用库存比例缩减对应产出。 */
+  laborInput?: Record<string, number>;
+  efficiency: number;
+  /** 新档建筑五类归属；旧数据缺失时由 facilityCategory() 推导。 */
+  category?: FacilityCategory;
+  /** 新档统一规则；旧数据缺失时由 facilityRule() 推导。 */
+  rule?: FacilityRule;
+  /** 区域条件标签，B 批次空间经营使用；A 前先固定为纯数据。 */
+  regionTags?: string[];
+}
+
+export interface FacilityAssignment {
+  groupId: string;
+  facilityId: string;
+  jobType: JobType;
+  assigned: number;
+  overflow: number;
+}
+
+export interface FacilityLaborQuota {
+  facilityId: string;
+  category: FacilityCategory;
+  demand: number;
+  allocated: number;
+  unfilled: number;
+}
+
+export interface LaborQuotaResult {
+  /** 人口组提供的劳动力总数：成年全计，青年按半计。 */
+  totalLabor: number;
+  /** 所有设施的岗位需求总量。 */
+  totalDemand: number;
+  /** 供需比，1 表示需求完全满足。 */
+  fulfillmentRatio: number;
+  byFacility: FacilityLaborQuota[];
+}
+
+export function facilityCapacity(facility: Facility): number {
+  return Math.max(0, Math.floor(facility.capacity));
+}
+
+/** 把旧版建筑类型归入五类职能；未知类型按公共设施处理，不静默创造新建筑类。 */
+export function mapLegacyBuildingCategory(type: BuildingType | Facility['type']): FacilityCategory {
+  switch (type) {
+    case 'mountain_gate':
+    case 'secret_library':
+    case 'skyscraper_tower':
+    case 'enshrinement_hall':
+      return 'organization_hub';
+    case 'outer_residence':
+    case 'inner_residence':
+    case 'core_residence':
+    case 'cave_mansion':
+    case 'lecture_hall':
+    case 'training_ground':
+    case 'residence':
+    case 'school':
+      return 'residence_cultivation';
+    case 'servant_hall':
+    case 'spirit_beast_garden':
+    case 'farm':
+    case 'mine':
+    // 第二步：药园承接基础生产
+    case 'herb_garden':
+      return 'basic_production';
+    case 'pill_hall':
+    case 'forge_hall':
+    case 'talisman_hall':
+    case 'workshop':
+    case 'hall':
+    // 第二步：灵材作坊属专业生产
+    case 'material_workshop':
+      return 'specialized_production';
+    // 第二步：后勤署属组织中枢
+    case 'logistics_hall':
+      return 'organization_hub';
+    case 'array_hall':
+      return 'defense_public';
+    default:
+      return 'defense_public';
+  }
+}
+
+export function facilityCategory(facility: Facility): FacilityCategory {
+  return facility.category ?? mapLegacyBuildingCategory(facility.type);
+}
+
+const DEFAULT_RULES: Record<Facility['type'], FacilityRule> = {
+  residence: { capacity: 120, laborSlots: 0, inputRequirements: {}, outputProfile: { housing: 1 }, maintenance: 0.25, influenceRadius: 1 },
+  farm: { capacity: STARTING_FARM_LABOR_SLOTS, laborSlots: STARTING_FARM_LABOR_SLOTS, inputRequirements: {}, outputProfile: { food: STARTING_FOOD_PER_FARMER }, maintenance: 0.25, influenceRadius: 2 },
+  workshop: { capacity: STARTING_SERVANT_LABOR_SLOTS, laborSlots: STARTING_SERVANT_LABOR_SLOTS, inputRequirements: {}, outputProfile: { spiritStones: STARTING_SERVANT_INCOME_PER_WORKER }, maintenance: 0.25, influenceRadius: 2 },
+  mine: { capacity: 30, laborSlots: 30, inputRequirements: {}, outputProfile: { materials: 1 }, maintenance: 0.3, influenceRadius: 2 },
+  hall: { capacity: 20, laborSlots: 10, inputRequirements: {}, outputProfile: {}, maintenance: 0.2, influenceRadius: 3 },
+  school: { capacity: 30, laborSlots: 10, inputRequirements: {}, outputProfile: { cultivation: 1 }, maintenance: 0.2, influenceRadius: 3 },
+};
+
+export function facilityRule(facility: Facility): FacilityRule {
+  return facility.rule ?? { ...DEFAULT_RULES[facility.type], capacity: facilityCapacity(facility) };
+}
+
+/**
+ * 第二步：从主线 BuildingConfig 派生六字段规则。
+ * 主线 money 仍走 baseOutput；此规则供人口层（第三步）读取岗位/容量/维护。
+ * 字段同源：capacity/laborSlots 来自人数容量，outputProfile 来自 baseOutput，
+ * maintenance 来自 baseMaintenanceCost，确保两套口径不会各说各话。
+ */
+export function deriveFacilityRuleFromBuilding(input: {
+  discipleCapacity: number;
+  baseOutput: { [key: string]: number | undefined };
+  baseMaintenanceCost: number;
+}): FacilityRule {
+  const outputProfile: Record<string, number> = {};
+  for (const [key, value] of Object.entries(input.baseOutput)) {
+    if ((value ?? 0) > 0) outputProfile[key] = value as number;
+  }
+  return {
+    capacity: Math.max(0, Math.floor(input.discipleCapacity)),
+    laborSlots: Math.max(0, Math.floor(input.discipleCapacity)),
+    inputRequirements: {},
+    outputProfile,
+    maintenance: Math.max(0, input.baseMaintenanceCost) / 3,
+    influenceRadius: 2,
+  };
+}
+
+/** 人口组劳动力配额：只按组总量分配，不生成逐人建筑分配。 */
+export function allocateLaborQuota(groups: PopulationGroup[], facilities: Facility[]): LaborQuotaResult {
+  const totalLabor = groups.reduce((sum, group) => sum + group.ageBands.adult + Math.floor(group.ageBands.youth / 2), 0);
+  const demands = facilities.map(facility => {
+    const rule = facilityRule(facility);
+    const jobDemand = facility.jobSlots.reduce((sum, slot) => sum + Math.max(0, slot.capacity), 0);
+    return { facility, demand: Math.max(rule.laborSlots, jobDemand) };
+  });
+  const totalDemand = demands.reduce((sum, entry) => sum + entry.demand, 0);
+  const fulfillmentRatio = totalDemand === 0 ? 0 : Math.min(1, totalLabor / totalDemand);
+  return {
+    totalLabor,
+    totalDemand,
+    fulfillmentRatio,
+    byFacility: demands.map(({ facility, demand }) => {
+      const allocated = Math.min(demand, Math.floor(demand * fulfillmentRatio));
+      return { facilityId: facility.id, category: facilityCategory(facility), demand, allocated, unfilled: demand - allocated };
+    }),
+  };
+}
+
+export function assignPopulationToFacilities(groups: PopulationGroup[], facilities: Facility[]): FacilityAssignment[] {
+  const byId = new Map(facilities.map(facility => [facility.id, facility]));
+  // 多个组可能共用同一设施的同类岗位（凡民与杂役都在农场劳作）。
+  // 岗位容量是设施级共享资源，必须累计占用，否则每组各自拿满 → 上岗人数超过岗位数。
+  const usedByFacilityJob = new Map<string, number>();
+  return groups.flatMap(group => {
+    const defaultId = defaultFacilityIdForJob(group.assignedJobType);
+    const requestedId = group.assignedFacilityId ?? defaultId;
+    const facility = (requestedId ? byId.get(requestedId) : undefined)
+      ?? (defaultId ? facilities.find(entry => entry.jobSlots.some(slot => slot.jobType === group.assignedJobType)) : undefined);
+    if (!facility) return [];
+    const population = group.assignedJobType === 'farming' || group.assignedJobType === 'servant_work'
+      ? eligibleLabor(group)
+      : populationTotal(group);
+    const jobType = group.assignedJobType ?? 'unassigned';
+    const matchingSlots = facility.jobSlots.filter(slot => !group.assignedJobType || slot.jobType === group.assignedJobType);
+    const totalCapacity = matchingSlots.reduce((sum, slot) => sum + Math.max(0, slot.capacity), 0);
+    const occupiedKey = `${facility.id}|${jobType}`;
+    const alreadyUsed = usedByFacilityJob.get(occupiedKey) ?? 0;
+    const remaining = Math.max(0, totalCapacity - alreadyUsed);
+    const assigned = Math.min(population, remaining);
+    usedByFacilityJob.set(occupiedKey, alreadyUsed + assigned);
+    return [{ groupId: group.id, facilityId: facility.id, jobType, assigned, overflow: Math.max(0, population - assigned) }];
+  });
+}
+
+export function createStandardFacilities(): Facility[] {
+  return [
+    {
+      id: 'residence:main', locationId: 'sect:valley', type: 'residence', level: 1,
+      capacity: 120, jobSlots: [], resourceLinks: ['housing'], efficiency: 1,
+      category: 'residence_cultivation', regionTags: ['valley'],
+      rule: { capacity: 120, laborSlots: 0, inputRequirements: {}, outputProfile: { housing: 1 }, maintenance: 0.25, influenceRadius: 1 },
+    },
+    {
+      id: 'farm:main', locationId: 'sect:valley', type: 'farm', level: 1,
+      capacity: STARTING_FARM_LABOR_SLOTS, jobSlots: [{ id: 'farmers:main', jobType: 'farming', capacity: STARTING_FARM_LABOR_SLOTS, outputMultiplier: 1 }],
+      resourceLinks: ['food'], efficiency: 1,
+      category: 'basic_production', regionTags: ['valley', 'soil'],
+      rule: { capacity: STARTING_FARM_LABOR_SLOTS, laborSlots: STARTING_FARM_LABOR_SLOTS, inputRequirements: {}, outputProfile: { food: STARTING_FOOD_PER_FARMER }, maintenance: 0.25, influenceRadius: 2 },
+    },
+    {
+      id: 'workshop:main', locationId: 'sect:valley', type: 'workshop', level: 1,
+      capacity: STARTING_SERVANT_LABOR_SLOTS, jobSlots: [{ id: 'servant:main', jobType: 'servant_work', capacity: STARTING_SERVANT_LABOR_SLOTS, outputMultiplier: 1 }],
+      resourceLinks: ['materials', 'spiritStones'], efficiency: 1,
+      category: 'specialized_production', regionTags: ['valley'],
+      rule: { capacity: STARTING_SERVANT_LABOR_SLOTS, laborSlots: STARTING_SERVANT_LABOR_SLOTS, inputRequirements: {}, outputProfile: { spiritStones: STARTING_SERVANT_INCOME_PER_WORKER }, maintenance: 0.25, influenceRadius: 2 },
+    },
+  ];
+}
+
+/** 由实际在建且启用的建筑实例生成普通劳力设施，不设建筑时不凭空提供岗位。 */
+export function facilitiesFromBuildings(buildings: { id: string; type: string; level?: number; discipleCapacity?: number; laborSlots?: number; status?: string; baseMaintenanceCost?: number }[]): Facility[] {
+  const defaults = createStandardFacilities();
+  const facilities = defaults.filter(facility => facility.id === 'residence:main');
+  const activeFarmSlots = buildings.filter(building => building.type === 'spirit_farm' && building.status === 'active').reduce((sum, building) => sum + STARTING_FARM_LABOR_SLOTS, 0);
+  const activeServantSlots = buildings.filter(building => building.type === 'servant_hall' && building.status === 'active').reduce((sum, building) => sum + STARTING_SERVANT_LABOR_SLOTS, 0);
+  const farm = { ...defaults[1], capacity: activeFarmSlots, jobSlots: [{ ...defaults[1].jobSlots[0], capacity: activeFarmSlots }] };
+  const servant = { ...defaults[2], capacity: activeServantSlots, jobSlots: [{ ...defaults[2].jobSlots[0], capacity: activeServantSlots }] };
+  if (activeFarmSlots > 0) facilities.push(farm);
+  if (activeServantSlots > 0) facilities.push(servant);
+  for (const building of buildings) {
+    const config = BUILDING_CONFIGS[building.type as BuildingType];
+    if (!config) continue;
+    const kind = building.type === 'spirit_farm' ? 'farm'
+      : building.type === 'servant_hall' ? 'servant'
+        : building.type === 'herb_garden' ? 'herb'
+          : building.type === 'spirit_mine' ? 'mine'
+            : building.type === 'material_workshop' ? 'workshop' : null;
+    if (!kind) continue;
+    const jobType: JobType = kind === 'farm' ? 'farming'
+      : kind === 'servant' ? 'servant_work'
+        : kind === 'mine' || kind === 'herb' ? 'gathering' : 'crafting';
+    const capacity = building.status === 'active'
+      ? kind === 'farm' || kind === 'servant' ? 0
+        : Math.max(0, Math.floor(building.laborSlots ?? building.discipleCapacity ?? 0))
+      : 0;
+    const levelMultiplier = 1 + Math.max(0, (building.level ?? 1) - 1) * 0.05;
+    const outputPerWorker = kind === 'farm' ? { food: STARTING_FOOD_PER_FARMER }
+      : kind === 'servant' ? { spiritStones: STARTING_SERVANT_INCOME_PER_WORKER }
+        : kind === 'herb' ? { herbs: 1 }
+          : kind === 'mine' ? { iron: 1 }
+            : { paper: 1 };
+    const inputPerWorker = kind === 'workshop' ? { iron: 1 } : {};
+    facilities.push({
+      id: building.id,
+      locationId: 'sect:valley',
+      type: kind === 'farm' ? 'farm' : kind === 'mine' ? 'mine' : 'workshop',
+      level: building.level ?? 1,
+      capacity,
+      jobSlots: [{ id: `${building.id}:${jobType}`, jobType, capacity, outputMultiplier: 1 }],
+      resourceLinks: [...new Set([...Object.keys(outputPerWorker), ...Object.keys(inputPerWorker)])],
+      laborOutput: Object.fromEntries(Object.entries(outputPerWorker).map(([resource, amount]) => [resource, amount * levelMultiplier])),
+      laborInput: inputPerWorker,
+      efficiency: 1,
+      category: kind === 'farm' || kind === 'servant' || kind === 'herb' || kind === 'mine' ? 'basic_production' : 'specialized_production',
+      regionTags: ['valley'],
+      rule: { capacity, laborSlots: capacity, inputRequirements: inputPerWorker, outputProfile: outputPerWorker, maintenance: Math.max(0, building.baseMaintenanceCost ?? 0) / 3, influenceRadius: 2 },
+    });
+  }
+  return facilities;
+}

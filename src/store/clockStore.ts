@@ -17,6 +17,24 @@ export const WORLD_TICKS_PER_MONTH = MONTH_DURATION_MS / WORLD_TICK_INTERVAL_MS;
 
 export type GameSpeed = 1 | 2 | 4;
 
+/** 可持久化的时钟快照。仅含纯数据；弹窗暂停锁是运行时状态，不写入存档。 */
+export interface ClockSnapshot {
+  speed: GameSpeed;
+  paused: boolean;
+  monthElapsed: number;
+  tickElapsed: number;
+}
+
+/** 校验时钟快照是否落在合法范围，损坏数据一律按缺失处理。 */
+export function validClockSnapshot(v: unknown): v is ClockSnapshot {
+  if (!v || typeof v !== 'object') return false;
+  const s = v as Partial<ClockSnapshot>;
+  return (s.speed === 1 || s.speed === 2 || s.speed === 4)
+    && typeof s.paused === 'boolean'
+    && typeof s.monthElapsed === 'number' && Number.isFinite(s.monthElapsed) && s.monthElapsed >= 0 && s.monthElapsed < MONTH_DURATION_MS
+    && typeof s.tickElapsed === 'number' && Number.isFinite(s.tickElapsed) && s.tickElapsed >= 0 && s.tickElapsed < WORLD_TICK_INTERVAL_MS;
+}
+
 // ===== 弹窗强制暂停 =====
 // 用引用计数锁协调多个弹窗同时打开的情况：只有全部关闭才恢复时间，
 // 且恢复到「第一个弹窗打开前」的暂停状态，不会覆盖玩家手动暂停。
@@ -41,6 +59,13 @@ interface ClockState {
   /** 重置当前月进度（读档、重开等场景） */
   resetMonth: () => void;
   reset: () => void;
+  /** 导出当前时钟快照，用于写入手动槽与自动档 */
+  getSnapshot: () => ClockSnapshot;
+  /**
+   * 从快照恢复时钟；读档后一律停在原时点并暂停，等待玩家继续。
+   * 会清空运行时弹窗锁，避免上一局残留的锁把新局时间卡死。
+   */
+  restoreSnapshot: (snapshot: unknown) => void;
   /**
    * 推进时钟，返回本次应触发的月度结算次数与世界事件节拍次数。
    * 只在未暂停时推进；调用方限制单帧 dt 以避免卡顿后补算。
@@ -72,7 +97,28 @@ export const useClockStore = create<ClockState>()((set, get) => ({
     if (!hasModalLock()) set({ paused: pausedBeforeModalLocks });
   },
   resetMonth: () => set({ monthElapsed: 0 }),
-  reset: () => set({ ...initial }),
+  reset: () => {
+    for (const key of Object.keys(modalPauseLocks)) delete modalPauseLocks[key];
+    pausedBeforeModalLocks = false;
+    set({ ...initial });
+  },
+  getSnapshot: () => {
+    const s = get();
+    return { speed: s.speed, paused: s.paused, monthElapsed: s.monthElapsed, tickElapsed: s.tickElapsed };
+  },
+  restoreSnapshot: (snapshot) => {
+    // 弹窗锁是运行时状态，读档时清空；否则上一局残留锁会让新局永久暂停
+    for (const key of Object.keys(modalPauseLocks)) delete modalPauseLocks[key];
+    pausedBeforeModalLocks = false;
+    // 合法快照落到保存时的精确时点；非法数据或旧档缺字段退回初始相位并暂停
+    const safe: ClockSnapshot = validClockSnapshot(snapshot) ? snapshot : { ...initial };
+    set({
+      speed: safe.speed,
+      paused: true, // 读档后停在原时点，等待玩家手动继续，避免读档瞬间跳时间
+      monthElapsed: safe.monthElapsed,
+      tickElapsed: safe.tickElapsed,
+    });
+  },
   advance: (dtMs) => {
     const state = get();
     if (state.paused) return { months: 0, worldTicks: 0 };

@@ -27,8 +27,8 @@ const BUILDING_POSITIONS: Record<string, { x: number; y: number; scale?: number;
   core_residence: { x: 73, y: 64, scale: 0.85, layer: 3 },
 };
 
-// 灵气光点（中景飘动）
-const SPIRIT_PARTICLES = Array.from({ length: 16 }, (_, i) => {
+// 灵气光点（中景飘动）。规范 4.2 背景降噪：16 → 7，让山门建筑成为焦点。
+const SPIRIT_PARTICLES = Array.from({ length: 7 }, (_, i) => {
   const seed = i * 7919 + 104729;
   const rand = (n: number) => ((seed * (n + 1)) % 10000) / 10000;
   return {
@@ -40,8 +40,8 @@ const SPIRIT_PARTICLES = Array.from({ length: 16 }, (_, i) => {
   };
 });
 
-// 顶部少量星辰（叠加在全景图上方）
-const STARS = Array.from({ length: 30 }, (_, i) => {
+// 顶部少量星辰（叠加在全景图上方）。规范 4.2 背景降噪：30 → 12。
+const STARS = Array.from({ length: 12 }, (_, i) => {
   const seed = i * 9301 + 49297;
   const rand = (n: number) => ((seed * (n + 1)) % 10000) / 10000;
   return {
@@ -231,7 +231,7 @@ export const MountainScene: React.FC<Props> = ({ buildings, onBuildingClick }) =
                 )}
               </div>
               <div className="building-label">{BuildingTypeNames[b.type] || b.name}</div>
-              <div className="building-level">Lv.{b.level}</div>
+              <div className="building-level">{b.level} 级</div>
             </div>
           );
         })}

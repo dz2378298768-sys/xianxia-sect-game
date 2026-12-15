@@ -29,6 +29,7 @@ import { SimpleAvatar } from '@/components/ui/Avatar';
 import { getBuildingImage } from '@/data/buildingImages';
 import { BeastTypeNames } from '@/types/beast';
 import { getEnshrinementCapacity, getSpiritMeritTier, canEnshrine, ENSHRINEMENT_MIN_CONTRIBUTION } from '@/domain/enshrinement';
+// 普通成员岗位统一在「人口治理」面板分配；建筑详情仅管理具名弟子。
 
 /** 建筑圆形缩略图：优先用生成的水墨建筑图，无图则回退图标 */
 const BuildingThumb: React.FC<{ type: string; size?: number; locked?: boolean; className?: string }> = ({
@@ -49,6 +50,30 @@ const BuildingThumb: React.FC<{ type: string; size?: number; locked?: boolean; c
       )}
     </div>
   );
+};
+
+const BUILDING_PURPOSES: Record<string, string> = {
+  mountain_gate: '山门防御与宗门声望',
+  lecture_hall: '提升听讲弟子的修炼速度',
+  servant_hall: '基础灵石收入与劳务岗位',
+  spirit_farm: '灵草生产（需灵土地形）',
+  spirit_mine: '玄铁生产（需矿脉地形）',
+  secret_library: '学习功法、战技与推演',
+  pill_hall: '消耗灵草炼丹，可突破、延寿或出售',
+  forge_hall: '消耗玄铁炼器，装备弟子或出售',
+  talisman_hall: '消耗灵纸制符，用于战斗或出售',
+  array_hall: '提升全宗防御能力',
+  spirit_beast_garden: '饲养灵兽，辅助战斗与陪伴',
+  skyscraper_tower: '高战力弟子的飞升试炼',
+  training_ground: '消耗贡献培养弟子战力',
+  outer_residence: '增加外门弟子容量与修炼速度',
+  inner_residence: '增加内门弟子容量与修炼速度',
+  core_residence: '增加核心弟子容量与修炼速度',
+  cave_mansion: '长老居所，可挑战夺府',
+  enshrinement_hall: '供奉英灵，获得全宗加成',
+  herb_garden: '专门生产灵草，供炼丹使用',
+  material_workshop: '生产玄铁与灵纸，供炼器、制符使用',
+  logistics_hall: '后勤调度与余料变卖',
 };
 
 const DiscipleStatusDisplayNames: Record<string, string> = {
@@ -253,7 +278,7 @@ const ProductionTargetSelector: React.FC<ProductionTargetSelectorProps> = ({
           <span className="font-display text-blue-300 text-xs">生产目标</span>
         </div>
         <span className="text-[10px] text-sect-jade/60">
-          {availableSlots}/{MAX_PRODUCTION_SLOTS} 槽位（Lv.{building.level}）
+          {availableSlots}/{MAX_PRODUCTION_SLOTS} 槽位（{building.level} 级）
         </span>
       </div>
 
@@ -277,7 +302,7 @@ const ProductionTargetSelector: React.FC<ProductionTargetSelectorProps> = ({
                   }}
                 >
                   {!unlocked ? (
-                    <><Lock size={11} className="mr-1" />需 Lv.{idx + 1}</>
+                    <><Lock size={11} className="mr-1" />需 {idx + 1} 级</>
                   ) : (
                     <span className="truncate">{getSlotLabel(idx)}</span>
                   )}
@@ -362,7 +387,7 @@ const ProductionTargetSelector: React.FC<ProductionTargetSelectorProps> = ({
 export const BuildingsPanel: React.FC = () => {
   const {
     buildings, disciples, spiritStones, reputation, sectLevel,
-    upgradeBuilding, downgradeBuilding, toggleBuilding, buildBuilding, setBuildingManager,
+    upgradeBuilding, downgradeBuilding, toggleBuilding, setBuildingManager,
     setProductionTarget, clearProductionTarget, setBuildingContributionSettings,
     unlockedPillRecipes, unlockedArtifactRecipes, unlockedTalismanRecipes,
     buyBeast, captureBeast, beastInventory,
@@ -370,8 +395,7 @@ export const BuildingsPanel: React.FC = () => {
     assignDiscipleToBuilding,
     fallenDisciples, enshrineDisciple, unenshrineDisciple, activeEffects,
   } = useGameStore();
-  const { selectedBuildingId, setSelectedBuildingId, setActivePanel } = useUIStore();
-  const [showBuildModal, setShowBuildModal] = useState(false);
+  const { selectedBuildingId, setSelectedBuildingId, requestView } = useUIStore();
   const [buildError, setBuildError] = useState<string | null>(null);
   const [showVacant, setShowVacant] = useState(false);
   const [showManagerPicker, setShowManagerPicker] = useState(false);
@@ -443,59 +467,6 @@ export const BuildingsPanel: React.FC = () => {
     return isResidenceType(type);
   };
   
-  const canBuild = (type: BuildingType) => {
-    const config = BUILDING_CONFIGS[type];
-    if (!config || !config.buildCost) return false;
-    
-    if (buildings.some(b => b.type === type)) return false;
-    
-    if (config.unlockRequirement) {
-      if (config.unlockRequirement.sectLevel) {
-        const sectLevelOrder = ['founding', 'known', 'famous', 'dominant', 'eternal'];
-        const requiredIndex = sectLevelOrder.indexOf(config.unlockRequirement.sectLevel);
-        const currentIndex = sectLevelOrder.indexOf(sectLevel);
-        if (currentIndex < requiredIndex) return false;
-      }
-      if (config.unlockRequirement.reputation && reputation < config.unlockRequirement.reputation) {
-        return false;
-      }
-      if (config.unlockRequirement.buildings) {
-        for (const req of config.unlockRequirement.buildings) {
-          const existing = buildings.find(b => b.type === req.type);
-          if (!existing || existing.level < req.level) return false;
-        }
-      }
-    }
-    
-    if (spiritStones < config.buildCost.spiritStones) return false;
-    if (config.buildCost.reputation && reputation < config.buildCost.reputation) return false;
-    
-    return true;
-  };
-  
-  const isUnlocked = (type: BuildingType) => {
-    const config = BUILDING_CONFIGS[type];
-    if (!config.unlockRequirement) return true;
-    
-    if (config.unlockRequirement.sectLevel) {
-      const sectLevelOrder = ['founding', 'known', 'famous', 'dominant', 'eternal'];
-      const requiredIndex = sectLevelOrder.indexOf(config.unlockRequirement.sectLevel);
-      const currentIndex = sectLevelOrder.indexOf(sectLevel);
-      if (currentIndex < requiredIndex) return false;
-    }
-    if (config.unlockRequirement.reputation && reputation < config.unlockRequirement.reputation) {
-      return false;
-    }
-    if (config.unlockRequirement.buildings) {
-      for (const req of config.unlockRequirement.buildings) {
-        const existing = buildings.find(b => b.type === req.type);
-        if (!existing || existing.level < req.level) return false;
-      }
-    }
-    
-    return true;
-  };
-  
   const activeBuildings = buildings.filter(b => b.status === 'active');
 
   // 空缺堂口：活跃、无管理者、有容量、非居所类建筑（居所无需长老管理）
@@ -506,18 +477,6 @@ export const BuildingsPanel: React.FC = () => {
     b.discipleCapacity > 0 &&
     !RESIDENCE_TYPES_FOR_VACANT.includes(b.type)
   );
-  
-  const allBuildingsToShow = useMemo(() => {
-    return Object.keys(BUILDING_CONFIGS).filter(type =>
-      !buildings.some(b => b.type === type)
-    ) as BuildingType[];
-  }, [buildings]);
-
-  // 已解锁且可建造的建筑
-  const unlockedToBuild = allBuildingsToShow.filter(type => isUnlocked(type));
-
-  // 未解锁的建筑
-  const lockedBuildings = allBuildingsToShow.filter(type => !isUnlocked(type));
   
   const selectedBuilding = buildings.find(b => b.id === selectedBuildingId);
   const assignedDisciples = selectedBuilding 
@@ -564,21 +523,6 @@ export const BuildingsPanel: React.FC = () => {
     return '低劣';
   }
   
-  const handleBuild = (type: BuildingType) => {
-    const config = BUILDING_CONFIGS[type];
-    if (!config || !config.buildCost) return;
-
-    // 检查灵石是否足够
-    if (spiritStones < config.buildCost.spiritStones) {
-      showError(`灵石不足！需要 ${config.buildCost.spiritStones} 灵石，当前拥有 ${Math.floor(spiritStones)} 灵石`);
-      return;
-    }
-
-    if (buildBuilding(type)) {
-      setShowBuildModal(false);
-    }
-  };
-  
   return (
     <div className="panel-sheet">
       <div className="flex items-center justify-between flex-wrap gap-2">
@@ -588,10 +532,10 @@ export const BuildingsPanel: React.FC = () => {
         <Button
           variant="gold"
           size="sm"
-          onClick={() => setShowBuildModal(true)}
+          onClick={() => { requestView({ panel: 'territory', tab: 'space' }); }}
         >
           <Plus size={16} className="mr-1" />
-          新建建筑
+          前往地图建造
         </Button>
       </div>
 
@@ -662,7 +606,7 @@ export const BuildingsPanel: React.FC = () => {
                       {getBuildingIcon(building.type)}
                     </span>
                   )}
-                  <span className="building-avatar-level">Lv.{building.level}</span>
+                  <span className="building-avatar-level">{building.level} 级</span>
                   {/* 人数/满额叠加层（左下角）— 仅对非锁定建筑显示 */}
                   {!isLocked && building.discipleCapacity > 0 && (
                     <span className="building-avatar-count" title={`弟子 ${building.assignedDisciples.length}/${building.discipleCapacity}`}>
@@ -677,6 +621,7 @@ export const BuildingsPanel: React.FC = () => {
                   )}
                 </div>
                 <div className="building-avatar-name">{building.name}</div>
+                <div className="building-avatar-purpose">{BUILDING_PURPOSES[building.type] ?? '宗门设施'}</div>
               </div>
             </div>
           );
@@ -722,7 +667,7 @@ export const BuildingsPanel: React.FC = () => {
                   {/* 建筑状态标签行 */}
                   <div className="flex items-center gap-2 mt-1.5">
                     <span className="inline-flex items-center gap-1 text-[9px] text-sect-gold/60 bg-sect-gold/8 px-1.5 py-0.5 rounded-full">
-                      Lv.{selectedBuilding.level}/{selectedBuilding.maxLevel}
+                      {selectedBuilding.level}/{selectedBuilding.maxLevel} 级
                     </span>
                     <span className="inline-flex items-center gap-1 text-[9px] text-sect-jade/50">
                       弟子 {assignedDisciples.length}/{selectedBuilding.discipleCapacity}
@@ -853,7 +798,7 @@ export const BuildingsPanel: React.FC = () => {
                     <Crown size={12} />洞府长老居所
                   </div>
                   <div className="text-[10px] text-sect-gold/80">
-                    Lv.{selectedBuilding.level} · 容量 {selectedBuilding.assignedDisciples.length}/{selectedBuilding.discipleCapacity}
+                    {selectedBuilding.level} 级 · 容量 {selectedBuilding.assignedDisciples.length}/{selectedBuilding.discipleCapacity}
                     {isFull ? <span className="text-red-400 ml-1">（已满）</span> : <span className="text-emerald-400 ml-1">（有空位）</span>}
                   </div>
 
@@ -1102,7 +1047,7 @@ export const BuildingsPanel: React.FC = () => {
               return (
                 <div className="bg-gradient-to-br from-orange-500/10 to-red-600/5 border border-orange-400/40 rounded p-2 text-[11px] space-y-2">
                   <div className="font-display text-orange-300 flex items-center gap-1">
-                    <Swords size={12} />演武场 · 修炼弟子 <span className="text-[10px] text-sect-jade/50">Lv.{selectedBuilding.level}</span>
+                    <Swords size={12} />演武场 · 修炼弟子 <span className="text-[10px] text-sect-jade/50">{selectedBuilding.level} 级</span>
                   </div>
                   {trainingDisciples.length > 0 && (
                     <div className="space-y-0.5">
@@ -1148,7 +1093,7 @@ export const BuildingsPanel: React.FC = () => {
                   <div className="flex items-center justify-between">
                     <div className="font-display text-amber-200 flex items-center gap-1 text-xs">
                       <Sparkles size={13} />英灵祠 · 英灵庇佑
-                      <span className="text-[10px] text-sect-jade/50">Lv.{selectedBuilding.level}</span>
+                      <span className="text-[10px] text-sect-jade/50">{selectedBuilding.level} 级</span>
                     </div>
                     <Button
                       variant={isActive ? 'ghost' : 'gold'}
@@ -1267,7 +1212,7 @@ export const BuildingsPanel: React.FC = () => {
                           <ArrowUp size={11} />升级英灵祠
                         </span>
                         <span className="text-[10px] text-sect-jade/70">
-                          Lv.{selectedBuilding.level} → Lv.{selectedBuilding.level + 1} · 容量 {capacity} → {getEnshrinementCapacity(selectedBuilding.level + 1)}
+                          {selectedBuilding.level} 级 → {selectedBuilding.level + 1} 级 · 容量 {capacity} → {getEnshrinementCapacity(selectedBuilding.level + 1)}
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
@@ -1312,7 +1257,7 @@ export const BuildingsPanel: React.FC = () => {
                             <ArrowUp size={13} />升级建筑
                           </div>
                           <div className="text-[10px] text-sect-jade/70 mt-0.5">
-                            Lv.{selectedBuilding.level} → Lv.{selectedBuilding.level + 1}
+                            {selectedBuilding.level} 级 → {selectedBuilding.level + 1} 级
                           </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
@@ -1369,7 +1314,7 @@ export const BuildingsPanel: React.FC = () => {
                             <ArrowDown size={13} />降级建筑
                           </div>
                           <div className="text-[10px] text-sect-jade/70 mt-0.5">
-                            Lv.{selectedBuilding.level} → Lv.{selectedBuilding.level - 1}
+                            {selectedBuilding.level} 级 → {selectedBuilding.level - 1} 级
                           </div>
                         </div>
                         {refundStones > 0 && (
@@ -1391,7 +1336,7 @@ export const BuildingsPanel: React.FC = () => {
                         size="sm"
                         className="w-full border-red-500/40 text-red-300 hover:bg-red-500/10 text-xs py-1"
                         onClick={() => {
-                          if (confirm(`确认将「${selectedBuilding.name}」降级至 Lv.${selectedBuilding.level - 1}？将返还升级时消耗的资源。`)) {
+                          if (confirm(`确认将「${selectedBuilding.name}」降级至 ${selectedBuilding.level - 1} 级？将返还升级时消耗的资源。`)) {
                             const r = downgradeBuilding(selectedBuilding.id);
                             if (!r.success && r.reason) alert(r.reason);
                           }
@@ -1536,7 +1481,7 @@ export const BuildingsPanel: React.FC = () => {
                             size="sm"
                             variant="ghost"
                             className="text-[10px] py-0.5 px-2 border border-sect-gold/30 text-sect-jade/80 hover:text-sect-gold hover:border-sect-gold/60"
-                            onClick={() => { setSelectedBuildingId(selectedBuilding.id); setActivePanel('buildings'); }}
+                            onClick={() => { setSelectedBuildingId(selectedBuilding.id); requestView({ panel: 'territory', tab: 'allocation' }); }}
                             title="跳转到「弟子分配」面板"
                           >
                             <Plus size={11} className="mr-0.5" />
@@ -1686,6 +1631,7 @@ export const BuildingsPanel: React.FC = () => {
                     </div>
                   )}
                 </div>
+
               </>
             )}
 
@@ -1699,148 +1645,6 @@ export const BuildingsPanel: React.FC = () => {
         )}
       </Modal>
       
-      <Modal
-        isOpen={showBuildModal}
-        onClose={() => setShowBuildModal(false)}
-        title="新建建筑"
-        size="lg"
-      >
-        <div className="space-y-4">
-          {/* 错误提示 */}
-          {buildError && (
-            <div className="bg-red-500/20 border border-red-500/50 rounded-lg p-3 text-sm text-red-300">
-              {buildError}
-            </div>
-          )}
-
-          <p className="text-sect-jade/60 text-sm">
-            选择要建造的建筑，消耗灵石即可修建
-          </p>
-
-          {/* 已解锁可建造的建筑 */}
-          {unlockedToBuild.length > 0 && (
-            <div>
-              <h4 className="text-sm font-medium text-sect-gold mb-2">可建造</h4>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-60 overflow-y-auto pr-2">
-                {unlockedToBuild.map(type => {
-                  const config = BUILDING_CONFIGS[type];
-                  const canBuildThis = canBuild(type);
-
-                  return (
-                    <Card
-                      key={type}
-                      className={`cursor-pointer transition-all ${
-                        canBuildThis
-                          ? 'hover:border-sect-gold/50 hover:bg-sect-gold/5'
-                          : 'opacity-70'
-                      }`}
-                      onClick={() => canBuildThis && handleBuild(type)}
-                    >
-                      <div className="flex items-start gap-3">
-                        <BuildingThumb type={type} size={48} />
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="font-display text-sect-jade">
-                              {config.name}
-                            </span>
-                            <Badge
-                              variant={config.category === 'production' ? 'herb' : config.category === 'special' ? 'pill' : 'default'}
-                              size="sm"
-                            >
-                              {getCategoryName(config.category)}
-                            </Badge>
-                          </div>
-                          <p className="text-xs text-sect-jade/50 mt-1 line-clamp-2">
-                            {config.description}
-                          </p>
-                          {config.buildCost && (
-                            <div className="flex items-center gap-3 mt-2 text-xs">
-                              <span className="flex items-center gap-1 text-sect-gold">
-                                <Gem size={12} /> {config.buildCost.spiritStones}
-                              </span>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </Card>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* 未解锁的建筑 */}
-          {lockedBuildings.length > 0 && (
-            <div>
-              <h4 className="text-sm font-medium text-gray-400 mb-2">未解锁</h4>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-60 overflow-y-auto pr-2">
-                {lockedBuildings.map(type => {
-                  const config = BUILDING_CONFIGS[type];
-
-                  // 解锁条件描述
-                  const getUnlockDescription = () => {
-                    if (!config.unlockRequirement) return null;
-                    const parts: string[] = [];
-                    if (config.unlockRequirement.sectLevel) {
-                      const levelName = SectLevelNames[config.unlockRequirement.sectLevel];
-                      parts.push(`宗门达到${levelName}级`);
-                    }
-                    if (config.unlockRequirement.buildings) {
-                      config.unlockRequirement.buildings.forEach(req => {
-                        const reqBuilding = BUILDING_CONFIGS[req.type];
-                        parts.push(`${reqBuilding?.name || req.type}达到Lv.${req.level}`);
-                      });
-                    }
-                    return parts.join('、');
-                  };
-
-                  return (
-                    <Card
-                      key={type}
-                      className="opacity-50 cursor-not-allowed"
-                    >
-                      <div className="flex items-start gap-3">
-                        <div className="p-2 rounded-lg bg-gray-500/20">
-                          <span className="text-gray-500">
-                            <Lock size={20} />
-                          </span>
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="font-display text-gray-400">
-                              {config.name}
-                            </span>
-                            <Badge
-                              variant="default"
-                              size="sm"
-                            >
-                              {getCategoryName(config.category)}
-                            </Badge>
-                          </div>
-                          <p className="text-xs text-gray-500 mt-1 line-clamp-2">
-                            {config.description}
-                          </p>
-                          {getUnlockDescription() && (
-                            <div className="text-xs text-red-400 mt-2">
-                              需要：{getUnlockDescription()}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </Card>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {allBuildingsToShow.length === 0 && (
-            <div className="text-center py-8 text-sect-jade/40">
-              所有建筑均已建造
-            </div>
-          )}
-        </div>
-      </Modal>
     </div>
   );
 };

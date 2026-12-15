@@ -2,6 +2,8 @@ export type BuildingType =
   | 'mountain_gate'
   | 'lecture_hall'
   | 'servant_hall'
+  | 'spirit_farm'
+  | 'spirit_mine'
   | 'pill_hall'
   | 'forge_hall'
   | 'talisman_hall'
@@ -14,7 +16,11 @@ export type BuildingType =
   | 'inner_residence'
   | 'core_residence'
   | 'cave_mansion'
-  | 'enshrinement_hall';
+  | 'enshrinement_hall'
+  // 第二步：五类职能新建筑，承接杂役堂拆分出的专业职能
+  | 'herb_garden'        // 药园：基础生产，灵草专产
+  | 'material_workshop'  // 灵材作坊：专业生产，玄铁+灵纸
+  | 'logistics_hall';    // 后勤署：组织中枢，公共后勤/维护折扣
 
 // 居所类建筑判定集合（单一来源，消除散落字面量）
 // 不含 cave_mansion：用于"按居所升级公式计算"的场景（洞府 maxLevel=1，不走该分支）
@@ -31,6 +37,8 @@ export const BuildingTypeNames: Record<BuildingType, string> = {
   mountain_gate: '山门',
   lecture_hall: '讲经堂',
   servant_hall: '杂役堂',
+  spirit_farm: '灵田',
+  spirit_mine: '灵矿',
   pill_hall: '丹堂',
   forge_hall: '炼器堂',
   talisman_hall: '符堂',
@@ -44,6 +52,9 @@ export const BuildingTypeNames: Record<BuildingType, string> = {
   core_residence: '核心居所',
   cave_mansion: '洞府',
   enshrinement_hall: '英灵祠',
+  herb_garden: '药园',
+  material_workshop: '灵材作坊',
+  logistics_hall: '后勤署',
 };
 
 export type BuildingStatus = 'locked' | 'active' | 'closed';
@@ -111,6 +122,10 @@ export interface Building {
   elderBonus: number;
   discipleCapacity: number;
   assignedDisciples: string[];
+  /** 无名劳力岗位数（凡俗人口上工位，与具名弟子容量分离）。旧档缺失时按 laborCapacityOf(type) 派生。 */
+  laborSlots?: number;
+  /** 当前在岗的无名劳力人数。旧档缺失时按 0 处理。 */
+  assignedLabor?: number;
   managerId: string | null;
   managerLocked?: boolean;  // 玩家手动指派的堂主：每月自动分配不再替换/移动，也不移出 assignedDisciples
   description: string;
@@ -135,6 +150,19 @@ export interface Building {
     monthlyGainPerDisciple?: number;
     // 每月每名弟子在该建筑消耗/扣除的贡献（如居所占用费、讲经堂听课费等）
     monthlyCostPerDisciple?: number;
+  };
+  /**
+   * 六字段统一运行规则（容量/岗位/输入/输出/影响范围/维护）。
+   * 第二步：供人口层读取，主线 money 仍走 baseOutput，两规则同源不同用途。
+   * 此处用结构类型内联，避免 types → domain 的反向依赖。
+   */
+  facilityRule?: {
+    capacity: number;
+    laborSlots: number;
+    inputRequirements: Record<string, number>;
+    outputProfile: Record<string, number>;
+    maintenance: number;
+    influenceRadius: number;
   };
 }
 

@@ -19,7 +19,6 @@ import { ActivitiesPanel } from '@/components/ActivitiesPanel';
 import { EventHistoryModal } from '@/components/EventHistoryModal';
 import { useDevice } from '@/hooks/useDevice';
 import { useModalPause } from '@/hooks/useModalPause';
-import { TimeControls } from '@/components/TimeControls';
 import { GameClock } from '@/components/GameClock';
 import { EventModal } from '@/components/EventModal';
 import { ShopPanel } from '@/components/ShopPanel';
@@ -31,39 +30,43 @@ import { ExplorationEncounterModal } from '@/components/ExplorationModal';
 import { EconomyPanel } from '@/components/EconomyPanel';
 import { EldersPanel } from '@/components/EldersPanel';
 import { AllocationPanel } from '@/components/AllocationPanel';
+import { ReformOverviewPanel } from '@/components/ReformOverviewPanel';
+import { SectLedgerPanel } from '@/components/SectLedgerPanel';
+import { SectMapPanel } from '@/components/SectMapPanel';
+import { FactionPanel } from '@/components/FactionPanel';
+import { RegionPanel } from '@/components/RegionPanel';
+import { HistoryPanel } from '@/components/HistoryPanel';
+import { DesktopRightRail } from '@/components/DesktopRightRail';
 import { SectIcon } from '@/components/icons/SectIcons';
 import type { IconName } from '@/components/icons/SectIcons';
 import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { playClick, playConfirm, playCancel, playNotify, playLevelUp, playError } from '@/utils/sound';
 import { playBGM, hasBGMStarted } from '@/utils/audio';
 import { getSectDuties } from '@/domain/sectDuties';
+import { availableRefugeRegions } from '@/domain/regionGraph';
 import { SectLevelNames, SectLevelRequirementsMap } from '@/types/game';
-import type { PanelType } from '@/store/uiStore';
+import type { PanelType, PanelView } from '@/store/uiStore';
 
 /**
- * 合并面板容器：affairs = overview + economy + rules + elders + combat
- *
- * 原来的做法是面板内再套一行文字标签页，形成「底部导航 + 面板标签页」两层导航，
- * 玩家要记两套位置。现在改成面板头部的分段控件，与面板标题同处一层，
- * 视觉上读作「这个面板的几个视图」而不是第二套导航。
+ * 场景分区通用容器（第六轮 UI 重整理）。
+ * 每个主导航是一个场景分区，内部用分段控件切换二级视图；
+ * 跳转统一走 requestedView——App 层切分区，容器层切二级标签并消费后清空。
  */
-const AffairsPanel: React.FC = () => {
-  const [tab, setTab] = React.useState<'overview' | 'economy' | 'rules' | 'elders' | 'combat'>('overview');
-  const requestedDestination = useUIStore(s => s.requestedDestination);
-  const requestDestination = useUIStore(s => s.requestDestination);
-  React.useEffect(() => {
-    if (requestedDestination === 'economy') setTab('economy');
-    if (requestedDestination === 'promotion') setTab('overview');
-    if (requestedDestination === 'economy' || requestedDestination === 'promotion') requestDestination(null);
-  }, [requestedDestination, requestDestination]);
-  const tabs = [
-    { key: 'overview' as const, label: '总览' },
-    { key: 'economy' as const, label: '经济' },
-    { key: 'rules' as const, label: '门规' },
-    { key: 'elders' as const, label: '长老' },
-    { key: 'combat' as const, label: '战力' },
-  ];
+type SceneTab = { key: string; label: string; node: React.ReactNode };
 
+const ScenePanel: React.FC<{ panel: PanelType; tabs: SceneTab[] }> = ({ panel, tabs }) => {
+  const requestedView = useUIStore(s => s.requestedView);
+  const requestView = useUIStore(s => s.requestView);
+  const [tab, setTab] = React.useState(tabs[0]?.key ?? '');
+  React.useEffect(() => {
+    if (requestedView?.panel === panel) {
+      if (requestedView.tab && tabs.some(t => t.key === requestedView.tab)) {
+        setTab(requestedView.tab);
+      }
+      requestView(null);
+    }
+  }, [requestedView, panel, tabs, requestView]);
+  const active = tabs.find(t => t.key === tab) ?? tabs[0];
   return (
     <div className="flex flex-col h-full">
       <div className="panel-segmented" role="tablist">
@@ -79,47 +82,52 @@ const AffairsPanel: React.FC = () => {
           </button>
         ))}
       </div>
-      <div className="flex-1 overflow-y-auto overflow-x-hidden min-h-0">
-        {tab === 'overview' && <OverviewPanel />}
-        {tab === 'economy' && <EconomyPanel />}
-        {tab === 'rules' && <RulesPanel />}
-        {tab === 'elders' && <EldersPanel />}
-        {tab === 'combat' && <SectCombatPanel />}
-      </div>
+      <div className="flex-1 overflow-y-auto overflow-x-hidden min-h-0">{active?.node}</div>
     </div>
   );
 };
 
-/**
- * 建造面板合并容器：buildings + allocation
- * 同样用分段控件替代标签页。
- */
-const BuildingsPanelContainer: React.FC = () => {
-  const [tab, setTab] = React.useState<'buildings' | 'allocation'>('buildings');
+const SectPanel: React.FC = () => (
+  <ScenePanel panel="sect" tabs={[
+    { key: 'overview', label: '总览', node: <OverviewPanel /> },
+    { key: 'economy', label: '经济', node: <EconomyPanel /> },
+    { key: 'rules', label: '门规', node: <RulesPanel /> },
+    { key: 'warehouse', label: '库房', node: <WarehousePanel /> },
+  ]} />
+);
 
-  return (
-    <div className="flex flex-col h-full">
-      <div className="panel-segmented" role="tablist">
-        <button
-          role="tab"
-          aria-selected={tab === 'buildings'}
-          className={`panel-segment ${tab === 'buildings' ? 'panel-segment-active' : ''}`}
-          onClick={() => { playClick(); setTab('buildings'); }}
-        >建造</button>
-        <button
-          role="tab"
-          aria-selected={tab === 'allocation'}
-          className={`panel-segment ${tab === 'allocation' ? 'panel-segment-active' : ''}`}
-          onClick={() => { playClick(); setTab('allocation'); }}
-        >分配</button>
-      </div>
-      <div className="flex-1 overflow-y-auto overflow-x-hidden min-h-0">
-        {tab === 'buildings' && <BuildingsPanel />}
-        {tab === 'allocation' && <AllocationPanel />}
-      </div>
-    </div>
-  );
-};
+const TerritoryPanel: React.FC = () => (
+  <ScenePanel panel="territory" tabs={[
+    { key: 'space', label: '宗门地图', node: <SectMapPanel embedded /> },
+    { key: 'buildings', label: '建筑清单', node: <BuildingsPanel /> },
+    { key: 'allocation', label: '弟子分配', node: <AllocationPanel /> },
+  ]} />
+);
+
+const PeoplePanel: React.FC = () => (
+  <ScenePanel panel="people" tabs={[
+    { key: 'disciples', label: '弟子', node: <DisciplesPanel /> },
+    { key: 'elders', label: '长老', node: <EldersPanel /> },
+    { key: 'reform', label: '人口治理', node: <ReformOverviewPanel /> },
+    { key: 'faction', label: '派系', node: <FactionPanel /> },
+  ]} />
+);
+
+const DiplomacyPanel: React.FC = () => (
+  <ScenePanel panel="diplomacy" tabs={[
+    { key: 'region', label: '区域', node: <RegionPanel /> },
+    { key: 'world', label: '世界', node: <WorldPanel /> },
+    { key: 'activities', label: '试炼活动', node: <ActivitiesPanel /> },
+  ]} />
+);
+
+const ChroniclePanel: React.FC = () => (
+  <ScenePanel panel="chronicle" tabs={[
+    { key: 'ledger', label: '账本', node: <SectLedgerPanel /> },
+    { key: 'history', label: '宗门历史', node: <HistoryPanel /> },
+    { key: 'combat', label: '战力', node: <SectCombatPanel /> },
+  ]} />
+);
 
 /**
  * 主界面速览：左上角常驻三枚数值胶囊，点击直达对应面板。
@@ -133,7 +141,7 @@ const HomeHud: React.FC = () => {
     const last = s.spiritStoneHistory[s.spiritStoneHistory.length - 1];
     return last ? last.netIncome : null;
   });
-  const setActivePanel = useUIStore(s => s.setActivePanel);
+  const requestView = useUIStore(s => s.requestView);
 
   const activeBuildings = buildings.filter(b => b.status === 'active').length;
   const inDanger = spiritStones < 0;
@@ -143,17 +151,17 @@ const HomeHud: React.FC = () => {
       {/* 灵石赤字：边缘红晕，危险在余光中可见 */}
       {inDanger && <div className="hud-danger-vignette" aria-hidden="true" />}
       <div className="home-hud">
-        <button className="home-hud-chip" onClick={() => { playClick(); setActivePanel('disciples'); }} title="查看弟子">
+        <button className="home-hud-chip" onClick={() => { playClick(); requestView({ panel: 'people', tab: 'disciples' }); }} title="查看弟子">
           <SectIcon name="disciple" size={13} strokeWidth={1.8} />
           <span className="home-hud-label">弟子</span>
           <b className="home-hud-value"><AnimatedNumber value={disciples.length} /></b>
         </button>
-        <button className="home-hud-chip" onClick={() => { playClick(); setActivePanel('buildings'); }} title="查看建造">
+        <button className="home-hud-chip" onClick={() => { playClick(); requestView({ panel: 'territory', tab: 'buildings' }); }} title="查看建筑">
           <SectIcon name="building" size={13} strokeWidth={1.8} />
           <span className="home-hud-label">建筑</span>
           <b className="home-hud-value">{activeBuildings}/{buildings.length}</b>
         </button>
-        <button className="home-hud-chip" onClick={() => { playClick(); setActivePanel('affairs'); }} title="查看宗务">
+        <button className="home-hud-chip" onClick={() => { playClick(); requestView({ panel: 'sect', tab: 'economy' }); }} title="查看经济">
           <SectIcon name={lastNet !== null && lastNet < 0 ? 'trendDown' : 'trendUp'} size={13} strokeWidth={1.8} />
           <span className="home-hud-label">月净</span>
           <b className="home-hud-value">
@@ -176,11 +184,9 @@ const PortraitHome: React.FC = () => {
   const spiritStones = useGameStore(s => s.spiritStones);
   const reputation = useGameStore(s => s.reputation);
   const buildings = useGameStore(s => s.buildings);
-  const otherSects = useGameStore(s => s.otherSects);
   const canPromote = useGameStore(s => s.canPromoteSect);
   const lastNetIncome = useGameStore(s => s.spiritStoneHistory.at(-1)?.netIncome ?? null);
-  const setActivePanel = useUIStore(s => s.setActivePanel);
-  const requestDestination = useUIStore(s => s.requestDestination);
+  const requestView = useUIStore(s => s.requestView);
   const setSelectedDiscipleId = useUIStore(s => s.setSelectedDiscipleId);
   const pendingEvents = useGameStore(s => s.pendingEvents);
   const openEvent = useGameStore(s => s.openEvent);
@@ -216,18 +222,16 @@ const PortraitHome: React.FC = () => {
     disciples,
     buildings,
     pendingEncounters: useGameStore.getState().pendingEncounters,
-    otherSects,
     canPromote: promotable,
     nextLevelName: nextLevel ? SectLevelNames[nextLevel] : undefined,
     lastNetIncome,
   });
 
-  const openDuty = (target?: { panel: PanelType; discipleId?: string; destination?: 'economy' | 'promotion' | 'exploration' }) => {
+  const openDuty = (target?: PanelView) => {
     playClick();
-    if (!target) { setActivePanel('affairs'); return; }
-    if (target.destination) requestDestination(target.destination);
+    if (!target) { requestView({ panel: 'sect', tab: 'overview' }); return; }
+    requestView(target);
     if (target.discipleId) setSelectedDiscipleId(target.discipleId);
-    setActivePanel(target.panel);
   };
 
   return (
@@ -316,7 +320,7 @@ const PortraitHome: React.FC = () => {
           {promotable ? (
             <button
               className="portrait-stage-cta"
-              onClick={() => { playClick(); requestDestination('promotion'); setActivePanel('affairs'); }}
+              onClick={() => { playClick(); requestView({ panel: 'sect', tab: 'overview' }); }}
             >
               条件已达成，前往晋升
             </button>
@@ -357,11 +361,12 @@ const PortraitQuickItem: React.FC<{ icon: IconName; label: string; onClick: () =
 );
 
 const GameLayout: React.FC = () => {
-  const { buildings, gameStarted, showMainMenu, startGame, newGame, reportView, loadFromSlot } = useGameStore();
-  const { activePanel, setActivePanel, selectedBuildingId, setSelectedBuildingId } = useUIStore();
+  const { buildings, gameStarted, showMainMenu, startGame, newGame, reportView, loadFromSlot, unsupportedSaveNotice, acknowledgeUnsupportedSave } = useGameStore();
+  const { activePanel, setActivePanel, selectedBuildingId, setSelectedBuildingId, requestView } = useUIStore();
   const device = useDevice();
   const isCompact = device.isCompact;
   const isPortrait = device.isPortrait;
+  const isDesktop = !isCompact && !isPortrait;
 
   // ESC 关闭当前面板；模态层由各自的弹窗处理，这里只管面板层
   React.useEffect(() => {
@@ -375,6 +380,15 @@ const GameLayout: React.FC = () => {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [activePanel, setActivePanel]);
+
+  // 要务/任务/引导的跨分区跳转：App 层只负责切到目标分区，
+  // 二级标签由目标分区容器消费 requestedView 后清空，二者不重复消费。
+  const requestedView = useUIStore(s => s.requestedView);
+  React.useEffect(() => {
+    if (requestedView && requestedView.panel !== activePanel) {
+      setActivePanel(requestedView.panel);
+    }
+  }, [requestedView, activePanel, setActivePanel]);
 
   // 面板动画状态
   const [panelAnim, setPanelAnim] = React.useState<'enter' | 'exit' | 'idle'>('idle');
@@ -435,12 +449,11 @@ const GameLayout: React.FC = () => {
 
   const renderPanel = () => {
     switch (activePanel) {
-      case 'affairs': return <AffairsPanel />;
-      case 'disciples': return <DisciplesPanel />;
-      case 'buildings': return <BuildingsPanelContainer />;
-      case 'world': return <WorldPanel />;
-      case 'activities': return <ActivitiesPanel />;
-      case 'warehouse': return <WarehousePanel />;
+      case 'sect': return <SectPanel />;
+      case 'territory': return <TerritoryPanel />;
+      case 'people': return <PeoplePanel />;
+      case 'diplomacy': return <DiplomacyPanel />;
+      case 'chronicle': return <ChroniclePanel />;
       case null: return null;
       default: return null;
     }
@@ -448,44 +461,58 @@ const GameLayout: React.FC = () => {
 
   if (showMainMenu) {
     return (
+      <>
       <MainMenu
         onStartNew={(name) => newGame(name)}
         onContinue={(slotIndex) => {
-          if (!loadFromSlot(slotIndex)) {
-            startGame();
-          }
+          const loaded = loadFromSlot(slotIndex);
+          if (!loaded) return;
         }}
       />
+      {unsupportedSaveNotice && (
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 px-4">
+          <div className="scroll-panel-dark max-w-sm w-full p-5 text-center">
+            <h2 className="font-display text-lg text-[var(--gold-200)]">存档版本不支持</h2>
+            <p className="mt-2 text-xs leading-relaxed text-[var(--ink-300)]">当前读取到的是旧版本存档，无法迁移。请重开新档开始游戏。</p>
+            <button className="btn-ink mt-4 w-full text-xs" onClick={acknowledgeUnsupportedSave}>知道了</button>
+          </div>
+        </div>
+      )}
+      </>
     );
   }
 
   if (!gameStarted) return null;
 
   return (
-    <div className="h-full w-full sect-bg flex flex-col overflow-hidden overflow-x-hidden">
+    <div className={`h-full w-full sect-bg game-layout flex flex-col overflow-hidden overflow-x-hidden ${isDesktop ? 'game-layout-desktop' : ''}`}>
       <GameClock />
-      {/* 常驻 HUD：顶栏 + 时间栏在所有游戏界面（含面板、任务浮层）之上保持可见 */}
+      {/* 顶栏资源条常驻；PC 的天时与机关匣移至右侧纵轴 */}
       <div className="game-hud" ref={hudRef}>
         <TopBar />
-        {/* 手机横屏：时间控件已并进顶栏一行，不再单独占一条 */}
-        {!isCompact && <TimeControls />}
       </div>
       <SectInfoDrawer />
 
       {/* 核心内容区 */}
       <div className="flex-1 relative overflow-hidden min-h-0">
-        {/* 山景：横屏铺满，竖屏占顶部 30% 并可横向拖动 */}
-        <MountainScene
-          buildings={buildings.filter(b => b.status !== 'locked')}
-          onBuildingClick={(id) => { setSelectedBuildingId(id); setActivePanel('buildings'); }}
-        />
+        {/* 自由经营时，桌面中心直接呈现可规划的宗门聚落；其他分区沿用山景作背景。 */}
+        {isDesktop && activePanel === null ? (
+          <SectMapPanel />
+        ) : (
+          <MountainScene
+            buildings={buildings.filter(b => b.status !== 'locked')}
+            onBuildingClick={(id) => { setSelectedBuildingId(id); requestView({ panel: 'territory', tab: 'buildings' }); }}
+          />
+        )}
 
-        {/* 主界面速览（打开面板时隐藏） */}
-        {activePanel === null && !isPortrait && <HomeHud />}
+        {/* 桌面右纵轴：天时 / 机关 / 机要房，始终与人一同在屏上 */}
+        {isDesktop && <DesktopRightRail />}
 
-        {/* 左侧状态栏：任务 / 异闻 / 报告 / 事件 / 关注，点开才是弹窗
-            竖屏时山景只占顶部 30%，竖排会压住建筑，改由 PortraitHome 接管 */}
-        {activePanel === null && !isPortrait && <QuickRail />}
+        {/* 中央沙盘已包含建造入口，桌面首页不再叠加旧执政案。 */}
+
+        {/* 紧凑横屏保留轻量速览；竖屏由 PortraitHome 接管 */}
+        {activePanel === null && isCompact && !isPortrait && <HomeHud />}
+        {activePanel === null && isCompact && !isPortrait && <QuickRail variant="compact" />}
 
         {/* 竖屏：山景下方放资源、要务与快捷入口 */}
         {activePanel === null && isPortrait && <PortraitHome />}
@@ -501,19 +528,18 @@ const GameLayout: React.FC = () => {
               <div className="flex items-center gap-2">
                 <span className="h-3 w-[2px] rounded-full bg-[var(--gold-400)]/70" />
                 <span className="font-display text-[13px] tracking-[1px] text-[var(--gold-200)]">
-                  {activePanel === 'affairs' && '宗务'}
-                  {activePanel === 'disciples' && '弟子'}
-                  {activePanel === 'buildings' && '建造'}
-                  {activePanel === 'world' && '世界'}
-                  {activePanel === 'activities' && '活动'}
-                  {activePanel === 'warehouse' && '库房'}
+                  {activePanel === 'sect' && '宗门'}
+                  {activePanel === 'territory' && '领地'}
+                  {activePanel === 'people' && '门人'}
+                  {activePanel === 'diplomacy' && '四方'}
+                  {activePanel === 'chronicle' && '纪事'}
                 </span>
               </div>
               <button
                 className="game-panel-close"
                 onClick={() => { playCancel(); setActivePanel(null); }}
                 aria-label="关闭面板"
-                title="关闭（ESC）"
+                title="关闭面板"
               >
                 <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
                   <path d="M2 2l10 10M12 2L2 12" />
@@ -553,17 +579,46 @@ const GameLayout: React.FC = () => {
 
 /** 宗门灭亡弹窗 */
 const SectCollapseModal: React.FC = () => {
-  const { sectCollapsed, sectCollapseReason, sectName, newGame, returnToMenu } = useGameStore();
+  const { sectCollapsed, sectCollapseReason, sectName, newGame, returnToMenu, rebuildSect, disciples, worldState } = useGameStore();
+  const [selectedHeirId, setSelectedHeirId] = React.useState('');
+  const [selectedRefugeId, setSelectedRefugeId] = React.useState('');
+  const [result, setResult] = React.useState('');
+  const candidates = disciples.filter(d => d.status !== 'mortal' && d.identity !== 'deceased' && d.identity !== 'departed');
+  const refuge = availableRefugeRegions(worldState)[0];
+  const refuges = availableRefugeRegions(worldState);
+  const canRebuild = worldState.sectExiled === true && candidates.length > 0 && !!refuge;
+  const rebuildBlockReason = worldState.sectExiled !== true
+    ? '当前终局并非山门失守，不能以流亡重建续局。'
+    : candidates.length === 0
+      ? '无仍在册的修行传人，道统无法延续。'
+      : refuges.length === 0
+        ? '周边没有危险度低于 70 且未被占领的安全落脚地。'
+        : '';
   useModalPause('sect-collapse', sectCollapsed);
   if (!sectCollapsed) return null;
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 px-4">
       <div className="scroll-panel-dark slide-in-up max-w-sm w-full p-6 flex flex-col gap-4 text-center">
         <div className="text-4xl">💀</div>
-        <h2 className="font-display text-xl" style={{ color: 'var(--gold-200)' }}>道统断绝</h2>
+        <h2 className="font-display text-xl" style={{ color: 'var(--gold-200)' }}>{canRebuild ? '山门失守' : '道统断绝'}</h2>
         <div className="text-xs leading-relaxed" style={{ color: 'var(--ink-300)' }}>
           {sectCollapseReason}
         </div>
+        {worldState.sectExiled === true && <div className="space-y-2 text-left">
+          {canRebuild ? <>
+            <label className="text-xs" style={{ color: 'var(--ink-300)' }}>选择携带道统的传人（其余弟子失散；保留十分之一资源；普通人口暂留原地安置）</label>
+            <select className="w-full rounded border border-stone-500 bg-stone-100 p-2 text-sm text-stone-900" value={selectedHeirId || candidates[0]?.id || ''} onChange={e => setSelectedHeirId(e.target.value)}>
+              {candidates.map(d => <option key={d.id} value={d.id}>{d.name} · {d.realm} · {d.status}</option>)}
+            </select>
+            <label className="text-xs" style={{ color: 'var(--ink-300)' }}>选择避难落点（仅显示未被占领且险度低于 70 的区域）</label>
+            <select className="w-full rounded border border-stone-500 bg-stone-100 p-2 text-sm text-stone-900" value={selectedRefugeId || refuge?.id || ''} onChange={e => setSelectedRefugeId(e.target.value)}>
+              {refuges.map(region => <option key={region.id} value={region.id}>{region.name} · 险度 {region.danger}</option>)}
+            </select>
+            <div className="text-[11px]" style={{ color: 'var(--ink-300)' }}>旧山门仍留在地图上。重建后可从新山门重新开辟商路。</div>
+            {result && <div role="status" className="text-xs text-emerald-700">{result}</div>}
+            <button className="btn-primary w-full text-xs" onClick={() => { const r = rebuildSect(selectedHeirId || candidates[0].id, selectedRefugeId || refuge?.id); setResult(r.reason); }}>{'携传人流亡重建'}</button>
+          </> : <div role="status" className="rounded border border-rose-700/60 bg-rose-950/30 p-3 text-xs text-rose-200">{rebuildBlockReason} 可重新开局或返回主菜单。</div>}
+        </div>}
         <div className="flex gap-2">
           <button className="btn-ink flex-1 text-xs" onClick={() => newGame(sectName || '')}>
             重新开局

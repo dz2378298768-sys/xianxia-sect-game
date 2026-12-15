@@ -217,6 +217,34 @@ export const DiscipleStatusNames: Record<DiscipleStatus, string> = {
   elder: '长老',
 };
 
+/**
+ * 社会身份（权威身份，一等字段）。
+ * 与 DiscipleStatus（待遇阶位）解耦：
+ * - identity 回答"你是谁"，决定称呼与组织关系，十档（specs/01 §4）。
+ * - status 回答"你拿多少、能进哪座堂口"，六档，保持历史判定逻辑不变。
+ * - realm 回答"你修为多高"，独立演进。
+ * 三者可独立变化，允许"炼气境外门弟子""凡人身份的账房"等非标准组合。
+ */
+export type SectIdentity =
+  | 'mortal' | 'servant' | 'outer' | 'inner' | 'core'
+  | 'elder' | 'master' | 'guest' | 'departed' | 'deceased';
+
+export const SectIdentityNames: Record<SectIdentity, string> = {
+  mortal: '凡民',
+  servant: '杂役',
+  outer: '外门弟子',
+  inner: '内门弟子',
+  core: '核心弟子',
+  elder: '长老',
+  master: '掌门',
+  guest: '客卿',
+  departed: '离宗',
+  deceased: '已故',
+};
+
+/** 终结态身份：不再参与月度结算与任命（specs/08 §3）。 */
+export const TERMINAL_IDENTITIES: readonly SectIdentity[] = ['departed', 'deceased'];
+
 export type Realm = 'mortal' | 'qi' | 'foundation' | 'golden' | 'nascent' | 'spirit';
 
 export const RealmNames: Record<Realm, string> = {
@@ -399,6 +427,12 @@ export interface Disciple {
   joinDate: { year: number; month: number };
   breakthroughAttempts: number;
   breakthroughBonus: number;
+  /**
+   * 根基伤（0~100，旧档缺省 0）：突破失败留下的暗伤。
+   * 每 20 点降低 5% 修炼速度（下限 60%），成功突破可缓和一部分。
+   * specs/05 §3「失败可能留下根基伤」的落地字段，不要删。
+   */
+  rootScar?: number;
   isBreakingThrough: boolean;
   isAttendingLecture: boolean;  // 是否在听讲
   isLecturing: boolean;  // 是否在讲经
@@ -451,6 +485,34 @@ export interface Disciple {
   disableAutoDeduce?: boolean;      // true=不自动推演（默认false即允许自动推演，但新增弟子默认关）
   // 战力经验系统：满经验100时获得5%战力加成，可通过演武场/大比/试炼/探索获取
   combatExperience?: number;        // 当前战力经验值 0-100
+
+  // ===== 身份权威层（第一步移植）=====
+  // 社会身份（一等字段）。老档缺省，由 identityAuthority 从 status 派生补全。
+  identity?: SectIdentity;
+  // 身份变更历史：任何身份变化都追加记录，不覆盖（specs/01 §1）。
+  identityHistory?: IdentityChange[];
+  // 带任期的职位记录（specs/01 §5 / specs/09）。老档缺省为空。
+  tenures?: PositionTenureRecord[];
+}
+
+/** 一次身份变更的可追溯记录。 */
+export interface IdentityChange {
+  from: SectIdentity;
+  to: SectIdentity;
+  date: { year: number; month: number };
+  reason: string;
+  /** 变更来源：auto=待遇晋升自动同步，manual=玩家/事件显式任命。老档缺省视为 manual。 */
+  source?: 'auto' | 'manual';
+}
+
+/** 主线职位任期：把裸 managingBuilding 升级为带起止与绩效的组织责任。 */
+export interface PositionTenureRecord {
+  positionType: 'sect_master' | 'elder' | 'hall_master' | 'steward' | 'lecturer' | 'guest';
+  facilityId?: string;
+  startedAt: { year: number; month: number };
+  endedAt?: { year: number; month: number };
+  authority: number;
+  performance: number;
 }
 
 export interface PromotionRules {

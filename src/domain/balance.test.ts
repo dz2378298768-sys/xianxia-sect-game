@@ -114,6 +114,36 @@ describe('computeBuildingOutput — 产能与人数', () => {
     expect(overflow.spiritStones).toBe(full.spiritStones);
   });
 
+  it('境界越高产出越高（培养弟子成为正反馈）', () => {
+    const mkAt = (realm: Realm) => [makeDisciple({
+      id: `w-${realm}`, realm,
+      hiddenTalents: { rootBone: 50, spiritRhythm: 50, daoFate: 50 },
+    })];
+    const qi = computeBuildingOutput(buildingInput({ level: 1, capacity: 10 }), mkAt('qi'));
+    const foundation = computeBuildingOutput(buildingInput({ level: 1, capacity: 10 }), mkAt('foundation'));
+    const golden = computeBuildingOutput(buildingInput({ level: 1, capacity: 10 }), mkAt('golden'));
+    expect(qi.spiritStones).toBeGreaterThan(0);
+    expect(foundation.spiritStones).toBeGreaterThan(qi.spiritStones);
+    expect(golden.spiritStones).toBeGreaterThan(foundation.spiritStones);
+  });
+
+  it('炼气境界产出与旧公式一致（开局数值不变）', () => {
+    // 炼气系数=1.0，等比天赋下产出不应因新规则漂移
+    const w = [makeDisciple({ id: 'w1', realm: 'qi', hiddenTalents: { rootBone: 50, spiritRhythm: 50, daoFate: 50 } })];
+    const out = computeBuildingOutput(buildingInput({ level: 1, capacity: 10 }), w);
+    expect(out.spiritStones).toBeGreaterThan(0);
+    expect(Number.isFinite(out.spiritStones)).toBe(true);
+  });
+
+  it('高阶堂主的管理加成随境界放大', () => {
+    const worker = makeDisciple({ id: 'w', realm: 'qi', hiddenTalents: { rootBone: 50, spiritRhythm: 50, daoFate: 50 } });
+    const elderLow = makeDisciple({ id: 'm1', status: 'elder', realm: 'qi', hiddenTalents: { rootBone: 50, spiritRhythm: 50, daoFate: 50 } });
+    const elderHigh = makeDisciple({ id: 'm2', status: 'elder', realm: 'golden', hiddenTalents: { rootBone: 50, spiritRhythm: 50, daoFate: 50 } });
+    const low = computeBuildingOutput(buildingInput({ level: 1, capacity: 10, managerId: 'm1' }), [worker, elderLow]);
+    const high = computeBuildingOutput(buildingInput({ level: 1, capacity: 10, managerId: 'm2' }), [worker, elderHigh]);
+    expect(high.breakdown.managerBonus).toBeGreaterThan(low.breakdown.managerBonus);
+  });
+
   it('扩容后能容纳更多工人，产出随之提升', () => {
     const mk = (n: number) => Array.from({ length: n }, (_, i) =>
       makeDisciple({ id: `w${i}`, hiddenTalents: { rootBone: 50, spiritRhythm: 50, daoFate: 50 } })

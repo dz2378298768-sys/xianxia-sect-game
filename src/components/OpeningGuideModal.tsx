@@ -4,21 +4,18 @@ import { Button } from '@/components/ui/Button';
 import { useUIStore } from '@/store/uiStore';
 import { useGameStore } from '@/store/gameStore';
 import { SectIcon } from '@/components/icons/SectIcons';
-import type { PanelType } from '@/store/uiStore';
+import { DISCIPLE_STIPEND_BASE } from '@/domain/balance';
 
 const STEP_COUNT = 4;
 
-/**
- * 月俸表：每名弟子每月按身份支出的灵石（已按月末 1/3 折算后的近似值）。
- * 实际结算是全宗汇总后再折算取整，因此单人数字会有零点几的误差。
- */
+/** 月俸原始基准从数值域读取，显示全宗统一按 1/3 折算前的口径。 */
 const MONTHLY_STIPEND = [
-  { name: '杂役', value: '0.7' },
-  { name: '外门', value: '1.7' },
-  { name: '内门', value: '4' },
-  { name: '核心', value: '8.3' },
-  { name: '长老', value: '16.7' },
-];
+  { name: '杂役', status: 'servant' as const },
+  { name: '外门', status: 'outer' as const },
+  { name: '内门', status: 'inner' as const },
+  { name: '核心', status: 'core' as const },
+  { name: '长老', status: 'elder' as const },
+].map(row => ({ name: row.name, value: String(DISCIPLE_STIPEND_BASE[row.status]) }));
 
 /**
  * 新手引导（分四步）
@@ -26,7 +23,7 @@ const MONTHLY_STIPEND = [
  * 然后是收支模型，最后给出可立即执行的开局三事。
  */
 export const OpeningGuideModal: React.FC = () => {
-  const { showOpeningGuide, setShowOpeningGuide, setActivePanel } = useUIStore();
+  const { showOpeningGuide, setShowOpeningGuide, requestView } = useUIStore();
   const spiritStones = useGameStore(s => s.spiritStones);
   const reputation = useGameStore(s => s.reputation);
   const discipleCount = useGameStore(s => s.disciples.length);
@@ -40,10 +37,11 @@ export const OpeningGuideModal: React.FC = () => {
     setShowOpeningGuide(false);
   };
 
-  /** 关闭引导并直达对应面板 */
-  const goPanel = (panel: PanelType) => {
+  /** 关闭引导并直达对应分区的首要操作页 */
+  const goPanel = (panel: 'people' | 'territory' | 'sect', tab?: string) => {
     close();
-    setActivePanel(panel);
+    const defaultTab = panel === 'people' ? 'disciples' : panel === 'territory' ? 'space' : 'economy';
+    requestView({ panel, tab: tab ?? defaultTab });
   };
 
   const steps: React.ReactNode[] = [
@@ -104,7 +102,7 @@ export const OpeningGuideModal: React.FC = () => {
       <div className="grid grid-cols-2 gap-2">
         <div className="guide-card">
           <div className="guide-card-title"><SectIcon name="trendUp" size={13} strokeWidth={1.9} />倍速</div>
-          <p className="guide-card-text">1x / 2x / 4x 切换，节奏稳了再加速。时间条会显示当月走到了哪一天。</p>
+          <p className="guide-card-text">一倍、二倍、四倍速度可随时切换，节奏稳了再加速。时间条会显示当月走到了哪一天。</p>
         </div>
         <div className="guide-card">
           <div className="guide-card-title"><SectIcon name="scroll" size={13} strokeWidth={1.9} />月报</div>
@@ -128,7 +126,7 @@ export const OpeningGuideModal: React.FC = () => {
     // 第 3 步：收支模型
     <div className="space-y-3">
       <p className="text-[12.5px] text-[var(--ink-200)] leading-relaxed">
-        每个弟子每月都要发月俸，这是固定支出；建筑才是收入来源。先算清这笔账，再扩张。
+        弟子月俸按身份计入全宗支出，月底将全宗基数统一按 1/3 折算后取整；下表列的是折算前基准。建筑、劳务岗位与物资生产共同影响收支，扩张前先看月报。
       </p>
 
       <div className="guide-stipend">
@@ -143,8 +141,8 @@ export const OpeningGuideModal: React.FC = () => {
 
       <div className="space-y-2">
         {[
-          { t: '堂口产出', d: '杂役堂、讲经堂等建筑每月产出灵石与材料，升级和派满人才能提升产量。' },
-          { t: '附庸与试炼', d: '在「世界」附庸弱小宗门收上贡；派弟子参加月度试炼、宗门大比也能带回大量灵石与声望。' },
+          { t: '口粮与生产建筑', d: '口粮由人口治理中的普通劳力务农；领地地图上的药园产灵草、灵材作坊产玄铁与灵纸，供炼丹、炼器和制符。' },
+          { t: '对外事务', d: '在「四方·区域」管理外部势力与正式契约；到「四方·试炼活动」派弟子参加试炼和宗门大比。' },
           { t: '坊市出货', d: '把富余的丹药、法器、符箓拿到坊市卖掉，周转现金流。' },
         ].map((row, i) => (
           <div key={row.t} className="guide-row">
@@ -170,7 +168,7 @@ export const OpeningGuideModal: React.FC = () => {
       </p>
 
       <div className="space-y-2">
-        <button className="guide-action" onClick={() => goPanel('disciples')}>
+        <button className="guide-action" onClick={() => goPanel('people')}>
           <span className="guide-action-index">1</span>
           <span className="guide-action-body">
             <b className="guide-action-title">招收第一批弟子</b>
@@ -178,19 +176,19 @@ export const OpeningGuideModal: React.FC = () => {
           </span>
           <SectIcon name="arrowRight" size={14} strokeWidth={2} />
         </button>
-        <button className="guide-action" onClick={() => goPanel('buildings')}>
+        <button className="guide-action" onClick={() => goPanel('people', 'reform')}>
           <span className="guide-action-index">2</span>
           <span className="guide-action-body">
             <b className="guide-action-title">建起能赚钱的堂口</b>
-            <span className="guide-action-desc">优先建杂役堂这类能产灵石的堂口，看清每月产出与维护费再动工</span>
+            <span className="guide-action-desc">在「人口治理」给普通劳力排务农班次保障口粮；宗门设施在领地地图建造，过月后核对月报</span>
           </span>
           <SectIcon name="arrowRight" size={14} strokeWidth={2} />
         </button>
-        <button className="guide-action" onClick={() => goPanel('affairs')}>
+        <button className="guide-action" onClick={() => goPanel('territory', 'buildings')}>
           <span className="guide-action-index">3</span>
           <span className="guide-action-body">
-            <b className="guide-action-title">把弟子派上差事</b>
-            <span className="guide-action-desc">空着的弟子不产灵石，分派到堂口后下个月就见收益</span>
+            <b className="guide-action-title">查看建筑用途并分配弟子</b>
+            <span className="guide-action-desc">建筑清单可查看各设施职责；再到「弟子分配」安排专职弟子，普通劳力班次在「人口治理」调整</span>
           </span>
           <SectIcon name="arrowRight" size={14} strokeWidth={2} />
         </button>

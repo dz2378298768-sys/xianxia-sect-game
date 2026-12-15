@@ -42,7 +42,7 @@ export const TimeControls: React.FC<TimeControlsProps> = ({ inline = false }) =>
           className={`clock-speed-btn ${speed === s ? 'clock-speed-btn-active' : ''}`}
           title={`${s} 倍速${s === 1 ? '（1 秒 1 日）' : ''}`}
         >
-          {s}x
+          {s === 1 ? '一倍' : s === 2 ? '二倍' : '四倍'}
         </button>
       ))}
     </div>

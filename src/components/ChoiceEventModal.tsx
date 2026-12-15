@@ -39,16 +39,16 @@ export const ChoiceEventModal: React.FC = () => {
       >
         <div className="text-center">
           <div className="inline-flex items-center justify-center w-10 h-10 rounded-full mb-2"
-            style={{ background: 'rgba(251,191,36,0.15)' }}>
-            <Swords size={20} className="text-[var(--gold-300)]" />
+            style={{ background: 'rgba(176,138,74,0.16)' }}>
+            <Swords size={20} style={{ color: 'var(--ui-bronze)' }} />
           </div>
-          <h3 className="font-display text-base" style={{ color: 'var(--gold-200)' }}>
+          <h3 className="font-display text-base" style={{ color: 'var(--ui-ink)' }}>
             {choiceEvent.title}
           </h3>
         </div>
 
         <div className="text-xs leading-relaxed px-2 py-3 rounded"
-          style={{ background: 'rgba(13,17,23,0.6)', border: '1px solid rgba(251,191,36,0.15)', color: 'var(--ink-200)' }}>
+          style={{ background: 'var(--ui-paper-light)', border: '1px solid var(--ui-divider)', color: 'var(--ui-ink)' }}>
           {choiceEvent.description}
         </div>
 
@@ -67,25 +67,25 @@ export const ChoiceEventModal: React.FC = () => {
                 onClick={() => handleChoice(i)}
                 className="w-full text-left p-3 rounded transition-all duration-200 hover:scale-[1.02] active:scale-[0.98]"
                 style={{
-                  background: 'rgba(13,17,23,0.5)',
-                  border: '1px solid rgba(251,191,36,0.2)',
+                  background: 'var(--ui-paper)',
+                  border: '1px solid var(--ui-divider)',
                 }}
-                onMouseEnter={e => { e.currentTarget.style.borderColor = 'rgba(251,191,36,0.5)'; e.currentTarget.style.background = 'rgba(251,191,36,0.08)'; }}
-                onMouseLeave={e => { e.currentTarget.style.borderColor = 'rgba(251,191,36,0.2)'; e.currentTarget.style.background = 'rgba(13,17,23,0.5)'; }}
+                onMouseEnter={e => { e.currentTarget.style.borderColor = 'var(--ui-cinnabar)'; e.currentTarget.style.background = 'var(--ui-paper-light)'; }}
+                onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--ui-divider)'; e.currentTarget.style.background = 'var(--ui-paper)'; }}
               >
                 <div className="flex items-start gap-2">
-                  <Icon size={14} className="text-[var(--gold-300)] mt-0.5 shrink-0" />
+                  <Icon size={14} style={{ color: 'var(--ui-bronze)' }} className="mt-0.5 shrink-0" />
                   <div className="flex-1 min-w-0">
-                    <div className="text-sm font-medium" style={{ color: 'var(--gold-200)' }}>
+                    <div className="text-sm font-medium" style={{ color: 'var(--ui-ink)' }}>
                       {choice.label}
                       {i === defaultIndex && (
                         <span className="ml-1.5 align-middle text-[9px] px-1 py-0.5 rounded"
-                          style={{ border: '1px solid rgba(212,168,87,0.45)', color: 'rgba(232,199,122,0.9)' }}>
+                          style={{ border: '1px solid var(--ui-bronze)', color: 'var(--ui-bronze)' }}>
                           默认
                         </span>
                       )}
                     </div>
-                    <div className="text-[10px] mt-0.5" style={{ color: 'var(--ink-300)' }}>
+                    <div className="text-[10px] mt-0.5" style={{ color: 'var(--ui-ink-soft)' }}>
                       {choice.description}
                     </div>
                     {effectsText.length > 0 && (
@@ -95,9 +95,9 @@ export const ChoiceEventModal: React.FC = () => {
                             key={j}
                             className="px-1.5 py-0.5 rounded text-[9px]"
                             style={{
-                              background: 'rgba(59,130,246,0.15)',
-                              border: '1px solid rgba(59,130,246,0.2)',
-                              color: 'var(--ink-200)',
+                              background: 'rgba(113,141,122,0.16)',
+                              border: '1px solid rgba(113,141,122,0.35)',
+                              color: 'var(--ui-ink)',
                             }}
                           >
                             {text}
@@ -117,7 +117,7 @@ export const ChoiceEventModal: React.FC = () => {
           type="button"
           onClick={() => handleChoice(defaultIndex)}
           className="w-full text-[10.5px] py-1.5 rounded transition-colors"
-          style={{ border: '1px dashed rgba(212,168,87,0.35)', color: 'var(--ink-300)' }}
+          style={{ border: '1px dashed var(--ui-bronze)', color: 'var(--ui-ink-soft)' }}
         >
           按默认选项处理（{defaultChoice.label}）
         </button>

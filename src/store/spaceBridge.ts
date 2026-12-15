@@ -1,0 +1,92 @@
+import type { GameDate } from '@/domain/reform/types';
+import type { PopulationGroup } from '@/domain/reform/types';
+import type { SectSpaceState } from '@/types/space';
+import type { LedgerDraft } from '@/domain/ledger';
+import {
+  createInitialSpace,
+  normalizeSpaceState,
+  placeFacility,
+  removeFacility,
+  validatePlacement,
+  blueprintById,
+  placementIssueText,
+} from '@/domain/spacePlanning';
+import { buildCapacityReport, type SectBuildingLike } from '@/domain/capacity';
+
+/**
+ * 空间经营桥接（批次 B）：把领域层的空间/容量接入 gameStore 的可持久化状态。
+ * 空间设施只提供容量与停摆解释；产出由 buildings 月度结算唯一计算，不在此重复改动资源余额。
+ */
+
+export function createEmptySectSpace(): SectSpaceState {
+  return createInitialSpace();
+}
+
+export function normalizeSectSpace(value: unknown): SectSpaceState {
+  return normalizeSpaceState(value);
+}
+
+export interface SpaceSettlementInput {
+  date: GameDate;
+  space: SectSpaceState;
+  /** 建筑事实：容量报告与产出解释都必须按建筑口径计算。 */
+  buildings?: SectBuildingLike[];
+  groups: PopulationGroup[];
+  population: number;
+  stock: Record<string, number>;
+  restrictedFacilityIds?: string[];
+}
+
+export interface SpaceSettlementResult {
+  drafts: LedgerDraft[];
+  warnings: string[];
+  /** 兼容字段：空间层不再产生资源变化，产出统一由 buildings 月结计算，恒为空。 */
+  resourceDelta: Record<string, number>;
+}
+
+/**
+ * 生成空间相关账本草稿（解释层，不产资源）：
+ * - 产出与维护费由 buildings 的月度结算唯一计算，这里不重复算一遍；
+ * - 只写停摆原因（未启用/缺地块/契约限制）与容量告警，供玩家解释。
+ */
+export function spaceToLedgerDrafts(input: SpaceSettlementInput): SpaceSettlementResult {
+  const capacity = buildCapacityReport({
+    date: input.date,
+    population: input.population,
+    // 居住只安置弟子：这里固定只按弟子人数核算，不把外围户口算进居所。
+    groups: [],
+    space: input.space,
+    buildings: input.buildings,
+    storageUsed: 0,
+  });
+
+  const drafts: LedgerDraft[] = [];
+  for (const placement of input.space.placements) {
+    if (!placement.operational) {
+      const name = blueprintById(placement.blueprintId)?.name ?? placement.facilityId;
+      drafts.push({ category: 'facility', subjectId: placement.facilityId, amount: 0, reason: `${name} 未启用，本月不产出`, source: 'rule' });
+    }
+  }
+  for (const warning of capacity.warnings) {
+    drafts.push({ category: 'event', amount: 0, reason: warning, source: 'rule' });
+  }
+  return { drafts, warnings: capacity.warnings, resourceDelta: {} };
+}
+
+/** 玩家放置封装：校验冲突后写入，返回可读结果，不抛异常到 UI。 */
+export function tryPlaceFacility(
+  space: SectSpaceState,
+  input: { facilityId: string; blueprintId: string; plotIds: string[]; date: GameDate; level?: number },
+): { ok: boolean; reason: string; space: SectSpaceState } {
+  const issues = validatePlacement(space, input.blueprintId, input.plotIds, input.facilityId);
+  if (issues.length) return { ok: false, reason: `无法建造：${placementIssueText(issues)}`, space };
+  try {
+    return { ok: true, reason: '建造完成', space: placeFacility(space, input) };
+  } catch (e) {
+    return { ok: false, reason: e instanceof Error ? e.message : '建造失败', space };
+  }
+}
+
+export function tryRemoveFacility(space: SectSpaceState, facilityId: string): SectSpaceState {
+  return removeFacility(space, facilityId);
+}

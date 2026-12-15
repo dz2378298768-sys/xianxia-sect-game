@@ -1,3 +1,5 @@
+import { generateOtherSect } from '@/utils/worldGenerator';
+import { useReformStore } from './reformStore';
 import { expect, it, vi } from 'vitest';
 import { getTraditionRequirement, restoreAscension } from '@/domain/sectContinuity';
 import { createInitialDisciple } from '@/utils/gameLogic';
@@ -10,7 +12,7 @@ it('飞升后遗泽只发一次，其他弟子继续经历 36 个月', () => {
   const disciple = createInitialDisciple('elder', 'spirit');
   disciple.hiddenTalents.rootBone = 1000000;
   const tower = { ...before.buildings[0], type: 'skyscraper_tower' as const, status: 'active' as const };
-  store.setState({ buildings: [...before.buildings, { ...tower, id: 'test-tower' }], disciples: [...before.disciples, disciple], spiritStones: 100000 });
+  store.setState({ buildings: [...before.buildings, { ...tower, id: 'test-tower' }], disciples: [...before.disciples, disciple], spiritStones: 100000, settlementGuard: {} });
   const roll = vi.spyOn(Math, 'random').mockReturnValue(0.01);
   try {
     expect(store.getState().challengeSkyscraperTower(disciple.id).ascended).toBe(true);
@@ -81,6 +83,36 @@ it('旧胜利档和已点继续的旧档都恢复飞升记录，重复读取只�
   }
 });
 
+it('满修为弟子暂缓时跳过月结突破，准许后恢复尝试', () => {
+  const game = useGameStore;
+  game.getState().newGame('冲关宗');
+  const disciple = createInitialDisciple('inner', 'qi');
+  game.setState({ disciples: [{ ...disciple, realmProgress: 100000 }], settlementGuard: {} });
+  game.getState().setBreakthroughHold(disciple.id, true);
+  game.getState().nextMonth();
+  expect(game.getState().getDiscipleById(disciple.id)).toMatchObject({ realmStage: 'early', breakthroughAttempts: 0 });
+  game.getState().setBreakthroughHold(disciple.id, false);
+  game.getState().nextMonth();
+  const updated = game.getState().getDiscipleById(disciple.id)!;
+  expect(updated.realmStage !== 'early' || updated.breakthroughAttempts > 0).toBe(true);
+});
+
+it.each([
+  ['丹道闻名', 'herbInventory'],
+  ['炼器世家', 'ironInventory'],
+  ['阵法传承', 'paperInventory'],
+] as const)('%s 旧宗门物资契约入口已停用且不改动资源', (specialty, field) => {
+  const game = useGameStore;
+  game.getState().newGame('商约宗');
+  const partner = { ...generateOtherSect('founding'), specialty, distance: 2000, favorability: 60, relation: 'friendly' as const, diplomaticStatus: 'ally' as const, lastInteractionYear: 0 };
+  game.setState({ otherSects: [partner], spiritStones: 100 });
+  const stock = game.getState()[field];
+  expect(game.getState().signSupplyContract(partner.id)).toContain('已停用');
+  expect(game.getState()[field]).toBe(stock);
+  expect(game.getState().spiritStones).toBe(100);
+  expect(game.getState().taskCounters[`allyTrade_${partner.id}`]).toBeUndefined();
+});
+
 it('同月反复访求不会换人或重复收费', () => {
   const store = useGameStore;
   store.getState().newGame('招募测试');
@@ -104,7 +136,7 @@ it('指定亲传学成同一本书时写入履历，并在师父生前满足传�
   student.master = teacher.name;
   student.learningBook = { ...book, progress: 0, isLearned: false };
   teacher.age = student.age = 25;
-  store.setState({ disciples: [teacher, student], libraryBooks: [], taskCounters: {} });
+  store.setState({ disciples: [teacher, student], libraryBooks: [], taskCounters: {}, settlementGuard: {} });
   store.getState().nextMonth();
   expect(store.getState().taskCounters.livingHeritage ?? 0).toBe(0);
   store.getState().nextMonth();
@@ -121,4 +153,113 @@ it('万古长青以已发生的师徒交接为据', () => {
   expect(getTraditionRequirement('eternal', state)?.current).toBe(0);
   expect(getTraditionRequirement('eternal', { ...state, fallenDisciples: [{ enshrined: true, heirName: '明心' }] })?.current).toBe(1);
   expect(getTraditionRequirement('eternal', { ...state, unlockedTalents: ['a', 'b', 'c', 'd'] })?.current).toBe(0);
+});
+
+it('山门失守后可携一名传人重建，旧地/产业丢失且库存仅保留十分之一', () => {
+  const game = useGameStore;
+  game.getState().newGame('流亡宗');
+  const original = game.getState();
+  useReformStore.getState().hydrateFromGame(original);
+  const heir = original.disciples[0];
+  game.setState({ sectCollapsed: true, sectCollapseReason: '山门失守', spiritStones: 1001, herbInventory: 99, ironInventory: 50, paperInventory: 20, worldState: { ...original.worldState, sectExiled: true, regions: original.worldState.regions.map(r => r.id === 'home' ? { ...r, controlledBy: 'martial' } : r) } });
+  const result = game.getState().rebuildSect(heir.id, 'vein');
+  expect(result.ok).toBe(true);
+  const rebuilt = game.getState();
+  expect(rebuilt).toMatchObject({ sectCollapsed: false, sectName: '流亡宗·流亡', sectLevel: 'founding', spiritStones: 100, herbInventory: 9, ironInventory: 5, paperInventory: 2, buildings: [], productionOrders: [] });
+  expect(rebuilt.disciples.map(d => d.id)).toEqual([heir.id]);
+  expect(rebuilt.worldState.sectExiled).toBe(false);
+  expect(rebuilt.worldState.sectRegionId).toBe('vein');
+  expect(rebuilt.worldState.regions.find(r => r.id === 'home')?.controlledBy).toBe('martial');
+  expect(rebuilt.worldState.tradeRoutes).toHaveLength(0);
+  const organization = useReformStore.getState().organization;
+  expect(organization.leadership.currentMasterCharacterId).toBe(heir.id);
+  expect(organization.characters[heir.id]?.status).toBe('active');
+  expect(organization.characters[heir.id]?.history.some(event => event.type === 'sect_founding')).toBe(true);
+  expect(organization.characters[heir.id]?.mentorId).toBeUndefined();
+  expect(Object.values(organization.characters).filter(character => character.id !== heir.id)).toHaveLength(original.disciples.length - 1);
+  expect(Object.values(organization.characters).some(character => character.id !== heir.id && character.status === 'departed')).toBe(true);
+  expect(useReformStore.getState().hydrated).toBe(true);
+  expect(rebuilt.sectHistory[0].description).toContain('青冥灵脉谷');
+  expect(rebuilt.sectHistory[0].title).toBe('流亡传人重立山门');
+  expect(useReformStore.getState().population.reduce((n, group) => n + Object.values(group.ageBands).reduce((a, b) => a + b, 0), 0)).toBe(90);
+  expect(rebuilt.disciples).toHaveLength(1);
+});
+
+it('无道统传人时不得通过重建动作复活', () => {
+  const game = useGameStore;
+  game.getState().newGame('断绝宗');
+  game.setState({ sectCollapsed: true, worldState: { ...game.getState().worldState, sectExiled: true }, disciples: [] });
+  expect(game.getState().rebuildSect('missing').ok).toBe(false);
+  expect(game.getState().sectCollapsed).toBe(true);
+});
+
+it('两处招募入口共享同一人，重复确认和退回均不重复结算', () => {
+  const game = useGameStore;
+  game.getState().newGame('山门测试');
+  game.setState({ spiritStones: 100000, disciples: [], buildings: game.getState().buildings.map(b => ({ ...b, residents: [], assignedDisciples: [] })) });
+  const [first, second] = game.getState().recruitDisciple().candidates;
+  const population = () => useReformStore.getState().population.reduce((n, group) => n + Object.values(group.ageBands).reduce((a, b) => a + b, 0), 0);
+  const before = population();
+  expect(game.getState().nameReformCandidate(first.id, '沈砚')).toMatchObject({ ok: true });
+  const paid = game.getState().spiritStones;
+  expect(game.getState().recruitConfirmDisciple(first).ok).toBe(false);
+  expect(game.getState().spiritStones).toBe(paid);
+  expect(population()).toBe(before - 1);
+  const disciple = game.getState().disciples[0];
+  expect(disciple.age).toBe(first.age);
+  expect(disciple.hiddenTalents).toEqual(first.hiddenTalents);
+  expect(useReformStore.getState().organization.characters[disciple.id]).toMatchObject({ name: '沈砚', age: first.age, attributes: { cultivation: first.hiddenTalents.rootBone, physique: first.hiddenTalents.constitution } });
+  game.getState().clearRecruitCandidates();
+  expect(useReformStore.getState().roster.candidates[second.id].status).toBe('returned');
+  expect(population()).toBe(before - 1);
+  useReformStore.getState().inspectCandidates({ year: 1, month: 12 });
+  const annual = Object.values(useReformStore.getState().roster.candidates).find(c => c.id.startsWith('candidate:'))!;
+  expect(game.getState().nameReformCandidate(annual.id, '青竹').ok).toBe(true);
+  expect(game.getState().nameReformCandidate(annual.id, '青竹').ok).toBe(false);
+  expect(game.getState().disciples.filter(d => d.name === '青竹')).toHaveLength(1);
+  const named = game.getState().disciples.find(d => d.name === '青竹')!;
+  expect(useReformStore.getState().organization.characters[named.id]).toMatchObject({ age: named.age, attributes: { cultivation: named.hiddenTalents.rootBone, physique: named.hiddenTalents.constitution } });
+  expect(population()).toBe(before - 2);
+});
+
+it('损坏槽位不会部分覆盖当前宗门或人物', () => {
+  const data = new Map<string, string>();
+  const storage = { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => data.set(key, value) };
+  vi.stubGlobal('window', { localStorage: storage });
+  vi.stubGlobal('localStorage', storage);
+  try {
+    const game = useGameStore.getState();
+    game.newGame('存档宗');
+    game.saveToSlot(0);
+    const original = data.get('sect-save-slots')!;
+    game.newGame('当前宗');
+    const before = useReformStore.getState().exportSnapshot();
+    for (const patch of [{ reformSnapshot: {} }, { recruitCandidates: null }, { disciples: null }]) {
+      const slots = JSON.parse(original);
+      Object.assign(slots[0].snapshot, patch);
+      data.set('sect-save-slots', JSON.stringify(slots));
+      expect(game.loadFromSlot(0)).toBe(false);
+      expect(useGameStore.getState().sectName).toBe('当前宗');
+      expect(useReformStore.getState().exportSnapshot()).toEqual(before);
+    }
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('自动档必须同时匹配内外版本，缺失版本也提示重开', async () => {
+  const data = new Map<string, string>();
+  vi.stubGlobal('localStorage', { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => data.set(k, v) });
+  try {
+    vi.resetModules();
+    const { useGameStore: game } = await import('./gameStore');
+    game.getState().newGame('版本宗');
+    const current = JSON.parse(data.get('sect-game-save')!);
+    for (const envelope of [{ ...current, version: 22 }, { state: current.state }, { ...current, state: { ...current.state, saveFormatVersion: 0 } }, { ...current, state: { ...current.state, settlementGuard: { lastSettlementId: 42 } } }]) {
+      data.set('sect-game-save', JSON.stringify(envelope));
+      await game.persist.rehydrate();
+      expect(game.getState()).toMatchObject({ showMainMenu: true, unsupportedSaveNotice: true });
+    }
+    data.set('sect-game-save', JSON.stringify(current));
+    await game.persist.rehydrate();
+    expect(game.getState()).toMatchObject({ sectName: '版本宗', unsupportedSaveNotice: false });
+  } finally { vi.unstubAllGlobals(); }
 });

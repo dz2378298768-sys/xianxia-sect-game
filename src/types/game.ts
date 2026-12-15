@@ -136,6 +136,21 @@ export interface MonthlyReport {
   departures: { name: string; status: string; reason: 'death' | 'defect' | 'resign'; detail: string }[];
   events: string[];
   reputationChange: number;
+  /**
+   * 供养摘要（specs/07 §3 / specs/11 §3）：让月报能解释粮食压力。
+   * 可选，旧存档月报无此字段时弹窗自动隐藏该区块，不会崩。
+   */
+  food?: {
+    population: number;
+    produced: number;
+    consumed: number;
+    demand: number;
+    shortage: number;
+    monthsOfFood: number | null;
+    warning: string | null;
+  };
+  /** 掌门治理偏差（specs/03 §5）：本月是否偏离宗门意志 */
+  governanceDeviation?: string | null;
 }
 
 export type ReportKind = 'monthly' | 'quarterly' | 'annual';

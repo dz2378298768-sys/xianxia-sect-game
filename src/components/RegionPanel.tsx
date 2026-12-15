@@ -1,0 +1,369 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { useGameStore } from '@/store/gameStore';
+import { playClick } from '@/utils/sound';
+import { connected, resourceYield } from '@/domain/regionGraph';
+import { proposalCatalog, expiringSoon } from '@/domain/treatySystem';
+import { intelText } from '@/domain/intelligence';
+import { RESOURCE_LABELS as RESOURCE_LABEL } from '@/domain/monthlySettlement';
+import { regionTagsText } from '@/domain/regionTags';
+import { FACILITY_BLUEPRINTS } from '@/domain/spacePlanning';
+import { EXPLORATION_REGIONS } from '@/data/exploration';
+import { SectAlignmentNames, SectRelationNames, SectLevelNames, DiplomaticStatusNames } from '@/types/game';
+import type { ExternalPower, RegionNode, WorldState } from '@/types/region';
+
+/**
+ * 批次 D 区域与势力面板：区域图 / 势力 / 契约 / 情报四段视图。
+ * 情报层级决定披露程度——未知信息不直接显示真实数值。
+ * 与 WorldPanel 的试炼/探索职责分离；外部势力与契约仅由本面板管理。
+ */
+type View = 'regions' | 'routes' | 'powers' | 'treaties' | 'intel';
+
+const ARCHETYPE_LABEL: Record<ExternalPower['archetype'], string> = {
+  merchant: '商贾', martial: '武修', arcane: '情报',
+};
+const CAP_LABEL: Record<string, string> = {
+  trade: '通商', force: '武力', espionage: '刺探', refuge: '庇护', tribute: '纳贡', recruit: '招募',
+};
+const stateLabel: Record<string, string> = {
+  unknown: '未知', rumor: '传闻', observed: '目击', verified: '已核实',
+};
+
+const WORLD_LORE: Record<string, { epithet: string; tale: string; sectRegion?: string; glyph: string }> = {
+  home: { epithet: '云岫山门 · 道统根基', tale: '九州灵潮汇入山门脚下。钟楼、议事殿与弟子居所构成宗门日常，香火与人心都从这里延续。', sectRegion: 'valley', glyph: '门' },
+  vein: { epithet: '青冥灵脉谷 · 地脉咽喉', tale: '灵泉沿青石峡谷奔流，矿脉与药田受灵潮滋养。北岭灵脉的经营状况，决定宗门能否把这条灵脉化为稳定产出。', sectRegion: 'north_ridge', glyph: '脉' },
+  forest: { epithet: '万木妖林 · 百兽栖地', tale: '古木遮天，灵草藏于瘴雾之间。万宝灵商会在林缘收购药材，赤阳剑盟则不断向林中推进。', glyph: '林' },
+  ruins: { epithet: '沉戟古原 · 破阵遗址', tale: '上古大战撕裂了山河，残存阵眼仍会在夜间发出剑鸣。危险最高，传闻也最接近失落的修行传承。', glyph: '墟' },
+  outer: { epithet: '云岫山麓 · 入世门户', tale: '山门之外的村镇与驿道维系着凡俗香火。宗门在此安置的巡守、药圃与驿亭，构成修士踏入九州前的第一道经营线。', sectRegion: 'valley', glyph: '麓' },
+  secret: { epithet: '天外秘境 · 灵潮裂隙', tale: '传说此境随灵潮显隐，入口并不常驻于山河之间。探索所得与宗门积累的情报、弟子修为和远征准备相互牵连。', glyph: '秘' },
+};
+const WORLD_POSITION: Record<string, { x: number; y: number }> = {
+  home: { x: 22, y: 58 }, outer: { x: 31, y: 71 }, vein: { x: 46, y: 34 }, forest: { x: 68, y: 62 }, ruins: { x: 83, y: 28 }, secret: { x: 90, y: 52 },
+};
+
+const RegionsView: React.FC<{ world: WorldState }> = ({ world }) => {
+  const unlockedExplorationRegions = useGameStore(s => s.unlockedExplorationRegions);
+  const otherSects = useGameStore(s => s.otherSects);
+  const [selectedId, setSelectedId] = useState(world.sectRegionId ?? 'home');
+  const [sectId, setSectId] = useState<string | null>(null);
+  const sect = otherSects.find(item => item.id === sectId);
+  const mapRegions = useMemo(() => {
+    const existingIds = new Set(world.regions.map(region => region.id));
+    const explorationNodes: RegionNode[] = EXPLORATION_REGIONS
+      .filter(region => !existingIds.has(region.id))
+      .map(region => ({
+        id: region.id,
+        name: region.name,
+        tags: ['exploration'],
+        resourceProfile: {},
+        danger: Math.round(region.riskRate * 100),
+        connectedRegionIds: [],
+      }));
+    return [...world.regions, ...explorationNodes];
+  }, [world.regions]);
+  useEffect(() => {
+    if (!mapRegions.some(region => region.id === selectedId)) setSelectedId(world.sectRegionId ?? mapRegions[0]?.id ?? 'home');
+  }, [mapRegions, world.sectRegionId, selectedId]);
+  const space = useGameStore(s => s.sectSpace);
+  const buildings = useGameStore(s => s.buildings);
+  const selected = mapRegions.find(region => region.id === selectedId) ?? mapRegions[0];
+  const lore = selected ? WORLD_LORE[selected.id] : undefined;
+  const exploration = selected ? EXPLORATION_REGIONS.find(region => region.id === selected.id) : undefined;
+  const explorationUnlocked = !!exploration && (unlockedExplorationRegions.includes(exploration.id) || exploration.initiallyUnlocked);
+  const linked = selected ? mapRegions.filter(region => selected.connectedRegionIds.includes(region.id)) : [];
+  const linkedSpaces = lore?.sectRegion ? space.regions.filter(region => region.id === lore.sectRegion) : [];
+  const placed = useMemo(() => linkedSpaces.flatMap(region => space.placements.filter(p => p.plotIds.some(id => space.plots.find(plot => plot.id === id)?.regionId === region.id))), [space.placements, space.plots, lore?.sectRegion]);
+  const powers = selected ? world.powers.filter(power => power.regionIds.includes(selected.id)) : [];
+  const tradeRoutes = selected ? world.tradeRoutes.filter(route => route.fromRegionId === selected.id || route.toRegionId === selected.id) : [];
+  if (!selected) return <div className="world-atlas-empty">山海图尚无可标注的区域。</div>;
+
+  return <div className="world-atlas-wrap">
+    <header className="world-atlas-heading">
+      <div><span className="world-atlas-overline">九州灵脉图 · 山河志</span><h2>云外九州</h2></div>
+      <p>灵脉连通之处，便是宗门伸向天下的道路。</p>
+    </header>
+    <section className="world-atlas" aria-label="可交互的九州世界地图">
+      <div className="world-atlas-paper" aria-hidden="true" />
+      <svg className="world-atlas-routes" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        {mapRegions.filter(region => world.regions.some(worldRegion => worldRegion.id === region.id)).flatMap(region => region.connectedRegionIds.filter(id => region.id < id).map(id => {
+          const from = WORLD_POSITION[region.id] ?? { x: 50, y: 50 };
+          const to = WORLD_POSITION[id] ?? { x: 50, y: 50 };
+          const route = world.tradeRoutes.find(item => (item.fromRegionId === region.id && item.toRegionId === id) || (item.fromRegionId === id && item.toRegionId === region.id));
+          return <line key={`${region.id}-${id}`} x1={from.x} y1={from.y} x2={to.x} y2={to.y} className={route ? `world-route-line ${route.status === 'active' ? 'is-trading' : 'is-disrupted'}` : 'world-route-line'} />;
+        }))}
+        {EXPLORATION_REGIONS.filter(region => mapRegions.some(mapRegion => mapRegion.id === region.id)).map(region => {
+          const target = WORLD_POSITION[region.id];
+          const home = WORLD_POSITION[world.sectRegionId ?? 'home'];
+          return target && home ? <line key={`expedition-${region.id}`} x1={home.x} y1={home.y} x2={target.x} y2={target.y} className="world-expedition-line" /> : null;
+        })}
+      </svg>
+      <span className="world-atlas-sea-label">东溟</span><span className="world-atlas-sea-label world-atlas-sea-west">西荒海</span>
+      {mapRegions.map(region => {
+        const pos = WORLD_POSITION[region.id] ?? { x: 50, y: 50 };
+        const home = region.id === (world.sectRegionId ?? 'home') && !world.sectExiled;
+        const controller = region.controlledBy ? world.powers.find(power => power.id === region.controlledBy) : undefined;
+        const explore = EXPLORATION_REGIONS.find(item => item.id === region.id);
+        const isUnlocked = !!explore && (unlockedExplorationRegions.includes(explore.id) || explore.initiallyUnlocked);
+        return <button key={region.id} type="button" className={`world-map-node ${explore ? 'is-exploration' : ''} ${!sect && selectedId === region.id ? 'is-selected' : ''} ${home ? 'is-home' : ''} ${region.danger >= 60 ? 'is-dangerous' : ''}`} style={{ left: `${pos.x}%`, top: `${pos.y}%` }} onClick={() => { setSectId(null); setSelectedId(region.id); }} aria-pressed={!sect && selectedId === region.id} aria-label={`${region.name}${explore ? isUnlocked ? '，已解锁探索' : '，尚未解锁探索' : `，危险度${region.danger}`}${home ? '，本宗山门' : ''}`}>
+          <span className="world-node-seal">{WORLD_LORE[region.id]?.glyph ?? '域'}</span><b>{region.name}</b>
+          <small>{explore ? isUnlocked ? '可派遣探索' : '探索未解锁' : controller ? `${controller.name}势力范围` : home ? '本宗山门' : `险度 ${region.danger}`}</small>
+          {world.tradeRoutes.some(route => (route.fromRegionId === region.id || route.toRegionId === region.id) && route.status === 'active') && <i className="world-node-trade" title="有运行中的商路">商</i>}
+        </button>;
+      })}
+      {otherSects.map((sect, index) => {
+        const angle = (index / Math.max(otherSects.length, 1)) * Math.PI * 2 - Math.PI / 2;
+        const x = 50 + Math.cos(angle) * 28;
+        const y = 50 + Math.sin(angle) * 27;
+        return <button key={sect.id} type="button" className={`world-sect-marker alignment-${sect.alignment} relation-${sect.relation}`}
+          style={{ left: `${x}%`, top: `${y}%` }} aria-pressed={sect.id === sectId}
+          title={`${sect.name} · ${sect.specialty} · ${sect.distance.toLocaleString()}里 · ${SectRelationNames[sect.relation]}`}
+          onClick={() => { playClick(); setSectId(sect.id); }}><i aria-hidden="true">宗</i><span>{sect.name}</span></button>;
+      })}
+      <div className="world-atlas-compass" aria-hidden="true"><span>北</span><b>✦</b></div>
+      <div className="world-atlas-caption">山川有灵 · 九州有界 · 道途由人而开</div>
+    </section>
+    <div className="world-sect-index" aria-label="各宗名录">
+      <span>各宗方位仅作示意</span>
+      {otherSects.map(item => <button key={item.id} type="button" aria-pressed={item.id === sectId}
+        onClick={() => { playClick(); setSectId(item.id); }}>{item.name}</button>)}
+    </div>
+    {sect ? <section className="world-region-dossier" aria-live="polite">
+      <div className="world-dossier-title"><span className="world-dossier-glyph">宗</span>
+        <div><small>{SectAlignmentNames[sect.alignment]} · {SectLevelNames[sect.level]} · {sect.specialty}</small><h3>{sect.name}</h3></div>
+        <strong>{SectRelationNames[sect.relation]} · 好感 {sect.favorability}</strong>
+      </div>
+      <p className="world-dossier-tale">{sect.description}</p>
+      <div className="world-dossier-facts">
+        <div><small>宗门实力</small><b>弟子 {sect.discipleCount} 人 · 战力 {sect.combatPower.toLocaleString()}</b></div>
+        <div><small>距本宗</small><b>{sect.distance.toLocaleString()} 里</b></div>
+        <div><small>与本宗往来</small><b>{DiplomaticStatusNames[sect.diplomaticStatus]} · {sect.tradeActive ? `通商中，已投入 ${sect.tradeInvestment} 灵石` : '未通商'}</b></div>
+      </div>
+      <button type="button" className="world-back-region" onClick={() => setSectId(null)}>返回{selected.name}</button>
+    </section> : <section className="world-region-dossier" aria-live="polite">
+      <div className="world-dossier-title"><span className="world-dossier-glyph">{lore?.glyph ?? '域'}</span><div><small>{lore?.epithet ?? '山河节点'}</small><h3>{selected.name}</h3></div><strong className={selected.danger >= 60 ? 'danger-high' : selected.danger >= 30 ? 'danger-mid' : 'danger-low'}>险度 {selected.danger}</strong></div>
+      <p className="world-dossier-tale">{lore?.tale ?? `此地标签为${regionTagsText(selected.tags)}，风物仍待宗门查访。`}</p>
+      <div className="world-dossier-facts">
+        <div><small>{exploration ? '探索要求' : '灵脉所出'}</small><b>{exploration ? `建议战力 ${exploration.minPower} · ${exploration.baseDurationMonths} 月 · ${explorationUnlocked ? '已解锁' : exploration.unlockHint}` : Object.entries(selected.resourceProfile).map(([key]) => `${RESOURCE_LABEL[key] ?? '灵物'} ×${resourceYield(world, selected.id, key)}`).join('　') || '暂无记载'}</b></div>
+        <div><small>{exploration ? '探索风险' : '相连山河'}</small><b>{exploration ? `风险 ${(exploration.riskRate * 100).toFixed(0)}% · 遭遇率 ${(exploration.encounterChance * 100).toFixed(0)}%` : linked.map(region => region.name).join(' · ') || '孤悬一隅'}</b></div>
+        <div><small>此地势力</small><b>{powers.map(power => `${power.name}（${power.relation >= 10 ? '缓和' : power.relation <= -30 ? '敌对' : '戒备'}）`).join(' · ') || '尚无势力驻足'}</b></div>
+      </div>
+      {exploration && <div className="world-exploration-link"><b>{explorationUnlocked ? '探索已开放' : '探索尚未开放'}</b><span>{exploration.description}</span><span>派遣与弟子选择请前往「历练·探索」面板，解锁进度和实际探索结果由现有探索系统管理。</span></div>}
+      {selected.controlledBy && <div className="world-dossier-warning">此地由{world.powers.find(power => power.id === selected.controlledBy)?.name ?? selected.controlledBy}控制，资源收益已受影响。</div>}
+      {lore?.sectRegion && <div className="world-sect-link"><b>宗门根基相连</b><span>{linkedSpaces[0]?.name ?? '宗门领地'} · 已建 {placed.length} 座设施 · {placed.map(item => FACILITY_BLUEPRINTS.find(blueprint => blueprint.id === item.blueprintId)?.name ?? item.blueprintId).slice(0, 3).join('、') || '尚无落位设施'}</span><span>宗门建筑总数 {buildings.length} · 区域经营数据来自实际宗门沙盘</span></div>}
+      {tradeRoutes.length > 0 && <div className="world-dossier-warning">商路 {tradeRoutes.length} 条 · {tradeRoutes.map(route => route.status === 'active' ? '运行中' : '已中断').join('、')}</div>}
+    </section>}
+    <footer className="world-atlas-legend"><span><i className="legend-home" />宗门山门</span><span><i className="legend-safe" />安定区域</span><span><i className="legend-danger" />危险区域</span><span><i className="legend-route" />灵脉通路</span><span><i className="legend-trade" />商路</span><span><i className="legend-expedition" />远征指引（非商路）</span></footer>
+  </div>;
+};
+
+const RouteView: React.FC<{ world: WorldState }> = ({ world }) => {
+  const state = useGameStore();
+  const [from, setFrom] = useState(world.sectRegionId ?? 'home');
+  const [to, setTo] = useState(() => world.regions.find(region => region.id === (world.sectRegionId ?? 'home'))?.connectedRegionIds[0] ?? 'vein');
+  const [resourceId, setResourceId] = useState<'spiritStones' | 'herbs' | 'iron' | 'paper'>('herbs');
+  const [monthlyAmount, setMonthlyAmount] = useState(3);
+  const [partnerPowerId, setPartnerPowerId] = useState('');
+  const [feedback, setFeedback] = useState('');
+  const canTravel = from !== to && connected(world, from, to);
+  const routeName = (id: string) => world.regions.find(region => region.id === id)?.name ?? '未知区域';
+  const resourceName = RESOURCE_LABEL[resourceId] ?? resourceId;
+
+  return (
+    <div className="p-3 space-y-3">
+      <section className="rounded border border-stone-500 bg-amber-50/5 p-3 space-y-2">
+        <div className="text-sm text-amber-200">开辟商路</div>
+        <div className="text-[11px] text-stone-400">沿已连通的区域节点运送资源；危险、被占领或关系恶化会令商路中断。最多每条路线 50 单位/月。</div>
+        <div className="flex flex-wrap gap-2 items-center text-xs">
+          <select value={from} onChange={event => setFrom(event.target.value)} aria-label="起点区域" className="rounded border border-stone-500 bg-stone-900 px-2 py-1 text-stone-200">
+            {world.regions.map(region => <option key={region.id} value={region.id}>{region.name}</option>)}
+          </select>
+          <span className="text-amber-300">→</span>
+          <select value={to} onChange={event => setTo(event.target.value)} aria-label="终点区域" className="rounded border border-stone-500 bg-stone-900 px-2 py-1 text-stone-200">
+            {world.regions.map(region => <option key={region.id} value={region.id}>{region.name}</option>)}
+          </select>
+          <select value={resourceId} onChange={event => setResourceId(event.target.value as typeof resourceId)} aria-label="运送资源" className="rounded border border-stone-500 bg-stone-900 px-2 py-1 text-stone-200">
+            <option value="spiritStones">灵石</option><option value="herbs">灵草</option><option value="iron">灵铁</option><option value="paper">符纸</option>
+          </select>
+          <label className="text-stone-300">月运量 <input type="number" min={1} max={50} value={monthlyAmount} onChange={event => setMonthlyAmount(Number(event.target.value))} className="w-14 rounded border border-stone-500 bg-stone-900 px-1 py-1 text-stone-100" /></label>
+          <select value={partnerPowerId} onChange={event => setPartnerPowerId(event.target.value)} aria-label="贸易伙伴" className="rounded border border-stone-500 bg-stone-900 px-2 py-1 text-stone-200">
+            <option value="">宗门自营</option>{world.powers.filter(power => power.capabilities.includes('trade')).map(power => <option key={power.id} value={power.id}>{power.name}</option>)}
+          </select>
+          <button disabled={!canTravel} className="rounded border border-amber-400/60 px-3 py-1 text-amber-200 disabled:opacity-40 hover:bg-amber-500/20 active:scale-95 transition" onClick={() => {
+            playClick(); const result = state.establishTradeRoute({ fromRegionId: from, toRegionId: to, resourceId, monthlyAmount, partnerPowerId: partnerPowerId || undefined }); setFeedback(result.reason);
+          }}>开通商路</button>
+        </div>
+        {!canTravel && <div className="text-[11px] text-rose-300">起终点相同或未连通，无法开路。</div>}
+        {feedback && <div role="status" className="text-xs text-emerald-300">{feedback}</div>}
+      </section>
+      <div className="text-xs text-stone-300">现有商路 · 每月结算后写入资源库存与账本</div>
+      {world.tradeRoutes.length === 0 && <div className="text-xs text-stone-500">尚无商路。先选两处相连节点，开通第一条运送线。</div>}
+      {world.tradeRoutes.map(route => {
+        const partner = world.powers.find(power => power.id === route.partnerPowerId);
+        const disrupted = route.status === 'disrupted';
+        return <div key={route.id} className="flex flex-wrap items-center gap-2 rounded border border-stone-600 bg-stone-800/60 p-2">
+          <span className="text-sm text-amber-200">{routeName(route.fromRegionId)} → {routeName(route.toRegionId)}</span>
+          <span className="text-xs text-stone-300">{RESOURCE_LABEL[route.resourceId] ?? route.resourceId} ×{route.monthlyAmount}/月</span>
+          <span className="text-[11px] text-stone-400">{partner ? `与${partner.name}通商` : '宗门自营'}</span>
+          <span className={`text-[11px] ${disrupted ? 'text-rose-300' : 'text-emerald-300'}`}>{disrupted ? `中断：${route.disruptedReason ?? '待修复'}` : '运行中'}</span>
+          <button className="ml-auto rounded border border-stone-500 px-2 py-1 text-[11px] text-stone-300 hover:bg-white/10" onClick={() => { playClick(); setFeedback(state.cancelTradeRoute(route.id).reason); }}>撤销</button>
+        </div>;
+      })}
+    </div>
+  );
+};
+
+const PowersView: React.FC<{ world: WorldState }> = ({ world }) => (
+  <div className="p-3 space-y-2">
+    <div className="text-xs text-stone-300">外部势力 · 利益与能力决定其行动（态度以决策口径显示，真实数值需核实）</div>
+    {world.powers.map(power => {
+      const knownIntel = world.intel.find(i => i.subjectId === power.id);
+      const attitude = power.relation >= 40 ? '友善' : power.relation >= 10 ? '缓和' : power.relation >= -20 ? '戒备' : '敌意';
+      return (
+        <div key={power.id} className="rounded border border-stone-600 bg-stone-800/60 p-2.5 space-y-1">
+          <div className="flex justify-between items-center">
+            <span className="text-sm text-amber-200">{power.name}</span>
+            <span className={`text-[10px] ${power.relation >= 10 ? 'text-emerald-400' : power.relation <= -30 ? 'text-red-400' : 'text-stone-400'}`}>
+              {ARCHETYPE_LABEL[power.archetype]} · 态度：{attitude}
+            </span>
+          </div>
+          <div className="text-[11px] text-stone-400">利益：{regionTagsText(power.interests)}</div>
+          <div className="text-[11px] text-stone-400">能力：{power.capabilities.map(c => CAP_LABEL[c] ?? c).join('、')}</div>
+          <div className="text-[10px] text-stone-500">活动区域：{power.regionIds.map(id => world.regions.find(r => r.id === id)?.name ?? '未知区域').join('、')}</div>
+          {knownIntel
+            ? <div className="text-[10px] text-sky-400/80">情报：{intelText(knownIntel)}</div>
+            : <div className="text-[10px] text-stone-600">尚无该势力情报</div>}
+          {power.lastActionBasis && <div className="text-[10px] text-stone-500">依据：{power.lastActionBasis}</div>}
+        </div>
+      );
+    })}
+  </div>
+);
+
+const TreatiesView: React.FC<{ world: WorldState }> = ({ world }) => {
+  const year = useGameStore(s => s.year);
+  const month = useGameStore(s => s.month);
+  const signTreaty = useGameStore(s => s.signTreaty);
+  const renewTreaty = useGameStore(s => s.renewTreaty);
+  const [feedback, setFeedback] = useState('');
+
+  return (
+    <div className="p-3 space-y-3">
+      <div className="text-xs text-stone-300">契约 · 收益、成本、期限与风险</div>
+      {world.treaties.length === 0 && <div className="text-[11px] text-stone-500">尚无契约。可在下方提案中选择签订。</div>}
+      {world.treaties.map(treaty => {
+        const power = world.powers.find(p => p.id === treaty.parties[1]);
+        return (
+          <div key={treaty.id} className="rounded border border-stone-600 bg-stone-800/60 p-2.5 space-y-1">
+            <div className="flex justify-between items-center">
+              <span className="text-sm text-amber-200">{power?.name ?? treaty.parties[1]} 契约</span>
+              <span className={`text-[10px] ${treaty.breachState === 'valid' ? 'text-emerald-400' : 'text-rose-400'}`}>
+                {treaty.breachState === 'valid' ? '有效' : treaty.breachState === 'strained' ? '紧张' : treaty.breachState === 'breached' ? '破裂' : '到期'}
+              </span>
+            </div>
+            {treaty.terms.map(t => (
+              <div key={t.id} className="text-[11px] text-stone-400">
+                · {t.obligation} → {t.benefit}
+                {t.resourceEffect && <span className="text-sky-400">（{RESOURCE_LABEL[t.resourceEffect.resourceId] ?? t.resourceEffect.resourceId} {t.resourceEffect.amount > 0 ? '+' : ''}{t.resourceEffect.amount}/月）</span>}
+              </div>
+            ))}
+            <div className="text-[10px] text-stone-500">期限：{treaty.endDate ? `${treaty.endDate.year}年${treaty.endDate.month}月` : '长期'} · 已履约 {treaty.fulfilledMonths} 月</div>
+            {expiringSoon(treaty, { year, month }) && <div className="text-[10px] text-amber-400">即将到期，可续签</div>}
+            <button
+              className="mt-1 px-2 py-0.5 text-[11px] rounded bg-amber-700/60 hover:bg-amber-600 text-stone-100"
+              onClick={() => { playClick(); const r = renewTreaty(treaty.id); setFeedback(r.reason); }}
+            >续签</button>
+          </div>
+        );
+      })}
+      <div className="border-t border-stone-700 pt-2 space-y-2">
+        <div className="text-[11px] text-stone-400">可谈判提案</div>
+        {world.powers.map(power => proposalCatalog(power.id, power.regionIds[0]).map(proposal => (
+          <div key={proposal.id} className="rounded border border-stone-700 bg-stone-900/40 p-2 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-[11px] text-stone-300">{power.name}：{proposal.rationale}</div>
+              <div className="text-[10px] text-stone-500">
+                {proposal.upfrontCost.map(c => `${RESOURCE_LABEL[c.resourceId] ?? c.resourceId} ${c.amount}`).join('、') || '无签约费'} · 期限 {proposal.durationMonths} 月
+              </div>
+            </div>
+            <button
+              className="shrink-0 px-2 py-0.5 text-[11px] rounded bg-emerald-700/60 hover:bg-emerald-600 text-stone-100"
+              onClick={() => { playClick(); const r = signTreaty(proposal); setFeedback(r.reason); }}
+            >签订</button>
+          </div>
+        )))}
+      </div>
+      {feedback && <div className="text-[11px] text-amber-300">{feedback}</div>}
+    </div>
+  );
+};
+
+const IntelView: React.FC<{ world: WorldState }> = ({ world }) => {
+  const verifyIntel = useGameStore(s => s.verifyIntel);
+  const [feedback, setFeedback] = useState('');
+  return (
+    <div className="p-3 space-y-2">
+      <div className="text-xs text-stone-300">情报 · 传闻不披露真实数值，核实后可见（每次 20 灵石）</div>
+      {world.intel.length === 0 && <div className="text-[11px] text-stone-500">暂无情报，外部势力行动后会留下线索。</div>}
+      {world.intel.map(record => {
+        const power = world.powers.find(p => p.id === record.subjectId);
+        return (
+          <div key={record.id} className="rounded border border-stone-600 bg-stone-800/60 p-2.5 space-y-1">
+            <div className="flex justify-between items-center">
+              <span className="text-sm text-amber-200">{power?.name ?? record.subjectId}</span>
+              <span className="text-[10px] text-stone-400">{stateLabel[record.level]}</span>
+            </div>
+            <div className="text-[11px] text-stone-300">{intelText(record)}</div>
+            {record.level !== 'verified' && (
+              <button
+                className="px-2 py-0.5 text-[11px] rounded bg-sky-700/60 hover:bg-sky-600 text-stone-100"
+                onClick={() => {
+                  playClick();
+                  const r = verifyIntel(record.id, power?.strength ?? 50);
+                  setFeedback(r.reason);
+                }}
+              >核实（20 灵石）</button>
+            )}
+          </div>
+        );
+      })}
+      {feedback && <div className="text-[11px] text-amber-300">{feedback}</div>}
+    </div>
+  );
+};
+
+export const RegionPanel: React.FC = () => {
+  const world = useGameStore(s => s.worldState);
+  const [view, setView] = useState<View>('regions');
+  const tabs: { key: View; label: string }[] = [
+    { key: 'regions', label: '区域图' },
+    { key: 'routes', label: '商路' },
+    { key: 'powers', label: '势力' },
+    { key: 'treaties', label: '契约' },
+    { key: 'intel', label: '情报' },
+  ];
+  // 二级视图统一走 panel-segmented：内层自动降级为下划线式，
+  // 与外层分区的实心金胶囊拉开层级，避免"两排一样的标签"。
+  return (
+    <div className="flex flex-col h-full">
+      <div className="panel-segmented" role="tablist">
+        {tabs.map(t => (
+          <button
+            key={t.key}
+            role="tab"
+            aria-selected={view === t.key}
+            className={`panel-segment ${view === t.key ? 'panel-segment-active' : ''}`}
+            onClick={() => { playClick(); setView(t.key); }}
+          >{t.label}</button>
+        ))}
+      </div>
+      <div className="flex-1 overflow-y-auto overflow-x-hidden min-h-0">
+        {view === 'regions' && <RegionsView world={world} />}
+        {view === 'routes' && <RouteView world={world} />}
+        {view === 'powers' && <PowersView world={world} />}
+        {view === 'treaties' && <TreatiesView world={world} />}
+        {view === 'intel' && <IntelView world={world} />}
+      </div>
+    </div>
+  );
+};
+
+export default RegionPanel;

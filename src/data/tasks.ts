@@ -74,8 +74,8 @@ export const TASKS: TaskConfig[] = [
   },
   {
     id: 'M11', type: 'main', chapter: 3,
-    title: '立足一方', description: '收服一个附庸，或与同一盟友完成两次年度物资契约。',
-    metric: 'vassalCount', target: 1,
+    title: '立足一方', description: '与外部势力签订一份有效外交契约（区域 → 缔约）。',
+    metric: 'treatyCount', target: 1,
     prerequisite: ['M10'],
     rewards: { spiritStones: 800, reputation: 200 },
   },
@@ -159,7 +159,7 @@ export const TASKS: TaskConfig[] = [
   },
   {
     id: 'S09', type: 'side',
-    title: '缔结同盟', description: '与至少一个宗门结为同盟。',
+    title: '缔结同盟', description: '与外部势力签订一份护持同盟（protection）契约。',
     metric: 'allyCount', target: 1,
     rewards: { spiritStones: 300, reputation: 100 },
   },
@@ -241,8 +241,8 @@ export const TASKS: TaskConfig[] = [
   },
   {
     id: 'A04', type: 'achievement',
-    title: '天下归心', description: '与 5 个宗门结为同盟。',
-    metric: 'allyCount', target: 5, hidden: true,
+    title: '天下归心', description: '同时维持三份有效外交契约。',
+    metric: 'treatyCount', target: 3, hidden: true,
     rewards: { spiritStones: 800, reputation: 300 },
   },
   {

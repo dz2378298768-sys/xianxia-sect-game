@@ -167,7 +167,7 @@ export const AllocationPanel: React.FC = () => {
                       <h3 className="font-display text-sect-jade">
                         {building.name}
                       </h3>
-                      <Badge variant="gold" size="sm">Lv.{building.level}</Badge>
+                      <Badge variant="gold" size="sm">{building.level} 级</Badge>
                     </div>
                   </div>
                   {manager && (

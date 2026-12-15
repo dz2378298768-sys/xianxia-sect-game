@@ -45,6 +45,8 @@ export interface EventCondition {
   requiresElderCount?: number;
   requiresAlly?: boolean;
   requiresVassal?: boolean;
+  /** 至少存在一份生效外交契约（任意条款）。 */
+  requiresTreaty?: boolean;
   requiresDemonicHostile?: boolean;
   minRealmProgress?: number;        // 至少 1 名弟子修为进度达到该值
   maxSpiritRootQuality?: number;    // 至少 1 名弟子灵根纯度低于该值
@@ -76,7 +78,6 @@ export interface EventEffect {
   allEldersSatisfaction?: number;
   randomDisciplesSatisfaction?: { count: number; amount: number };
   // 宗门外交：随机其他宗门好感
-  favorability?: number;
   // 仓库物品
   addPill?: { type: PillType; qty: number };
   addArtifact?: { type: ArtifactType; qty: number };
@@ -158,6 +159,8 @@ export interface EventStateView {
   disciples: Disciple[];
   buildings: Building[];
   otherSects: OtherSect[];
+  /** 外交契约事实源：同盟/附庸/缔约条件都从这里判定。 */
+  treaties: import('@/types/treaty').Treaty[];
   pillInventory: PillInventory[];
   artifactInventory: ArtifactInventory[];
   talismanInventory: TalismanInventory[];

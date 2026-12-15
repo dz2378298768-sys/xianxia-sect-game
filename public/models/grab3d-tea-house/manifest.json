@@ -1,0 +1,55 @@
+{
+ "slug": "tea-house-front",
+ "triangles": 38712,
+ "texture_px": 2048,
+ "triangles_light": 20094,
+ "texture_px_light": 1024,
+ "files": {
+  "glb": {
+   "name": "tea-house-front.glb",
+   "bytes": 3160748
+  },
+  "blend": {
+   "name": "tea-house-front.blend",
+   "bytes": 2336355
+  },
+  "fbx": {
+   "name": "tea-house-front.fbx",
+   "bytes": 5167964
+  },
+  "obj": {
+   "name": "tea-house-front-obj.zip",
+   "bytes": 2626748
+  },
+  "usdz": {
+   "name": "tea-house-front.usdz",
+   "bytes": 4807102
+  },
+  "glb_light": {
+   "name": "tea-house-front-light.glb",
+   "bytes": 1488228
+  },
+  "fbx_light": {
+   "name": "tea-house-front-light.fbx",
+   "bytes": 2646908
+  }
+ },
+ "extras": {
+  "license": "CC0-1.0",
+  "source": "grab3d.com",
+  "dimensions_m": "6.096 x 7.101 x 7.793",
+  "triangles": 38712,
+  "textures": "PBR 2048px: base color, roughness, metallic, normal (baked)",
+  "generator": "Created by grab3d",
+  "created": "2026-09-26",
+  "real_size": "tea house front on a 6 m grid bay, footprint 6 x 6 m, approx. 6.1 x 7.4 x 8.0 m with canopy and roof",
+  "notes": "front faces -Y, the red veranda posts stand on the front lot line, the tiled canopy projects about 0.6 m. Covered wooden veranda with four red lacquered posts (gold collars and brackets) under a jade tile canopy, warm wooden facade with large lattice windows and paper glowing behind them ('_paper_glow', emissive), two leaf lattice sliding door with paper panels under a jade noren with cream circles (no characters): left leaf 'tea-house-front_door' slides +X by 0.85 m to open (origin at the bottom centre of the leaf, its glowing paper is parented to it). Red sign board with a round gold rimmed teapot plaque, lattice window band upstairs, curved jade tile roof with upturned corners, gold ridge scrolls and pearl, four red lanterns ('_lantern_glow'). On the veranda a bench with a tray, teapot and cups and a potted tea shrub, another shrub and a stepping stone in front. Wooden side walls with lattice windows. The origin is the bounding box centre: the 6 x 6 m footprint centre lies 0.06 m behind it (+Y), the front lot line 2.94 m in front of it (-Y). No text, no brands",
+  "set": "Cozy Asian Street & Night Market Kit"
+ },
+ "origin": {
+  "method": "procedural",
+  "detail": "Built procedurally with Blender scripts. The scripts were written with the help of an AI coding assistant. No generative AI model produced the geometry or textures directly.",
+  "ai_content": false,
+  "ai_assisted_code": true
+ }
+}

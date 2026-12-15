@@ -1,8 +1,10 @@
 import { getTraditionRequirement, restoreAscension } from '@/domain/sectContinuity';
+import { normalizeDiscipleIdentities, syncIdentitiesWithStatus, appointGuest, appointMaster, revokeSpecialIdentity, resolveIdentity } from '@/domain/identityAuthority';
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
 import { useUIStore } from '@/store/uiStore';
-import { WORLD_TICKS_PER_MONTH } from '@/store/clockStore';
+import { useReformStore, candidateAge, validReformSnapshot } from '@/store/reformStore';
+import { WORLD_TICKS_PER_MONTH, useClockStore } from '@/store/clockStore';
 import type { Disciple, PromotionRules, Realm } from '@/types/disciple';
 import { DiscipleStatusNames, RealmNames, RealmOrder, getRealmDisplay } from '@/types/disciple';
 import type { Building, BuildingType, ProductionTarget } from '@/types/building';
@@ -80,7 +82,7 @@ import {
   canManuallyHoldTournament, getDivisionName, discipleMatchesDivision,
 } from '@/utils/tournament';
 import {
-  saveToSlot as saveToSlotUtil, loadFromSlot as loadFromSlotUtil,
+  saveToSlot as saveToSlotUtil, loadFromSlot as loadFromSlotUtil, CURRENT_SAVE_FORMAT_VERSION,
 } from '@/utils/saveSlots';
 import { SHOP_ITEMS } from '@/data/shop';
 import type { ShopItem } from '@/types/shop';
@@ -95,8 +97,83 @@ import { processMonthlyWishes, getEffectiveWishStoneCost } from '@/utils/wishes'
 import type { Wish } from '@/types/wish';
 import type { FallenDisciple } from '@/types/enshrinement';
 import { getEnshrinementBonus, canEnshrine } from '@/domain/enshrinement';
+import type { SettlementGuardState } from '@/types/settlement';
+import type { ContributionDayLedger, SectFactsSnapshot, SectLedgerState } from '@/types/ledger';
+import type { ContributionWallet, ContributionGood } from '@/types/ledger';
+import { beginMonthlySettlement, createEmptySettlementGuard, validSettlementGuard } from '@/domain/settlementIdentity';
+import { captureFacts } from '@/domain/realtimeSimulation';
+import { settleContributionDay } from '@/domain/contributionLedger';
+import {
+  createEmptySectLedger,
+  normalizeSectLedger,
+  buildSettledLedger,
+  syncEventLedger,
+  summarizeContributionMonth,
+} from './settlementBridge';
+import { createEventLedger } from '@/domain/monthlyEvents';
+import { calculateIntegratedModifiers, buildingIntegratedOutputMultiplier } from '@/domain/integratedModifiers';
+import type { EnqueueEventInput } from '@/domain/monthlyEvents';
+import type { SectSpaceState } from '@/types/space';
+import type { ProductionOrder } from '@/types/productionOrder';
+import { createOrderOffers, normalizeOrders, materialsAvailable, consumeMaterials, orderProgressPerMonth, monthIndex } from '@/domain/productionOrders';
+import {
+  createEmptySectSpace,
+  normalizeSectSpace,
+  spaceToLedgerDrafts,
+  tryPlaceFacility,
+  tryRemoveFacility,
+} from './spaceBridge';
+import { facilityTransportMultiplier, isFacilityRoadConnected, placeRoad, recommendPlots, removeRoad, syncSpaceWithBuildings, UNIQUE_FACILITY_TYPES, validateRoad } from '@/domain/spacePlanning';
+import { sectHousingCapacity } from '@/domain/capacity';
+import { settleLevyFromStock, applyLevyProgress } from '@/domain/tribute';
+import { resourceLabel } from '@/domain/monthlySettlement';
+import { buildRequirementReason } from '@/domain/buildRequirements';
+import type { Faction, FactionState } from '@/types/faction';
+import type { PoliticalState, DecreeClause, DecreeKind } from '@/types/politics';
+import {
+  createEmptyFactionState,
+  normalizeFactionState,
+  advancePoliticalMonth,
+  deriveFactions,
+  createDefaultPolitical,
+  normalizePolitical,
+} from './politicsBridge';
+import {
+  castVote as castPoliticalVote,
+  resolveProposal as resolvePoliticalProposal,
+  setAgenda,
+  grantAuthorization,
+  activeDecree,
+} from '@/domain/legislation';
 import { generateChainEvents, processPendingChainEvents, generatePriceFluctuations, calculateExpansionCost, calculateDiscipleWelfareCost, checkCalamityTrigger, generateCalamity, getSchoolTalentBonuses } from '@/utils/gameLogic';
 import { SCHOOL_TALENT_TREES } from '@/types/game';
+import type { WorldState } from '@/types/region';
+import type { Treaty, TreatyProposal } from '@/types/treaty';
+import {
+  createEmptyWorldState,
+  normalizeWorldState,
+  normalizeWorldTreaties,
+  advanceWorldMonth,
+  withTreaties,
+  attachTreatyToPower,
+} from './worldBridge';
+import { signTreaty as signWorldTreaty, renewTreaty as renewWorldTreaty, validProposal } from '@/domain/treatySystem';
+import { connected, availableRefugeRegions } from '@/domain/regionGraph';
+import { verifyIntel as verifyWorldIntel } from '@/domain/intelligence';
+import type { HistoryState } from '@/types/history';
+import type { EventChainStateStore } from '@/types/eventChain';
+import {
+  createEmptyHistoryState,
+  normalizeHistoryState,
+  advanceHistoryMonth,
+  closePeriod,
+  emptyChains,
+} from './historyBridge';
+import { safeChains as normalizeChains } from '@/domain/eventChains';
+import {
+  computeLaborOutput, computeLaborStipend, laborCapacityOf,
+  availableLaborFromPopulation, totalAssignedLabor,
+} from '@/domain/laborPool';
 
 // ===== 世界事件节拍：所有随机事件都按 5 日一次的节拍掷骰，散布在整月任意时刻 =====
 /** 单次节拍的异闻概率：6 次/月折算后 ≈ 24%/月，保留旧版月度手感 */
@@ -144,6 +221,10 @@ interface GameState {
   eventFlags: Record<string, number>;
   eventCheckMisses: number;
   activeEventId: string | null;
+  // ===== 第二阶段：限时生产订单 =====
+  productionOrders: ProductionOrder[];
+  acceptProductionOrder: (orderId: string, buildingId: string) => { ok: boolean; reason?: string };
+  cancelProductionOrder: (orderId: string) => { ok: boolean; reason?: string };
   // ===== 任务系统 =====
   taskCounters: Record<string, number>;
   monthlyTaskCounters: Record<string, number>;
@@ -153,6 +234,8 @@ interface GameState {
   gameWon: boolean;
   victoryInfo: { discipleName: string; year: number; month: number } | null;
   herbInventory: number;
+  /** 宗门口粮库存，第二阶段与灵草库存彻底分离。 */
+  foodInventory: number;
   // 兑换码：一局使用一次
   redeemCodeUsed: boolean;
   // 广告灵石奖励：累计统计
@@ -196,8 +279,9 @@ interface GameState {
   hasCompleteMap: boolean;                // 完整地图（古战场遗迹掉落，解锁天外秘境）
   autoExploreRegions: Record<string, boolean>; // 各区域自动探索开关
   monthsConsecutiveNegative: number;     // 连续灵石赤字月数
-  sectCollapsed: boolean;                // 宗门是否已灭亡
-  sectCollapseReason: string;            // 灭亡原因
+  sectCollapsed: boolean;                // 本局是否进入终结/流亡决策
+  sectCollapseReason: string;            // 灭亡或失地原因
+  rebuildSect: (heirId: string, refugeRegionId?: string) => { ok: boolean; reason: string };
   // 经济系统
   priceMultipliers: Record<string, number>; // 商店物品价格倍率（0.8 ~ 1.2）
   // 宗门传承系统
@@ -246,12 +330,20 @@ interface GameState {
   setReturnToMenuConfirm: (value: boolean) => void;
   markNotificationRead: (id: string) => void;
   assignDiscipleToBuilding: (discipleId: string, buildingId: string | null) => void;
+  /** 派驻/撤回无名劳力：delta 正为派入、负为撤回。受限劳力池总量与建筑岗位上限。 */
+  assignLabor: (buildingId: string, delta: number) => { ok: boolean; reason?: string };
+  /** 可派劳力与在岗统计（供 UI 展示 100 人的在岗/待业分工）。 */
+  getLaborOverview: () => { available: number; assigned: number; idle: number; capacity: number };
   setBuildingManager: (buildingId: string, discipleId: string | null) => void;
+  convertMortalToDisciple: (groupId: string, name: string) => { ok: boolean; reason?: string };
   upgradeBuilding: (buildingId: string) => boolean;
   downgradeBuilding: (buildingId: string) => { success: boolean; refundSpiritStones: number; refundReputation: number; reason?: string };
   toggleBuilding: (buildingId: string) => void;
+  dismissReformCandidate: (id: string) => void;
+  nameReformCandidate: (id: string, name: string) => { ok: boolean; reason?: string; cost?: number };
+  demoteReformCharacter: (characterId: string) => { ok: boolean; reason?: string };  // 具名角色降层回候选名册：移除主线弟子与岗位，尊严回归（非驱逐）
   recruitDisciple: (opts?: { refresh?: boolean }) => { candidates: Disciple[] };  // 返回候选列表；生成/刷新按宗门等级收费
-  recruitConfirmDisciple: (candidate: Disciple) => { ok: boolean; reason?: string };  // 确认招收一名候选弟子（按天赋收费）
+  recruitConfirmDisciple: (candidate: Disciple, name?: string) => { ok: boolean; reason?: string };  // 确认招收一名候选弟子（按天赋收费）
   kickDisciple: (discipleId: string) => { ok: boolean; reason?: string };  // 驱逐弟子出门
   getDiscipleById: (id: string) => Disciple | undefined;
   getBuildingById: (id: string) => Building | undefined;
@@ -269,7 +361,6 @@ interface GameState {
   buyCaveMansion: (elderId: string) => boolean; // 长老购买洞府
   canPromoteSect: () => { canPromote: boolean; nextLevel: SectLevel | null; reasons: string[] }; // 检查是否可以晋升
   promoteSect: () => boolean; // 晋升宗门
-  refreshOtherSects: () => void; // 刷新其他宗门列表
   toggleFollowDisciple: (discipleId: string) => void; // 关注/取消关注弟子
   appointElder: (discipleId: string) => { success: boolean; reason?: string }; // 任命核心弟子为长老
   resignElder: (discipleId: string) => { success: boolean; reason?: string }; // 卸任长老，降为核心弟子
@@ -281,14 +372,68 @@ interface GameState {
   triggerSectTournament: (frequency: TournamentFrequency) => TournamentResult | null;       // 手动触发山门大比（指定频率），返回结果或 null（CD中）
   triggerInterSectTournament: (frequency: TournamentFrequency) => TournamentResult | null;  // 手动触发宗门大比（指定频率），返回结果或 null（CD中）
   // 宗门互动系统
-  changeSectFavorability: (sectId: string, delta: number) => void;       // 增减好感度
   setSectDiplomaticStatus: (sectId: string, status: DiplomaticStatus) => void;  // 设置外交状态（同盟/宿敌/附庸/中立）
   signSupplyContract: (sectId: string) => string;
   toggleSectTrade: (sectId: string) => boolean;                          // 开启/关闭交易
   // 存档槽系统
   saveToSlot: (slotIndex: number) => void;                              // 保存当前游戏到指定槽位
   loadFromSlot: (slotIndex: number) => boolean;                         // 从槽位读取游戏（成功返回 true）
+  acknowledgeUnsupportedSave: () => void;
+  saveFormatVersion: number;
+  /** 日/月批次幂等游标；只保存稳定 ID，保证读档续跑不会重复结算。 */
+  settlementGuard: SettlementGuardState;
+  /** 批次 A：可解释账本、事件队列、实时摘要与年度统计。 */
+  sectLedger: SectLedgerState;
+  /** 批次 B：宗门空间地块、设施放置与建设队列。 */
+  sectSpace: SectSpaceState;
+  /** 批次 B：在指定地块建造设施；冲突时返回原因，不改动状态。 */
+  placeSectFacility: (input: { facilityId: string; blueprintId: string; plotIds: string[]; level?: number }) => { ok: boolean; reason: string };
+  /** 批次 B：拆除设施并释放地块。 */
+  removeSectFacility: (facilityId: string) => void;
+  /** 批次 B：启停设施。 */
+  toggleSectFacility: (facilityId: string) => void;
+  /** 第二阶段 2D 灰盒道路：铺设、拆除与连通性查询。 */
+  placeSectRoad: (roadId: string, plotIds: string[]) => { ok: boolean; reason: string };
+  removeSectRoad: (roadId: string) => { ok: boolean; reason: string };
+  isFacilityRoadConnected: (facilityId: string) => boolean;
+  /** 批次 C：派系态势、政治事件与任命记录。 */
+  factionState: FactionState;
+  /** 批次 C：两部法令、提案、授权与议事席位。 */
+  politicalState: PoliticalState;
+  /** 批次 C：将提案列入议程（掌门议程权）。 */
+  setProposalAgenda: (proposalId: string) => void;
+  /** 撤回或搁置外交政策议案。 */
+  cancelDiplomacyPolicyProposal: () => void;
+  /** 撤回或搁置治理政策议案。 */
+  cancelGovernancePolicyProposal: () => void;
+  /** 提交持续外交政策修改议案；通过后永久替换现行方针。 */
+  proposeDiplomacyPolicy: (target: 'isolation' | 'allies' | 'trade_first') => { ok: boolean; reason: string };
+  /** 提交跨领域持续施政议案；通过后长期改变对应领域的真实月结结果。 */
+  proposeGovernancePolicy: (target: import('@/types/politics').GovernancePolicyId) => { ok: boolean; reason: string };
+  /** 批次 C：一席一票表决并颁布/否决法案。 */
+  voteOnProposal: (proposalId: string, positions: Record<string, 'for' | 'against' | 'absent'>) => { ok: boolean; reason: string; passed?: boolean };
+  /** 批次 C：发起修法提案。 */
+  proposeDecree: (input: { title: string; kind: DecreeKind; clause: DecreeClause; rationale: string; concession?: string }) => void;
+  /** 批次 C：紧急授权（须来自现行法）。 */
+  grantEmergencyAuthorization: (input: { situation: string; resourceIds: string[]; expiresAt: { year: number; month: number }; quota: number }) => { ok: boolean; reason: string };
+  /** 批次 D：区域节点、外部势力、契约与情报。 */
+  worldState: WorldState;
+  /** 批次 D：跨区域商路与真实资源流。 */
+  establishTradeRoute: (input: { fromRegionId: string; toRegionId: string; resourceId: 'spiritStones' | 'herbs' | 'iron' | 'paper'; monthlyAmount: number; partnerPowerId?: string }) => { ok: boolean; reason: string };
+  cancelTradeRoute: (routeId: string) => { ok: boolean; reason: string };
+  /** 批次 D：签订契约（交纳一次性代价）。 */
+  signTreaty: (proposal: TreatyProposal) => { ok: boolean; reason: string };
+  /** 批次 D：续签契约。 */
+  renewTreaty: (treatyId: string) => { ok: boolean; reason: string };
+  /** 批次 D：投入灵石核实情报，披露真实数值。 */
+  verifyIntel: (intelId: string, value: number) => { ok: boolean; reason: string };
+  /** 批次 E：可追溯历史节点、事件链、年度/十年摘要与多结局。 */
+  historyState: HistoryState;
+  eventChains: EventChainStateStore;
+  unsupportedSaveNotice: boolean;
   buyShopItem: (itemId: string) => { success: boolean; reason?: string };
+  /** 第二阶段：按市场价采购口粮，立即写入主线粮仓。 */
+  buyFood: (quantity: number) => { success: boolean; reason?: string; cost?: number };
   sellShopItem: (itemId: string) => { success: boolean; reason?: string; gain?: number };
   setProductionTarget: (buildingId: string, slotIndex: number, target: NonNullable<Building['productionTargets']>[number]) => void;
   clearProductionTarget: (buildingId: string, slotIndex: number) => void;
@@ -340,6 +485,8 @@ interface GameState {
   captureBeast: (discipleId: string) => { ok: boolean; reason?: string };  // 派遣弟子捕捉灵兽
   // 手动提升弟子身份：每次晋升一级（servant→outer→inner→core→elder），检查身份/境界/贡献阈值，达标后扣贡献并写流水；破格提升（贡献不足但符合其他硬条件且玩家确认）不扣费（本实现不做破格，必须全达标）
   promoteDisciple: (discipleId: string) => { ok: boolean; reason?: string; newStatus?: DiscipleStatus; cost?: number };
+  // 身份权威层玩法入口：任命客卿/掌门，或撤销特殊身份。只写 identity/tenures，不改待遇与境界，数值零风险。
+  appointDiscipleIdentity: (discipleId: string, identity: 'guest' | 'master' | null) => { ok: boolean; reason?: string };
   // 查询弟子是否可以晋升下一级（返回能否晋升、下一级身份、所需条件、缺失条件说明）
   canPromoteDisciple: (discipleId: string) => {
     canPromote: boolean; nextStatus: DiscipleStatus | null; reason: string;
@@ -520,7 +667,10 @@ const createInitialState = () => {
   let buildings = createInitialBuildings();
   const disciples: Disciple[] = [];
 
-  for (let i = 0; i < 10; i++) {
+  // 标准新局固定 10 名修炼苗子；其余 90 名普通成员保留在人口名册中。
+  // 不为维持账目虚增具名弟子，也不占用普通成员的主要岗位。
+  const INITIAL_DISCIPLE_COUNT = 10;
+  for (let i = 0; i < INITIAL_DISCIPLE_COUNT; i++) {
     const disciple = createInitialDisciple('servant', 'qi');
     disciples.push(disciple);
   }
@@ -554,11 +704,16 @@ const createInitialState = () => {
     }
   }
   
-  const servantHall = buildings.find(b => b.type === 'servant_hall');
-  if (servantHall) {
-    servantHall.assignedDisciples = disciples.slice(0, 10).map(d => d.id);
-  }
-  
+  // 开局弟子分散到各生产堂口，让"完整新手村"的每座建筑都真正运转。
+  // 历史教训：曾把 10 人全塞杂役堂，导致药园/灵材作坊虽在却 0 人驻守、白扣维护费。
+  // 平衡要点：杂役堂是开局唯一灵石来源，必须留足人手维持现金流；
+  // 药园/灵材作坊各驻 2 人即可"活起来"（有产出、分工可见），不追求满编。
+  // 具名苗子开局只修炼，不在普通生产班次占位。
+
+  // 开局让一部分凡俗人口在杂役堂上工——"100 人不是 14 人在干活，其余闲着"。
+  // 起始派 18 名无名劳力（受岗位上限封顶），后续玩家可在建筑面板自由增减。
+  // 普通成员岗位只保存在人口组；不向每座建筑复制人数快照。
+
   // 为初始弟子分配居所
   disciples.forEach(disciple => {
     const result = autoAssignResidence(disciple, buildings);
@@ -569,6 +724,17 @@ const createInitialState = () => {
   const otherSects = generateOtherSects(8, 'founding');
   
   return {
+    saveFormatVersion: CURRENT_SAVE_FORMAT_VERSION,
+    settlementGuard: createEmptySettlementGuard(),
+    sectLedger: createEmptySectLedger(),
+    // 新档同样用建筑事实校正一遍：设施容量/启停必须等于建筑，而不是蓝图初值。
+    sectSpace: syncSpaceWithBuildings(createEmptySectSpace(), buildings),
+    factionState: createEmptyFactionState(),
+    politicalState: createDefaultPolitical({ year: 1, month: 1 }),
+    worldState: createEmptyWorldState(),
+    historyState: createEmptyHistoryState(),
+    eventChains: emptyChains(),
+    unsupportedSaveNotice: false,
     year: 1,
     month: 1,
     sectName: '修仙宗门',
@@ -589,6 +755,7 @@ const createInitialState = () => {
     promotionRules: getDefaultPromotionRules(),
     notifications: [],
     monthlyReport: null,
+    productionOrders: createOrderOffers({ year: 1, month: 1 }),
     showReport: false,
     reportView: null,
     unreadReports: { monthly: false, quarterly: false, annual: false },
@@ -609,6 +776,7 @@ const createInitialState = () => {
     gameWon: false,
     victoryInfo: null,
     herbInventory: 20,
+    foodInventory: 600,
     redeemCodeUsed: false,
     adRewardTotal: 0,
     ironInventory: 10,
@@ -931,6 +1099,7 @@ function toEventView(state: GameState): EventStateView {
     disciples: state.disciples,
     buildings: state.buildings,
     otherSects: state.otherSects,
+    treaties: state.worldState?.treaties ?? [],
     pillInventory: state.pillInventory,
     artifactInventory: state.artifactInventory,
     talismanInventory: state.talismanInventory,
@@ -953,6 +1122,7 @@ function toTaskView(state: GameState): TaskStateView {
     disciples: state.disciples,
     buildings: state.buildings,
     otherSects: state.otherSects,
+    treaties: state.worldState?.treaties ?? [],
     beastInventory: state.beastInventory,
     gameWon: state.gameWon,
     taskCounters: state.taskCounters,
@@ -973,6 +1143,178 @@ function addToInventory<T extends string>(
   return [...inv, { type, quantity: qty }];
 }
 
+/** 数值字段安全取值：非有限数一律回落到默认值，避免 NaN 顺着 toFixed/toLocaleString 炸穿首屏 */
+function safeNumber(value: unknown, fallbackValue: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallbackValue;
+}
+
+/** 数组字段安全取值：非数组一律退化为空数组，避免 .map/.filter 在首屏崩 */
+function safeArray<T>(value: unknown): T[] {
+  return Array.isArray(value) ? (value as T[]) : [];
+}
+
+/**
+ * 弟子档案自愈。
+ *
+ * 旧档/被外部改坏的档常出现：age 写成 NaN（界面显示「NaN 岁」）、satisfaction 缺失
+ * （满意度进度条宽度算成 NaN）、status/realm 是已废弃的枚举值（取色表取不到、排序拿到 -1）。
+ * 这些都不会直接抛异常，但会把错误扩散到后续所有结算，所以在这里一次性修平。
+ */
+function sanitizeDisciples(disciples: Disciple[]): Disciple[] {
+  const statuses: DiscipleStatus[] = ['mortal', 'servant', 'outer', 'inner', 'core', 'elder'];
+  const realms: Realm[] = ['mortal', 'qi', 'foundation', 'golden', 'nascent', 'spirit'];
+  const stages: Array<'early' | 'mid' | 'late'> = ['early', 'mid', 'late'];
+
+  return disciples
+    .filter(d => d && typeof d === 'object' && typeof d.id === 'string' && d.id.length > 0)
+    .map(d => {
+      const age = Math.max(0, safeNumber(d.age, 18));
+      const satisfaction = Math.min(100, Math.max(0, safeNumber(d.satisfaction, 70)));
+      return {
+        ...d,
+        name: typeof d.name === 'string' && d.name ? d.name : '无名',
+        age,
+        maxAge: Math.max(age, safeNumber(d.maxAge, 80)),
+        satisfaction,
+        maxSatisfactionLossWork: Math.min(20, Math.max(0, safeNumber(d.maxSatisfactionLossWork, 20))),
+        maxSatisfactionLossResidence: Math.min(40, Math.max(0, safeNumber(d.maxSatisfactionLossResidence, 40))),
+        realmProgress: Math.min(100, Math.max(0, safeNumber(d.realmProgress, 0))),
+        cultivationSpeed: Math.max(0, safeNumber(d.cultivationSpeed, 1)),
+        contributionPoints: Math.max(0, safeNumber(d.contributionPoints, 0)),
+        breakthroughAttempts: Math.max(0, safeNumber(d.breakthroughAttempts, 0)),
+        breakthroughBonus: safeNumber(d.breakthroughBonus, 0),
+        rootScar: Math.min(100, Math.max(0, safeNumber(d.rootScar, 0))),
+        attack: Math.max(0, safeNumber(d.attack, 0)),
+        defense: Math.max(0, safeNumber(d.defense, 0)),
+        dodge: Math.max(0, safeNumber(d.dodge, 0)),
+        crit: Math.max(0, safeNumber(d.crit, 0)),
+        maxHp: Math.max(1, safeNumber(d.maxHp, 100)),
+        avatarSeed: Math.abs(Math.floor(safeNumber(d.avatarSeed, 1))),
+        status: statuses.includes(d.status) ? d.status : 'servant',
+        realm: realms.includes(d.realm) ? d.realm : 'qi',
+        realmStage: stages.includes(d.realmStage) ? d.realmStage : 'early',
+        learnedSecrets: safeArray(d.learnedSecrets),
+        learnedBattles: safeArray(d.learnedBattles),
+        buffs: safeArray(d.buffs),
+        friends: safeArray(d.friends),
+        apprenticeIds: safeArray(d.apprenticeIds),
+        backpack: safeArray(d.backpack),
+        milestones: safeArray(d.milestones),
+        tournamentHistory: safeArray(d.tournamentHistory),
+      } as Disciple;
+    });
+}
+
+/**
+ * 建筑规整：旧档没有 laborSlots/assignedLabor 字段（无名劳力池是后加的），
+ * 这里按建筑类型派生岗位数、已派驻人数归零，保证旧档平滑升级、不白屏。
+ */
+function sanitizeBuildings(buildings: Building[]): Building[] {
+  return buildings
+    .filter((b): b is Building => !!b && typeof b === 'object' && typeof b.id === 'string' && b.id.length > 0)
+    .map(b => ({
+      ...b,
+      laborSlots: typeof b.laborSlots === 'number' && Number.isFinite(b.laborSlots) && b.laborSlots >= 0
+        ? b.laborSlots
+        : laborCapacityOf(b.type),
+      assignedLabor: typeof b.assignedLabor === 'number' && Number.isFinite(b.assignedLabor) && b.assignedLabor >= 0
+        ? Math.floor(b.assignedLabor)
+        : 0,
+    }));
+}
+
+/**
+ * 自动档恢复（persist merge）的唯一入口。
+ *
+ * 单独抽成函数有两个理由：
+ * 1) 便于回归测试 —— Node 环境下没有 localStorage，zustand persist 会提前返回、
+ *    根本不挂载 api.persist，测试拿不到 merge，只能直接测这个函数；
+ * 2) 这里是最危险的白屏现场 —— 旧档缺字段、类型错乱、NaN 都会在首屏渲染时炸穿整棵树。
+ *    所以整段必须容错：能规整的就规整，规整不了的判为「不支持存档」，绝不允许抛出去。
+ */
+export function mergeSavedGame(saved: unknown, current: GameState): GameState {
+  if (saved === undefined || saved === null) return current;
+  const snapshot = saved as Partial<GameState> & { clockSnapshot?: unknown };
+  const reject = (): GameState => ({
+    ...current,
+    ...createInitialState(),
+    unsupportedSaveNotice: true,
+  });
+
+  if (snapshot.saveFormatVersion !== CURRENT_SAVE_FORMAT_VERSION) return reject();
+  if (!validSettlementGuard((snapshot as Record<string, unknown>).settlementGuard)) return reject();
+  // 门人与殿宇是存档骨架：缺失时恢复出来只是个空壳，不如老实提示「存档不支持」
+  if (!Array.isArray(snapshot.disciples) || !Array.isArray(snapshot.buildings)) return reject();
+
+  try {
+    // 自动档恢复时钟：损坏或旧档无快照时，restoreSnapshot 退回月初相位并暂停
+    useClockStore.getState().restoreSnapshot(snapshot.clockSnapshot);
+    return {
+      ...current,
+      ...snapshot,
+      // 数值：旧档缺字段或写坏时逐个兜底（白屏 bug 的根源就在这里）
+      spiritStones: safeNumber(snapshot.spiritStones, current.spiritStones),
+      reputation: safeNumber(snapshot.reputation, current.reputation),
+      karma: safeNumber(snapshot.karma, current.karma),
+      year: safeNumber(snapshot.year, current.year),
+      month: safeNumber(snapshot.month, current.month),
+      herbInventory: Math.max(0, safeNumber(snapshot.herbInventory, 0)),
+      foodInventory: Math.max(0, safeNumber(snapshot.foodInventory, 600)),
+      ironInventory: Math.max(0, safeNumber(snapshot.ironInventory, 0)),
+      paperInventory: Math.max(0, safeNumber(snapshot.paperInventory, 0)),
+      monthsConsecutiveNegative: Math.max(0, safeNumber(snapshot.monthsConsecutiveNegative, 0)),
+      // 数组：非数组一律退化，避免下游 .map/.filter 崩
+      disciples: sanitizeDisciples(normalizeDiscipleIdentities(snapshot.disciples)),
+      buildings: sanitizeBuildings(snapshot.buildings),
+      recruitCandidates: safeArray(snapshot.recruitCandidates),
+      fallenDisciples: safeArray(snapshot.fallenDisciples),
+      pillInventory: safeArray(snapshot.pillInventory),
+      artifactInventory: safeArray(snapshot.artifactInventory),
+      talismanInventory: safeArray(snapshot.talismanInventory),
+      beastInventory: safeArray(snapshot.beastInventory),
+      unlockedPillRecipes: safeArray(snapshot.unlockedPillRecipes),
+      unlockedArtifactRecipes: safeArray(snapshot.unlockedArtifactRecipes),
+      unlockedTalismanRecipes: safeArray(snapshot.unlockedTalismanRecipes),
+      notifications: safeArray(snapshot.notifications),
+      reportHistory: safeArray(snapshot.reportHistory),
+      productionOrders: normalizeOrders(snapshot.productionOrders, { year: safeNumber(snapshot.year, current.year), month: safeNumber(snapshot.month, current.month) }),
+      pendingEvents: safeArray(snapshot.pendingEvents),
+      eventHistory: safeArray(snapshot.eventHistory),
+      monthlyTaskIds: safeArray(snapshot.monthlyTaskIds),
+      contributionLogs: safeArray(snapshot.contributionLogs),
+      sectHistory: safeArray(snapshot.sectHistory),
+      libraryBooks: safeArray(snapshot.libraryBooks),
+      otherSects: safeArray(snapshot.otherSects),
+      trials: safeArray(snapshot.trials),
+      followedDiscipleIds: safeArray(snapshot.followedDiscipleIds),
+      wishes: safeArray(snapshot.wishes),
+      tournamentHistory: safeArray(snapshot.tournamentHistory),
+      pendingChainEvents: safeArray(snapshot.pendingChainEvents),
+      pendingEncounters: safeArray(snapshot.pendingEncounters),
+      unlockedExplorationRegions: safeArray(snapshot.unlockedExplorationRegions),
+      unlockedTalents: safeArray(snapshot.unlockedTalents),
+      calamityWarnings: safeArray(snapshot.calamityWarnings),
+      activeEffects: safeArray(snapshot.activeEffects),
+      // 灭亡标记只认显式 true，防止字符串 'false' 之类把玩家锁在灭亡界面
+      sectCollapsed: snapshot.sectCollapsed === true,
+      rebuildSect: current.rebuildSect,
+      // 分系统状态：交给各自的规整函数
+      sectLedger: normalizeSectLedger((snapshot as { sectLedger?: unknown }).sectLedger),
+      sectSpace: normalizeSectSpace((snapshot as { sectSpace?: unknown }).sectSpace),
+      factionState: normalizeFactionState((snapshot as { factionState?: unknown }).factionState),
+      politicalState: normalizePolitical((snapshot as { politicalState?: unknown }).politicalState, {
+        year: safeNumber(snapshot.year, current.year),
+        month: safeNumber(snapshot.month, current.month),
+      }),
+      worldState: normalizeWorldState((snapshot as { worldState?: unknown }).worldState),
+      historyState: normalizeHistoryState((snapshot as { historyState?: unknown }).historyState),
+      eventChains: normalizeChains((snapshot as { eventChains?: unknown }).eventChains),
+    } as GameState;
+  } catch {
+    return reject();
+  }
+}
+
 export const useGameStore = create<GameState>()(
   persist(
     (set, get) => ({
@@ -983,12 +1325,18 @@ export const useGameStore = create<GameState>()(
       },
       
       resetGame: () => {
-        set(createInitialState());
+        const initial = createInitialState();
+        set(initial);
+        // 具名弟子是人口的一部分：从杂役组扣出，保证「人口组 + 具名」= 开局总人口
+        useReformStore.getState().resetForNewGame(initial.disciples.length);
+        useClockStore.getState().reset();
       },
       
       newGame: (sectName?: string) => {
         const trimmedName = sectName && sectName.trim() ? sectName.trim() : '修仙宗门';
         const newState = createInitialState();
+        useReformStore.getState().resetForNewGame(newState.disciples.length);
+        useClockStore.getState().reset();
         set({
           ...newState,
           sectName: trimmedName,
@@ -1009,6 +1357,29 @@ export const useGameStore = create<GameState>()(
         set({ returnToMenuConfirm: value });
       },
 
+      rebuildSect: (heirId: string, refugeRegionId?: string) => {
+        const state = get();
+        const heir = state.disciples.find(d => d.id === heirId && d.status !== 'mortal' && d.identity !== 'deceased' && d.identity !== 'departed');
+        if (!state.sectCollapsed || state.worldState.sectExiled !== true) return { ok: false, reason: '当前没有可重建的流亡宗门' };
+        if (!heir) return { ok: false, reason: '传人必须是仍在册的修行弟子' };
+        const date = { year: state.year, month: state.month };
+        const refuges = availableRefugeRegions(state.worldState);
+        const refuge = refuges.find(region => region.id === refugeRegionId) ?? (refugeRegionId ? undefined : refuges[0]);
+        if (!refuge) return { ok: false, reason: '周边已无可落脚的安全区域，道统无法在此重建' };
+        const newWorld = {
+          ...state.worldState,
+          sectExiled: false,
+          sectRegionId: refuge.id,
+          regions: state.worldState.regions.map(r => r.id === refuge.id ? { ...r, controlledBy: undefined } : r),
+          tradeRoutes: [],
+        };
+        const history = { id: `rebuild-${state.year}-${state.month}-${heir.id}`, type: 'sect_promote' as const, date, title: '流亡传人重立山门', description: `${heir.name}携道统迁至「${refuge.name}」重立山门。仅保留少量可携资源，旧地与旧商路未能带走。` };
+        useReformStore.getState().rebuildFromHeir(heir, state.disciples, date);
+        const newDisciple = { ...heir, status: 'elder' as const, identity: 'master' as const, assignedBuilding: null, onTrialId: undefined, isBreakingThrough: false };
+        set({ sectCollapsed: false, sectCollapseReason: '', sectName: `${state.sectName}·流亡`, sectLevel: 'founding', sectSchool: null, spiritStones: Math.max(0, Math.floor(state.spiritStones * 0.1)), herbInventory: Math.floor(state.herbInventory * 0.1), ironInventory: Math.floor(state.ironInventory * 0.1), paperInventory: Math.floor(state.paperInventory * 0.1), buildings: [], sectSpace: createEmptySectSpace(), disciples: [newDisciple], worldState: newWorld, productionOrders: [], notifications: [createNotification('success', '道统重立', `${heir.name}在「${refuge.name}」成为流亡宗门的首任掌门；保留的普通人口转入暂避安置，旧产业与商路尽失。`, date), ...state.notifications].slice(0, 50), sectHistory: [history, ...state.sectHistory].slice(0, 200) });
+        useClockStore.getState().restoreSnapshot(null);
+        return { ok: true, reason: `由${heir.name}携道统重立山门，保留十分之一资源。` };
+      },
       resolveChoiceEvent: (choiceIndex: number) => {
         const state = get();
         if (!state.choiceEvent) return;
@@ -1209,13 +1580,67 @@ export const useGameStore = create<GameState>()(
         return { ok: true, amount };
       },
 
+      acceptProductionOrder: (orderId, buildingId) => {
+        const state = get();
+        const order = state.productionOrders.find(o => o.id === orderId);
+        const building = state.buildings.find(b => b.id === buildingId);
+        if (!order || order.status !== 'offered') return { ok: false, reason: '订单已不可接取' };
+        if (!building || building.type !== order.buildingType || building.status !== 'active') return { ok: false, reason: '必须选择同类型的运转中建筑' };
+        if (state.productionOrders.some(o => o.status === 'active' && o.buildingId === buildingId)) return { ok: false, reason: '这座建筑已有进行中的订单' };
+        if (!materialsAvailable({ herbs: state.herbInventory, iron: state.ironInventory, paper: state.paperInventory }, order.materials)) return { ok: false, reason: '仓库材料不足' };
+        const remaining = consumeMaterials({ herbs: state.herbInventory, iron: state.ironInventory, paper: state.paperInventory }, order.materials);
+        const date = { year: state.year, month: state.month };
+        set({
+          herbInventory: remaining.herbs ?? state.herbInventory,
+          ironInventory: remaining.iron ?? state.ironInventory,
+          paperInventory: remaining.paper ?? state.paperInventory,
+          productionOrders: state.productionOrders.map(o => o.id === orderId
+            ? { ...o, status: 'active' as const, buildingId, acceptedAt: date }
+            : o),
+          notifications: [createNotification('info', '接下订单', `「${order.title}」已交给${building.name}，材料入库核销。`, date), ...state.notifications].slice(0, 50),
+        });
+        return { ok: true };
+      },
+
+      cancelProductionOrder: (orderId) => {
+        const state = get();
+        const order = state.productionOrders.find(o => o.id === orderId);
+        if (!order || order.status !== 'active') return { ok: false, reason: '订单不在执行中' };
+        set({ productionOrders: state.productionOrders.map(o => o.id === orderId ? { ...o, status: 'cancelled' as const, resolvedAt: { year: state.year, month: state.month }, failureReason: '宗门主动取消' } : o) });
+        return { ok: true };
+      },
+
       nextMonth: () => {
+        // 宗门灭亡后不再推演月份。
+        // 灭亡界面会全屏接管输入，但时钟补算、自动冲刺脚本、快捷键等旁路仍可能调到这里；
+        // 若不拦住，财库会继续按旧收支漂移（曾出现过负债一路掉到 -11456 灵石），
+        // 灭亡结局面板上的数字也会随之乱变。此处是最后一道闸，先于结算守卫执行，
+        // 以免白白消耗 settlementGuard 的「同一月只能结算一次」额度。
+        if (get().sectCollapsed) return;
         const tierZh = (t: BookTier) => BookTierNames[t] + (BookTierNames[t].endsWith('阶') ? '' : '阶');
         const qualityZh = (q: number) =>
           q >= 90 ? '仙品' : q >= 80 ? '极品' : q >= 60 ? '上品' : q >= 40 ? '中品' : '下品';
+        const preGuardState = get();
+        const guardResult = beginMonthlySettlement(
+          validSettlementGuard(preGuardState.settlementGuard) ? preGuardState.settlementGuard : createEmptySettlementGuard(),
+          {
+            saveFormatVersion: CURRENT_SAVE_FORMAT_VERSION,
+            date: { year: preGuardState.year, month: preGuardState.month },
+            seed: useReformStore.getState().randomSeed,
+          },
+        );
+        // 同一结算上下文重复触发直接返回，连过期事件的默认结算也不重跑。
+        if (!guardResult.allowed) return;
         // 过期事件先自行发展（使用默认选项结算）
         get().expireEvents();
         const state = get();
+        // 批次 A：结算前事实快照，用于 diff 出账本条目。
+        const settlementDate = { year: state.year, month: state.month };
+        const beforeFacts: SectFactsSnapshot = captureFacts(
+          state,
+          30,
+          Object.keys(useReformStore.getState().organization.characters ?? {}),
+        );
         // 任务计数增量（本函数内统一累加，最后合并写回）
         const counterDelta: Record<string, number> = {};
         let { year, month, spiritStones, reputation, herbInventory } = state;
@@ -1225,7 +1650,7 @@ export const useGameStore = create<GameState>()(
         
         let spiritStoneIncome: { source: string; amount: number }[] = [];
         const spiritStoneExpense: { source: string; amount: number }[] = [];
-        const breakthroughEvents: { discipleId: string; discipleName: string; from: string; to: string; success: boolean }[] = [];
+        const breakthroughEvents: { discipleId: string; discipleName: string; from: string; to: string; success: boolean; costText?: string }[] = [];
         const promotionEvents: { discipleId: string; discipleName: string; from: string; to: string }[] = [];
         const newDisciples: { id: string; name: string; status: string }[] = [];
         const newNotifications: Notification[] = [];
@@ -1236,6 +1661,7 @@ export const useGameStore = create<GameState>()(
         
         let totalSpiritStoneIncome = 0;
         let totalMaintenance = 0;
+        let reformSpiritStoneDelta = 0;
         let totalHerbIncome = 0;
 
         // 工作建筑生产累加器：以当前库存为基底，按配方消耗材料、产出成品
@@ -1247,6 +1673,8 @@ export const useGameStore = create<GameState>()(
         let accPillInventory: PillInventory[] = state.pillInventory.map(p => ({ ...p }));
         let accArtifactInventory: ArtifactInventory[] = state.artifactInventory.map(a => ({ ...a }));
         let accTalismanInventory: TalismanInventory[] = state.talismanInventory.map(t => ({ ...t }));
+        let orderReputationDelta = 0;
+        let accProductionOrders = normalizeOrders(state.productionOrders, currentDate);
 
         // 灵兽库存：以当前库存为基底，累加本月灵兽原产出
         let newBeastInventory: BeastInventory[] = state.beastInventory.map(b => ({ ...b }));
@@ -1289,8 +1717,22 @@ export const useGameStore = create<GameState>()(
         // 提前声明后续会用到的变量（避免块级变量先用后声明）
         let currentBuildings = [...buildings];
         let finalDisciples: Disciple[] = [];
+        let welfareSatisfactionDelta = 0;
+        // 外交权威已统一到 worldState（区域、外部势力、契约、情报）。
+        // otherSects 仅用于大比参赛名单与世界观展示，不参与外交月结。
+        // 旧外交字段即使存在，也不得再产生资源、战争、关系或账本结果。
         let refreshedOtherSects = state.otherSects;
         
+        // 新组织/空间/政治只提供统一修正值，真实产出仍由旧建筑月结一次性写回。
+        const integratedModifiers = calculateIntegratedModifiers({
+          space: state.sectSpace ?? createEmptySectSpace(),
+          buildings: currentBuildings,
+          factionState: state.factionState,
+          policies: state.politicalState?.governancePolicies,
+          population: disciples.filter(d => d.status !== 'mortal').length,
+          availableLabor: disciples.filter(d => d.status !== 'mortal').length,
+        });
+        welfareSatisfactionDelta = integratedModifiers.welfareSatisfactionDelta;
         // 宗门流派/天赋树加成计算
         const schoolBonuses = getSchoolTalentBonuses(state.sectSchool, state.unlockedTalents);
         
@@ -1306,8 +1748,12 @@ export const useGameStore = create<GameState>()(
 
           const assignedDisciples = disciples.filter(d => building.assignedDisciples.includes(d.id));
           const output = calculateBuildingOutput(building, assignedDisciples);
-          // 建筑变故 / 天灾的临时产出倍率（同类相乘，UI 展示同一份数值）
-          const effectMul = getBuildingEffectMultiplier(activeEffectsAtStart, building.type);
+          // 建筑变故 / 天灾与新系统治理/空间修正相乘，最终只由该主路径写入库存。
+          const effectMul = getBuildingEffectMultiplier(activeEffectsAtStart, building.type)
+            * integratedModifiers.outputMultiplier
+            * integratedModifiers.defenseMultiplier
+            * buildingIntegratedOutputMultiplier(integratedModifiers, building.type)
+            * facilityTransportMultiplier(state.sectSpace ?? createEmptySectSpace(), building.id);
 
           // 宗门流派/天赋树产出加成（各类型独立计算）
           const ssMul = 1 + (schoolBonuses.spiritStoneOutputBonus || 0) / 100;
@@ -1358,7 +1804,7 @@ export const useGameStore = create<GameState>()(
             }
           }
 
-          const maintenance = calculateBuildingMaintenance(building);
+          const maintenance = Math.ceil(calculateBuildingMaintenance(building) * integratedModifiers.maintenanceMultiplier);
           totalMaintenance += maintenance;
           spiritStoneExpense.push({ source: `${building.name}维护`, amount: maintenance });
 
@@ -1436,6 +1882,40 @@ export const useGameStore = create<GameState>()(
           }
         });
 
+        // ===== 第二阶段：限时生产订单推进 =====
+        // 订单绑定具体建筑；道路不通时运输效率减半，逾期则失败且不占用后续月份。
+        const orderNotifs: Notification[] = [];
+        for (const order of accProductionOrders) {
+          if (order.status !== 'active' || !order.buildingId) continue;
+          const building = currentBuildings.find(b => b.id === order.buildingId);
+          if (!building || building.status !== 'active') {
+            order.status = 'expired';
+            order.failureReason = '绑定建筑已停运或不存在';
+            order.resolvedAt = currentDate;
+            continue;
+          }
+          const transport = facilityTransportMultiplier(state.sectSpace ?? createEmptySectSpace(), building.id);
+          order.progress = Math.min(order.requiredUnits, order.progress + orderProgressPerMonth(building, transport));
+          if (order.progress >= order.requiredUnits) {
+            order.status = 'completed';
+            order.resolvedAt = currentDate;
+            spiritStones += order.rewardSpiritStones;
+            orderReputationDelta += order.rewardReputation;
+            counterDelta.productionOrderComplete = (counterDelta.productionOrderComplete || 0) + 1;
+            spiritStoneIncome.push({ source: `订单：${order.title}`, amount: order.rewardSpiritStones });
+            orderNotifs.push(createNotification('success', '订单交付', `「${order.title}」按期完成，获得 ${order.rewardSpiritStones} 灵石与 ${order.rewardReputation} 声望。`, currentDate));
+          } else if (monthIndex(currentDate) >= monthIndex(order.deadline)) {
+            order.status = 'expired';
+            order.failureReason = '超过交付期限';
+            order.resolvedAt = currentDate;
+            orderNotifs.push(createNotification('warning', '订单逾期', `「${order.title}」未能按期交付，委托作废。`, currentDate));
+          }
+        }
+        // 每月补充新委托，保留历史记录，玩家不会被迫接单。
+        if (!accProductionOrders.some(o => o.status === 'offered')) {
+          accProductionOrders = [...accProductionOrders, ...createOrderOffers(currentDate)];
+        }
+
         // 灵兽原灵草消耗：每只灵兽每月消耗2灵草
         const beastGarden = currentBuildings.find(b => b.type === 'spirit_beast_garden' && b.status === 'active');
         if (beastGarden) {
@@ -1466,6 +1946,13 @@ export const useGameStore = create<GameState>()(
           }
         }
 
+        // 旧 otherSects 外交规则已停用。外交、契约、情报和外部行动统一由 worldState 结算。
+        let rivalStoneLoss = 0;
+        let rivalRepLoss = 0;
+        let rivalRepGain = 0;
+        let pendingSiegeReport: SiegeReportData | null = null;
+        const pendingSectHistory: SectHistoryEntry[] = [];
+        if (false) {
         // 附庸宗门上贡：好感度≥30 的附庸才会主动上贡，每月上贡 = 对方战力 × 5% × 好感系数
         const vassalSects = refreshedOtherSects.filter(s => s.diplomaticStatus === 'vassal');
         let tributeTotal = 0;
@@ -1531,11 +2018,6 @@ export const useGameStore = create<GameState>()(
         // 宿敌宗门进攻：每月有概率被宿敌攻击
         // 单月最多 1 次（从停战外的 rival 中随机抽 1 个判定），避免叠加扣费造成「莫名扣灵石」；
         // 触发后与该宗门进入 5 年停战。
-        let rivalStoneLoss = 0;
-        let rivalRepLoss = 0;
-        let rivalRepGain = 0;
-        let pendingSiegeReport: SiegeReportData | null = null;
-        const pendingSectHistory: SectHistoryEntry[] = [];
         const rivalSects = refreshedOtherSects.filter(
           s => s.diplomaticStatus === 'rival' && (!s.truceUntilYear || s.truceUntilYear <= year),
         );
@@ -1726,6 +2208,7 @@ export const useGameStore = create<GameState>()(
             }
           }
         }
+        }
 
         const servantCount = disciples.filter(d => d.status === 'servant').length;
         void servantCount;
@@ -1814,10 +2297,17 @@ export const useGameStore = create<GameState>()(
             });
           }
 
+          const reformCharacter = useReformStore.getState().organization.characters[disciple.id];
+          const attentionMultiplier = reformCharacter?.attention === 'core' ? 1.2 : reformCharacter?.attention === 'focused' ? 1.1 : 1;
+          const mentorId = reformCharacter?.mentorId;
+          const hasLivingMentor = !!mentorId && disciples.some(item => item.id === mentorId && item.realm !== 'mortal');
+          if (attentionMultiplier > 1 || hasLivingMentor) {
+            bonusBuffs.push({ id: 'reform_cultivation', name: '识人培养', description: `培养关注${attentionMultiplier > 1 ? ` +${Math.round((attentionMultiplier - 1) * 100)}%` : ''}${hasLivingMentor ? ' · 师承指引' : ''}`, type: 'cultivation', value: Math.round((attentionMultiplier - 1) * 100) + (hasLivingMentor ? 5 : 0), duration: 1, remainingMonths: 1 });
+          }
           const discipleWithBonus = { ...disciple, buffs: bonusBuffs };
 
           // 满意度影响修炼速度：每降低1%效率降低2%，但下限 20%（绝不出现负值/归零）。
-          discipleWithBonus.cultivationSpeed = applySatisfactionPenalty(disciple.cultivationSpeed, disciple.satisfaction);
+          discipleWithBonus.cultivationSpeed = applySatisfactionPenalty(disciple.cultivationSpeed, disciple.satisfaction) * integratedModifiers.cultivationMultiplier;
           
           let d2 = processMonthlyCultivation(discipleWithBonus);
           d2 = { ...d2, buffs: disciple.buffs, cultivationSpeed: disciple.cultivationSpeed }; // 恢复原始buffs和基础修炼速度
@@ -2204,6 +2694,13 @@ export const useGameStore = create<GameState>()(
               from: getRealmDisplay(d2),
               to: getRealmDisplay({ realm: result.newRealm, realmStage: result.newStage }),
               success: result.success,
+              costText: result.success
+                ? (result.healedScar > 0 ? `旧伤稍愈（根基伤 -${result.healedScar}）` : undefined)
+                : [
+                    `根基伤 +${result.scarDelta}`,
+                    result.lifespanCost > 0 ? `寿元 -${result.lifespanCost} 年` : '',
+                    result.hpCostPercent > 0 ? `气血 -${result.hpCostPercent}%` : '',
+                  ].filter(Boolean).join('、'),
             });
 
             if (result.success) {
@@ -2218,7 +2715,9 @@ export const useGameStore = create<GameState>()(
                 realmStage: result.newStage,
                 realmProgress: result.newProgress,
                 milestones: [{ id: `breakthrough-${d2.id}-${year}-${month}-${result.newRealm}-${result.newStage}`, date: currentDate, type: 'breakthrough' as const, title: `突破至${getRealmDisplay({ realm: result.newRealm, realmStage: result.newStage })}`, description: `${d2.name} 修为精进，成功突破。` }, ...(d2.milestones ?? [])].slice(0, 30),
-                cultivationSpeed: recomputeCultivationSpeed(breakthroughed),
+                // 成功突破洗去部分根基伤（在重算修炼速度之前应用）
+                rootScar: Math.max(0, (d2.rootScar ?? 0) - result.healedScar),
+                cultivationSpeed: recomputeCultivationSpeed({ ...breakthroughed, rootScar: Math.max(0, (d2.rootScar ?? 0) - result.healedScar) }),
                 maxAge: realmChanged ? recomputeLifespan(breakthroughed) : d2.maxAge,
                 // 丹药延寿效果：首次服用有效
                 ...(hasPill && pillLifespan > 0 && pillCfg?.firstUseOnly
@@ -2240,11 +2739,22 @@ export const useGameStore = create<GameState>()(
                 }
               }
             } else {
+              // 突破失败代价（specs/05 §3）：根基伤 + 寿元 + 战斗生命上限。
+              // 三者都设了下限，避免反复失败把角色直接玩死（伤势封顶 100、寿元不低于当前年龄+1、HP 不低于 50%）。
+              const nextScar = Math.min(100, (d2.rootScar ?? 0) + result.scarDelta);
+              const nextMaxAge = Math.max(d2.age + 1, d2.maxAge - result.lifespanCost);
+              const hpFloor = Math.floor(d2.maxHp * 0.5);
+              const nextMaxHp = Math.max(hpFloor, Math.round(d2.maxHp * (1 - result.hpCostPercent / 100)));
+              const failed = { ...d2, rootScar: nextScar };
               d2 = {
                 ...d2,
                 realmProgress: result.newProgress,
                 breakthroughAttempts: d2.breakthroughAttempts + 1,
                 breakthroughBonus: d2.breakthroughBonus + 5,
+                rootScar: nextScar,
+                cultivationSpeed: recomputeCultivationSpeed(failed),
+                maxAge: nextMaxAge,
+                maxHp: nextMaxHp,
                 isBreakingThrough: false,
               };
             }
@@ -2321,6 +2831,7 @@ export const useGameStore = create<GameState>()(
           id: f.id,
           name: f.name,
           status: f.status,
+          identity: f.identity ?? 'deceased',
           realm: f.realm,
           contribution: f.contributionPoints,
           lifetimeWorkMerit: updatedDisciples.find(d => d.id === f.id)?.lifetimeWorkMerit,
@@ -2549,6 +3060,22 @@ export const useGameStore = create<GameState>()(
           spiritStoneExpense.push({ source: '弟子维护费', amount: discipleMaintenance });
           totalMaintenance += discipleMaintenance;
         }
+        // 高阶弟子不是只会领俸禄：核心弟子承担生产管理，长老承担传承、治理与对外议事，
+        // 月度治理收益回到宗门现金流。这样晋升带来的维护费必须由真实职责与收益共同支撑，
+        // 避免长局中“弟子越成长、宗门越亏”的单向经济断层。
+        const governanceIncome =
+          finalDisciples.filter(d => d.status === 'inner').length * 6
+          + finalDisciples.filter(d => d.status === 'core').length * 12
+          + finalDisciples.filter(d => d.status === 'elder').length * 30;
+        if (governanceIncome > 0) {
+          spiritStoneIncome.push({ source: '传承与治理收益', amount: governanceIncome });
+        }
+        // 无名劳力月俸：凡俗上工人口领低薪，人多产出多的同时支出也同步上涨（防爆炸阀之二）。
+        // 普通劳务收入/工资以人口组排班为唯一事实源，建筑上不另存一份人数。
+        const laborGroups = useReformStore.getState().population;
+        const laborOverview = useReformStore.getState().laborOverview(currentBuildings);
+        const servantWorkers = laborOverview.servantWork;
+        // 劳务收入和工资在人口层月结后以同一结果写入主账，避免两套岗位口径重复或分叉。
 
         // 每月重新分配：确保无工作弟子被分配到有空缺的建筑，居所不匹配的弟子重新匹配
         const reassignResult = monthlyReassign(finalDisciples, currentBuildings);
@@ -2577,18 +3104,48 @@ export const useGameStore = create<GameState>()(
         }
         newNotifications.push(...lineageResult.notifications);
 
-        // 宗门扩张加成：每扩张一次 +5% 全局产出（附庸上贡不享受该加成）
+        // 身份权威层：晋升/任命/新生完成后，同步普通弟子的社会身份。
+        // 客卿/掌门/离宗/已故及被手动改过身份的弟子不受影响；数值判定全程只读 status。
+        finalDisciples = syncIdentitiesWithStatus(finalDisciples, { year, month });
+        if (welfareSatisfactionDelta !== 0) {
+          finalDisciples = finalDisciples.map(d => ({ ...d, satisfaction: Math.max(0, Math.min(100, d.satisfaction + welfareSatisfactionDelta)) }));
+        }
+
+        const monthGovernancePolicies = state.politicalState?.governancePolicies ?? { production: 'production_efficiency', cultivation: 'cultivation_talent', construction: 'construction_conservation', defense: 'defense_diplomacy', welfare: 'welfare_protection' };
+        // 外部势力月推进与契约履约：放在灵石汇总之前结算，
+        // 让「月报明细 / 账本条目 / 实际库存」三处用的是同一份数字。
+        const worldResult = advanceWorldMonth({
+          date: currentDate,
+          world: normalizeWorldState(state.worldState),
+          diplomacyPolicy: state.politicalState?.diplomacyPolicy ?? 'isolation',
+          defensePolicy: monthGovernancePolicies.defense,
+          roll: 0.5,
+          sectWealth: spiritStones,
+          sectStrength: calculateSectCombatPower(finalDisciples, currentBuildings).totalPower,
+        });
+        const worldSpiritDelta = worldResult.resourceDelta.spiritStones;
+        if (worldSpiritDelta > 0) {
+          spiritStoneIncome.push({ source: '契约履约', amount: worldSpiritDelta });
+        } else if (worldSpiritDelta < 0) {
+          spiritStoneExpense.push({ source: '契约履约', amount: -worldSpiritDelta });
+          spiritStones += worldSpiritDelta;
+        }
+        accHerbs += worldResult.resourceDelta.herbs;
+        accIron += worldResult.resourceDelta.iron;
+        accPaper += worldResult.resourceDelta.paper;
+
+        // 宗门扩张加成：每扩张一次 +5% 全局产出（附庸上贡与契约履约不享受该加成）
         const expansionMultiplier = 1 + state.expansionCount * 0.05;
         spiritStoneIncome = spiritStoneIncome.map(entry => {
-          if (entry.source === '附庸上贡') return entry;
+          if (entry.source === '附庸上贡' || entry.source === '契约履约') return entry;
           return { ...entry, amount: Math.floor(entry.amount * expansionMultiplier) };
         });
         // 以明细求和作为总收入，保证月报「收入合计」与逐项明细完全一致
         totalSpiritStoneIncome = spiritStoneIncome.reduce((sum, e) => sum + e.amount, 0);
         totalHerbIncome = Math.floor(totalHerbIncome * expansionMultiplier);
 
-        spiritStones += totalSpiritStoneIncome - totalMaintenance - rivalStoneLoss;
-        reputation += reputationChange + buildingReputation + enshrinementBonus.reputationPerMonth + rivalRepGain - rivalRepLoss;
+        spiritStones += totalSpiritStoneIncome - totalMaintenance - rivalStoneLoss + reformSpiritStoneDelta;
+        reputation += reputationChange + buildingReputation + orderReputationDelta + enshrinementBonus.reputationPerMonth + rivalRepGain - rivalRepLoss;
         
         // 声望上限检查
         const repCap = SectLevelReputationCap[state.sectLevel];
@@ -2602,11 +3159,9 @@ export const useGameStore = create<GameState>()(
           );
         }
         
-        // 跨年：正邪度每年向中立(0)回归 1 点；所有互动产生的好感度 buff 也以每年 1 点向中立(50)回归
+        // 日期推进与正邪度年度回归属于宗门自身规则，必须每月执行。
+        // 此前这段被误包进停用旧外交的 if(false) 块，导致月结不再推进日期。
         let karmaYearlyRecover = 0;
-        // 跨年回归时：每个宗门的 baseFavorability 向 50 靠拢 ±1（已达 50 的不调整）
-        // 敌对/附庸门派不参与好感度自动回归（已是特殊关系）
-        const yearStartFavorDecay: { name: string; before: number; after: number }[] = [];
         month += 1;
         if (month > 12) {
           month = 1;
@@ -2620,8 +3175,16 @@ export const useGameStore = create<GameState>()(
               { year, month },
             ));
           }
-          // 好感度（所有互动 buff）每年 1 点向中立回归
-          refreshedOtherSects = refreshedOtherSects.map(s => {
+        }
+
+        if (false) {
+        // 旧宗门关系、好感度和同盟状态不再作为外交事实源。
+        // 跨年回归时：每个宗门的 baseFavorability 向 50 靠拢 ±1（已达 50 的不调整）
+        // 敌对/附庸门派不参与好感度自动回归（已是特殊关系）
+        if (month === 1) {
+        const yearStartFavorDecay: { name: string; before: number; after: number }[] = [];
+        // 好感度（所有互动 buff）每年 1 点向中立回归
+        refreshedOtherSects = refreshedOtherSects.map(s => {
             if (s.diplomaticStatus === 'rival' || s.diplomaticStatus === 'vassal') return s;
             const baseFav =
               typeof s.baseFavorability === 'number'
@@ -2654,6 +3217,7 @@ export const useGameStore = create<GameState>()(
               { year, month },
             ));
           }
+        }
         }
         
         // 本月异闻：已处理事件 + 待处理事件
@@ -2710,7 +3274,7 @@ export const useGameStore = create<GameState>()(
             );
           } else {
             newNotifications.push(
-              createNotification('info', '突破失败', `${bt.discipleName} 突破 ${bt.to} 失败，修为有所倒退。`, currentDate)
+              createNotification('warning', '突破失败', `${bt.discipleName} 突破 ${bt.to} 失败：修为倒退，${bt.costText ?? '根基受损'}。`, currentDate)
             );
           }
         });
@@ -2721,9 +3285,10 @@ export const useGameStore = create<GameState>()(
           );
         });
         
+        // 旧 otherSects 关系刷新、正邪度好感度对齐、同盟断盟和宗门战力成长已停用。
+        // 这些结果现在只能由 worldState 的外部势力与关系日志产生。
+        if (false) {
         // 刷新天下宗门关系（每月关系可能微调）
-        // 注意：必须基于 refreshedOtherSects（已包含本月围攻写入的 truceUntilYear）刷新，
-        // 否则会从 state.otherSects 重新计算，把刚写入的停战期丢掉，导致停战期下月失效。
         refreshedOtherSects = refreshSectRelations(refreshedOtherSects);
 
         // 正邪度影响好感度：低正邪度（karma<0）对所有非敌对/非附庸宗门扣好感
@@ -2859,6 +3424,8 @@ export const useGameStore = create<GameState>()(
             }
             return { ...s, combatPower: newPower };
           });
+        }
+
         }
 
         // 大比自动触发（仅在每年1月检查，三频率独立判断）
@@ -3599,6 +4166,15 @@ export const useGameStore = create<GameState>()(
         const collapseResult = checkSectCollapse(
           finalSpiritStones, activeDisciples, finalReputation, monthsNeg, state.sectLevel,
         );
+        const homeLost = worldResult.world.sectExiled === true;
+        const survivingHeirs = finalDisciples.filter(d => d.status !== 'mortal' && d.identity !== 'deceased' && d.identity !== 'departed');
+        const exileReason = survivingHeirs.length === 0
+          ? '山门失守且无修行传人，道统断绝。'
+          : availableRefugeRegions(worldResult.world).length === 0
+            ? '山门失守，周边已无安全落脚之地。'
+            : `山门失守，尚有 ${survivingHeirs.length} 名修行弟子存续。可择传人流亡重建。`;
+        const finalCollapse = homeLost ? { collapsed: true, reason: exileReason } : collapseResult;
+        if (homeLost) newNotifications.unshift(createNotification('danger', '山门失守', exileReason, currentDate));
 
         // 处理连锁事件：检查到期的连锁事件
         const currentMonthTotal = year * 12 + month;
@@ -3745,8 +4321,8 @@ export const useGameStore = create<GameState>()(
 
         // 灭亡判定结果只存状态，由 UI 展示灭亡界面
         const collapseState = {
-          collapsed: collapseResult.collapsed,
-          collapseReason: collapseResult.reason,
+          collapsed: finalCollapse.collapsed,
+          collapseReason: finalCollapse.reason,
         };
         // 濒临破产预警：已连续赤字 3 个月且负债达到上限一半时提示，给玩家半年调整期
         const debtLimit = getSectDebtLimit(state.sectLevel);
@@ -3759,38 +4335,8 @@ export const useGameStore = create<GameState>()(
           ));
         }
 
-        // ===== 宗门交易月度处理 =====
-        // 交易中的宗门：每月扣维护费（累加至投资总额），好感度+1（上限20）
-        // 已关闭交易的宗门：好感度每月-1（降至0为止）
-        const MAINTENANCE_FEE = 10; // 每月维护费
-        let tradeMaintenanceTotal = 0;
-        refreshedOtherSects = refreshedOtherSects.map(s => {
-          if (s.tradeActive) {
-            tradeMaintenanceTotal += MAINTENANCE_FEE;
-            const newTradeBonus = Math.min(20, s.tradeFavorBonus + 1);
-            const newFav = Math.max(0, Math.min(100, (s.baseFavorability ?? 50) + (s.karmaFavorApplied ?? 0) + newTradeBonus));
-            return {
-              ...s,
-              tradeInvestment: s.tradeInvestment + MAINTENANCE_FEE,
-              tradeFavorBonus: newTradeBonus,
-              favorability: newFav,
-            };
-          }
-          if (!s.tradeActive && s.tradeFavorBonus > 0) {
-            const newTradeBonus = Math.max(0, s.tradeFavorBonus - 1);
-            const newFav = Math.max(0, Math.min(100, (s.baseFavorability ?? 50) + (s.karmaFavorApplied ?? 0) + newTradeBonus));
-            return {
-              ...s,
-              tradeFavorBonus: newTradeBonus,
-              favorability: newFav,
-            };
-          }
-          return s;
-        });
-        finalSpiritStones -= tradeMaintenanceTotal;
-        if (tradeMaintenanceTotal > 0) {
-          spiritStoneExpense.push({ source: '交易维护费', amount: tradeMaintenanceTotal });
-        }
+        // 旧宗门交易月结已停用。交易维护费、投资收益与旧好感度变化不得再进入新账本；
+        // 外部契约的资源履约统一由 worldState / advanceWorldMonth 处理。
 
         // 贡献值流水：将本月新记录合并到状态头部，最多保留 5000 条（避免存档无限膨胀）
         const mergedContributionLogs = [...pendingContributionLogs, ...state.contributionLogs].slice(0, 5000);
@@ -3845,12 +4391,270 @@ export const useGameStore = create<GameState>()(
           ));
         }
 
+        // ===== 批次 C：征调法令结算（唯一入口）=====
+        // 私产层不在模拟范围内，征调直接从公库收物、按报价发弟子贡献点；
+        // 库存减少与账本条目同源：条目金额记 0，只解释来源，避免与库存差额重复计一次。
+        const levyDrafts: import('@/domain/ledger').LedgerDraft[] = [];
+        const levyPolitical = state.politicalState ?? createDefaultPolitical({ year, month });
+        const levy = settleLevyFromStock({
+          date: { year, month },
+          political: levyPolitical,
+          stock: {
+            herbs: Math.max(0, accHerbs),
+            iron: Math.max(0, accIron),
+            paper: Math.max(0, accPaper),
+          },
+          discipleIds: finalDisciples.filter(d => d.status !== 'mortal').map(d => d.id),
+        });
+        if (levy.ok) {
+          accHerbs = Math.max(0, levy.stock.herbs ?? accHerbs);
+          accIron = Math.max(0, levy.stock.iron ?? accIron);
+          accPaper = Math.max(0, levy.stock.paper ?? accPaper);
+          finalDisciples = finalDisciples.map(d => (levy.grants[d.id]
+            ? { ...d, contributionPoints: (d.contributionPoints ?? 0) + levy.grants[d.id] }
+            : d));
+          for (const item of levy.collected) {
+            levyDrafts.push({
+              category: 'facility',
+              subjectId: item.resourceId,
+              resourceId: item.resourceId,
+              amount: 0,
+              reason: `征调${resourceLabel(item.resourceId)} ${item.amount}，折发贡献点 ${item.contribution}`,
+              source: 'rule',
+            });
+          }
+        }
+        // 征集进度与授权额度回写政治状态，下一月从这里继续。
+        const nextPoliticalBase = applyLevyProgress(
+          { ...levyPolitical, authorizations: levy.authorizations },
+          levy.offers,
+        );
+
+        // 批次 B：空间设施只提供容量/停摆解释，产出由 buildings 月度结算唯一计算（避免双份产出）。
+        const spaceState = state.sectSpace ?? createEmptySectSpace();
+        const spaceSettlement = spaceToLedgerDrafts({
+          date: { year, month },
+          space: spaceState,
+          buildings: currentBuildings,
+          groups: useReformStore.getState().population ?? [],
+          population: finalDisciples.length,
+          stock: {
+            spiritStones: finalSpiritStones,
+            food: Math.max(0, state.foodInventory),
+            materials: Math.max(0, accIron),
+            paper: Math.max(0, accPaper),
+          },
+        });
+
+        // ===== 批次 A：构造结算后事实并生成可解释账本 =====
+        const afterFacts: SectFactsSnapshot = {
+          date: { year, month, day: 30 },
+          resources: {
+            spiritStones: finalSpiritStones,
+            food: Math.max(0, state.foodInventory),
+            materials: Math.max(0, accIron),
+            herbInventory: Math.max(0, accHerbs),
+            ironInventory: Math.max(0, accIron),
+            paperInventory: Math.max(0, accPaper),
+            housingCapacity: sectHousingCapacity(currentBuildings),
+          },
+          population: finalDisciples.length,
+          populationByStatus: finalDisciples.reduce<Record<string, number>>((acc, d) => {
+            acc[d.status] = (acc[d.status] ?? 0) + 1;
+            return acc;
+          }, {}),
+          facilityCount: currentBuildings.length,
+          activeFacilityCount: currentBuildings.filter(b => b.status === 'active').length,
+          namedCharacterIds: Object.keys(useReformStore.getState().organization.characters ?? {}),
+        };
+        const extraDrafts: import('@/domain/ledger').LedgerDraft[] = [...levyDrafts];
+        if (Math.abs(finalReputation - state.reputation) > 0.001) {
+          extraDrafts.push({
+            category: 'diplomacy',
+            amount: finalReputation - state.reputation,
+            reason: `宗门声望${finalReputation >= state.reputation ? '上升' : '下降'} ${Math.abs(finalReputation - state.reputation).toFixed(1)}`,
+            source: 'rule',
+          });
+        }
+        for (const ev of reportEvents) {
+          extraDrafts.push({ category: 'event', amount: 0, reason: ev, source: 'event' });
+        }
+        // 空间设施生产草稿直接并入账本（资源已在前面真实写回库存，这里只补可解释条目，不重复改余额）。
+        extraDrafts.push(...spaceSettlement.drafts);
+        // 容量口径统一后，空间与修正层会给出同一句告警：同月同文只保留一条，避免账本重复。
+        const capacityReasons = new Set(
+          extraDrafts.filter(d => d.source === 'rule' && d.amount === 0).map(d => d.reason),
+        );
+        for (const warning of integratedModifiers.warnings) {
+          if (capacityReasons.has(warning)) continue;
+          capacityReasons.add(warning);
+          extraDrafts.push({ category: 'event', amount: 0, reason: `宗门联动：${warning}`, source: 'rule' });
+        }
+        // 批次 D：区域/外部势力月推进已在构造结算后事实前完成（契约收益已落库）。
+        extraDrafts.push(...worldResult.drafts);
+        const nextWorldState = worldResult.world;
+        // 本月贡献流水：从贡献日志中筛出结算月前一个月度窗口的条目。
+        const monthContributionLogs = pendingContributionLogs;
+        const waitingPromotion = finalDisciples.filter(d =>
+          ['servant', 'outer', 'inner'].includes(d.status)
+          && (d.lifetimeWorkMerit ?? d.contributionPoints) >= (promotionRules[d.status === 'servant' ? 'servantToOuter' : d.status === 'outer' ? 'outerToInner' : 'innerToCore']?.minContribution ?? Infinity)
+        ).length;
+        const contributionLedger: ContributionDayLedger = summarizeContributionMonth(
+          currentDate,
+          monthContributionLogs,
+          waitingPromotion,
+        );
+        const nextSectLedger = buildSettledLedger({
+          saveFormatVersion: CURRENT_SAVE_FORMAT_VERSION,
+          settlementDate,
+          before: beforeFacts,
+          after: afterFacts,
+          extraDrafts,
+          contribution: contributionLedger,
+          previous: state.sectLedger ?? createEmptySectLedger(),
+        });
+
+        // ===== 批次 C：派系政治月推进，政治事件并入事件账本 =====
+        const reformOrg = useReformStore.getState().organization;
+        const masterId = reformOrg.leadership.currentMasterCharacterId;
+        const master = masterId ? reformOrg.characters[masterId] : undefined;
+        const leaderAffinity = master ? {
+          mercantile: Math.round((master.attributes.craft - 50) / 5),
+          traditional: Math.round((master.attributes.loyalty - 50) / 5),
+          scholarly: Math.round((master.attributes.comprehension - 50) / 5),
+          martial: Math.round((master.attributes.physique - 50) / 5),
+          reform: Math.round((master.attributes.ambition - 50) / 5),
+        } : undefined;
+        const politicalResult = advancePoliticalMonth({
+          date: currentDate,
+          organization: reformOrg,
+          diplomacyPolicy: nextPoliticalBase.diplomacyPolicy,
+          world: nextWorldState,
+          leaderAffinity,
+          factionState: state.factionState ?? createEmptyFactionState(),
+          political: nextPoliticalBase,
+        });
+        const priorGovernancePolicies = monthGovernancePolicies;
+        const currentGovernancePolicies = politicalResult.political.governancePolicies ?? priorGovernancePolicies;
+        const governanceLabels: Record<string, string> = {
+          production_growth: '产业扩张', production_efficiency: '精益生产', cultivation_talent: '广育英才', cultivation_reserve: '稳健修行',
+          construction_expansion: '积极营建', construction_conservation: '量入为出', defense_readiness: '戒备自强', defense_diplomacy: '外交缓冲',
+          welfare_protection: '民生优先', welfare_austerity: '节用度日',
+        };
+        const domains = ['production', 'cultivation', 'construction', 'defense', 'welfare'] as const;
+        for (const domain of domains) {
+          if (priorGovernancePolicies[domain] === currentGovernancePolicies[domain]) continue;
+          pendingSectHistory.unshift({
+            id: `governance-policy-${domain}-${currentDate.year}-${currentDate.month}-${currentGovernancePolicies[domain]}`,
+            date: currentDate,
+            type: 'sect_promote',
+            title: `${domain === 'production' ? '产业' : domain === 'cultivation' ? '修行' : domain === 'construction' ? '营建' : domain === 'defense' ? '防务' : '民生'}方针改为${governanceLabels[currentGovernancePolicies[domain]]}`,
+            description: `持续施政议案通过，掌门将按「${governanceLabels[currentGovernancePolicies[domain]]}」执行。`,
+          });
+        }
+        const previousDiplomacyPolicy = state.politicalState?.diplomacyPolicy ?? 'isolation';
+        if (politicalResult.political.diplomacyPolicy !== previousDiplomacyPolicy) {
+          const policyNames = { isolation: '闭门自守', allies: '广交盟友', trade_first: '商路优先' } as const;
+          pendingSectHistory.unshift({
+            id: `diplomacy-policy-${currentDate.year}-${currentDate.month}-${politicalResult.political.diplomacyPolicy}`,
+            date: currentDate,
+            type: 'sect_promote',
+            title: `外交方针改为${policyNames[politicalResult.political.diplomacyPolicy ?? 'isolation']}`,
+            description: `持续外交政策议案通过，宗门由「${policyNames[previousDiplomacyPolicy]}」转向「${policyNames[politicalResult.political.diplomacyPolicy ?? 'isolation']}」。` ,
+          });
+        }
+        const nextSectLedgerWithPolitics = {
+          ...nextSectLedger,
+          events: syncEventLedger(nextSectLedger.events, politicalResult.ledgerEvents),
+        };
+
+        // ===== 批次 E：从 A-D 事实聚合历史节点，推进事件链，年/十年节点生成摘要 =====
+        const historyInput = {
+          date: currentDate,
+          sectHistory: [...pendingSectHistory, ...state.sectHistory],
+          factionState: politicalResult.factionState,
+          politicalState: politicalResult.political,
+          worldState: nextWorldState,
+        };
+        const historyAdvance = advanceHistoryMonth(
+          normalizeHistoryState(state.historyState),
+          state.eventChains,
+          historyInput,
+        );
+        let nextHistoryState = historyAdvance.history;
+        // 年末生成年度摘要；逢十年额外生成十年史与多结局。
+        if (currentDate.month === 12) {
+          const beforeRes = beforeFacts?.resources ?? {};
+          const afterRes = afterFacts?.resources ?? {};
+          const spiritDelta = (afterRes.spiritStones ?? 0) - (beforeRes.spiritStones ?? 0);
+          const summaryInput: import('@/domain/narrativeSummary').SummaryInput = {
+            state: nextHistoryState,
+            date: currentDate,
+            kind: 'annual',
+            year: currentDate.year,
+            metrics: {
+              spiritDelta,
+              populationDelta: (afterFacts?.population ?? 0) - (beforeFacts?.population ?? 0),
+              eventCount: nextSectLedgerWithPolitics.currentMonth?.entries.length ?? 0,
+              successionCount: nextHistoryState.nodes.filter(n => n.kind === 'succession' && n.date.year === currentDate.year).length,
+              treatyCount: nextWorldState.treaties.filter(t => t.startDate.year === currentDate.year).length,
+              factionConflictCount: politicalResult.factionState.incidents.filter(i => i.date.year === currentDate.year).length,
+              explorationCount: state.sectHistory.filter(h => h.date.year === currentDate.year && h.type === 'building_event').length,
+            },
+          };
+          nextHistoryState = closePeriod(nextHistoryState, summaryInput);
+          if (currentDate.year % 10 === 0) {
+            nextHistoryState = closePeriod(nextHistoryState, {
+              ...summaryInput,
+              kind: 'decade',
+              endYear: currentDate.year,
+            });
+          }
+        }
+
+        // 普通人口与具名弟子共享本月收支事实：影子人口层负责普通人口演化与粮食供养，
+        // 其劳务收入/工钱/专业原料变动由此回填主账，避免报告与真实资源账脱节。
+        useReformStore.getState().advanceMonth({ year, month, spiritStones: finalSpiritStones, buildings: currentBuildings, foodStock: state.foodInventory, populationMode: 'active', namedPopulation: state.disciples.length });
+        const reformNow = useReformStore.getState();
+        const economyResult = reformNow.lastEconomy;
+        const econ = economyResult?.report;
+        if (economyResult && econ) {
+          const deltaStones = econ.spiritStoneIncome - econ.servantWages;
+          finalSpiritStones += deltaStones;
+          reformSpiritStoneDelta = deltaStones;
+          totalSpiritStoneIncome += econ.spiritStoneIncome;
+          totalMaintenance += econ.servantWages;
+          if (econ.spiritStoneIncome > 0) spiritStoneIncome.push({ source: '杂役堂劳务', amount: econ.spiritStoneIncome });
+          if (econ.servantWages > 0) spiritStoneExpense.push({ source: '普通成员工钱', amount: econ.servantWages });
+          const econResourceDelta = economyResult.resourceDelta;
+          accHerbs += econResourceDelta.herbs;
+          accIron += econResourceDelta.iron;
+          accPaper += econResourceDelta.paper;
+        }
+
+        // specs/07 §3 / specs/11 §3：把当月供养结算回填进月报，让玩家在报告里
+        // 直接看到粮食产需、断粮与未来可支撑月数（此前只有顶栏悬浮层有）。
+        if (econ) {
+          report.food = {
+            population: econ.population,
+            produced: econ.foodProduced,
+            consumed: econ.foodConsumed,
+            demand: econ.foodDemand,
+            shortage: econ.foodShortage,
+            monthsOfFood: econ.warningMonthsOfFood,
+            warning: econ.explanations.find(line => line.includes('粮食') || line.includes('存粮')) ?? null,
+          };
+        }
+        const deviation = reformNow.lastGovernanceOutcome;
+        if (deviation && !deviation.accepted) report.governanceDeviation = `${deviation.reason}（偏差 ${deviation.deviation}）`;
+
         set({
           year,
           month,
           sectLevel: state.sectLevel,
           reputation: finalReputation,
           spiritStones: finalSpiritStones,
+          foodInventory: Math.max(0, economyResult?.stock.food ?? state.foodInventory),
           herbInventory: Math.max(0, accHerbs),
           ironInventory: Math.max(0, accIron),
           paperInventory: Math.max(0, accPaper),
@@ -3875,8 +4679,9 @@ export const useGameStore = create<GameState>()(
           monthlyTaskCounters: { monthlyAdvance: 1 },
           monthlyTaskIds: nextMonthlyTaskIds,
           claimedTasks: nextClaimedTasks,
-          notifications: [...trialNotifs, ...tournamentNotifs, ...newNotifications, ...state.notifications].slice(0, 50),
-          otherSects: refreshedOtherSects,
+          productionOrders: accProductionOrders,
+          notifications: [...orderNotifs, ...trialNotifs, ...tournamentNotifs, ...newNotifications, ...state.notifications].slice(0, 50),
+          otherSects: refreshSectRelations(refreshedOtherSects, state.karma),
           trials: finalTrials,
           lastSectTournamentResults: sectTournamentResults,
           lastInterSectTournamentResults: interSectTournamentResults,
@@ -3905,6 +4710,13 @@ export const useGameStore = create<GameState>()(
           lastCalamityYear: newLastCalamityYear,
           // 正邪度年度自然回归（每年向中立回归 1 点）
           karma: Math.max(-100, Math.min(100, state.karma + karmaYearlyRecover)),
+          settlementGuard: guardResult.guard,
+          sectLedger: nextSectLedgerWithPolitics,
+          factionState: politicalResult.factionState,
+          politicalState: politicalResult.political,
+          worldState: nextWorldState,
+          historyState: nextHistoryState,
+          eventChains: historyAdvance.chains,
         });
         // 月结后复用堂主任命入口，以相同规则更新双向岗位与锁定状态。
         for (const hall of state.buildings) {
@@ -4057,6 +4869,30 @@ export const useGameStore = create<GameState>()(
             }
           }
 
+          // 批次 A：把本节拍的世界事件并入事件账本（稳定指纹去重，读档不重复）。
+          const ledgerEvents: EnqueueEventInput[] = [];
+          for (const ev of buildingEvents) {
+            ledgerEvents.push({
+              id: ev.id,
+              templateId: `building:${ev.type}`,
+              date,
+              targetIds: [],
+              choices: [],
+            });
+          }
+          if (choiceEvent) {
+            ledgerEvents.push({
+              id: choiceEvent.id,
+              templateId: `choice:${choiceEvent.id}`,
+              date,
+              targetIds: [],
+              choices: (choiceEvent.choices ?? []).map((o: any, i: number) => ({ id: String(i), label: o.label ?? `选项${i + 1}` })),
+            });
+          }
+          const nextEvents = ledgerEvents.length > 0
+            ? syncEventLedger(state.sectLedger?.events ?? createEventLedger(), ledgerEvents)
+            : state.sectLedger?.events;
+
           return {
             spiritStones,
             reputation,
@@ -4065,6 +4901,9 @@ export const useGameStore = create<GameState>()(
             activeEffects: [...newEffects, ...state.activeEffects].slice(0, 20),
             notifications: [...notifications, ...state.notifications].slice(0, 50),
             sectHistory: [...histories, ...state.sectHistory].slice(0, 200),
+            ...(nextEvents
+              ? { sectLedger: { ...(state.sectLedger ?? createEmptySectLedger()), events: nextEvents } }
+              : {}),
           };
         });
       },
@@ -4308,9 +5147,14 @@ export const useGameStore = create<GameState>()(
       
       assignDiscipleToBuilding: (discipleId: string, buildingId: string | null) => {
         set(state => {
+          // 居所类建筑：分配语义是「换房」，不是「上岗」
+          const RESIDENCE_TYPES_SET = new Set(['outer_residence', 'inner_residence', 'core_residence', 'cave_mansion']);
+          const targetBuilding = buildingId ? state.buildings.find(b => b.id === buildingId) : undefined;
+          const targetIsResidence = !!targetBuilding && RESIDENCE_TYPES_SET.has(targetBuilding.type);
+
           // 如果是分配到新建筑，检查准入条件
           if (buildingId) {
-            const building = state.buildings.find(b => b.id === buildingId);
+            const building = targetBuilding;
             const disciple = state.disciples.find(d => d.id === discipleId);
 
             if (building && disciple) {
@@ -4325,34 +5169,41 @@ export const useGameStore = create<GameState>()(
                 }
               }
 
-              // 检查容量
-              if (building.assignedDisciples.length >= building.discipleCapacity) {
+              // 检查容量：已经住在里面的人重复点分配，不该被判「已满」
+              if (!building.assignedDisciples.includes(discipleId) && building.assignedDisciples.length >= building.discipleCapacity) {
                 return state; // 不允许分配，建筑已满
               }
             }
           }
 
-          // 居所类建筑类型
-          const residenceTypes = ['outer_residence', 'inner_residence', 'core_residence', 'cave_mansion'];
+          // 换房 vs 上岗：
+          //  - 目标是居所时，只清掉其他居所里的登记，绝不动工作岗位（否则玩家点一下「分配」就白丢一份差事）；
+          //  - 目标是工作堂（或清空）时，清掉所有工作堂登记，保留居所不变。
+          const newBuildings = state.buildings.map(b => {
+            const isResidence = RESIDENCE_TYPES_SET.has(b.type);
+            if (targetIsResidence) {
+              if (!isResidence || b.id === buildingId) return b;
+              return { ...b, assignedDisciples: b.assignedDisciples.filter(id => id !== discipleId) };
+            }
+            if (isResidence) return b;
+            return { ...b, assignedDisciples: b.assignedDisciples.filter(id => id !== discipleId) };
+          });
 
-          // 只从工作建筑中移除弟子，保留居所分配
-          const newBuildings = state.buildings.map(b => ({
-            ...b,
-            assignedDisciples: residenceTypes.includes(b.type)
-              ? b.assignedDisciples
-              : b.assignedDisciples.filter(id => id !== discipleId),
-          }));
-
+          // 居所分配不覆盖 assignedBuilding（那是「在哪干活」的字段）
           const newDisciples = state.disciples.map(d =>
-            d.id === discipleId ? { ...d, assignedBuilding: buildingId } : d
+            d.id === discipleId
+              ? { ...d, assignedBuilding: targetIsResidence ? d.assignedBuilding : (buildingId || null) }
+              : d
           );
 
           if (buildingId) {
             const buildingIndex = newBuildings.findIndex(b => b.id === buildingId);
             if (buildingIndex >= 0) {
+              const current = newBuildings[buildingIndex].assignedDisciples;
               newBuildings[buildingIndex] = {
                 ...newBuildings[buildingIndex],
-                assignedDisciples: [...newBuildings[buildingIndex].assignedDisciples, discipleId],
+                // 同建筑重复分配时不得重复登记：否则会凭空占用床位、把居所挤成超编
+                assignedDisciples: current.includes(discipleId) ? current : [...current, discipleId],
               };
             }
           }
@@ -4361,15 +5212,83 @@ export const useGameStore = create<GameState>()(
         });
       },
 
+      assignLabor: (buildingId: string, delta: number) => {
+        if (!Number.isFinite(delta) || delta === 0) return { ok: false, reason: '派驻人数无效' };
+        const state = get();
+        const target = state.buildings.find(b => b.id === buildingId);
+        if (!target) return { ok: false, reason: '建筑不存在' };
+        const slots = target.laborSlots ?? laborCapacityOf(target.type);
+        if (slots <= 0) return { ok: false, reason: '此建筑不接纳无名劳力' };
+
+        // 可派劳力：人口组的成年/青年劳力（具名弟子不占用这个池，他们另有岗位）
+        const groups = useReformStore.getState().population;
+        const adult = groups.reduce((s, g) => s + (g.ageBands.adult ?? 0), 0);
+        const youth = groups.reduce((s, g) => s + (g.ageBands.youth ?? 0), 0);
+        const available = availableLaborFromPopulation(adult, youth);
+        const alreadyAssigned = totalAssignedLabor(state.buildings);
+        const idle = Math.max(0, available - alreadyAssigned);
+
+        const current = target.assignedLabor ?? 0;
+        if (delta > 0) {
+          if (current + delta > slots) return { ok: false, reason: `岗位已满（${slots} 席）` };
+          if (delta > idle) return { ok: false, reason: `待业劳力不足（仅 ${idle} 人）` };
+        } else {
+          if (current + delta < 0) return { ok: false, reason: '撤回人数超过在岗人数' };
+        }
+        set(s => ({
+          buildings: s.buildings.map(b =>
+            b.id === buildingId ? { ...b, assignedLabor: Math.max(0, (b.assignedLabor ?? 0) + delta) } : b,
+          ),
+        }));
+        return { ok: true };
+      },
+
+      getLaborOverview: () => {
+        const state = get();
+        const groups = useReformStore.getState().population;
+        const adult = groups.reduce((s, g) => s + (g.ageBands.adult ?? 0), 0);
+        const youth = groups.reduce((s, g) => s + (g.ageBands.youth ?? 0), 0);
+        const available = availableLaborFromPopulation(adult, youth);
+        const assigned = totalAssignedLabor(state.buildings);
+        const capacity = state.buildings.reduce((s, b) => s + (b.laborSlots ?? laborCapacityOf(b.type)), 0);
+        return { available, assigned, idle: Math.max(0, available - assigned), capacity };
+      },
+
+      convertMortalToDisciple: (groupId, name) => {
+        const state = get();
+        const cap = SectLevelDiscipleCap[state.sectLevel];
+        if (cap !== null && state.disciples.length >= cap) return { ok: false, reason: `宗门弟子已达上限（${cap} 人）` };
+        const reform = useReformStore.getState();
+        const group = reform.population.find(item => item.id === groupId);
+        if (!group || group.realmBands.mortal <= 0) return { ok: false, reason: '该人口组没有可转修的凡人' };
+        const preview = createInitialDisciple('outer', 'qi', state.sectLevel);
+        const id = `convert:${groupId}:${state.year}-${state.month}:${Object.keys(reform.organization.characters).length}`;
+        const projected = { ...preview, id, name: name.trim(), age: 20, status: 'outer' as const, realm: 'qi' as const, realmStage: 'early' as const, joinDate: { year: state.year, month: state.month }, milestones: [{ id: `convert:${id}`, date: { year: state.year, month: state.month }, type: 'joined' as const, title: '凡人试修入门', description: '由普通人口组转修，正式成为外门弟子。' }] };
+        const residence = autoAssignResidence(projected, state.buildings);
+        if (!residence.buildingId) return { ok: false, reason: '外门居所已满，无法安置新弟子，请先扩建居所。' };
+        const converted = reform.convertMortalToCultivator(groupId, name, { year: state.year, month: state.month });
+        if (!converted.ok) return converted;
+        const finalDisciple = { ...projected, id: converted.characterId!, assignedBuilding: residence.buildingId };
+        const record = useReformStore.getState().organization.characters[finalDisciple.id];
+        useReformStore.setState(s => ({ organization: { ...s.organization, characters: { ...s.organization.characters, [finalDisciple.id]: { ...record, age: finalDisciple.age, identity: 'outer', realm: 'qi' } } } }));
+        const notification = createNotification('success', '凡人试修入门', `${name.trim()} 脱离原人口组，成为外门弟子并入住宗门居所。`, { year: state.year, month: state.month });
+        set({ disciples: [...state.disciples, finalDisciple], buildings: residence.newBuildings, notifications: [notification, ...state.notifications].slice(0, 50) });
+        return { ok: true };
+      },
+
       setBuildingManager: (buildingId: string, discipleId: string | null) => {
         const state = get();
-        // 堂主任命规则：必须金丹期（golden）及以上
+        // 堂主任命规则：必须金丹期（golden）及以上；同一角色不能同时管理多个堂口。
         if (discipleId) {
           const candidate = state.disciples.find(d => d.id === discipleId);
           if (!candidate) return;
           const goldenIndex = RealmOrder.indexOf('golden');
           const candidateIndex = RealmOrder.indexOf(candidate.realm);
           if (candidateIndex < goldenIndex) return; // 修为不足，禁止任命
+          const reform = useReformStore.getState();
+          if (reform.hydrated && Object.values(reform.organization.positions).some(position =>
+            !position.endedAt && position.positionType === 'hall_master' && position.characterId === discipleId && position.facilityId !== buildingId,
+          )) return;
         }
         const RESIDENCE_TYPES_SET = new Set(['outer_residence', 'inner_residence', 'core_residence', 'cave_mansion']);
 
@@ -4443,6 +5362,32 @@ export const useGameStore = create<GameState>()(
 
           return { buildings: newBuildings, disciples: newDisciples };
         });
+
+        // 第三阶段角色事实桥：主线任命与组织任期原子对齐。权限规则为一人一座堂口。
+        // 旧档或尚未完成重构水合时保持主线 manager 字段可用，不阻断旧流程。
+        const reform = useReformStore.getState();
+        if (reform.hydrated) {
+          const building = get().buildings.find(entry => entry.id === buildingId);
+          if (building) {
+            const date = { year: state.year, month: state.month };
+            const activePosition = Object.values(reform.organization.positions).find(position =>
+              !position.endedAt && position.positionType === 'hall_master' && position.facilityId === buildingId,
+            );
+            const otherPosition = discipleId ? Object.values(reform.organization.positions).find(position =>
+              !position.endedAt && position.positionType === 'hall_master' && position.characterId === discipleId && position.facilityId !== buildingId,
+            ) : undefined;
+            if (otherPosition) {
+              // 回滚主线 manager，不能让组织层与建筑层出现权限双写。
+              get().setBuildingManager(buildingId, activePosition?.characterId ?? null);
+              return;
+            }
+            if (activePosition && activePosition.characterId !== discipleId) reform.endCharacterPosition(activePosition.id, date);
+            if (discipleId && activePosition?.characterId !== discipleId) {
+              const character = reform.organization.characters[discipleId];
+              if (character?.status === 'active') reform.appointCharacterPosition({ characterId: discipleId, positionType: 'hall_master', facilityId: buildingId, date, authority: 60 });
+            }
+          }
+        }
       },
 
       upgradeBuilding: (buildingId: string): boolean => {
@@ -4494,7 +5439,7 @@ export const useGameStore = create<GameState>()(
           date: { year: state.year, month: state.month },
           type: 'building_upgrade',
           title: '建筑升级',
-          description: `${BuildingTypeNames[building.type]} Lv.${building.level} → Lv.${newLevel}，消耗 ${upgradeCost.spiritStones} 灵石${needReputation > 0 ? `、${needReputation} 声望` : ''}。`,
+          description: `${BuildingTypeNames[building.type]} ${building.level} 级 → ${newLevel} 级，消耗 ${upgradeCost.spiritStones} 灵石${needReputation > 0 ? `、${needReputation} 声望` : ''}。`,
         };
 
         set(state => ({
@@ -4515,6 +5460,15 @@ export const useGameStore = create<GameState>()(
               : b
           ),
           sectHistory: [historyEntry, ...state.sectHistory].slice(0, 200),
+          // 建筑与地图设施一一对应：升级必须同步设施等级，否则地图侧的等级加成不会生效。
+          sectSpace: state.sectSpace
+            ? {
+                ...state.sectSpace,
+                placements: state.sectSpace.placements.map(p =>
+                  p.facilityId === buildingId ? { ...p, level: newLevel, capacity: newCapacity } : p,
+                ),
+              }
+            : state.sectSpace,
           taskCounters: incCounter(state.taskCounters, 'buildingUpgradeCount'),
           monthlyTaskCounters: incCounter(state.monthlyTaskCounters, 'monthlyUpgrade'),
         }));
@@ -4582,19 +5536,40 @@ export const useGameStore = create<GameState>()(
               ? { ...b, level: newLevel, discipleCapacity: newCapacity, baseMaintenanceCost: newMaintenanceCost }
               : b
           ),
+          // 降级同样同步地图设施等级，避免建筑与设施等级脱节。
+          sectSpace: state.sectSpace
+            ? {
+                ...state.sectSpace,
+                placements: state.sectSpace.placements.map(p =>
+                  p.facilityId === buildingId ? { ...p, level: newLevel, capacity: newCapacity } : p,
+                ),
+              }
+            : state.sectSpace,
         }));
 
         return { success: true, refundSpiritStones, refundReputation };
       },
 
       toggleBuilding: (buildingId: string) => {
-        set(state => ({
-          buildings: state.buildings.map(b =>
-            b.id === buildingId
-              ? { ...b, status: b.status === 'active' ? 'closed' : 'active' }
-              : b
-          ),
-        }));
+        set(state => {
+          const building = state.buildings.find(b => b.id === buildingId);
+          if (!building) return {};
+          const nextActive = building.status !== 'active';
+          return {
+            buildings: state.buildings.map(b =>
+              b.id === buildingId ? { ...b, status: nextActive ? 'active' : 'closed' } : b
+            ),
+            // 建筑停运必须同步地图设施，否则地图仍按“在用”计入容量与解释。
+            sectSpace: state.sectSpace
+              ? {
+                  ...state.sectSpace,
+                  placements: state.sectSpace.placements.map(p =>
+                    p.facilityId === buildingId ? { ...p, operational: nextActive } : p,
+                  ),
+                }
+              : state.sectSpace,
+          };
+        });
       },
 
       // 驱逐弟子出门：从弟子列表、建筑岗位、堂主位置中移除
@@ -4621,11 +5596,443 @@ export const useGameStore = create<GameState>()(
           karma: Math.max(-100, state.karma - 3),
           notifications: [kickNotif, ...state.notifications].slice(0, 50),
         });
-        // 如果当前选中的是被驱逐的弟子，清空选择
-        const ui = (window as any).__uiStoreUnsub ? null : null;  // placeholder
         return { ok: true };
       },
       
+      placeSectFacility: input => {
+        const state = get();
+        const config = BUILDING_CONFIGS[input.blueprintId as BuildingType];
+        if (!config) return { ok: false, reason: '未知设施类型' };
+        // 地图设施与建筑实例一一对应；只有设定为唯一的核心设施禁止重复建造。
+        if ((UNIQUE_FACILITY_TYPES.has(input.blueprintId as BuildingType) || input.blueprintId === 'cave_mansion') && state.buildings.some(b => b.type === input.blueprintId)) {
+          return { ok: false, reason: `宗门已建有${config.name}，此设施全宗仅可建造一座` };
+        }
+        // 解锁条件必须在这里校验：旧弹窗废弃后，这条规则只能在唯一建造入口生效。
+        const requirement = buildRequirementReason(config.unlockRequirement, {
+          sectLevel: state.sectLevel,
+          reputation: state.reputation,
+          buildings: state.buildings,
+        });
+        if (requirement) return { ok: false, reason: `${config.name}尚未解锁：${requirement}` };
+        const buildCost = config.buildCost?.spiritStones ?? 0;
+        if (state.spiritStones < buildCost) {
+          return { ok: false, reason: `灵石不足：建造${config.name}需要 ${buildCost} 灵石` };
+        }
+        const result = tryPlaceFacility(state.sectSpace ?? createEmptySectSpace(), {
+          ...input,
+          date: { year: state.year, month: state.month },
+        });
+        if (!result.ok) return { ok: false, reason: result.reason };
+
+        const level = input.level ?? 1;
+        const isResidence = ['outer_residence', 'inner_residence', 'core_residence', 'cave_mansion'].includes(input.blueprintId);
+        const newBuilding: Building = {
+          id: input.facilityId,
+          type: input.blueprintId as BuildingType,
+          name: config.name,
+          level,
+          maxLevel: config.maxLevel,
+          status: 'active',
+          baseOutput: { ...config.baseOutput },
+          baseMaintenanceCost: config.baseMaintenanceCost,
+          upgradeCosts: config.upgradeCosts,
+          elderBonus: 0,
+          discipleCapacity: isResidence ? getResidenceCapacityByLevel(input.blueprintId, level) : config.discipleCapacity,
+          assignedDisciples: [],
+          laborSlots: laborCapacityOf(input.blueprintId as BuildingType),
+          assignedLabor: 0,
+          managerId: null,
+          description: config.description,
+          category: config.category,
+          primaryOutput: config.primaryOutput,
+          buildCost: config.buildCost,
+          minDiscipleStatus: config.minDiscipleStatus,
+          monthlyContributionCost: config.monthlyContributionCost,
+          unlockRequirement: config.unlockRequirement,
+          productionTargets: getDefaultProductionTargets(input.blueprintId as BuildingType, get()),
+        };
+
+        // 设施容量与建筑容量必须同源：居所容量按等级表计算，不能沿用蓝图初值。
+        const space = {
+          ...result.space,
+          placements: result.space.placements.map(p =>
+            p.facilityId === newBuilding.id ? { ...p, capacity: newBuilding.discipleCapacity } : p,
+          ),
+        };
+
+        set(s => ({
+          sectSpace: space,
+          spiritStones: s.spiritStones - buildCost,
+          buildings: [...s.buildings, newBuilding],
+        }));
+        return { ok: true, reason: `${config.name}已落成` };
+      },
+      removeSectFacility: facilityId => {
+        set(state => {
+          const building = state.buildings.find(b => b.id === facilityId);
+          // 山门是宗门根基：拆除会失去门面与防御中枢，直接禁止。
+          if (building?.type === 'mountain_gate') {
+            return {
+              notifications: [
+                createNotification('warning', '山门不可拆除', '山门是宗门根基，无法拆除。', { year: state.year, month: state.month }),
+                ...state.notifications,
+              ].slice(0, 50),
+            };
+          }
+          const space = tryRemoveFacility(state.sectSpace ?? createEmptySectSpace(), facilityId);
+          if (!building) return { sectSpace: space };
+          // 拆除即销毁建筑：同步解除弟子任职，避免出现“建筑已拆、弟子仍挂在空 id 上”。
+          return {
+            sectSpace: space,
+            buildings: state.buildings.filter(b => b.id !== facilityId),
+            disciples: state.disciples.map(d =>
+              d.assignedBuilding === facilityId || d.managingBuilding === facilityId
+                ? {
+                    ...d,
+                    assignedBuilding: d.assignedBuilding === facilityId ? null : d.assignedBuilding,
+                    managingBuilding: d.managingBuilding === facilityId ? null : d.managingBuilding,
+                  }
+                : d,
+            ),
+          };
+        });
+      },
+      toggleSectFacility: facilityId => {
+        set(state => {
+          const space = state.sectSpace ?? createEmptySectSpace();
+          const placement = space.placements.find(p => p.facilityId === facilityId);
+          if (!placement) return {};
+          const nextOperational = !placement.operational;
+          // 地图启停与建筑启停是同一件事：只改一侧会导致「地图停摆、产出照发」。
+          return {
+            sectSpace: {
+              ...space,
+              placements: space.placements.map(p =>
+                p.facilityId === facilityId ? { ...p, operational: nextOperational } : p,
+              ),
+            },
+            buildings: state.buildings.map(b =>
+              b.id === facilityId
+                ? { ...b, status: nextOperational ? 'active' : 'closed' }
+                : b,
+            ),
+          };
+        });
+      },
+      placeSectRoad: (roadId, plotIds) => {
+        const state = get();
+        const space = state.sectSpace ?? createEmptySectSpace();
+        const issues = validateRoad(space, plotIds);
+        if (issues.length) return { ok: false, reason: issues.join('、') };
+        try {
+          set({ sectSpace: placeRoad(space, { roadId, plotIds, date: { year: state.year, month: state.month } }) });
+          return { ok: true, reason: '道路已铺设' };
+        } catch (error) {
+          return { ok: false, reason: error instanceof Error ? error.message : '铺路失败' };
+        }
+      },
+      removeSectRoad: roadId => {
+        const state = get();
+        const space = state.sectSpace ?? createEmptySectSpace();
+        if (!space.roads.some(road => road.id === roadId)) return { ok: false, reason: '道路不存在' };
+        set({ sectSpace: removeRoad(space, roadId) });
+        return { ok: true, reason: '道路已拆除' };
+      },
+      isFacilityRoadConnected: facilityId => isFacilityRoadConnected(get().sectSpace ?? createEmptySectSpace(), facilityId),
+      setProposalAgenda: proposalId => {
+        set(state => ({ politicalState: setAgenda(state.politicalState ?? createDefaultPolitical({ year: state.year, month: state.month }), proposalId) }));
+      },
+      cancelDiplomacyPolicyProposal: () => {
+        const political = get().politicalState;
+        if (political.diplomacyProposal?.status === 'debating') {
+          set({ politicalState: { ...political, diplomacyProposal: { ...political.diplomacyProposal, status: 'stalled' } } });
+        }
+      },
+      cancelGovernancePolicyProposal: () => {
+        const political = get().politicalState;
+        if (political.governanceProposal?.status === 'debating') {
+          set({ politicalState: { ...political, governanceProposal: { ...political.governanceProposal, status: 'stalled' } } });
+        }
+      },
+      proposeDiplomacyPolicy: target => {
+        const state = get();
+        const political = state.politicalState ?? createDefaultPolitical({ year: state.year, month: state.month });
+        if ((political.diplomacyPolicy ?? 'isolation') === target) return { ok: false, reason: '该方针已是现行政策' };
+        if (political.diplomacyProposal?.status === 'debating' || political.governanceProposal?.status === 'debating') return { ok: false, reason: '已有持续政策议案正在议事' };
+        const world = normalizeWorldState(state.worldState);
+        const activeRoutes = world.tradeRoutes.filter(route => route.status === 'active').length;
+        if (target === 'trade_first' && activeRoutes === 0) return { ok: false, reason: '商路优先需要先开通至少一条有效商路，先经营出支持它的基础' };
+        const org = useReformStore.getState().organization;
+        const factions = deriveFactions(org, { year: state.year, month: state.month });
+        const mercantile = factions.find(f => f.stance === 'mercantile');
+        const traditional = factions.find(f => f.stance === 'traditional');
+        const leader = org.leadership.currentMasterCharacterId ? org.characters[org.leadership.currentMasterCharacterId] : undefined;
+        const leaderAffinity = target === 'trade_first' ? (leader ? Math.round((leader.attributes.craft - 50) / 5) : 0)
+          : target === 'allies' ? (leader ? Math.round((leader.attributes.prestige - 50) / 5) : 0)
+            : (leader ? Math.round((leader.attributes.loyalty - 50) / 5) : 0);
+        const supporter = target === 'isolation' ? traditional : mercantile;
+        const opposition = target === 'isolation' ? mercantile : traditional;
+        const supportScore = (supporter?.influence ?? 10) + leaderAffinity;
+        const blockerScore = (opposition?.influence ?? 0) + Math.max(0, -leaderAffinity);
+        const proposal = {
+          id: `diplomacy-policy:${state.year}-${state.month}:${target}`,
+          target,
+          progress: 0,
+          requiredProgress: Math.max(3, 8 + Math.ceil((blockerScore - supportScore) / 10)),
+          proposedAt: { year: state.year, month: state.month },
+          supportScore,
+          blockerScore,
+          leaderAffinity,
+          status: 'debating' as const,
+        };
+        set({ politicalState: { ...political, diplomacyProposal: proposal } });
+        return { ok: true, reason: `已提出外交方针议案；支持 ${supportScore}、阻力 ${blockerScore}，将按月议事推进` };
+      },
+      proposeGovernancePolicy: target => {
+        const state = get();
+        const political = state.politicalState ?? createDefaultPolitical({ year: state.year, month: state.month });
+        const catalog: Record<import('@/types/politics').GovernancePolicyId, { domain: import('@/types/politics').GovernanceDomain; supporter: Faction['stance']; affinityAttribute: 'craft' | 'comprehension' | 'physique' | 'loyalty' | 'ambition' }> = {
+          production_growth: { domain: 'production', supporter: 'mercantile', affinityAttribute: 'craft' },
+          production_efficiency: { domain: 'production', supporter: 'traditional', affinityAttribute: 'loyalty' },
+          cultivation_talent: { domain: 'cultivation', supporter: 'scholarly', affinityAttribute: 'comprehension' },
+          cultivation_reserve: { domain: 'cultivation', supporter: 'traditional', affinityAttribute: 'loyalty' },
+          construction_expansion: { domain: 'construction', supporter: 'reform', affinityAttribute: 'ambition' },
+          construction_conservation: { domain: 'construction', supporter: 'traditional', affinityAttribute: 'loyalty' },
+          defense_readiness: { domain: 'defense', supporter: 'martial', affinityAttribute: 'physique' },
+          defense_diplomacy: { domain: 'defense', supporter: 'mercantile', affinityAttribute: 'craft' },
+          welfare_protection: { domain: 'welfare', supporter: 'scholarly', affinityAttribute: 'comprehension' },
+          welfare_austerity: { domain: 'welfare', supporter: 'traditional', affinityAttribute: 'loyalty' },
+        };
+        const config = catalog[target];
+        const policies = political.governancePolicies ?? { production: 'production_efficiency', cultivation: 'cultivation_talent', construction: 'construction_conservation', defense: 'defense_diplomacy', welfare: 'welfare_protection' };
+        if (policies[config.domain] === target) return { ok: false, reason: '该领域已经实行此项方针' };
+        if (political.governanceProposal?.status === 'debating' || political.diplomacyProposal?.status === 'debating') return { ok: false, reason: '已有一项持续政策议案正在议事' };
+        const org = useReformStore.getState().organization;
+        const factions = deriveFactions(org, { year: state.year, month: state.month });
+        const supporter = factions.find(f => f.stance === config.supporter);
+        const oppositionStance = target.endsWith('_growth') || target.endsWith('_expansion') || target.endsWith('_readiness') ? 'traditional'
+          : config.supporter === 'traditional' ? 'reform'
+            : config.supporter === 'scholarly' ? 'martial' : 'traditional';
+        const opposition = factions.find(f => f.stance === oppositionStance);
+        const leader = org.leadership.currentMasterCharacterId ? org.characters[org.leadership.currentMasterCharacterId] : undefined;
+        const leaderAffinity = leader ? Math.round((leader.attributes[config.affinityAttribute] - 50) / 5) : 0;
+        const supportScore = (supporter?.influence ?? 10) + leaderAffinity;
+        const blockerScore = opposition?.influence ?? 0;
+        const proposal = {
+          id: `governance-policy:${state.year}-${state.month}:${target}`, target, domain: config.domain, supporterStance: config.supporter,
+          progress: 0, requiredProgress: Math.max(3, 8 + Math.ceil((blockerScore - supportScore) / 10)),
+          proposedAt: { year: state.year, month: state.month }, supportScore, blockerScore, leaderAffinity,
+          status: 'debating' as const,
+        };
+        set({ politicalState: { ...political, governancePolicies: policies, governanceProposal: proposal } });
+        return { ok: true, reason: `已提出${config.domain === 'production' ? '产业' : config.domain === 'cultivation' ? '修行' : config.domain === 'construction' ? '营建' : config.domain === 'defense' ? '防务' : '民生'}方针议案；支持 ${supportScore}、阻力 ${blockerScore}，议事按月推进` };
+      },
+      proposeDecree: input => {
+        const state = get();
+        const id = `proposal:${state.year}-${state.month}:${input.kind}:${state.politicalState.proposals.length}`;
+        const factionId = state.factionState.factions[0]?.id ?? 'faction:traditional';
+        const proposal = {
+          id, title: input.title, kind: input.kind, proposedByFactionId: factionId,
+          desiredClause: input.clause, status: 'draft' as const,
+          createdAt: { year: state.year, month: state.month },
+          rationale: input.rationale, possibleConcession: input.concession,
+        };
+        set(s => ({ politicalState: { ...s.politicalState, proposals: [...s.politicalState.proposals, proposal] } }));
+      },
+      voteOnProposal: (proposalId, positions) => {
+        const state = get();
+        const political = state.politicalState ?? createDefaultPolitical({ year: state.year, month: state.month });
+        const proposal = political.proposals.find(p => p.id === proposalId);
+        if (!proposal) return { ok: false, reason: '提案不存在' };
+        const factionByCharacter: Record<string, string> = {};
+        for (const f of state.factionState.factions) {
+          for (const id of f.memberIds) factionByCharacter[id] = f.id;
+        }
+        const date = { year: state.year, month: state.month };
+        const vote = castPoliticalVote({
+          proposalId, date, seats: political.councilSeats, positions, factionByCharacter,
+        });
+        set({ politicalState: resolvePoliticalProposal({ state: political, proposal, vote, date }) });
+        return { ok: true, reason: vote.reason, passed: vote.passed };
+      },
+      grantEmergencyAuthorization: input => {
+        const state = get();
+        const political = state.politicalState ?? createDefaultPolitical({ year: state.year, month: state.month });
+        const decree = activeDecree(political, 'private_tribute');
+        if (!decree) return { ok: false, reason: '现行法未授权征集，无法紧急授权' };
+        const auth = grantAuthorization({
+          sourceDecreeId: decree.id, situation: input.situation, resourceIds: input.resourceIds,
+          expiresAt: input.expiresAt, quota: input.quota,
+        });
+        set({ politicalState: { ...political, authorizations: [...political.authorizations, auth] } });
+        return { ok: true, reason: '紧急授权已按现行法生效' };
+      },
+      establishTradeRoute: input => {
+        const state = get();
+        const world = normalizeWorldState(state.worldState);
+        const from = world.regions.find(region => region.id === input.fromRegionId);
+        const to = world.regions.find(region => region.id === input.toRegionId);
+        if (!from || !to || from.id === to.id) return { ok: false, reason: '请选择两个不同的有效区域' };
+        if (!connected(world, from.id, to.id)) return { ok: false, reason: '两地之间没有可通行的区域路线' };
+        if (from.controlledBy || to.controlledBy) return { ok: false, reason: '路线经过势力控制区域，暂不可开通' };
+        if (input.partnerPowerId && !world.powers.some(power => power.id === input.partnerPowerId && power.capabilities.includes('trade') && power.relation >= -25)) {
+          return { ok: false, reason: '该势力无法或不愿与宗门通商' };
+        }
+        const amount = Math.max(1, Math.min(50, Math.floor(input.monthlyAmount)));
+        if (!Number.isFinite(amount)) return { ok: false, reason: '月运量无效' };
+        const duplicate = world.tradeRoutes.some(route => route.status === 'active' && route.fromRegionId === from.id && route.toRegionId === to.id && route.resourceId === input.resourceId);
+        if (duplicate) return { ok: false, reason: '这条资源商路已经开通' };
+        const route = {
+          id: `route:${from.id}:${to.id}:${input.resourceId}:${state.year}-${state.month}`,
+          fromRegionId: from.id, toRegionId: to.id, resourceId: input.resourceId,
+          monthlyAmount: amount, partnerPowerId: input.partnerPowerId, status: 'active' as const,
+          createdAt: { year: state.year, month: state.month },
+        };
+        set({ worldState: { ...world, tradeRoutes: [...world.tradeRoutes, route] } });
+        return { ok: true, reason: `商路已开通：每月运送 ${amount} 单位资源` };
+      },
+      cancelTradeRoute: routeId => {
+        const world = normalizeWorldState(get().worldState);
+        if (!world.tradeRoutes.some(route => route.id === routeId)) return { ok: false, reason: '商路不存在' };
+        set({ worldState: { ...world, tradeRoutes: world.tradeRoutes.filter(route => route.id !== routeId) } });
+        return { ok: true, reason: '商路已撤销' };
+      },
+      signTreaty: proposal => {
+        const validity = validProposal(proposal);
+        if (!validity.ok) return { ok: false, reason: validity.reason ?? '契约无效' };
+        const state = get();
+        const date = { year: state.year, month: state.month };
+        const world = normalizeWorldState(state.worldState);
+        if (!world.powers.some(p => p.id === proposal.powerId)) return { ok: false, reason: '势力不存在' };
+        // 交纳一次性签约代价：先校验全部资源，再原子扣除，避免只扣灵石。
+        const resourceKeys = {
+          spiritStones: 'spiritStones',
+          herbs: 'herbInventory',
+          iron: 'ironInventory',
+          paper: 'paperInventory',
+        } as const;
+        const costs = new Map<keyof typeof resourceKeys, number>();
+        for (const cost of proposal.upfrontCost) {
+          const balanceKey = resourceKeys[cost.resourceId as keyof typeof resourceKeys];
+          if (!balanceKey) return { ok: false, reason: `签约需要未接入的资源：${cost.resourceId}` };
+          const key = cost.resourceId as keyof typeof resourceKeys;
+          costs.set(key, (costs.get(key) ?? 0) + cost.amount);
+        }
+        for (const [resourceId, amount] of costs) {
+          const balanceKey = resourceKeys[resourceId];
+          if (state[balanceKey] < amount) {
+            const label = resourceId === 'spiritStones' ? '灵石' : resourceId === 'herbs' ? '灵草' : resourceId === 'iron' ? '玄铁' : '灵纸';
+            return { ok: false, reason: `${label}不足，签约需 ${amount}` };
+          }
+        }
+        const treaty = signWorldTreaty(proposal, date);
+        // 防重入：同月同势力重复签约会产生相同契约 ID，被历史事实去重合并，直接拒绝。
+        if (world.treaties.some(t => t.id === treaty.id)) {
+          return { ok: false, reason: '本月已与该势力签订契约，请下月再议' };
+        }
+        const nextWorld = attachTreatyToPower(withTreaties(world, [...world.treaties, treaty]), proposal.powerId, treaty.id);
+        const resourceDelta = Object.fromEntries(
+          [...costs.entries()].map(([resourceId, amount]) => {
+            const balanceKey = resourceKeys[resourceId];
+            return [balanceKey, state[balanceKey] - amount];
+          }),
+        ) as Partial<Pick<GameState, 'spiritStones' | 'herbInventory' | 'ironInventory' | 'paperInventory'>>;
+        set({ worldState: nextWorld, ...resourceDelta });
+        return { ok: true, reason: '契约已签订' };
+      },
+      renewTreaty: treatyId => {
+        const state = get();
+        const world = normalizeWorldState(state.worldState);
+        const treaty = world.treaties.find(t => t.id === treatyId);
+        if (!treaty) return { ok: false, reason: '契约不存在' };
+        const renewed = renewWorldTreaty(treaty, { year: state.year, month: state.month });
+        // 防重入：同月重复续签会产生相同续签 ID，直接拒绝避免重复条目。
+        if (world.treaties.some(t => t.id === renewed.id)) {
+          return { ok: false, reason: '本月已续签过该契约' };
+        }
+        set({ worldState: withTreaties(world, [...world.treaties, renewed]) });
+        return { ok: true, reason: '契约已续签' };
+      },
+      verifyIntel: (intelId, value) => {
+        const state = get();
+        const world = normalizeWorldState(state.worldState);
+        if (!world.intel.some(i => i.id === intelId)) return { ok: false, reason: '情报不存在' };
+        const cost = 20;
+        if (state.spiritStones < cost) return { ok: false, reason: '灵石不足，核实情报需 20 灵石' };
+        const nextWorld = verifyWorldIntel(world, intelId, value, { year: state.year, month: state.month });
+        set({ worldState: nextWorld, spiritStones: state.spiritStones - cost });
+        return { ok: true, reason: '情报已核实' };
+      },
+      dismissReformCandidate: id => {
+        useReformStore.getState().returnCandidate(id);
+        set(state => ({ recruitCandidates: state.recruitCandidates.filter(entry => entry.id !== id) }));
+      },
+      nameReformCandidate: (id, name) => {
+        const state = get();
+        if (!name.trim()) return { ok: false, reason: '角色姓名不能为空' };
+        if (id.startsWith('recruit:')) {
+          const preview = state.recruitCandidates.find(entry => entry.id === id);
+          return preview ? state.recruitConfirmDisciple(preview, name) : { ok: false, reason: '该候选已离开本次招募名册。' };
+        }
+        const reform = useReformStore.getState();
+        const candidate = reform.roster.candidates[id];
+        if (!candidate) return { ok: false, reason: '候选不存在' };
+        const discipleCap = SectLevelDiscipleCap[state.sectLevel];
+        if (discipleCap !== null && state.disciples.length >= discipleCap) {
+          return { ok: false, reason: `宗门弟子已达上限（${discipleCap} 人），请晋升宗门等级或遣散弟子。` };
+        }
+        const realm = candidate.realmBand === 'goldenPlus' ? 'golden' : candidate.realmBand;
+        const disciple = createInitialDisciple(realm === 'mortal' ? 'mortal' : 'outer', realm, state.sectLevel, candidate.potentialRange.max);
+        const residenceCheck = autoAssignResidence({ ...disciple, id: candidate.id }, state.buildings);
+        if (!residenceCheck.buildingId) {
+          return { ok: false, reason: '外门居所已满，无法安置新弟子，请先升级或扩建外门居所。' };
+        }
+        // 具名化 = 正式招收：与山门招募同一套费用公式，避免出现“免费招弟子”的第二条路径。
+        const hireCost = calculateRecruitCost(disciple);
+        if (state.spiritStones < hireCost) {
+          return { ok: false, reason: `灵石不足（招收该弟子需 ${hireCost} 灵石）` };
+        }
+        const result = reform.nameCandidate(id, name, state.year, disciple.hiddenTalents);
+        if (!result.ok) return result;
+        const character = useReformStore.getState().organization.characters[result.characterId!];
+        const date = { year: state.year, month: state.month };
+        const projectedDisciple = { ...disciple, id: character.id, name: character.name, age: character.age, realmStage: character.realmStage, joinDate: date, milestones: disciple.milestones.map(event => ({ ...event, date })) };
+        const { buildingId, newBuildings } = autoAssignResidence(projectedDisciple, state.buildings);
+        if (!buildingId) return { ok: false, reason: '外门居所已满，无法安置新弟子，请先升级或扩建外门居所。' };
+        set({
+          disciples: [...state.disciples, { ...projectedDisciple, assignedBuilding: buildingId }],
+          buildings: newBuildings,
+          spiritStones: state.spiritStones - hireCost,
+        });
+        return { ok: true, cost: hireCost };
+      },
+
+      // 具名角色降层：治理层降回候选名册后，主线同步移除弟子与岗位（尊严回归，非驱逐，不扣 karma）。
+      demoteReformCharacter: (characterId) => {
+        const state = get();
+        const date = { year: state.year, month: state.month };
+        const result = useReformStore.getState().demoteCharacterToRoster(characterId, date);
+        if (!result.ok) return result;
+        const d = state.disciples.find(x => x.id === characterId);
+        const newBuildings = d ? state.buildings.map(b => ({
+          ...b,
+          assignedDisciples: b.assignedDisciples.filter(id => id !== characterId),
+          managerId: b.managerId === characterId ? null : b.managerId,
+        })) : state.buildings;
+        const notif = createNotification(
+          'info',
+          '弟子降层',
+          `${d?.name ?? '在册角色'} 退居轻量名册，履历与身份尊严保留，可再次具名。`,
+          date,
+        );
+        set({
+          disciples: d ? state.disciples.filter(x => x.id !== characterId) : state.disciples,
+          buildings: newBuildings,
+          notifications: [notif, ...state.notifications].slice(0, 50),
+        });
+        return { ok: true };
+      },
+
       recruitDisciple: (opts) => {
         const state = get();
         const batchMonth = state.year * 12 + state.month;
@@ -4636,39 +6043,23 @@ export const useGameStore = create<GameState>()(
         if (state.spiritStones < refreshCost) {
           return { candidates: [] };
         }
-        // 按招收规则生成 3~5 名候选弟子
+        const reform = useReformStore.getState();
+        reform.hydrateFromGame(state);
+        state.clearRecruitCandidates();
+        const date = { year: state.year, month: state.month };
+        const discovered = reform.discoverRecruits(date);
         const rule = state.promotionRules.recruitment;
-        const candidates: Disciple[] = [];
-        const maxTries = 20;
-        const candidateCount = 4;
-        for (let i = 0; i < maxTries && candidates.length < candidateCount; i++) {
-          const c = createInitialDisciple('mortal', 'mortal', state.sectLevel);
-          c.joinDate = { year: state.year, month: state.month };
-          c.milestones = [{ id: `joined-${c.id}`, date: { year: state.year, month: state.month }, type: 'joined', title: '拜入宗门', description: '正式成为宗门一员。' }];
-          c.status = 'servant';
-          c.realm = 'qi';
-          c.contributionPoints = 0;
-          const t = c.hiddenTalents;
-          const meetsBase =
-            t.rootBone >= rule.minRootBone && t.spiritRhythm >= rule.minSpiritRhythm &&
-            t.constitution >= rule.minConstitution && t.daoFate >= rule.minDaoFate;
-          const maxAttr = Math.max(t.rootBone, t.spiritRhythm, t.constitution, t.daoFate);
-          const meetsExceptional = maxAttr >= rule.exceptionalThreshold;
-          if (meetsBase || meetsExceptional) {
-            candidates.push(c);
+        const candidates = discovered.map(candidate => {
+          const realm = candidate.realmBand === 'goldenPlus' ? 'golden' : candidate.realmBand;
+          let preview = createInitialDisciple('servant', realm, state.sectLevel);
+          for (let attempt = 1; attempt < 5; attempt++) {
+            const t = preview.hiddenTalents;
+            if ((t.rootBone >= rule.minRootBone && t.spiritRhythm >= rule.minSpiritRhythm && t.constitution >= rule.minConstitution && t.daoFate >= rule.minDaoFate) || Math.max(t.rootBone, t.spiritRhythm, t.constitution, t.daoFate) >= rule.exceptionalThreshold) break;
+            preview = createInitialDisciple('servant', realm, state.sectLevel);
           }
-        }
-        // 保证至少有 3 个：合规不足则补随机
-        while (candidates.length < 3) {
-          const c = createInitialDisciple('mortal', 'mortal', state.sectLevel);
-          c.joinDate = { year: state.year, month: state.month };
-          c.milestones = [{ id: `joined-${c.id}`, date: { year: state.year, month: state.month }, type: 'joined', title: '拜入宗门', description: '正式成为宗门一员。' }];
-          c.status = 'servant';
-          c.realm = 'qi';
-          c.contributionPoints = 0;
-          candidates.push(c);
-        }
-        // 首次打开 & 刷新都扣刷新费；招入时按天赋另计
+          return { ...preview, age: candidateAge(candidate), id: candidate.id, name: candidate.displayName, assignedBuilding: null, contributionPoints: 0, joinDate: date };
+        });
+        if (!candidates.length) return { candidates };
         set({
           taskCounters: { ...state.taskCounters, recruitBatchMonth: batchMonth },
           recruitCandidates: candidates,
@@ -4678,8 +6069,10 @@ export const useGameStore = create<GameState>()(
       },
 
       // 确认招收候选弟子：按天赋收取招收费
-      recruitConfirmDisciple: (candidate) => {
+      recruitConfirmDisciple: (preview, name) => {
         const state = get();
+        const candidate = state.recruitCandidates.find(entry => entry.id === preview.id);
+        if (!candidate) return { ok: false, reason: '该候选已离开本次招募名册。' };
 
         // 1) 弟子上限：由宗门等级决定
         const discipleCap = SectLevelDiscipleCap[state.sectLevel];
@@ -4693,7 +6086,7 @@ export const useGameStore = create<GameState>()(
           return { ok: false, reason: `灵石不足（招收该弟子需 ${hireCost} 灵石）` };
         }
 
-        const newDisciple: Disciple = { ...candidate, id: generateId() };
+        const newDisciple: Disciple = { ...candidate, name: name?.trim() || candidate.name, id: `character:${candidate.id}` };
 
         // 师承关系
         const potentialMasters = state.disciples.filter(
@@ -4728,6 +6121,12 @@ export const useGameStore = create<GameState>()(
         if (!bedBuildingId) {
           return { ok: false, reason: '外门居所已满，无法安置新弟子，请先升级或扩建外门居所。' };
         }
+        const accepted = useReformStore.getState().nameCandidate(candidate.id, newDisciple.name, state.year, newDisciple.hiddenTalents);
+        if (!accepted.ok) return accepted;
+        const character = useReformStore.getState().organization.characters[accepted.characterId!];
+        newDisciple.age = character.age;
+        newDisciple.realmStage = character.realmStage;
+
         const joinNotif = createNotification(
           'success', '新弟子加入',
           `${newDisciple.name} 以 ${hireCost} 灵石拜入山门，从杂役做起。`,
@@ -4746,6 +6145,11 @@ export const useGameStore = create<GameState>()(
 
       // 清空招收候选
       clearRecruitCandidates: () => {
+        for (const preview of get().recruitCandidates) {
+          const reform = useReformStore.getState();
+          const candidate = reform.roster.candidates[preview.id];
+          if (candidate?.status === 'observing' || candidate?.status === 'focused') reform.returnCandidate(preview.id);
+        }
         set({ recruitCandidates: [] });
       },
       
@@ -4757,56 +6161,21 @@ export const useGameStore = create<GameState>()(
         return get().buildings.find(b => b.id === id);
       },
 
-      buildBuilding: (type: string): boolean => {
+      buildBuilding: (): boolean => {
+        // 建造入口已统一到「空间」地图：放置设施时同步创建建筑。
+        // 保留该接口只为兼容旧调用点，不再直接往 buildings 里塞建筑，避免出现第二套建造体系。
         const state = get();
-        const config = BUILDING_CONFIGS[type as BuildingType];
-        if (!config) return false;
-
-        const existingBuilding = state.buildings.find(b => b.type === type);
-        if (existingBuilding) return false;
-
-        const buildCost = config.buildCost;
-        if (!buildCost) return false;
-
-        if (state.spiritStones < buildCost.spiritStones) return false;
-
-        // 居所/洞府使用容量表
-        const isResidenceType = ['outer_residence', 'inner_residence', 'core_residence', 'cave_mansion'].includes(type);
-        const initialCapacity = isResidenceType
-          ? getResidenceCapacityByLevel(type, 1)
-          : config.discipleCapacity;
-
-        const newBuilding: Building = {
-          id: `${type}_${Date.now()}`,
-          type: type as BuildingType,
-          name: config.name,
-          level: 1,
-          maxLevel: config.maxLevel,
-          status: 'active',
-          baseOutput: { ...config.baseOutput },
-          baseMaintenanceCost: config.baseMaintenanceCost,
-          upgradeCosts: config.upgradeCosts,
-          elderBonus: 0,
-          discipleCapacity: initialCapacity,
-          assignedDisciples: [],
-          managerId: null,
-          description: config.description,
-          category: config.category,
-          primaryOutput: config.primaryOutput,
-          buildCost: config.buildCost,
-          minDiscipleStatus: config.minDiscipleStatus,
-          monthlyContributionCost: config.monthlyContributionCost,
-          unlockRequirement: config.unlockRequirement,
-          // 生产建筑初始解锁时自动设置默认生产目标
-          productionTargets: getDefaultProductionTargets(type as BuildingType, get()),
-        };
-
-        set(state => ({
-          spiritStones: state.spiritStones - buildCost.spiritStones,
-          buildings: [...state.buildings, newBuilding],
-        }));
-
-        return true;
+        set({
+          notifications: [
+            createNotification(
+              'info', '建造入口已统一',
+              '请到「空间」面板在地图上选址建造，设施落成时会同步登记为宗门建筑。',
+              { year: state.year, month: state.month },
+            ),
+            ...state.notifications,
+          ].slice(0, 50),
+        });
+        return false;
       },
 
       enshrineDisciple: (fallenId: string): boolean => {
@@ -5051,7 +6420,7 @@ export const useGameStore = create<GameState>()(
         const tiers: BookTier[] = ['qi', 'foundation', 'golden', 'nascent'];
         const libraryMaxTier = tiers[Math.min(Math.max(1, library.level) - 1, 3)];
         if (tiers.indexOf(tier) > tiers.indexOf(libraryMaxTier)) {
-          return { success: false, reason: `藏经阁仅 Lv.${library.level}，最高可推演 ${BookTierNames[libraryMaxTier]}` };
+          return { success: false, reason: `藏经阁仅 ${library.level} 级，最高可推演 ${BookTierNames[libraryMaxTier]}` };
         }
         const deducing = createDeducingBook(disciple, type, tier, library.level);
         set({
@@ -5085,96 +6454,83 @@ export const useGameStore = create<GameState>()(
         );
         if (alreadyInCave) return false;
 
-        // 查找活跃的洞府（每个宗门只有一处洞府建筑）
-        let caveBuilding = state.buildings.find(b =>
-          b.type === 'cave_mansion' && b.status === 'active'
-        );
-
-        let newBuildings = state.buildings;
-        let spiritStonesCost = 0;
-
-        if (!caveBuilding) {
-          // 建造新洞府（首次）
-          const caveConfig = BUILDING_CONFIGS['cave_mansion'];
-          if (!caveConfig.buildCost) return false;
-          if (state.spiritStones < caveConfig.buildCost.spiritStones) return false;
-
-          spiritStonesCost = caveConfig.buildCost.spiritStones;
-
-          const capacity = getResidenceCapacityByLevel('cave_mansion', 1);
-          const newCave: Building = {
-            id: `cave_mansion_${Date.now()}`,
-            type: 'cave_mansion',
-            name: '洞府',
-            level: 1,
-            maxLevel: caveConfig.maxLevel,
-            status: 'active',
-            baseOutput: caveConfig.baseOutput,
-            baseMaintenanceCost: caveConfig.baseMaintenanceCost,
-            upgradeCosts: caveConfig.upgradeCosts,
-            elderBonus: 0,
-            discipleCapacity: capacity,
-            assignedDisciples: [elderId],
-            managerId: elderId,
-            description: caveConfig.description,
-            category: caveConfig.category,
-            primaryOutput: caveConfig.primaryOutput,
-            buildCost: caveConfig.buildCost,
-            minDiscipleStatus: caveConfig.minDiscipleStatus,
-          };
-
-          newBuildings = [...state.buildings, newCave];
-        } else {
-          // 洞府已存在：检查容量
-          if (caveBuilding.assignedDisciples.length >= caveBuilding.discipleCapacity) {
-            // 洞府已满，不能直接入住，需通过挑战获取
-            return false;
-          }
-
-          // 有剩余容量，将长老加入洞府
-          newBuildings = state.buildings.map(b => {
-            if (b.id === caveBuilding!.id) {
-              return {
-                ...b,
-                assignedDisciples: [...b.assignedDisciples, elderId],
-                // 洞府的 managerId 由第一位入住长老担任；若已有则保留
-                managerId: b.managerId ?? elderId,
-              };
-            }
-            return b;
-          });
-        }
-
-        // 长老购买洞府扣贡献流水（首次占用洞府贡献 1000，用于"获得洞府居住权"）
-        const contributionCost = 1000;
-        if (elder.contributionPoints < contributionCost && !caveBuilding) {
-          // 首次建造洞府时仍需贡献，用于"仪式费用"
+        const caveConfig = BUILDING_CONFIGS['cave_mansion'];
+        const existingCave = state.buildings.find(b => b.type === 'cave_mansion');
+        if (existingCave && existingCave.status !== 'active') {
+          set(s => ({
+            notifications: [
+              createNotification('warning', '洞府已封', '洞府当前处于停运状态，请先在地图上重新启用再安排入住。', { year: s.year, month: s.month }),
+              ...s.notifications,
+            ].slice(0, 50),
+          }));
           return false;
         }
-        const newBalance = Math.max(0, elder.contributionPoints - contributionCost);
+        let caveBuilding = existingCave;
+        const contributionCost = 1000;
+
+        if (!caveBuilding) {
+          // 首次开洞府：必须走唯一建造入口，否则会出现「建筑有了、地图上没有」的幽灵建筑，
+          // 并且反过来把地图上的洞府建造挡住。
+          if (!caveConfig.buildCost) return false;
+          if (state.spiritStones < caveConfig.buildCost.spiritStones) return false;
+          if (elder.contributionPoints < contributionCost) return false;
+          const plots = recommendPlots(state.sectSpace ?? createEmptySectSpace(), 'cave_mansion', 1)[0];
+          if (!plots) {
+            set(s => ({
+              notifications: [
+                createNotification('warning', '无处开府', '宗门已无合适地块可供开凿洞府，请先在地图上腾出灵脉地块。', { year: s.year, month: s.month }),
+                ...s.notifications,
+              ].slice(0, 50),
+            }));
+            return false;
+          }
+          const placed = get().placeSectFacility({
+            facilityId: `cave:${elderId}`,
+            blueprintId: 'cave_mansion',
+            plotIds: plots,
+          });
+          if (!placed.ok) return false;
+          caveBuilding = get().buildings.find(b => b.type === 'cave_mansion');
+          if (!caveBuilding) return false;
+        } else if (caveBuilding.assignedDisciples.length >= caveBuilding.discipleCapacity) {
+          // 洞府已满，不能直接入住，需通过挑战获取
+          return false;
+        }
+
+        // 入住洞府统一收取仪式贡献：无论是首次开府还是后来入住，规则只保留一条。
+        const contributionCostTotal = contributionCost;
+        if (elder.contributionPoints < contributionCostTotal) return false;
+        const newBalance = Math.max(0, elder.contributionPoints - contributionCostTotal);
         const newDisciples = state.disciples.map(d =>
           d.id === elderId ? { ...d, contributionPoints: newBalance } : d
         );
-
         const currentDate = { year: state.year, month: state.month };
         const logEntry: ContributionLog = {
           id: generateId(),
           discipleId: elderId,
           date: currentDate,
           type: 'deduct',
-          amount: -contributionCost,
+          amount: -contributionCostTotal,
           balance: newBalance,
-          description: caveBuilding
-            ? `入住洞府，扣除 ${contributionCost} 贡献`
-            : `建造并入住洞府，扣除 ${contributionCost} 贡献`,
+          description: caveBuilding.assignedDisciples.length === 0
+            ? `开凿洞府并入住，扣除 ${contributionCostTotal} 贡献`
+            : `入住洞府，扣除 ${contributionCostTotal} 贡献`,
         };
 
-        set({
-          buildings: newBuildings,
+        set(s => ({
+          buildings: s.buildings.map(b =>
+            b.id === caveBuilding!.id
+              ? {
+                  ...b,
+                  assignedDisciples: [...b.assignedDisciples, elderId],
+                  // 洞府的 managerId 由第一位入住长老担任；若已有则保留
+                  managerId: b.managerId ?? elderId,
+                }
+              : b,
+          ),
           disciples: newDisciples,
-          spiritStones: state.spiritStones - spiritStonesCost,
-          contributionLogs: [logEntry, ...state.contributionLogs].slice(0, 5000),
-        });
+          contributionLogs: [logEntry, ...s.contributionLogs].slice(0, 5000),
+        }));
 
         return true;
       },
@@ -5394,7 +6750,7 @@ export const useGameStore = create<GameState>()(
           const activeBuildings = state.buildings.filter(b => b.status === 'active');
           const allLv2 = activeBuildings.every(b => b.level >= 2);
           if (!allLv2) {
-            reasons.push('所有建筑需达到Lv2以上');
+            reasons.push('所有建筑需达到 2 级以上');
           }
         }
         
@@ -5472,14 +6828,6 @@ export const useGameStore = create<GameState>()(
         });
         
         return true;
-      },
-
-      refreshOtherSects: () => {
-        const state = get();
-        const playerAlignment: SectAlignment =
-          state.karma >= 30 ? 'righteous' : state.karma <= -30 ? 'demonic' : 'neutral';
-        const newSects = generateOtherSects(8, state.sectLevel, playerAlignment);
-        set({ otherSects: newSects });
       },
 
       toggleFollowDisciple: (discipleId: string) => {
@@ -5754,135 +7102,19 @@ export const useGameStore = create<GameState>()(
         });
         return result;
       },
-      changeSectFavorability: (sectId, delta) => {
+      setSectDiplomaticStatus: (_sectId, _status) => {
         const state = get();
-        const newSects = state.otherSects.map(sect => {
-          if (sect.id !== sectId) return sect;
-          // 手动改好感度 = 改 baseFavorability；karmaFavorApplied 保持，favorability 重新钳制
-          const baseFav =
-            typeof sect.baseFavorability === 'number'
-              ? sect.baseFavorability
-              : (sect.favorability ?? 50) - (sect.karmaFavorApplied ?? 0);
-          const applied =
-            typeof sect.karmaFavorApplied === 'number' ? sect.karmaFavorApplied : 0;
-          const newBase = Math.max(0, Math.min(100, baseFav + delta));
-          return {
-            ...sect,
-            baseFavorability: newBase,
-            karmaFavorApplied: applied,
-            favorability: Math.max(0, Math.min(100, newBase + applied)),
-          };
-        });
-        set({ otherSects: newSects });
+        const notif = createNotification('info', '外交入口已统一', '旧宗门外交已停用，请在“宗务·区域”中管理外部势力与契约。', { year: state.year, month: state.month });
+        set({ notifications: [notif, ...state.notifications].slice(0, 50) });
+        return;
       },
-
-      setSectDiplomaticStatus: (sectId, status) => {
-        const state = get();
-        const sect = state.otherSects.find(s => s.id === sectId);
-        if (!sect) return;
-        // 停战校验：切换为敌对关系前，必须不在停战期
-        if (
-          (status === 'rival' || status === 'vassal') &&
-          sect.truceUntilYear && sect.truceUntilYear > state.year
-        ) {
-          const years = sect.truceUntilYear - state.year;
-          const notif = createNotification(
-            'warning',
-            '停战期间',
-            `与「${sect.name}」尚在停战期（还有 ${years} 年），无法变更外交为敌对。`,
-            { year: state.year, month: state.month },
-          );
-          set({ notifications: [notif, ...state.notifications].slice(0, 50) });
-          return;
-        }
-        const newSects = state.otherSects.map(s =>
-          s.id === sectId ? { ...s, diplomaticStatus: status } : s,
-        );
-        set({ otherSects: newSects });
-      },
-
-      signSupplyContract: (sectId) => {
-        const s = get();
-        const partner = s.otherSects.find(p => p.id === sectId);
-        if (!partner || partner.favorability < 40 || partner.relation === 'hostile' || partner.diplomaticStatus === 'rival') return '需非敌对且好感达到40';
-        if (partner.lastInteractionYear === s.year) return '今年已与该宗互动';
-        const quote = supplyQuote(partner);
-        if (s.spiritStones < quote.cost) return `签约需${quote.cost}灵石（含运费）`;
-        set({ taskCounters: partner.diplomaticStatus === 'ally' ? incCounter(s.taskCounters, `allyTrade_${sectId}`) : s.taskCounters, [quote.field]: s[quote.field] + quote.amount, spiritStones: s.spiritStones - quote.cost, otherSects: s.otherSects.map(p => p.id === sectId ? { ...p, lastInteractionYear: s.year } : p) });
-        return '契约已成，物资已入库';
-      },
-      toggleSectTrade: (sectId) => {
-        const state = get();
-        const sect = state.otherSects.find(s => s.id === sectId);
-        if (!sect) return false;
-        // 与敌人不可交易
-        if (sect.relation === 'hostile' || sect.diplomaticStatus === 'rival') {
-          return false;
-        }
-        if (!sect.tradeActive) {
-          // ---- 开启交易 ----
-          // 每年只可互动一次
-          if (sect.lastInteractionYear === state.year) return false;
-          // 记录当前战力作为结算基准，开通交易（无初始费用，每月付维护费）
-          const newSects = state.otherSects.map(s =>
-            s.id === sectId
-              ? {
-                  ...s,
-                  tradeActive: true,
-                  tradeFavorBonus: 0,
-                  tradeInvestment: 0,
-                  combatPowerAtTradeStart: s.combatPower,
-                  lastInteractionYear: state.year,
-                }
-              : s,
-          );
-          const openNotif = createNotification(
-            'info', '交易开启',
-            `已与「${sect.name}」建立交易通道。每月自动扣除维护费并累加投资，每回合好感度+1（上限20）。关闭交易时按对方战力增长与投资总额结算收益。`,
-            { year: state.year, month: state.month },
-          );
-          set({
-            otherSects: newSects,
-            notifications: [openNotif, ...state.notifications].slice(0, 50),
-          });
-          return true;
-        } else {
-          // ---- 关闭交易（结算） ----
-          const growthRatio = sect.combatPowerAtTradeStart > 0
-            ? sect.combatPower / sect.combatPowerAtTradeStart
-            : 1;
-          // 收益 = 投资总额 × 战力增长率（对面战力增长10%则回收110%）
-          const income = Math.floor(sect.tradeInvestment * growthRatio);
-          // 投资本金返还（已包含在 income 中）
-          const profit = income - sect.tradeInvestment;
-          const newSects = state.otherSects.map(s =>
-            s.id === sectId
-              ? {
-                  ...s,
-                  tradeActive: false,
-                  tradeFavorBonus: Math.min(20, s.tradeFavorBonus), // 保留已有好感加成，后续每月下降
-                  tradeInvestment: 0,
-                  combatPowerAtTradeStart: 0,
-                  favorability: Math.max(0, Math.min(100, (s.baseFavorability ?? 50) + (s.karmaFavorApplied ?? 0) + Math.min(20, s.tradeFavorBonus))),
-                }
-              : s,
-          );
-          const profitStr = profit >= 0 ? `净赚 ${profit} 灵石` : `亏损 ${Math.abs(profit)} 灵石`;
-          const closeNotif = createNotification(
-            profit >= 0 ? 'success' : 'warning',
-            '交易结算',
-            `与「${sect.name}」的交易结束，回收 ${income} 灵石（${profitStr}）。`,
-            { year: state.year, month: state.month },
-          );
-          set({
-            otherSects: newSects,
-            spiritStones: state.spiritStones + income,
-            notifications: [closeNotif, ...state.notifications].slice(0, 50),
-          });
-          return true;
-        }
-      },
-
+      signSupplyContract: () => '旧宗门物资契约已停用，请使用区域面板中的正式契约。',
+      toggleSectTrade: () => false,
+      giftSpiritStonesToSect: () => ({ ok: false, reason: '旧宗门外交已停用，请使用区域面板。' }),
+      insultSect: () => undefined,
+      requestAlliance: () => ({ ok: false, reason: '旧宗门外交已停用，请使用区域面板。' }),
+      declareRivalry: () => ({ ok: false, reason: '旧宗门外交已停用，请使用区域面板。' }),
+      subjugateSect: () => ({ ok: false, reason: '旧宗门外交已停用，请使用区域面板。' }),
       // ===== 试炼系统 =====
       refreshTrials: () => {
         const state = get();
@@ -6085,218 +7317,6 @@ export const useGameStore = create<GameState>()(
         set({ autoExploreRegions: { ...state.autoExploreRegions, [regionId]: !current } });
       },
 
-      // ===== 外交系统优化 =====
-      // 注：所有主动互动（赠送/侮辱/同盟/宿敌/讨伐）每宗门每年只能执行一次，
-      // 由 checkSectInteraction 统一校验，并在成功后写入 lastInteractionYear。
-      giftSpiritStonesToSect: (sectId, amount) => {
-        const state = get();
-        if (amount <= 0) return { ok: false, reason: '赠送数量必须大于0' };
-        if (state.spiritStones < amount) return { ok: false, reason: '灵石不足' };
-        const sect = state.otherSects.find(s => s.id === sectId);
-        if (!sect) return { ok: false, reason: '宗门不存在' };
-        // 年度互动校验
-        if (sect.lastInteractionYear === state.year) {
-          return { ok: false, reason: `今年已与「${sect.name}」互动过，每年仅可互动一次` };
-        }
-        // 每 50 灵石 +5 好感，上限 +20
-        const favGain = Math.min(20, Math.floor(amount / 50) * 5);
-        // 手动改好感：增量加在 baseFavorability，karmaFavorApplied 保留
-        const giftBase =
-          typeof sect.baseFavorability === 'number' ? sect.baseFavorability : (sect.favorability ?? 50) - (sect.karmaFavorApplied ?? 0);
-        const giftApplied = typeof sect.karmaFavorApplied === 'number' ? sect.karmaFavorApplied : 0;
-        const newGiftBase = Math.min(100, giftBase + favGain);
-        const newGiftFav = Math.max(0, Math.min(100, newGiftBase + giftApplied));
-        const st = get();
-        const notif = createNotification(
-          'info', '赠送灵石',
-          `向「${sect.name}」赠送 ${amount} 灵石，好感度 +${favGain}，正邪度 +3（示好天下）。`,
-          { year: st.year, month: st.month },
-        );
-        set({
-          spiritStones: state.spiritStones - amount,
-          karma: Math.min(100, state.karma + 3),
-          otherSects: state.otherSects.map(s =>
-            s.id === sectId ? { ...s, baseFavorability: newGiftBase, karmaFavorApplied: giftApplied, favorability: newGiftFav, lastInteractionYear: st.year } : s,
-          ),
-          notifications: [notif, ...state.notifications].slice(0, 50),
-        });
-        return { ok: true };
-      },
-
-      insultSect: (sectId) => {
-        const state = get();
-        const sect = state.otherSects.find(s => s.id === sectId);
-        if (!sect) return;
-        // 年度互动校验
-        if (sect.lastInteractionYear === state.year) {
-          const st = get();
-          const notif = createNotification(
-            'warning', '互动受限',
-            `今年已与「${sect.name}」互动过，每年仅可互动一次。`,
-            { year: st.year, month: st.month },
-          );
-          set({ notifications: [notif, ...state.notifications].slice(0, 50) });
-          return;
-        }
-        const insultBase =
-          typeof sect.baseFavorability === 'number' ? sect.baseFavorability : (sect.favorability ?? 50) - (sect.karmaFavorApplied ?? 0);
-        const insultApplied = typeof sect.karmaFavorApplied === 'number' ? sect.karmaFavorApplied : 0;
-        const newInsultBase = Math.max(0, insultBase - 15);
-        const newInsultFav = Math.max(0, Math.min(100, newInsultBase + insultApplied));
-        const st = get();
-        const notif = createNotification(
-          'warning', '侮辱宗门',
-          `你当众羞辱了「${sect.name}」，好感度 -15，对方对此铭记于心。`,
-          { year: st.year, month: st.month },
-        );
-        set({
-          karma: Math.max(-100, state.karma - 5),
-          otherSects: state.otherSects.map(s =>
-            s.id === sectId ? { ...s, baseFavorability: newInsultBase, karmaFavorApplied: insultApplied, favorability: newInsultFav, relation: newInsultFav < 30 ? 'hostile' : s.relation, lastInteractionYear: st.year } : s,
-          ),
-          notifications: [notif, ...state.notifications].slice(0, 50),
-        });
-      },
-
-      requestAlliance: (sectId) => {
-        const state = get();
-        const sect = state.otherSects.find(s => s.id === sectId);
-        if (!sect) return { ok: false, reason: '宗门不存在' };
-        // 年度互动校验
-        if (sect.lastInteractionYear === state.year) {
-          return { ok: false, reason: `今年已与「${sect.name}」互动过，每年仅可互动一次` };
-        }
-        const fav = sect.favorability ?? 50;
-        if (fav < 70) return { ok: false, reason: `好感度不足（需≥70，当前${fav}）` };
-        // 战力校验：本宗战力不低于对方 50%
-        const ourCombat = calculateSectCombatPower(state.disciples, state.buildings).totalPower;
-        if (ourCombat < sect.combatPower * 0.5) {
-          return { ok: false, reason: `本宗战力不足（需≥对方50%，当前 ${(ourCombat / sect.combatPower * 100).toFixed(0)}%）` };
-        }
-        const st = get();
-        const notif = createNotification(
-          'success', '同盟缔结',
-          `与「${sect.name}」正式结为同盟！好感度 ${fav}，双方将守望相助。`,
-          { year: st.year, month: st.month },
-        );
-        set({
-          karma: Math.min(100, state.karma + 5),
-          otherSects: state.otherSects.map(s =>
-            s.id === sectId ? { ...s, diplomaticStatus: 'ally' as const, relation: 'ally' as const, lastInteractionYear: st.year } : s,
-          ),
-          notifications: [notif, ...state.notifications].slice(0, 50),
-        });
-        return { ok: true };
-      },
-
-      declareRivalry: (sectId) => {
-        const state = get();
-        const sect = state.otherSects.find(s => s.id === sectId);
-        if (!sect) return { ok: false, reason: '宗门不存在' };
-        // 年度互动校验
-        if (sect.lastInteractionYear === state.year) {
-          return { ok: false, reason: `今年已与「${sect.name}」互动过，每年仅可互动一次` };
-        }
-        // 停战校验
-        if (sect.truceUntilYear && sect.truceUntilYear > state.year) {
-          return { ok: false, reason: `与「${sect.name}」尚在停战期（还有 ${sect.truceUntilYear - state.year} 年）` };
-        }
-        const fav = sect.favorability ?? 50;
-        if (fav > 30) return { ok: false, reason: `好感度过高，无法宣战（需≤30，当前${fav}）` };
-        const st = get();
-        const notif = createNotification(
-          'warning', '宣布宿敌',
-          `正式与「${sect.name}」成为宿敌！双方从此势不两立。`,
-          { year: st.year, month: st.month },
-        );
-        set({
-          karma: Math.max(-100, state.karma - 5),
-          otherSects: state.otherSects.map(s =>
-            s.id === sectId ? { ...s, diplomaticStatus: 'rival' as const, relation: 'hostile' as const, lastInteractionYear: st.year } : s,
-          ),
-          notifications: [notif, ...state.notifications].slice(0, 50),
-        });
-        return { ok: true };
-      },
-
-      subjugateSect: (sectId) => {
-        const state = get();
-        const sect = state.otherSects.find(s => s.id === sectId);
-        if (!sect) return { ok: false, reason: '宗门不存在' };
-        if (sect.diplomaticStatus === 'vassal') return { ok: false, reason: '对方已是附庸' };
-        // 年度互动校验
-        if (sect.lastInteractionYear === state.year) {
-          return { ok: false, reason: `今年已与「${sect.name}」互动过，每年仅可互动一次` };
-        }
-        // 停战校验：仍在停战期则禁止讨伐
-        if (sect.truceUntilYear && sect.truceUntilYear > state.year) {
-          return { ok: false, reason: `与「${sect.name}」尚在停战期（还有 ${sect.truceUntilYear - state.year} 年）` };
-        }
-        // 战力校验：本宗战力需达到对方 1.3 倍以上
-        const ourCombat = calculateSectCombatPower(state.disciples, state.buildings).totalPower;
-        if (ourCombat < sect.combatPower * 1.3) {
-          return { ok: false, reason: `本宗战力不足以压制（需≥对方130%，当前 ${(ourCombat / sect.combatPower * 100).toFixed(0)}%）` };
-        }
-        // 战斗判定：本宗战力优势越大胜率越高
-        const winRate = Math.min(0.95, 0.5 + (ourCombat / sect.combatPower - 1) * 0.3);
-        const isWin = Math.random() < winRate;
-        const st = get();
-        if (isWin) {
-          const notif = createNotification(
-            'success', '讨伐成功',
-            `本宗击败「${sect.name}」，对方俯首称臣成为附庸！获得 100 灵石、10 声望。`,
-            { year: st.year, month: st.month },
-          );
-          const historyEntry: SectHistoryEntry = {
-            id: generateId(),
-            date: { year: st.year, month: st.month },
-            type: 'war_victory',
-            title: '讨伐附庸',
-            description: `击败「${sect.name}」并将其收为附庸，获得 100 灵石、10 声望。`,
-          };
-          // 收为附庸：好感-20（武力征服导致怨恨），附庸不参与正邪度好感修正
-          const vassBase =
-            typeof sect.baseFavorability === 'number' ? sect.baseFavorability : (sect.favorability ?? 50) - (sect.karmaFavorApplied ?? 0);
-          const vassApplied = typeof sect.karmaFavorApplied === 'number' ? sect.karmaFavorApplied : 0;
-          const newVassBase = Math.max(0, vassBase - 20);
-          const newVassFav = Math.max(0, Math.min(100, newVassBase + vassApplied));
-          set({
-            karma: Math.max(-100, state.karma - 15),
-            spiritStones: state.spiritStones + 100,
-            reputation: state.reputation + 10,
-            otherSects: state.otherSects.map(s =>
-              s.id === sectId ? { ...s, diplomaticStatus: 'vassal' as const, baseFavorability: newVassBase, karmaFavorApplied: vassApplied, favorability: newVassFav, lastInteractionYear: st.year } : s,
-            ),
-            notifications: [notif, ...state.notifications].slice(0, 50),
-            sectHistory: [historyEntry, ...state.sectHistory].slice(0, 200),
-          });
-          return { ok: true };
-        } else {
-          // 失败：损失声望和灵石
-          const loss = Math.floor(sect.combatPower * 0.05);
-          const notif = createNotification(
-            'warning', '讨伐失败',
-            `攻打「${sect.name}」失败！损失 ${loss} 灵石与 5 声望。`,
-            { year: st.year, month: st.month },
-          );
-          // 失败：好感-20（改基础好感），变为敌对
-          const failBase =
-            typeof sect.baseFavorability === 'number' ? sect.baseFavorability : (sect.favorability ?? 50) - (sect.karmaFavorApplied ?? 0);
-          const failApplied = typeof sect.karmaFavorApplied === 'number' ? sect.karmaFavorApplied : 0;
-          const newFailBase = Math.max(0, failBase - 20);
-          const newFailFav = Math.max(0, Math.min(100, newFailBase + failApplied));
-          set({
-            spiritStones: Math.max(0, state.spiritStones - loss),
-            reputation: Math.max(0, state.reputation - 5),
-            karma: Math.max(-100, state.karma - 10),
-            otherSects: state.otherSects.map(s =>
-              s.id === sectId ? { ...s, relation: 'hostile' as const, baseFavorability: newFailBase, karmaFavorApplied: failApplied, favorability: newFailFav, lastInteractionYear: st.year } : s,
-            ),
-            notifications: [notif, ...state.notifications].slice(0, 50),
-          });
-          return { ok: false, reason: '讨伐失败，损失惨重' };
-        }
-      },
 
       // ===== 灵兽系统 =====
       buyBeast: () => {
@@ -6353,29 +7373,41 @@ export const useGameStore = create<GameState>()(
       // ===== 存档槽系统 =====
       saveToSlot: (slotIndex: number) => {
         const state = get();
-        saveToSlotUtil(slotIndex, state as any);
+        const reformSnapshot = useReformStore.getState().exportSnapshot();
+        const snapshot = { ...(state as any), saveFormatVersion: CURRENT_SAVE_FORMAT_VERSION, reformSnapshot };
+        useReformStore.getState().syncSlotSnapshot(slotIndex, reformSnapshot);
+        const clockSnapshot = useClockStore.getState().getSnapshot();
+        saveToSlotUtil(slotIndex, snapshot, undefined, clockSnapshot);
         // 保存后同步排行榜
         const totalPower = calculateSectCombatPower(state.disciples, state.buildings).totalPower;
         syncLeaderboardScores(state.spiritStones, totalPower);
       },
+      acknowledgeUnsupportedSave: () => set({ unsupportedSaveNotice: false }),
       loadFromSlot: (slotIndex: number) => {
-        const snapshot = loadFromSlotUtil(slotIndex);
-        if (!snapshot) return false;
-        // 读取快照后替换全部 state，保留 action 函数（set 会合并）
-        set({
-          ...snapshot,
-          ...restoreAscension(snapshot),
-          disciples: snapshot.disciples.map(applyBackground),
-          recruitCandidates: (snapshot.recruitCandidates ?? []).map(applyBackground),
-          // 兼容旧存档：英灵祠记录字段缺失时补空数组
-          fallenDisciples: snapshot.fallenDisciples ?? [],
-          showMainMenu: false,
-          gameStarted: true,
-        });
-        // 加载后同步排行榜
-        const newState = get();
-        const totalPower = calculateSectCombatPower(newState.disciples, newState.buildings).totalPower;
-        syncLeaderboardScores(newState.spiritStones, totalPower);
+        const result = loadFromSlotUtil(slotIndex);
+        if (result.ok === false) {
+          if (result.reason === 'unsupported_version') set({ unsupportedSaveNotice: true });
+          return false;
+        }
+        const snapshot = result.snapshot;
+        if (!snapshot || snapshot.saveFormatVersion !== CURRENT_SAVE_FORMAT_VERSION || !validReformSnapshot(snapshot.reformSnapshot) || !validSettlementGuard(snapshot.settlementGuard) || !Array.isArray(snapshot.disciples) || !Array.isArray(snapshot.recruitCandidates) || !Array.isArray(snapshot.buildings) || !Array.isArray(snapshot.fallenDisciples)) {
+          set({ unsupportedSaveNotice: true });
+          return false;
+        }
+        let restored;
+        let totalPower: number;
+        try {
+          restored = { ...snapshot, ...restoreAscension(snapshot), disciples: normalizeDiscipleIdentities(snapshot.disciples.map(applyBackground)), recruitCandidates: snapshot.recruitCandidates.map(applyBackground), sectLedger: normalizeSectLedger(snapshot.sectLedger), sectSpace: syncSpaceWithBuildings(normalizeSectSpace(snapshot.sectSpace), snapshot.buildings), factionState: normalizeFactionState(snapshot.factionState), politicalState: normalizePolitical(snapshot.politicalState, { year: snapshot.year ?? 1, month: snapshot.month ?? 1 }), worldState: normalizeWorldState(snapshot.worldState), historyState: normalizeHistoryState(snapshot.historyState), eventChains: normalizeChains(snapshot.eventChains), unsupportedSaveNotice: false, showMainMenu: false, gameStarted: true };
+          totalPower = calculateSectCombatPower(restored.disciples, restored.buildings).totalPower;
+        } catch {
+          set({ unsupportedSaveNotice: true });
+          return false;
+        }
+        useReformStore.getState().restoreSnapshot(snapshot.reformSnapshot);
+        set(restored);
+        // 恢复时钟日内进度；旧档缺失或快照损坏时，restoreSnapshot 会退回月初相位并暂停
+        useClockStore.getState().restoreSnapshot(result.clockSnapshot);
+        syncLeaderboardScores(restored.spiritStones, totalPower);
         return true;
       },
       buyShopItem: (itemId: string): { success: boolean; reason?: string } => {
@@ -6445,6 +7477,16 @@ export const useGameStore = create<GameState>()(
         });
 
         return { success: true };
+      },
+      buyFood: (quantity: number): { success: boolean; reason?: string; cost?: number } => {
+        const amount = Math.floor(quantity);
+        if (!Number.isFinite(quantity) || amount <= 0) return { success: false, reason: '采购数量必须大于零' };
+        const state = get();
+        const pricePerFood = Math.max(0.5, 1 * (state.priceMultipliers.food ?? 1));
+        const cost = Math.round(amount * pricePerFood * 10) / 10;
+        if (state.spiritStones < cost) return { success: false, reason: `灵石不足：采购需要 ${cost} 灵石` };
+        set({ spiritStones: state.spiritStones - cost, foodInventory: state.foodInventory + amount });
+        return { success: true, cost };
       },
       sellShopItem: (itemId: string): { success: boolean; reason?: string; gain?: number } => {
         const item = SHOP_ITEMS.find(i => i.id === itemId);
@@ -7308,306 +8350,76 @@ export const useGameStore = create<GameState>()(
         }));
         return { ok: true, newStatus: nextStatus, cost };
       },
+
+      // 身份权威层玩法入口：任命客卿/掌门或撤销。只写 identity/tenures，不碰 status/realm。
+      appointDiscipleIdentity: (discipleId: string, identity: 'guest' | 'master' | null) => {
+        const st = get();
+        const d = st.disciples.find(x => x.id === discipleId);
+        if (!d) return { ok: false, reason: '弟子不存在' };
+        const current = resolveIdentity(d);
+        if (current === 'departed' || current === 'deceased') {
+          return { ok: false, reason: '已离宗或已故的弟子无法任命' };
+        }
+        const date = { year: st.year, month: st.month };
+        if (identity === null) {
+          if (current !== 'master' && current !== 'guest') {
+            return { ok: false, reason: '该弟子没有需要撤销的特殊身份' };
+          }
+          // 掌门单一权威桥：撤销掌门同步治理层无主（幂等；客卿撤销不涉及治理层）
+          if (current === 'master') useReformStore.getState().clearMasterFromGame(discipleId, date);
+          const updated = revokeSpecialIdentity(d, date);
+          set(state => ({
+            disciples: state.disciples.map(x => x.id === discipleId ? updated : x),
+            notifications: [createNotification('info', '撤去身份', `${d.name} 已回归弟子名册，待遇与境界不变。`, date), ...state.notifications].slice(0, 50),
+          }));
+          return { ok: true };
+        }
+        if (current === identity) {
+          return { ok: false, reason: identity === 'guest' ? '该弟子已是客卿' : '该弟子已是掌门' };
+        }
+        // 掌门单一权威桥：任命掌门同步治理层交接（幂等；若治理层已是该角色则跳过，防止来回震荡）
+        if (identity === 'master') useReformStore.getState().adoptMasterFromGame(discipleId, date);
+        const updated = identity === 'guest' ? appointGuest(d, date) : appointMaster(d, date);
+        const label = identity === 'guest' ? '客卿' : '掌门';
+        set(state => ({
+          disciples: state.disciples.map(x => x.id === discipleId ? updated : x),
+          notifications: [createNotification('success', '任命', `${d.name} 受命为「${label}」，待遇与境界维持原状。`, date), ...state.notifications].slice(0, 50),
+        }));
+        return { ok: true };
+      },
     }),
     {
       name: 'sect-game-save',
-      version: 21,
-      migrate: (persistedState: any, version) => {
-        if (!persistedState) return persistedState;
-        const state = persistedState as GameState;
-        if (version < 19) Object.assign(state, restoreAscension(state));
-        // v20: 关键人物履历；保留玩家已显式配置的探索/试炼自动化偏好
-        if (state.disciples) state.disciples = state.disciples.map((d: any) => ({ ...d, milestones: d.milestones ?? [] }));
-        if (!state.autoExploreRegions) state.autoExploreRegions = { outer: false, forest: false, ruins: false, secret: false };
-        if (state.autoTrialEnabled === undefined) state.autoTrialEnabled = false;
-        // v18: 历届大比记录
-        if (!state.tournamentHistory) state.tournamentHistory = [];
-        // v17: 建筑变故/天灾的临时产出与修炼效果
-        if (!state.activeEffects) state.activeEffects = [];
-        // v16: 早期存档尚无自动化偏好字段；后续版本的配置属于玩家偏好，迁移时保留。
-        if (version < 16) {
-          if (state.autoAppointElder === undefined) state.autoAppointElder = true;
-          if (state.autoTrialEnabled === undefined) state.autoTrialEnabled = true;
-          if (state.autoExploreRegions === undefined) state.autoExploreRegions = { outer: true, forest: true, ruins: true, secret: true };
-        }
-        // v14: 英灵祠（寿终弟子记录）
-        if (!state.fallenDisciples) state.fallenDisciples = [];
-        // v13: 弟子心愿 + 弟子志向
-        if (!state.wishes) state.wishes = [];
-        if (state.disciples) {
-          const ambitions = ['dao', 'revenge', 'protect', 'kinship', 'longevity'];
-          state.disciples = state.disciples.map((d: any, i: number) => (
-            d.ambition ? d : { ...d, ambition: ambitions[i % ambitions.length] }
-          ));
-        }
-        // v7: 新增 sectName 字段，旧存档默认为「修仙宗门」
-        if (!state.sectName) {
-          state.sectName = '修仙宗门';
-        }
-        // v7: 新增 beastInventory 字段
-        if (!state.beastInventory) {
-          state.beastInventory = [];
-        }
-        if (!state.unlockedPillRecipes) state.unlockedPillRecipes = [];
-        if (!state.unlockedArtifactRecipes) state.unlockedArtifactRecipes = [];
-        if (!state.unlockedTalismanRecipes) state.unlockedTalismanRecipes = [];
-        if (state.ironInventory === undefined) state.ironInventory = 10;
-        if (state.paperInventory === undefined) state.paperInventory = 10;
-        if (!state.specialMaterials) state.specialMaterials = {};
-        if (!state.contributionLogs) state.contributionLogs = [];
-        if (!state.sectHistory) state.sectHistory = [];
-        // v12: 随机事件 / 任务 / 月-季-年三级报告
-        if (!state.unreadReports) state.unreadReports = { monthly: false, quarterly: false, annual: false };
-        if (!state.reportSettings) state.reportSettings = { monthly: false, quarterly: true, annual: true };
-        if (!state.reportHistory) state.reportHistory = state.monthlyReport ? [state.monthlyReport] : [];
-        if (!state.quarterlyReport) state.quarterlyReport = null;
-        if (!state.annualReport) state.annualReport = null;
-        if (!state.pendingEvents) state.pendingEvents = [];
-        if (!state.eventHistory) state.eventHistory = [];
-        if (!state.eventCooldowns) state.eventCooldowns = {};
-        if (!state.eventFlags) state.eventFlags = {};
-        if (state.eventCheckMisses === undefined) state.eventCheckMisses = 0;
-        if (!state.activeEventId) state.activeEventId = null;
-        if (!state.taskCounters) state.taskCounters = {};
-        if (!state.monthlyTaskCounters) state.monthlyTaskCounters = { monthlyAdvance: 1 };
-        if (!state.monthlyTaskIds || state.monthlyTaskIds.length === 0) {
-          state.monthlyTaskIds = selectMonthlyTaskIds(MONTHLY_TASK_POOL);
-        }
-        if (!state.claimedTasks) state.claimedTasks = {};
-        if (state.reportView === undefined) state.reportView = null;
-        // 旧存档读入时不强制弹窗
-        if (version < 12) {
-          state.showReport = false;
-          state.reportView = null;
-        }
-        // v15: 建筑类型键名修正（sutra_hall → forge_hall 炼器堂，artifact_hall → talisman_hall 符堂）
-        // 必须在下方 validTypes 白名单过滤之前执行，否则旧存档中的炼器堂/符堂会被当作非法建筑删除
-        if (state.buildings) {
-          state.buildings = state.buildings.map((b: any) => {
-            if (b.type === 'sutra_hall') return { ...b, type: 'forge_hall' };
-            if (b.type === 'artifact_hall') return { ...b, type: 'talisman_hall' };
-            return b;
-          });
-        }
-        // v15: 建筑实例里存的是建号时的经济快照，不同步刷新会导致老存档继续用旧产出/旧维护费
-        // （例：杂役堂仍是 25 灵石+3 灵草，阵堂还在产灵石），新经济只对新建账号生效。
-        if (state.buildings) {
-          state.buildings = state.buildings.map((b: any) => {
-            const cfg = BUILDING_CONFIGS[b.type as BuildingType];
-            if (!cfg) return b;
-            // 居所/洞府的升级价由专门函数按等级计算，保留历史快照，避免返还口径变化
-            const keepUpgradeCosts =
-              b.type === 'cave_mansion' || RESIDENCE_TYPES.includes(b.type);
-            return {
-              ...b,
-              name: cfg.name,
-              maxLevel: cfg.maxLevel,
-              baseOutput: cfg.baseOutput,
-              baseMaintenanceCost: cfg.baseMaintenanceCost,
-              upgradeCosts: keepUpgradeCosts ? b.upgradeCosts : cfg.upgradeCosts,
-              description: cfg.description,
-              category: cfg.category,
-              primaryOutput: cfg.primaryOutput,
-              buildCost: cfg.buildCost,
-              minDiscipleStatus: cfg.minDiscipleStatus,
-              monthlyContributionCost: cfg.monthlyContributionCost,
-              unlockRequirement: cfg.unlockRequirement,
-              discipleEffect: cfg.discipleEffect,
-            };
-          });
-        }
-        if (state.buildings) {
-          // 有效建筑类型（杂役居所已移除，旧存档中的杂役居所会被过滤）
-          const validTypes = new Set([
-            'mountain_gate', 'lecture_hall', 'servant_hall',
-            'pill_hall', 'forge_hall', 'talisman_hall',
-            'secret_library', 'array_hall', 'spirit_beast_garden',
-            'skyscraper_tower', 'training_ground',
-            'outer_residence', 'inner_residence', 'core_residence',
-            'cave_mansion', 'enshrinement_hall'
-          ]);
-          const removedIds = new Set(
-            state.buildings
-              .filter((b: any) => !validTypes.has(b.type))
-              .map((b: any) => b.id)
-          );
-          state.buildings = state.buildings.filter((b: any) => validTypes.has(b.type));
-          if (state.disciples && removedIds.size > 0) {
-            state.disciples = state.disciples.map((d: any) => ({
-              ...d,
-              assignedBuilding: d.assignedBuilding && removedIds.has(d.assignedBuilding)
-                ? null
-                : d.assignedBuilding
-            }));
-          }
-
-          // 修复弟子建筑分配
-          if (state.disciples && version < 3) {
-            state.buildings = state.buildings.map((b: any) => ({
-              ...b,
-              assignedDisciples: [],
-            }));
-            state.disciples.forEach((disciple: any) => {
-              if (disciple.status !== 'elder' && disciple.status !== 'mortal') {
-                const workResult = autoAssignBuilding(disciple, state.buildings);
-                state.buildings = workResult.newBuildings;
-                disciple.assignedBuilding = workResult.buildingId;
-              }
-              const residenceResult = autoAssignResidence(disciple, state.buildings);
-              state.buildings = residenceResult.newBuildings;
-            });
-          }
-        }
-        // 补齐 otherSects（旧存档没有此字段）
-        if (!state.otherSects || state.otherSects.length === 0) {
-          state.otherSects = generateOtherSects(8, state.sectLevel || 'founding');
-        }
-        // 补齐 trials（旧存档没有此字段）
-        if (!state.trials) {
-          state.trials = [];
-        }
-        // 补齐 autoTrialEnabled（旧存档没有此字段，默认开启自动试炼）
-        if (typeof state.autoTrialEnabled !== 'boolean') {
-          state.autoTrialEnabled = true;
-        }
-        // 补齐 encourageDaoPartners（旧存档没有此字段，默认开启）
-        if (typeof state.encourageDaoPartners !== 'boolean') {
-          state.encourageDaoPartners = true;
-        }
-        // 关注弟子列表
-        if (!state.followedDiscipleIds) {
-          state.followedDiscipleIds = [];
-        }
-        // 大比配置迁移：旧版单配置 -> 新版三频率独立配置（version < 4）
-        const defaultSectCfg = getDefaultTournamentConfig('sect');
-        const defaultInterCfg = getDefaultTournamentConfig('inter-sect');
-        const oldSect: any = state.sectTournamentConfig;
-        const oldInter: any = state.interSectTournamentConfig;
-        if (!oldSect || typeof oldSect.yearly === 'undefined') {
-          // 旧格式或不存在：若旧配置有频率字段，则保留到对应频率槽位；其余用默认
-          if (oldSect && oldSect.frequency && typeof oldSect.division === 'object') {
-            const freqKey: TournamentFrequency = oldSect.frequency;
-            state.sectTournamentConfig = {
-              ...defaultSectCfg,
-              [freqKey]: {
-                enabled: !!oldSect.enabled,
-                division: oldSect.division,
-                rewards: oldSect.rewards || defaultSectCfg[freqKey].rewards,
-              },
-            };
-          } else {
-            state.sectTournamentConfig = defaultSectCfg;
-          }
-        }
-        if (!oldInter || typeof oldInter.yearly === 'undefined') {
-          if (oldInter && oldInter.frequency && typeof oldInter.division === 'object') {
-            const freqKey: TournamentFrequency = oldInter.frequency;
-            state.interSectTournamentConfig = {
-              ...defaultInterCfg,
-              [freqKey]: {
-                enabled: !!oldInter.enabled,
-                division: oldInter.division,
-                rewards: oldInter.rewards || defaultInterCfg[freqKey].rewards,
-              },
-            };
-          } else {
-            state.interSectTournamentConfig = defaultInterCfg;
-          }
-        }
-        // 大比结果和年份迁移
-        const FREQS: TournamentFrequency[] = ['yearly', 'every5years', 'every10years'];
-        if (!state.lastSectTournamentResults || typeof state.lastSectTournamentResults === 'object' && FREQS.every(f => !((state.lastSectTournamentResults as any)[f] !== undefined))) {
-          state.lastSectTournamentResults = { yearly: null, every5years: null, every10years: null };
-          // 旧的单一结果尽量塞到 yearly 槽
-          if ((state as any).lastSectTournamentResult) {
-            state.lastSectTournamentResults.yearly = (state as any).lastSectTournamentResult as any;
-            delete (state as any).lastSectTournamentResult;
-          }
-        }
-        if (!state.lastInterSectTournamentResults || typeof state.lastInterSectTournamentResults === 'object' && FREQS.every(f => !((state.lastInterSectTournamentResults as any)[f] !== undefined))) {
-          state.lastInterSectTournamentResults = { yearly: null, every5years: null, every10years: null };
-          if ((state as any).lastInterSectTournamentResult) {
-            state.lastInterSectTournamentResults.yearly = (state as any).lastInterSectTournamentResult as any;
-            delete (state as any).lastInterSectTournamentResult;
-          }
-        }
-        if (!state.lastSectTournamentYears || typeof (state.lastSectTournamentYears as any).yearly === 'undefined') {
-          const oldYear = typeof (state as any).lastSectTournamentYear === 'number' ? (state as any).lastSectTournamentYear : 0;
-          state.lastSectTournamentYears = { yearly: oldYear, every5years: oldYear, every10years: oldYear };
-          delete (state as any).lastSectTournamentYear;
-        }
-        if (!state.lastInterSectTournamentYears || typeof (state.lastInterSectTournamentYears as any).yearly === 'undefined') {
-          const oldYear = typeof (state as any).lastInterSectTournamentYear === 'number' ? (state as any).lastInterSectTournamentYear : 0;
-          state.lastInterSectTournamentYears = { yearly: oldYear, every5years: oldYear, every10years: oldYear };
-          delete (state as any).lastInterSectTournamentYear;
-        }
-        // version 5: 补齐弟子的师承/好友/大比历史字段；补齐其他宗门的好感度/外交/交易字段
-        if (state.disciples) {
-          state.disciples = state.disciples.map((d: any) => ({
-            ...d,
-            master: d.master ?? null,
-            friends: d.friends ?? [],
-            tournamentHistory: d.tournamentHistory ?? [],
-            // v8: 境界拆分前/中/后期，旧存档弟子默认前期；realmProgress 保留原值
-            realmStage: d.realmStage ?? 'early',
-            // v9+：藏经阁推演任务与学习字段兜底
-            learningBook: d.learningBook ?? null,
-            deducingBook: d.deducingBook ?? null,
-            learnedTechnique: d.learnedTechnique ?? null,
-            learnedBattles: d.learnedBattles ?? [],
-            learnedSecrets: d.learnedSecrets ?? [],
-            // 自动推演默认关闭，避免旧存档爆库
-            disableAutoDeduce: d.disableAutoDeduce ?? true,
-          }));
-        }
-        if (state.otherSects) {
-          state.otherSects = state.otherSects.map((s: any) => ({
-            ...s,
-            favorability: s.favorability ?? 50,
-            diplomaticStatus: s.diplomaticStatus ?? 'neutral',
-            tradeActive: s.tradeActive ?? false,
-            truceUntilYear: s.truceUntilYear ?? null,
-            lastInteractionYear: s.lastInteractionYear ?? null,
-          }));
-        }
-        // v8: 新增灵石收支历史与自动任命长老开关
-        if (!state.spiritStoneHistory) state.spiritStoneHistory = [];
-        if (state.autoAppointElder === undefined) state.autoAppointElder = true;
-        // v9: 生产目标从单数 productionTarget 迁移到复数 productionTargets（数组）
-        // 旧存档的丹堂/炼器堂/符堂若有单目标，迁移到槽位 0
-        if (state.buildings) {
-          state.buildings = state.buildings.map((b: any) => {
-            if (b.productionTargets) return b; // 已迁移
-            const old = b.productionTarget;
-            if (old && (old.pillType || old.artifactType || old.talismanType)) {
-              return { ...b, productionTargets: [old], productionTarget: undefined };
+      storage: createJSONStorage(() => {
+        const storage = localStorage;
+        return {
+        getItem: key => {
+          const raw = storage.getItem(key);
+          if (raw === null) return null;
+          try {
+            const envelope = JSON.parse(raw);
+            if (envelope && Number.isInteger(envelope.version) && envelope.state) return raw;
+          } catch { /* 无法解析的自动档使用同一版本提示 */ }
+          return JSON.stringify({ version: -1, state: {} });
+        },
+        setItem: (key, value) => {
+          // 自动档与手动槽在同一提交边界记录日内进度：写入时注入当前时钟快照
+          try {
+            const envelope = JSON.parse(value);
+            if (envelope && envelope.state) {
+              envelope.state.clockSnapshot = useClockStore.getState().getSnapshot();
+              storage.setItem(key, JSON.stringify(envelope));
+              return;
             }
-            return { ...b, productionTargets: [], productionTarget: undefined };
-          });
-        }
-        // v10: pendingEncounter → pendingEncounters（单值改为数组，支持多个探索同时触发遭遇）
-        if ('pendingEncounter' in state && !('pendingEncounters' in state)) {
-          const oldEncounter = (state as any).pendingEncounter;
-          (state as any).pendingEncounters = oldEncounter ? [oldEncounter] : [];
-          delete (state as any).pendingEncounter;
-        }
-        if (!('pendingEncounters' in state)) {
-          (state as any).pendingEncounters = [];
-        }
-        // v11: 新增探索系统字段（地图碎片、完整地图、自动探索开关）
-        if (typeof (state as any).explorationMapFragments !== 'number') {
-          (state as any).explorationMapFragments = 0;
-        }
-        if (typeof (state as any).hasCompleteMap !== 'boolean') {
-          (state as any).hasCompleteMap = false;
-        }
-        if (!(state as any).autoExploreRegions || typeof (state as any).autoExploreRegions !== 'object') {
-          (state as any).autoExploreRegions = {};
-        }
-        state.disciples = (state.disciples ?? []).map(applyBackground);
-        state.recruitCandidates = (state.recruitCandidates ?? []).map(applyBackground);
-        return state;
-      },
+          } catch { /* 序列化异常时退回原样写入 */ }
+          storage.setItem(key, value);
+        },
+        removeItem: key => storage.removeItem(key),
+        };
+      }),
+      version: 23,
+      migrate: () => ({ ...createInitialState(), unsupportedSaveNotice: true }),
+      merge: (saved, current) => mergeSavedGame(saved, current),
     }
   )
 );

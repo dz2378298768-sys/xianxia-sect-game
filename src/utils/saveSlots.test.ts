@@ -85,18 +85,25 @@ describe('saveSlots - 6 个槽位管理', () => {
     expect(getSlots(storage)[1]).toBeNull();
   });
 
-  it('loadFromSlot 返回完整游戏状态', () => {
+  it('loadFromSlot 返回当前格式完整游戏状态', () => {
     const state = makeState({ year: 7, sectName: '紫霄宫' });
     saveToSlot(3, state, storage);
     const loaded = loadFromSlot(3, storage);
-    expect(loaded).not.toBeNull();
-    expect(loaded!.year).toBe(7);
-    expect(loaded!.sectName).toBe('紫霄宫');
-    expect(loaded!.disciples).toHaveLength(2);
+    expect(loaded.ok).toBe(true);
+    if (loaded.ok) {
+      expect(loaded.snapshot.year).toBe(7);
+      expect(loaded.snapshot.sectName).toBe('紫霄宫');
+      expect(loaded.snapshot.disciples).toHaveLength(2);
+    }
   });
 
-  it('loadFromSlot 空槽位返回 null', () => {
-    expect(loadFromSlot(0, storage)).toBeNull();
+  it('loadFromSlot 空槽位返回 empty', () => {
+    expect(loadFromSlot(0, storage)).toEqual({ ok: false, reason: 'empty' });
+  });
+
+  it('loadFromSlot 拒绝没有格式号的旧版存档', () => {
+    storage.setItem('sect-save-slots', JSON.stringify([{ ...extractSlotMeta(makeState()), snapshot: makeState() }]));
+    expect(loadFromSlot(0, storage)).toEqual({ ok: false, reason: 'unsupported_version' });
   });
 
   it('覆盖保存同一槽位时更新摘要', () => {

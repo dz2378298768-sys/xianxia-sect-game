@@ -142,7 +142,7 @@ export const EldersPanel: React.FC = () => {
           <Card title={`洞府 (${residents.length}/${cave.discipleCapacity})`}>
             <div className="space-y-3">
               <div className="text-xs text-sect-jade/60">
-                洞府当前等级 Lv.{cave.level}，可居住 {cave.discipleCapacity} 位长老。住满后，长老可发起挑战争夺居住权。
+                洞府当前等级 {cave.level} 级，可居住 {cave.discipleCapacity} 位长老。住满后，长老可发起挑战争夺居住权。
               </div>
               {residents.length > 0 && (
                 <div>

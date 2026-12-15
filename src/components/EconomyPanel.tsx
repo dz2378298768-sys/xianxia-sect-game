@@ -8,19 +8,38 @@ import {
 } from 'lucide-react';
 import { calculateBuildingMaintenance, calculateBuildingOutput, getSchoolTalentBonuses, getBuildingEffectMultiplier } from '@/utils/gameLogic';
 import { computeDiscipleStipend } from '@/domain/balance';
+import { calculateIntegratedModifiers, buildingIntegratedOutputMultiplier } from '@/domain/integratedModifiers';
 import { SectIcon } from '@/components/icons/SectIcons';
 import { useDevice } from '@/hooks/useDevice';
+import { useReformStore } from '@/store/reformStore';
+import { STARTING_FOOD_PER_FARMER, STARTING_ORDINARY_WAGE_PER_WORKER, STARTING_SERVANT_INCOME_PER_WORKER } from '@/domain/reform/laborRules';
 
 export const EconomyPanel: React.FC = () => {
   const { isMobile, isCompact, isPortrait } = useDevice();
   const {
     spiritStones, buildings, disciples,
-    herbInventory, ironInventory, paperInventory, spiritStoneHistory,
-    sectSchool, unlockedTalents, expansionCount, otherSects, activeEffects,
-    expandSect,
+    herbInventory, foodInventory, ironInventory, paperInventory, spiritStoneHistory,
+    sectSchool, unlockedTalents, expansionCount, activeEffects,
+    expandSect, buyFood, sectSpace, factionState, productionOrders, acceptProductionOrder, cancelProductionOrder,
   } = useGameStore();
+  const population = useReformStore(s => s.population);
+  const currentEconomy = useReformStore(s => s.lastEconomy);
+  // selector 内调用会返回新对象，导致 Zustand 无限重渲染；改为订阅稳定状态后再计算。
+  const laborOverviewFn = useReformStore(s => s.laborOverview);
+  const laborOverview = React.useMemo(
+    () => laborOverviewFn(buildings),
+    [laborOverviewFn, buildings, population],
+  );
+  const effectiveFarmWorkers = Math.min(laborOverview.farming, laborOverview.farmSlots);
 
   const activeBuildings = buildings.filter(b => b.status === 'active');
+  // 与月结共用同一个修正层：预计值必须把设施等级与派系治理算进去，否则玩家看到的净收入永远偏高。
+  const modifiers = calculateIntegratedModifiers({
+    space: sectSpace,
+    buildings,
+    factionState,
+    population: disciples.filter(d => d.status !== 'mortal').length,
+  });
 
   // 与月末结算同一口径：建筑产出先乘流派加成，再乘宗门扩张加成
   const schoolBonuses = getSchoolTalentBonuses(sectSchool, unlockedTalents);
@@ -38,9 +57,10 @@ export const EconomyPanel: React.FC = () => {
   activeBuildings.forEach(building => {
     const assignedDisciples = disciples.filter(d => building.assignedDisciples.includes(d.id));
     const output = calculateBuildingOutput(building, assignedDisciples);
-    const maintenance = calculateBuildingMaintenance(building);
-    // 与月末结算同一口径：变故/天灾的临时产出倍率
-    const effectMul = getBuildingEffectMultiplier(activeEffects, building.type);
+    const maintenance = Math.ceil(calculateBuildingMaintenance(building) * modifiers.maintenanceMultiplier);
+    // 与月末结算同一口径：变故/天灾倍率 + 设施等级倍率
+    const effectMul = getBuildingEffectMultiplier(activeEffects, building.type)
+      * buildingIntegratedOutputMultiplier(modifiers, building.type);
 
     if (output.spiritStones > 0) {
       const amount = Math.floor(output.spiritStones * ssMul * effectMul);
@@ -70,33 +90,30 @@ export const EconomyPanel: React.FC = () => {
     incomeDetails.push({ name: `宗门扩张加成（+${expansionCount * 5}%）`, spiritStones: expansionBonus });
   }
 
-  // 附庸上贡：好感≥30 的附庸按「战力×5%×好感%」上贡
-  const tribute = otherSects
-    .filter(s => s.diplomaticStatus === 'vassal' && (s.favorability ?? 50) >= 30)
-    .reduce((sum, s) => sum + Math.floor(s.combatPower * 0.05 * ((s.favorability ?? 50) / 100)), 0);
-  if (tribute > 0) {
-    incomeDetails.push({ name: '附庸上贡', spiritStones: tribute });
-  }
+  const effectiveServantWorkers = Math.min(laborOverview.servantWork, laborOverview.servantSlots);
+  const populationLaborIncome = Math.floor(effectiveServantWorkers * STARTING_SERVANT_INCOME_PER_WORKER);
+  const ordinaryWages = Math.round(effectiveServantWorkers * STARTING_ORDINARY_WAGE_PER_WORKER * 10) / 10;
+  if (populationLaborIncome > 0) incomeDetails.push({ name: '杂役堂劳务', spiritStones: populationLaborIncome });
+  if (ordinaryWages > 0) expenseDetails.push({ name: '普通成员工钱', amount: ordinaryWages });
+  const totalSpiritStoneIncome = buildingIncome + expansionBonus + populationLaborIncome;
 
-  const totalSpiritStoneIncome = buildingIncome + expansionBonus + tribute;
-  const totalHerbIncomeFinal = Math.floor(totalHerbIncome * expansionMul);
+  // 灵田/灵矿已是正式建筑，产出统一在 activeBuildings 循环里计算，这里不再二次叠加空间产出。
+  const totalSpiritStoneIncomeFinal = Math.max(0, totalSpiritStoneIncome);
+  const totalHerbIncomeFinal = Math.max(0, Math.floor(totalHerbIncome * expansionMul));
+  const totalIronIncomeFinal = Math.max(0, totalIronIncome);
+  const totalPaperIncomeFinal = Math.max(0, totalPaperIncome);
 
-  // 支出：建筑维护 + 弟子月俸 + 交易维护
-  const buildingMaintenance = expenseDetails.reduce((sum, e) => sum + e.amount, 0);
+  // 支出：建筑维护 + 弟子月俸
+  const buildingAndLaborMaintenance = expenseDetails.reduce((sum, e) => sum + e.amount, 0);
   const discipleStipend = computeDiscipleStipend(disciples);
   if (discipleStipend > 0) {
     expenseDetails.push({ name: '弟子月俸', amount: discipleStipend });
   }
-  const tradeMaintenance = otherSects.filter(s => s.tradeActive).length * 10;
-  if (tradeMaintenance > 0) {
-    expenseDetails.push({ name: '交易维护费', amount: tradeMaintenance });
-  }
-
-  const totalMaintenance = buildingMaintenance + discipleStipend + tradeMaintenance;
+  const totalMaintenance = buildingAndLaborMaintenance + discipleStipend;
+  const projectedNetIncome = totalSpiritStoneIncomeFinal - totalMaintenance;
 
   const servantCount = disciples.filter(d => d.status === 'servant').length;
-  
-  const netIncome = totalSpiritStoneIncome - totalMaintenance;
+  const netIncome = totalSpiritStoneIncomeFinal - totalMaintenance;
   
   const getBankruptcyLevel = () => {
     if (spiritStones >= 0) return 0;
@@ -168,7 +185,7 @@ export const EconomyPanel: React.FC = () => {
             <div>
               <div className="text-sect-jade/60 text-xs">预计月收入</div>
               <div className="font-display text-xl text-green-400">
-                +{totalSpiritStoneIncome}
+                +{totalSpiritStoneIncomeFinal}
               </div>
             </div>
           </div>
@@ -390,8 +407,55 @@ export const EconomyPanel: React.FC = () => {
         </div>
       </Card>
 
+      <Card title="山门委托">
+        <div className="space-y-2">
+          {productionOrders.filter(o => o.status === 'offered' || o.status === 'active').map(order => {
+            const candidates = buildings.filter(b => b.type === order.buildingType && b.status === 'active');
+            const activeBuilding = order.buildingId ? buildings.find(b => b.id === order.buildingId) : undefined;
+            return (
+              <div key={order.id} className="rounded-lg border border-[rgba(212,168,87,0.14)] bg-black/10 p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-sm text-[var(--ink-100)]">{order.title}</div>
+                  <Badge variant={order.status === 'active' ? 'spirit' : 'gold'}>{order.status === 'active' ? '执行中' : '待接取'}</Badge>
+                </div>
+                <div className="mt-1 text-[11px] text-[var(--ink-400)]">{order.description}</div>
+                <div className="mt-1 text-[10px] text-[var(--ink-500)]">进度 {order.progress.toFixed(1)}/{order.requiredUnits} · 截止第 {order.deadline.year} 年 {order.deadline.month} 月 · 奖励 {order.rewardSpiritStones} 灵石 / {order.rewardReputation} 声望</div>
+                {order.status === 'active' ? (
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <span className="text-[11px] text-[var(--ink-300)]">承接：{activeBuilding?.name ?? '未知建筑'}</span>
+                    <button className="btn-secondary !px-2 !py-1 text-[10px]" onClick={() => cancelProductionOrder(order.id)}>撤单</button>
+                  </div>
+                ) : (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {candidates.length === 0
+                      ? <span className="text-[10px] text-[var(--ink-500)]">暂无可用的同类生产建筑</span>
+                      : candidates.map(b => <button key={b.id} className="btn-secondary !px-2 !py-1 text-[10px]" onClick={() => { const result = acceptProductionOrder(order.id, b.id); if (!result.ok) alert(result.reason); }}>{b.name} Lv{b.level}</button>)}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          {productionOrders.every(o => o.status !== 'offered' && o.status !== 'active') && <div className="py-3 text-center text-xs text-[var(--ink-500)]">暂时没有可接委托，下一月会有新商队经过。</div>}
+        </div>
+      </Card>
+
       <Card title="资源库存">
         <div className="grid grid-cols-3 gap-1.5">
+          <div className="stat-tile flex items-center gap-2 !py-2">
+            <span className="text-sect-gold flex-shrink-0"><SectIcon name="herb" size={20} strokeWidth={1.8} /></span>
+            <div className="min-w-0">
+              <div className="text-[10px] text-[var(--ink-400)]">口粮 · 预计农工 {effectiveFarmWorkers}</div>
+              <div className="font-display text-sm text-sect-gold leading-tight">{Math.floor(foodInventory)} 份现存</div>
+              <div className="text-[9px] text-[var(--ink-500)]">预计月产 {effectiveFarmWorkers * STARTING_FOOD_PER_FARMER} · 月需 {currentEconomy?.report.foodDemand ?? 100} · 工钱 {ordinaryWages}</div>
+              <button className="mt-1 btn-secondary !px-1.5 !py-0.5 text-[9px]" onClick={() => {
+                const result = buyFood(100);
+                if (!result.success) alert(result.reason);
+              }}>采购 100 份（{Math.round(100 * 1 * 10) / 10} 灵石）</button>
+            </div>
+            <span className={`ml-auto text-[10px] font-mono flex-shrink-0 ${effectiveFarmWorkers * STARTING_FOOD_PER_FARMER - (currentEconomy?.report.foodDemand ?? 100) >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+              {effectiveFarmWorkers * STARTING_FOOD_PER_FARMER - (currentEconomy?.report.foodDemand ?? 100) >= 0 ? '+' : ''}{effectiveFarmWorkers * STARTING_FOOD_PER_FARMER - (currentEconomy?.report.foodDemand ?? 100)}
+            </span>
+          </div>
           <div className="stat-tile flex items-center gap-2 !py-2">
             <span className="text-sect-herb flex-shrink-0"><SectIcon name="herb" size={20} strokeWidth={1.8} /></span>
             <div className="min-w-0">
@@ -406,7 +470,7 @@ export const EconomyPanel: React.FC = () => {
               <div className="text-[10px] text-[var(--ink-400)]">玄铁</div>
               <div className="font-display text-sm leading-tight" style={{ color: 'var(--ink-100, #e0e0e8)' }}>{ironInventory} 块</div>
             </div>
-            <span className="ml-auto text-[10px] font-mono text-green-400 flex-shrink-0">+{totalIronIncome}</span>
+            <span className="ml-auto text-[10px] font-mono text-green-400 flex-shrink-0">+{totalIronIncomeFinal}</span>
           </div>
           <div className="stat-tile flex items-center gap-2 !py-2">
             <span className="text-sect-gold flex-shrink-0"><SectIcon name="scrollText" size={20} strokeWidth={1.8} /></span>
@@ -414,7 +478,7 @@ export const EconomyPanel: React.FC = () => {
               <div className="text-[10px] text-[var(--ink-400)]">灵纸</div>
               <div className="font-display text-sm text-sect-gold leading-tight">{paperInventory} 张</div>
             </div>
-            <span className="ml-auto text-[10px] font-mono text-green-400 flex-shrink-0">+{totalPaperIncome}</span>
+            <span className="ml-auto text-[10px] font-mono text-green-400 flex-shrink-0">+{totalPaperIncomeFinal}</span>
           </div>
           <div className="stat-tile flex items-center gap-2 !py-2">
             <span className="text-[var(--ink-300)] flex-shrink-0"><SectIcon name="group" size={20} strokeWidth={1.8} /></span>
@@ -431,13 +495,13 @@ export const EconomyPanel: React.FC = () => {
             </div>
           </div>
           <div className="stat-tile flex items-center gap-2 !py-2">
-            <span className={`flex-shrink-0 ${netIncome >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-              <SectIcon name={netIncome >= 0 ? 'trendUp' : 'trendDown'} size={20} strokeWidth={1.8} />
+            <span className={`flex-shrink-0 ${projectedNetIncome >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+              <SectIcon name={projectedNetIncome >= 0 ? 'trendUp' : 'trendDown'} size={20} strokeWidth={1.8} />
             </span>
             <div className="min-w-0">
-              <div className="text-[10px] text-[var(--ink-400)]">净收益</div>
-              <div className={`font-display text-sm leading-tight ${netIncome >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                {netIncome >= 0 ? '+' : ''}{netIncome}
+              <div className="text-[10px] text-[var(--ink-400)]">净收益（预估）</div>
+              <div className={`font-display text-sm leading-tight ${projectedNetIncome >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                {projectedNetIncome >= 0 ? '+' : ''}{projectedNetIncome}
               </div>
             </div>
           </div>

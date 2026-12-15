@@ -25,45 +25,48 @@ const TAB_LABELS: Record<TabKey, string> = {
   achievement: '成就',
 };
 
-const taskPanelTarget = (metric: TaskMetric): PanelType => {
+const taskPanelTarget = (metric: TaskMetric): { panel: PanelType; tab: string } => {
   switch (metric) {
     case 'buildingLevel':
     case 'buildingCount':
     case 'buildingUpgradeCount':
-      return 'buildings';
+      return { panel: 'territory', tab: 'buildings' };
     case 'spiritStones':
-      return 'affairs';
+      return { panel: 'sect', tab: 'economy' };
     case 'allyCount':
     case 'vassalCount':
-      return 'world';
+    case 'treatyCount':
+      return { panel: 'diplomacy', tab: 'region' };
     case 'beastKinds':
-      return 'warehouse';
+    case 'pillCraftCount':
+    case 'monthlyCraft':
+      return { panel: 'territory', tab: 'buildings' };
     case 'trialCompleteCount':
     case 'tournamentTop3':
     case 'tournamentChampion':
     case 'monthlyTrial':
-      return 'activities';
+      return { panel: 'diplomacy', tab: 'activities' };
     case 'discipleCount':
     case 'elderCount':
     case 'discipleRealmCount':
     case 'breakthroughCount':
     case 'booksLearned':
     case 'monthlyRecruit':
-      return 'disciples';
+      return { panel: 'people', tab: 'disciples' };
     default:
-      return 'affairs';
+      return { panel: 'sect', tab: 'overview' };
   }
 };
 
 export const TasksPanel: React.FC<Props> = ({ mobileMode, dense = false }) => {
   const {
     disciples, buildings, reputation, spiritStones, sectLevel,
-    otherSects, beastInventory, gameWon,
+    otherSects, worldState, beastInventory, gameWon,
     taskCounters, monthlyTaskCounters, claimedTasks, monthlyTaskIds,
     claimTaskReward,
     followedDiscipleIds, toggleFollowDisciple,
   } = useGameStore();
-  const { setMobileSidePanel, setSelectedDiscipleId, setActivePanel } = useUIStore();
+  const { setMobileSidePanel, setSelectedDiscipleId, requestView } = useUIStore();
   const [activeTab, setActiveTab] = useState<TabKey>('main');
   const [expanded, setExpanded] = useState(false);
   // 桌面端浮动任务栏默认收起为左侧竖条，避免长期遮挡山景
@@ -76,6 +79,7 @@ export const TasksPanel: React.FC<Props> = ({ mobileMode, dense = false }) => {
     disciples,
     buildings,
     otherSects,
+    treaties: worldState?.treaties ?? [],
     beastInventory,
     gameWon,
     taskCounters,
@@ -90,7 +94,7 @@ export const TasksPanel: React.FC<Props> = ({ mobileMode, dense = false }) => {
       return canClaimTask(t, view).ok;
     }).length,
     // view 由上述字段派生，字段变化时重新计算
-    [sectLevel, reputation, spiritStones, disciples, buildings, otherSects, beastInventory, gameWon, taskCounters, monthlyTaskCounters, claimedTasks, monthlyTaskIds],
+    [sectLevel, reputation, spiritStones, disciples, buildings, otherSects, worldState, beastInventory, gameWon, taskCounters, monthlyTaskCounters, claimedTasks, monthlyTaskIds],
   );
 
   const tasks = useMemo(() => {
@@ -102,7 +106,7 @@ export const TasksPanel: React.FC<Props> = ({ mobileMode, dense = false }) => {
     return base.filter(t => !getTaskProgress(t, view).claimed);
     // view 由上述字段派生，字段变化时重新计算
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, monthlyTaskIds, sectLevel, reputation, spiritStones, disciples, buildings, otherSects, beastInventory, gameWon, taskCounters, monthlyTaskCounters, claimedTasks]);
+  }, [activeTab, monthlyTaskIds, sectLevel, reputation, spiritStones, disciples, buildings, otherSects, worldState, beastInventory, gameWon, taskCounters, monthlyTaskCounters, claimedTasks]);
 
   const visibleTasks = dense ? tasks : expanded ? tasks : tasks.slice(0, 6);
 
@@ -207,7 +211,7 @@ export const TasksPanel: React.FC<Props> = ({ mobileMode, dense = false }) => {
               <span className="text-[11.5px] text-[var(--ink-400)]">未解锁</span>
             ) : (
               <button
-                onClick={() => setActivePanel(taskPanelTarget(task.metric))}
+                onClick={() => requestView(taskPanelTarget(task.metric))}
                 className="rounded-full border border-[rgba(212,168,87,0.25)] px-3 py-1 text-[11.5px] text-[var(--gold-300)]"
               >
                 前往
@@ -258,7 +262,7 @@ export const TasksPanel: React.FC<Props> = ({ mobileMode, dense = false }) => {
                 <span className="text-[10px] text-[var(--ink-400)]">前置任务未完成</span>
               ) : (
                 <button
-                  onClick={() => setActivePanel(taskPanelTarget(task.metric))}
+                  onClick={() => requestView(taskPanelTarget(task.metric))}
                   className="text-xs text-[var(--gold-300)] hover:text-[var(--gold-200)] transition-colors flex items-center gap-1"
                 >
                   前往

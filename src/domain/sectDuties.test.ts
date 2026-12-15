@@ -46,6 +46,6 @@ describe('getSectDuties', () => {
     const duties = getSectDuties(state);
 
     expect(state).toEqual(before);
-    expect(duties[0].target).toEqual({ panel: 'disciples', discipleId: 'd2' });
+    expect(duties[0].target).toEqual({ panel: 'people', tab: 'disciples', discipleId: 'd2' });
   });
 });

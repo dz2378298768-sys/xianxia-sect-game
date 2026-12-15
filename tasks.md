@@ -1,5 +1,9 @@
 # 任务清单：阶段 4 英灵祠
 
+> **状态：全部完成（T1~T6 全绿），本文件转为历史档案。**
+> 当时记录的 "persist version 13 → 14" 已继续推进到 23，存档格式现为 v2。
+> 现行存档策略请见 `PROJECT.md` 第 4.3 节。
+
 ## T1 类型与配置
 
 - [x] T1.1 新建 `src/types/enshrinement.ts`：`FallenDisciple`。

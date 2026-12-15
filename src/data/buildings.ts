@@ -63,7 +63,8 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     type: 'servant_hall',
     name: '杂役堂',
     maxLevel: 10,
-    baseOutput: { spiritStones: 40, herbs: 10, iron: 6, paper: 4 },
+    // 当前数值配置：杂役堂基础产出仅为灵石；灵草、玄铁、灵纸来自专门生产建筑。
+    baseOutput: { spiritStones: 40 },
     baseMaintenanceCost: 15,
     buildCost: { spiritStones: 0 },
     upgradeCosts: [
@@ -81,11 +82,59 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     category: 'production',
     primaryOutput: 'spiritStones',
     minDiscipleStatus: 'servant',
-    description: '宗门后勤与原料产地。建筑：每月灵石+40、灵草+10、玄铁+6、灵纸+4（随等级与在岗人数提升），维护约5灵石起；弟子：在岗每月+5贡献（另按灵韵加成）。是丹堂/炼器堂/符堂的主要基础材料来源。',
+    description: '宗门基础劳务堂。建筑：满编时每月产出约40灵石，维护费按建筑等级结算；弟子：在岗每月获得贡献，产量随岗位人数与弟子天赋变化。灵草、玄铁与灵纸由药园、灵材作坊等专门设施生产。',
     discipleEffect: {
       type: 'contribution',
-      description: '在岗+5贡献/月；产出灵草/玄铁/灵纸',
-      value: '灵石40/灵草10/玄铁6/灵纸4（Lv1满员）',
+      description: '在岗获得贡献/月；满编基础产出约40灵石',
+      value: '灵石40/月（基础值）',
+    },
+  },
+  spirit_farm: {
+    type: 'spirit_farm',
+    name: '灵田',
+    maxLevel: 5,
+    baseOutput: { herbs: 15 },
+    baseMaintenanceCost: 15,
+    buildCost: { spiritStones: 400 },
+    upgradeCosts: [
+      { spiritStones: 500 },
+      { spiritStones: 1200 },
+      { spiritStones: 2500 },
+      { spiritStones: 4500 },
+    ],
+    discipleCapacity: 10,
+    category: 'production',
+    primaryOutput: 'herbs',
+    minDiscipleStatus: 'servant',
+    description: '开垦于山谷灵土之上的灵田。建筑：每月灵草+15（随等级与在岗人数提升），维护约5灵石起；弟子：耕作每月+5贡献（另按灵韵加成）。灵田是丹堂的主要原料产地，需在地图的灵土区选址开垦。',
+    discipleEffect: {
+      type: 'contribution',
+      description: '耕作+5贡献/月；产出灵草',
+      value: '灵草15/月（Lv1满员）',
+    },
+  },
+  spirit_mine: {
+    type: 'spirit_mine',
+    name: '灵矿',
+    maxLevel: 5,
+    baseOutput: { iron: 12 },
+    baseMaintenanceCost: 20,
+    buildCost: { spiritStones: 500 },
+    upgradeCosts: [
+      { spiritStones: 600 },
+      { spiritStones: 1500 },
+      { spiritStones: 3000 },
+      { spiritStones: 5400 },
+    ],
+    discipleCapacity: 10,
+    category: 'production',
+    primaryOutput: 'iron',
+    minDiscipleStatus: 'servant',
+    description: '开凿于北岭灵脉的矿洞。建筑：每月玄铁+12（随等级与在岗人数提升），维护约7灵石起；弟子：采矿每月+5贡献（另按根骨加成）。灵矿是炼器堂的主要原料产地，需在地图的矿脉区选址开凿。',
+    discipleEffect: {
+      type: 'contribution',
+      description: '采矿+5贡献/月；产出玄铁',
+      value: '玄铁12/月（Lv1满员）',
     },
   },
   secret_library: {
@@ -390,12 +439,99 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
       value: '2位/级，无需驻守',
     },
   },
+  // ===== 第二步：五类职能新建筑（承接杂役堂拆分出的专业职能）=====
+  herb_garden: {
+    type: 'herb_garden',
+    name: '药园',
+    maxLevel: 5,
+    baseOutput: { herbs: 12 },
+    baseMaintenanceCost: 12,
+    buildCost: { spiritStones: 350 },
+    upgradeCosts: [
+      { spiritStones: 450 },
+      { spiritStones: 1100 },
+      { spiritStones: 2400 },
+      { spiritStones: 4400 },
+    ],
+    discipleCapacity: 8,
+    category: 'production',
+    primaryOutput: 'herbs',
+    minDiscipleStatus: 'servant',
+    description: '专植灵草的药圃，由杂役堂的灵草职能拆分而来。建筑：每月灵草+12（随等级与在岗人数提升），维护约4灵石起；弟子：照料每月+5贡献（另按灵韵加成）。',
+    discipleEffect: {
+      type: 'contribution',
+      description: '照料+5贡献/月；产出灵草',
+      value: '灵草12/月（Lv1满员）',
+    },
+  },
+  material_workshop: {
+    type: 'material_workshop',
+    name: '灵材作坊',
+    maxLevel: 5,
+    baseOutput: { iron: 8, paper: 5 },
+    baseMaintenanceCost: 16,
+    buildCost: { spiritStones: 450 },
+    upgradeCosts: [
+      { spiritStones: 550 },
+      { spiritStones: 1300 },
+      { spiritStones: 2800 },
+      { spiritStones: 5200 },
+    ],
+    discipleCapacity: 8,
+    category: 'production',
+    primaryOutput: 'iron',
+    minDiscipleStatus: 'servant',
+    description: '粗炼玄铁、抄制灵纸的作坊，由杂役堂的材料职能拆分而来。建筑：每月玄铁+8、灵纸+5（随等级与在岗人数提升），维护约5灵石起；弟子：劳作每月+5贡献（另按根骨加成）。',
+    discipleEffect: {
+      type: 'contribution',
+      description: '劳作+5贡献/月；产出玄铁/灵纸',
+      value: '玄铁8·灵纸5/月（Lv1满员）',
+    },
+  },
+  logistics_hall: {
+    type: 'logistics_hall',
+    name: '后勤署',
+    maxLevel: 5,
+    baseOutput: { spiritStones: 6 },
+    baseMaintenanceCost: 10,
+    buildCost: { spiritStones: 500 },
+    upgradeCosts: [
+      { spiritStones: 600 },
+      { spiritStones: 1400 },
+      { spiritStones: 3000 },
+      { spiritStones: 5600 },
+    ],
+    discipleCapacity: 6,
+    category: 'service',
+    primaryOutput: 'spiritStones',
+    minDiscipleStatus: 'servant',
+    description: '统筹全宗后勤的中枢，由杂役堂的公共后勤职能拆分而来。建筑：每月灵石+6（调度余料变卖），维护约3灵石起；弟子：庶务每月+5贡献（另按灵韵加成）。',
+    discipleEffect: {
+      type: 'contribution',
+      description: '庶务+5贡献/月；调度余料变卖',
+      value: '灵石6/月（Lv1满员）',
+    },
+  },
 };
 
+/**
+ * 开局建筑清单：一座"像样的宗门"该有的基础分工。
+ *
+ * 历史教训：早期只有山门/讲经堂/杂役堂"老三样"，杂役堂一人包产灵石+灵草+玄铁+灵纸，
+ * 顶替了后来细分出的生产建筑，导致玩家开局体会不到建筑分工。
+ * 现在补齐"正式细分版"生产端：药园（灵草，丹道专精）+ 灵材作坊（玄铁/灵纸，器道专精）。
+ * 这两座是代码体系的当前代建筑：有专精适配、有产出接线。灵田/灵矿属中间代，
+ * 保留为玩家自行建造（需地形选址），不再开局白送。
+ * 藏经阁、外门居所在 gameLogic.createInitialBuildings() 中额外加入。
+ */
 export const INITIAL_BUILDING_TYPES: BuildingType[] = [
   'mountain_gate',
   'lecture_hall',
   'servant_hall',
+  'spirit_farm',
+  'herb_garden',
+  'material_workshop',
+  'logistics_hall',
 ];
 
 // 藏经阁配置 - 功法和战技

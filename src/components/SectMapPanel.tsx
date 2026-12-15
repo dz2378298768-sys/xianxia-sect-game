@@ -1,0 +1,259 @@
+import React, { lazy, Suspense, useMemo, useState } from 'react';
+import { useGameStore } from '@/store/gameStore';
+import { useUIStore } from '@/store/uiStore';
+import { playClick } from '@/utils/sound';
+import { FACILITY_BLUEPRINTS, blueprintById, previewPlacement, recommendPlots, spaceTagText, UNIQUE_FACILITY_TYPES,
+  facilityTransportMultiplier, transportEntrances, validateRoad } from '@/domain/spacePlanning';
+import { BUILDING_CONFIGS } from '@/data/buildings';
+import type { BuildingType } from '@/types/building';
+import { buildCapacityReport } from '@/domain/capacity';
+import { buildRequirementReason } from '@/domain/buildRequirements';
+import { calculateBuildingOutput, calculateBuildingMaintenance } from '@/utils/gameLogic';
+import type { SectPlot } from '@/types/space';
+
+const SectThreeScene = lazy(() => import('./SectThreeScene').then(m => ({ default: m.SectThreeScene })));
+const views = { map: '总览', place: '建造', roads: '道路', production: '产出' };
+type View = keyof typeof views;
+const categories: Record<string, string> = { organization_hub: '中枢', residence_cultivation: '居修', basic_production: '生产', specialized_production: '工坊', defense_public: '守山' };
+const coord = (plot: SectPlot) => `${plot.x + 1},${plot.y + 1}`;
+const resources: Record<string, string> = { spiritStones: '灵石', herbs: '灵草', iron: '玄铁', paper: '灵纸', reputation: '声望', pills: '丹药', artifacts: '法器', talismans: '符箓', beasts: '灵兽' };
+
+function BuildingOutput() {
+  const buildings = useGameStore(s => s.buildings);
+  const disciples = useGameStore(s => s.disciples);
+  const space = useGameStore(s => s.sectSpace);
+  return <>
+    <p>按当前在岗弟子估算基础月产。运输、治理和事件修正在月结时计入。</p>
+    {!buildings.length && <p>尚无建筑</p>}
+    {buildings.map(b => {
+      const crew = disciples.filter(d => b.assignedDisciples.includes(d.id));
+      const output = Object.entries(calculateBuildingOutput(b, crew)).filter(([k, v]) => resources[k] && v).map(([k,v]) => `${resources[k]} +${v}`).join('、');
+      const placed = space.placements.some(p => p.facilityId === b.id);
+      return <article key={b.id}>
+        <b>{b.name} · {b.level} 级</b>
+        <p>{b.status === 'active' ? `在岗 ${crew.length}/${b.discipleCapacity} · ${output || '无资源产出'}` : '已停运'}</p>
+        <small>维护 {calculateBuildingMaintenance(b)} 灵石/月 · {placed ? `运输 ${facilityTransportMultiplier(space, b.id) * 100}%` : '尚未落位'}</small>
+      </article>;
+    })}
+  </>;
+}
+
+function SectMap({ inspect }: { inspect: (plot: SectPlot) => void }) {
+  const space = useGameStore(s => s.sectSpace);
+  const population = useGameStore(s => s.disciples.length);
+  const buildings = useGameStore(s => s.buildings);
+  const year = useGameStore(s => s.year);
+  const month = useGameStore(s => s.month);
+  const capacity = buildCapacityReport({ date: { year, month }, population, space, buildings });
+  return <>
+    <b>居所 {population} / {capacity.housingCapacity} 人</b>
+    <p>岗位需求 {capacity.laborDemand} · 可用劳力 {capacity.laborSupply}</p>
+    {capacity.warnings.map(w => <p className="sect-warning" key={w}>{w}</p>)}
+    {space.regions.map(region => {
+      const plots = space.plots.filter(plot => plot.regionId === region.id);
+      const free = plots.filter(p => !p.occupiedBy && !p.roadId).length;
+      return <article key={region.id}>
+        <b>{region.name}</b> · 空地 {free} 格 · 路 {plots.filter(p => p.roadId).length} 格
+        <p>{spaceTagText(region.tags)}</p>
+        {space.placements.filter(p => plots.some(plot => p.plotIds.includes(plot.id))).map(p => {
+          const cell = plots.find(plot => p.plotIds.includes(plot.id))!;
+          return <button type="button" className="sect-line" key={p.facilityId} onClick={() => inspect(cell)}>
+            <span>{blueprintById(p.blueprintId)?.name} · {p.level} 级</span>
+            <span>{!p.operational ? '已停用' : p.blueprintId === 'mountain_gate' ? '路网起点' : facilityTransportMultiplier(space, p.facilityId) === 1 ? '已通路' : '未通路'}</span>
+          </button>;
+        })}
+      </article>;
+    })}
+  </>;
+}
+
+interface PlanProps {
+  plots: SectPlot[];
+  selected: string[];
+  select: (ids: string[]) => void;
+  complete: (message: string) => void;
+}
+
+function RoadPlanner({ plots, selected, select, complete, entrances }: PlanProps & { entrances: string[] }) {
+  const space = useGameStore(s => s.sectSpace);
+  const place = useGameStore(s => s.placeSectRoad);
+  const remove = useGameStore(s => s.removeSectRoad);
+  const gate = space.placements.find(p => p.blueprintId === 'mountain_gate');
+  const local = plots.some(p => p.occupiedBy === gate?.facilityId && !!p.occupiedBy);
+  const issues = validateRoad(space, selected);
+  const entryCells = plots.filter(p => entrances.includes(p.id) && !p.occupiedBy);
+  const roads = space.roads.filter(r => plots.some(p => r.plotIds.includes(p.id)));
+  return <>
+    <b>{!gate ? '请先建造山门' : local ? '从山门旁铺到设施旁' : `从${plots[0]?.regionId === 'north_ridge' ? '南' : '北'}缘驿道接入山门`}</b>
+    <p>在图上点选连续空地，可转弯、分段铺设。只认共边，不认对角。未接通的设施运输系数为 50%。</p>
+    {gate && <p>青色接驳格 · {entryCells.map(coord).join('　') || '入口被建筑占满'}</p>}
+    <article>
+      <b>已选 {selected.length} 格</b>
+      <p role="status">{issues[0] ?? '地块相连，可以铺路'}</p>
+      <div className="sect-actions">
+        <button type="button" className="primary" disabled={!!issues.length} onClick={() => {
+          const result = place(`road:${Date.now()}`, selected);
+          if (result.ok) select([]);
+          complete(result.reason);
+        }}>铺设道路</button>
+        <button type="button" onClick={() => select([])}>清空选择</button>
+      </div>
+    </article>
+    {roads.map((road, index) => <article key={road.id}>
+      <b>路段 {index + 1} · {road.plotIds.length} 格</b>
+      <p>{plots.filter(p => road.plotIds.includes(p.id)).map(coord).join('　')}</p>
+      <button type="button" onClick={() => { if (confirm(`拆除路段 ${index + 1} 的全部 ${road.plotIds.length} 格？沿线设施可能断路。`)) complete(remove(road.id).reason); }}>拆除此段</button>
+    </article>)}
+  </>;
+}
+
+function FacilityPlacer({ plots, selected, select, complete, blueprintId, change }: PlanProps & { blueprintId: string; change: (id: string) => void }) {
+  const space = useGameStore(s => s.sectSpace);
+  const buildings = useGameStore(s => s.buildings);
+  const funds = useGameStore(s => s.spiritStones);
+  const place = useGameStore(s => s.placeSectFacility);
+  const sectLevel = useGameStore(s => s.sectLevel);
+  const reputation = useGameStore(s => s.reputation);
+  const blueprint = blueprintById(blueprintId)!;
+  const config = BUILDING_CONFIGS[blueprintId as BuildingType];
+  const cost = config.buildCost?.spiritStones ?? 0;
+  const uniqueBuilt = (id: string) => (UNIQUE_FACILITY_TYPES.has(id as BuildingType) || id === 'cave_mansion') && buildings.some(b => b.type === id);
+  const locked = (id: string) => buildRequirementReason(BUILDING_CONFIGS[id as BuildingType].unlockRequirement, { sectLevel, reputation, buildings });
+  const reason = uniqueBuilt(blueprintId) ? '全宗仅可建造一座，已建成' : locked(blueprintId) || (funds < cost ? `还差 ${Math.ceil(cost - funds)} 灵石` : '');
+  const preview = previewPlacement(space, blueprintId, selected);
+  const options = useMemo(() => recommendPlots({ ...space, plots }, blueprintId, 3), [space, plots, blueprintId]);
+  return <>
+    <select aria-label="选择设施" value={blueprintId} onChange={e => change(e.target.value)}>
+      {FACILITY_BLUEPRINTS.map(b => <option key={b.id} value={b.id}>{categories[b.category]} · {b.name}{uniqueBuilt(b.id) ? '（已建）' : locked(b.id) ? '（未解锁）' : ''}</option>)}
+    </select>
+    <p>{config.description}</p>
+    <article className="sect-map-recommendations">
+      <b>本区推荐位置</b>
+      {!options.length && <p>本区无符合条件的连片空地，可切换区域或调整道路。</p>}
+      {options.map((ids, i) => <button type="button" className="sect-line" key={ids.join('|')} onClick={() => select(ids)}>
+        <span>方案 {i + 1}</span><span>{plots.filter(p => ids.includes(p.id)).map(coord).join('　')}</span>
+      </button>)}
+    </article>
+    <article>
+      <b>建造 {cost} 灵石 · 库存 {Math.floor(funds)}</b>
+      <p>每月维护 {preview.maintenance} 灵石 · {preview.housing ? `可住 ${preview.housing} 人` : `岗位 ${preview.laborSlots} 个`}</p>
+      {blueprint.outputNote && <p>基础月产 · {blueprint.outputNote}</p>}
+      <p>需 {spaceTagText(blueprint.requiredTags) || '任意地形'} · 已选 {selected.length} / {blueprint.plotCount} 格</p>
+      <p className={reason || !preview.ok ? 'sect-warning' : ''} role="status">{reason || (!selected.length ? '点击地图空地，或采用下方推荐位置' : preview.reason)}</p>
+      <div className="sect-actions">
+        <button type="button" className="primary" disabled={!preview.ok || !!reason} onClick={() => {
+          const result = place({ facilityId: `facility:${blueprintId}:${Date.now()}`, blueprintId, plotIds: selected });
+          if (result.ok) select([]);
+          complete(result.ok ? `${blueprint.name}已落成` : result.reason);
+        }}>确认建造</button>
+        <button type="button" onClick={() => select([])}>清空选择</button>
+      </div>
+    </article>
+    {!reason && !options.length && <p>本区无符合条件的连片空地，可切换区域或调整道路。</p>}
+  </>;
+}
+
+export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
+  const space = useGameStore(s => s.sectSpace);
+  const disciples = useGameStore(s => s.disciples);
+  const buildings = useGameStore(s => s.buildings);
+  const [regionId, setRegionId] = useState(space.regions[0]?.id ?? 'valley');
+  const [view, setView] = useState<View>('map');
+  const [selected, setSelected] = useState<string[]>([]);
+  const [message, setMessage] = useState('');
+  const [blueprintId, setBlueprint] = useState(() => FACILITY_BLUEPRINTS.find(b => !buildings.some(item => item.type === b.id))?.id ?? FACILITY_BLUEPRINTS[0].id);
+  const region = space.regions.find(r => r.id === regionId);
+  const plots = useMemo(() => space.plots.filter(p => p.regionId === regionId), [space.plots, regionId]);
+  const entrances = useMemo(() => transportEntrances(space, regionId), [space, regionId]);
+  const working = disciples.filter(d => d.assignedBuilding || d.managingBuilding).length;
+  const focus = plots.find(p => p.id === selected[0]);
+  const facility = focus?.occupiedBy ? space.placements.find(p => p.facilityId === focus.occupiedBy) : undefined;
+  const planning = view === 'place' || view === 'roads';
+  const select = (ids: string[]) => { playClick(); setMessage(''); setSelected(ids); };
+  const mode = (next: View, ids: string[] = []) => { setView(next); select(ids); };
+  const inspect = (plot: SectPlot) => {
+    setRegionId(plot.regionId);
+    mode('map', space.placements.find(p => p.facilityId === plot.occupiedBy)?.plotIds ?? [plot.id]);
+  };
+  const pick = (id: string) => {
+    const plot = plots.find(p => p.id === id);
+    if (!plot) return;
+    if (!planning) return inspect(plot);
+    if (plot.occupiedBy || plot.roadId) { setMessage(plot.roadId ? '此处已有道路' : '此处已有建筑'); return; }
+    const limit = view === 'roads' ? plots.length : blueprintById(blueprintId)!.plotCount;
+    if (selected.includes(id)) {
+      select(selected.filter(item => item !== id));
+      return;
+    }
+    const next = [...selected, id];
+    if (next.length > limit) { select(next.slice(-limit)); return; }
+    if (next.length > 1 && view === 'place') {
+      const added = plots.find(item => item.id === id)!;
+      const adjacent = next.some(otherId => {
+        const other = plots.find(item => item.id === otherId);
+        return other && other.id !== id && Math.abs(other.x - added.x) + Math.abs(other.y - added.y) === 1;
+      });
+      if (!adjacent) { setMessage('多格设施需逐块选择共边相邻的空地'); return; }
+    }
+    select(next);
+  };
+  const plan = { plots, selected, select, complete: setMessage };
+  const openBuild = (id?: string) => mode('place', id ? [id] : []);
+  const focusVacant = focus && !focus.occupiedBy && !focus.roadId;
+  return <div className={`sect-map-workspace${embedded ? ' is-embedded' : ''}`} onKeyDown={e => {
+    if (e.key === 'Escape' && planning) { e.stopPropagation(); mode('map'); }
+  }}>
+    <section className="settlement-view" aria-label="宗门聚落地图">
+      <div className="settlement-toolbar">
+        <div><h2>{region?.name}</h2><small>{spaceTagText(region?.tags ?? [])}</small></div>
+        <div className="settlement-toolbar-actions">
+          <select aria-label="选择区域" value={regionId} onChange={e => { setRegionId(e.target.value); select([]); }}>
+            {space.regions.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
+          </select>
+          <button type="button" className="settlement-build-button" onClick={() => openBuild(focusVacant ? focus.id : undefined)}>建造设施</button>
+        </div>
+      </div>
+      <div className="settlement-canvas">
+        <Suspense fallback={<p>正在展开山景…</p>}>
+          <SectThreeScene plots={plots} placements={space.placements} discipleCount={disciples.length} workingCount={working}
+            selected={selected} entrances={view === 'roads' ? entrances : []} planning={planning} onSelectPlot={pick} onBuild={planning ? undefined : openBuild} />
+        </Suspense>
+      </div>
+      <div className="settlement-footer">
+        <span>门下 {disciples.length} 人 · 在岗 {working} 人</span>
+        <span>{planning ? `${views[view]}选址 · 已选 ${selected.length} 格` : '拖动旋转 · 滚轮缩放 · 双击空地建造'}</span>
+      </div>
+    </section>
+    <aside className="settlement-management">
+      <div className="settlement-mode-tabs" aria-label="领地管理">
+        {(Object.keys(views) as View[]).map(key => <button key={key} type="button" aria-pressed={view === key} className={view === key ? 'is-active' : ''}
+          onClick={() => mode(key, !planning && focusVacant && (key === 'place' || key === 'roads') ? [focus.id] : [])}>{views[key]}</button>)}
+      </div>
+      <div className="settlement-management-body" key={`${regionId}-${view}`}>
+        {message && <p className="sect-feedback" role="status">{message}</p>}
+        {view === 'map' && focus && <section className="sect-focus" role="status">
+          <b>{coord(focus)} · {facility ? blueprintById(facility.blueprintId)?.name : focus.roadId ? '已铺道路' : '空地'}</b>
+          {facility && <>
+            <p>{BUILDING_CONFIGS[facility.blueprintId as BuildingType]?.description}</p>
+            <p>{facility.level} 级 · {facility.operational ? '运转中' : '已停用'} · 运输 {facilityTransportMultiplier(space, facility.facilityId) * 100}%</p>
+            <div className="sect-actions">
+              <button type="button" onClick={() => { const ui = useUIStore.getState(); ui.setSelectedBuildingId(facility.facilityId); ui.requestView({ panel: 'territory', tab: 'buildings' }); }}>查看设施</button>
+              <button type="button" onClick={() => useGameStore.getState().toggleSectFacility(facility.facilityId)}>{facility.operational ? '停用' : '启用'}</button>
+              {facility.blueprintId !== 'mountain_gate' && <button type="button" onClick={() => {
+                if (!confirm(`拆除${blueprintById(facility.blueprintId)?.name}？建筑将同步销毁，建造成本不返还。`)) return;
+                useGameStore.getState().removeSectFacility(facility.facilityId);
+                select([]);
+              }}>拆除</button>}
+            </div>
+          </>}
+          {focusVacant && <button type="button" onClick={() => openBuild(focus.id)}>在这里建造</button>}
+          <button type="button" onClick={() => mode('roads', focusVacant ? [focus.id] : [])}>规划道路</button>
+        </section>}
+        {view === 'map' && <SectMap inspect={inspect} />}
+        {view === 'place' && <FacilityPlacer {...plan} blueprintId={blueprintId} change={id => { setBlueprint(id); select(selected.slice(0, blueprintById(id)!.plotCount)); }} />}
+        {view === 'roads' && <RoadPlanner {...plan} entrances={entrances} />}
+        {view === 'production' && <BuildingOutput />}
+      </div>
+    </aside>
+  </div>;
+}

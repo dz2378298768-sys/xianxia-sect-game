@@ -2,7 +2,11 @@ import React, { useMemo } from 'react';
 import { useGameStore } from '@/store/gameStore';
 import { Card } from '@/components/ui/Card';
 import { computeSectCombatSummary, getSchoolTalentBonuses } from '@/utils/gameLogic';
+import { DiscipleStatusNames, RealmNames } from '@/types/disciple';
 import { Sword, Shield, Star, Users, Building2, Trophy } from 'lucide-react';
+
+const statusText = (s: string): string => DiscipleStatusNames[s as keyof typeof DiscipleStatusNames] ?? s;
+const realmText = (r: string): string => RealmNames[r as keyof typeof RealmNames] ?? r;
 
 /** 宗门战力统计面板 */
 export const SectCombatPanel: React.FC = () => {
@@ -69,7 +73,7 @@ export const SectCombatPanel: React.FC = () => {
             const pct = (g.power / maxStatusPower) * 100;
             return (
               <div key={g.status} className="flex items-center gap-2 text-xs">
-                <span className="w-12 shrink-0" style={{ color: 'var(--ink-300)' }}>{g.status}</span>
+                <span className="w-12 shrink-0" style={{ color: 'var(--ink-300)' }}>{statusText(g.status)}</span>
                 <span className="w-10 text-right shrink-0 font-mono" style={{ color: 'var(--ink-100)' }}>
                   {g.count}人
                 </span>
@@ -98,7 +102,7 @@ export const SectCombatPanel: React.FC = () => {
             const pct = (g.power / maxRealmPower) * 100;
             return (
               <div key={g.realm} className="flex items-center gap-2 text-xs">
-                <span className="w-14 shrink-0" style={{ color: 'var(--ink-300)' }}>{g.realm}</span>
+                <span className="w-14 shrink-0" style={{ color: 'var(--ink-300)' }}>{realmText(g.realm)}</span>
                 <span className="w-10 text-right shrink-0 font-mono" style={{ color: 'var(--ink-100)' }}>
                   {g.count}人
                 </span>
@@ -121,7 +125,7 @@ export const SectCombatPanel: React.FC = () => {
       </Card>
 
       {/* 最强弟子 Top5 */}
-      <Card title="最强弟子 Top 5" icon={<Trophy size={14} className="text-yellow-400/60" strokeWidth={1.8} />}>
+      <Card title="最强弟子前五名" icon={<Trophy size={14} className="text-yellow-400/60" strokeWidth={1.8} />}>
         <div className="space-y-1">
           {summary.topDisciples.map((d, i) => (
             <div
@@ -135,7 +139,7 @@ export const SectCombatPanel: React.FC = () => {
                 </span>
                 <span style={{ color: 'var(--ink-100)' }}>{d.name}</span>
                 <span className="text-[10px]" style={{ color: 'var(--ink-400)' }}>
-                  {d.realm}·{d.status}
+                  {realmText(d.realm)}·{statusText(d.status)}
                 </span>
               </div>
               <span className="font-mono" style={{ color: 'var(--gold-200)' }}>

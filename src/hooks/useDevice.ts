@@ -32,11 +32,11 @@ export function useDevice(): DeviceInfo {
     const minDim = Math.min(width, height);
     const isSmallScreen = minDim <= 900;
 
-    // 移动端：UA + 触摸特性 + 屏幕尺寸，多维度判断
-    const isMobile = isMobileUA || isCoarsePointer || isNoHover || (isTouch && isSmallScreen) || width <= 768 || minDim <= 600;
+    // 移动端：优先识别设备类型和指针特征。宽屏窗口高度较小不应改成移动端布局。
+    const isMobile = isMobileUA || isCoarsePointer || isNoHover || (isTouch && isSmallScreen) || width <= 768;
 
-    // 紧凑布局：只要屏幕宽度较窄就触发，不依赖 UA（避免检测失败）
-    const isCompact = width <= 1024 || minDim <= 600 || isMobile;
+    // 紧凑布局由横向可用宽度决定，避免短窗口把桌面经营场景切走。
+    const isCompact = width <= 1024 || isMobile;
 
     const isPortrait = height > width;
 

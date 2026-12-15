@@ -9,7 +9,7 @@ import { BUILDING_CONFIGS } from '@/data/buildings';
 import { MAINTENANCE_COST_TABLE } from '@/utils/gameLogic';
 import { CONSTITUTIONS } from '@/data/constitutions';
 import { calculateSpiritRootBonus, calculateLifespan } from '@/utils/calculations';
-import { RealmOrder } from '@/types/disciple';
+import { RealmOrder, type Realm } from '@/types/disciple';
 import type { OutputBreakdown } from '@/utils/gameLogic';
 import type { Disciple, DiscipleStatus } from '@/types/disciple';
 import { getDiscipleSpecialty, specialtyMatchesBuilding } from '@/domain/specialty';
@@ -64,6 +64,26 @@ const MANAGER_STATUS_BONUS: Partial<Record<DiscipleStatus, number>> = {
   elder: 0.8,
 };
 
+/**
+ * 境界产能系数——让"培养弟子"成为正反馈而非纯负担。
+ *
+ * 背景：月俸按身份从杂役2涨到长老50（×1/3 汇总），但旧产出只看在岗人数与先天天赋，
+ * 与境界完全无关。长局（见 docs/数值体检报告-120月.md）显示：弟子自动晋升后月俸
+ * 涨 13~19 倍，而唯一灵石来源（杂役堂 40/月）原地踏步，第 5~6 年起灵石慢性转负。
+ *
+ * 修法：把境界作为"工人质量"的一部分纳入 qualityFactor（与容量解耦，不破坏原不变量）。
+ * 炼气=1.0 保持开局数值不变；筑基起递增，金丹以上明显放大，让高阶弟子真正成为中坚。
+ * 系数上限 4.5（化神），配合容量封顶与天赋离散度，不会形成无来源的指数增长。
+ */
+const REALM_OUTPUT_MULTIPLIER: Record<Realm, number> = {
+  mortal: 0.7,
+  qi: 1.0,
+  foundation: 1.5,
+  golden: 2.2,
+  nascent: 3.2,
+  spirit: 4.5,
+};
+
 // 按建筑类型计算单名工人的天赋得分（专精匹配堂口时额外 ×1.15）
 function workerTalentScore(type: string, disciple: Disciple): number {
   const { rootBone, spiritRhythm, daoFate } = disciple.hiddenTalents;
@@ -81,7 +101,10 @@ function workerTalentScore(type: string, disciple: Disciple): number {
     case 'training_ground':    base = rootBone * 0.8 + daoFate * 0.4 + 20; break;
     default:                   base = 30; break;
   }
-  return specialtyMatchesBuilding(getDiscipleSpecialty(disciple), type) ? base * 1.15 : base;
+  // 专精匹配 +15%，再乘境界产能系数（高阶弟子同一岗位产出更高）
+  const specialtyMul = specialtyMatchesBuilding(getDiscipleSpecialty(disciple), type) ? 1.15 : 1;
+  const realmMul = REALM_OUTPUT_MULTIPLIER[disciple.realm] ?? 1;
+  return base * specialtyMul * realmMul;
 }
 
 /**
@@ -120,6 +143,8 @@ export function computeBuildingOutput(
       if (specialtyMatchesBuilding(getDiscipleSpecialty(manager), building.type)) {
         managerBonus += 0.1;
       }
+      // 高阶堂主以境界带动全堂效率：管理加成再乘境界系数（炼气1.0不改开局）
+      managerBonus = 1 + (managerBonus - 1) * (REALM_OUTPUT_MULTIPLIER[manager.realm] ?? 1);
     }
   }
 
@@ -273,7 +298,12 @@ export function recomputeCultivationSpeed(disciple: Disciple): number {
     constitutionBonus = Math.round(constitutionBonus * (rarityMult[constitution.rarity] || 1));
   }
 
-  const speed = baseSpeed * rootBoneMultiplier * (1 + spiritRootBonus / 100) * (1 + constitutionBonus / 100);
+  // 根基伤（specs/05 §3）：每 20 点降低 5% 修炼速度，最低保留 60%。
+  // 失败代价必须真实影响成长，否则"根基伤"只是面板上的一个数字。
+  const scar = Math.min(100, Math.max(0, disciple.rootScar ?? 0));
+  const scarMultiplier = Math.max(0.6, 1 - Math.floor(scar / 20) * 0.05);
+
+  const speed = baseSpeed * rootBoneMultiplier * (1 + spiritRootBonus / 100) * (1 + constitutionBonus / 100) * scarMultiplier;
   return Math.max(1, Math.round(speed));
 }
 
@@ -326,6 +356,10 @@ export const BUILDING_CONTRIBUTION_BONUS: Record<string, number> = {
   talisman_hall: 8,        // 符堂
   array_hall: 7,           // 阵堂
   spirit_beast_garden: 7,  // 灵兽原
+  herb_garden: 6,          // 药园：丹道细分生产建筑
+  material_workshop: 6,    // 灵材作坊：器道细分生产建筑
+  spirit_farm: 6,          // 灵田：中间代生产建筑（玩家自建）
+  spirit_mine: 6,          // 灵矿：中间代生产建筑（玩家自建）
   secret_library: 0,       // 藏经阁：无额外贡献（推演功法在 nextMonth 中单独处理）
   training_ground: 0,       // 演武场：消耗贡献修炼，不产出贡献
 };
@@ -341,6 +375,10 @@ function buildingTalentContribution(type: string, t: { rootBone: number; spiritR
     case 'talisman_hall':       base = Math.floor(daoFate / 25); break;
     case 'array_hall':          base = Math.floor((rootBone + spiritRhythm) / 40); break;
     case 'spirit_beast_garden': base = Math.floor(daoFate / 25); break;
+    case 'herb_garden':         base = Math.floor(spiritRhythm / 25); break;
+    case 'spirit_farm':         base = Math.floor(spiritRhythm / 25); break;
+    case 'material_workshop':   base = Math.floor((rootBone + spiritRhythm) / 50); break;
+    case 'spirit_mine':         base = Math.floor(rootBone / 25); break;
     case 'mountain_gate':       base = Math.floor(daoFate / 30); break;
     case 'lecture_hall':        base = Math.floor(spiritRhythm / 30); break;
     default:                    base = 0; break;
