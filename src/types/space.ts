@@ -7,6 +7,30 @@ export interface SectRegion {
   /** 区域标签，设施放置时用于匹配 regionTags。 */
   tags: string[];
   efficiencyBonus: number;
+  /**
+   * 地块标签分层：让区域内部分地块额外带某些地形标签。
+   * 用于"北岭既有矿脉、也有山坳可建居所"这类混合地形，
+   * 避免整区同标签导致居所/药园等专属地形建筑无处可建。
+   */
+  plotTagLayers?: PlotTagLayer[];
+  /** 未解锁区域（随宗门成长开垦）。已解锁/初始区域不设此字段。 */
+  locked?: boolean;
+  /** 解锁条件：宗门等级 + 声望 + 灵石花费。 */
+  unlockRequirement?: {
+    sectLevel: string;
+    reputation: number;
+    cost: number;
+  };
+}
+
+/** 地块标签分层：命中指定行或列的地块额外获得 tags。 */
+export interface PlotTagLayer {
+  /** 命中的行号（0 起）。不填表示不限行。 */
+  rows?: number[];
+  /** 命中的列号（0 起）。不填表示不限列。 */
+  cols?: number[];
+  /** 该层附加的地形标签。 */
+  tags: string[];
 }
 
 /** 一块可建造地块。occupiedBy 保存占用它的 facilityId，空置为 undefined。 */

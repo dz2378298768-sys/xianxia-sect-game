@@ -21,7 +21,35 @@ import type {
 
 export const DEFAULT_REGIONS: SectRegion[] = [
   { id: 'valley', name: '山谷总部', tags: ['valley', 'soil', 'spirit'], efficiencyBonus: 0 },
-  { id: 'north_ridge', name: '北岭灵脉', tags: ['ridge', 'spirit', 'ore'], efficiencyBonus: 8 },
+  {
+    id: 'north_ridge', name: '北岭灵脉', tags: ['ridge', 'spirit', 'ore'], efficiencyBonus: 8,
+    // 北岭不只有矿脉：山坳（末两行）可建居所与药园，让需要"谷地/沃土"的建筑
+    // 也能分流到北岭，山谷不再因为独占地形而爆满无处可建。
+    plotTagLayers: [
+      { rows: [3, 4], tags: ['valley', 'soil'] },
+    ],
+  },
+];
+
+/**
+ * 可开垦的新区域（随宗门成长解锁）。
+ * 区域定义里 locked=true 表示未解锁：读档时不会生成地块，
+ * 需调用 unlockSectRegion 花费灵石开垦后才会有地。
+ */
+export const UNLOCKABLE_REGIONS: SectRegion[] = [
+  {
+    id: 'east_market', name: '东市坊', tags: ['valley', 'spirit'], efficiencyBonus: 4,
+    locked: true,
+    plotTagLayers: [
+      { cols: [0, 1, 2, 3], rows: [2, 3, 4], tags: ['soil'] },
+    ],
+    unlockRequirement: { sectLevel: 'famous', reputation: 300, cost: 3000 },
+  },
+  {
+    id: 'back_mountain', name: '后山药圃', tags: ['ridge', 'soil', 'spirit'], efficiencyBonus: 10,
+    locked: true,
+    unlockRequirement: { sectLevel: 'dominant', reputation: 800, cost: 8000 },
+  },
 ];
 
 /**
@@ -149,12 +177,21 @@ function buildPlots(regions: SectRegion[], existing: SectPlot[] = []): SectPlot[
   const plots: SectPlot[] = [];
   const seen = new Set<string>();
   for (const region of regions) {
+    // 未解锁区域不生成地块：地要靠开垦才有，不能白送。
+    if (region.locked) continue;
     for (let y = 0; y < REGION_GRID.rows; y++) {
       for (let x = 0; x < REGION_GRID.cols; x++) {
         const id = `${region.id}:${x},${y}`;
         seen.add(id);
         const prev = byId.get(id);
-        plots.push(prev ? { ...prev, tags: prev.tags ?? [...region.tags] } : { id, regionId: region.id, x, y, tags: [...region.tags] });
+        // 区域标签 + 命中的分层标签
+        const layerTags = (region.plotTagLayers ?? [])
+          .filter(layer =>
+            (!layer.rows || layer.rows.includes(y)) &&
+            (!layer.cols || layer.cols.includes(x)))
+          .flatMap(layer => layer.tags);
+        const tags = [...new Set([...region.tags, ...layerTags])];
+        plots.push(prev ? { ...prev, tags: prev.tags ?? tags } : { id, regionId: region.id, x, y, tags });
       }
     }
   }
@@ -165,16 +202,16 @@ function buildPlots(regions: SectRegion[], existing: SectPlot[] = []): SectPlot[
   return plots;
 }
 
-/** 生成新档地块网格：每区 4x5，标签随区域。 */
+/** 生成新档地块网格：初始两区可建，可开垦区域以锁定态登记（未解锁故不生成地块）。 */
 export function createInitialSpace(): SectSpaceState {
-  const regions = DEFAULT_REGIONS.map(r => ({ ...r, tags: [...r.tags] }));
+  const regions = [...DEFAULT_REGIONS, ...UNLOCKABLE_REGIONS].map(r => ({ ...r, tags: [...r.tags] }));
   return { regions, plots: buildPlots(regions), placements: [], construction: [], roads: [] };
 }
 
 /** 补齐区域与地块（老存档/旧网格读档时调用），保持 x,y 顺序稳定且复用已有格子。 */
 export function ensurePlotGrid(space: SectSpaceState): SectSpaceState {
   const regions = [...space.regions];
-  for (const region of DEFAULT_REGIONS) {
+  for (const region of [...DEFAULT_REGIONS, ...UNLOCKABLE_REGIONS]) {
     if (!regions.some(r => r.id === region.id)) regions.push({ ...region, tags: [...region.tags] });
   }
   const roads = space.roads ?? [];

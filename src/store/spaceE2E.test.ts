@@ -26,7 +26,9 @@ describe('批次 B：空间经营端到端', () => {
   it('新档初始建筑已落位到地图，地块与区域结构完整', () => {
     const { sectSpace, buildings } = useGameStore.getState();
     expect(sectSpace.plots).toHaveLength(40);
-    expect(sectSpace.regions).toHaveLength(2);
+    // 初始两区可建；另有待开垦区域以锁定态登记（开垦后才产生地块）
+    expect(sectSpace.regions.filter(r => !r.locked)).toHaveLength(2);
+    expect(sectSpace.regions.filter(r => r.locked).length).toBeGreaterThan(0);
     // 初始建筑应尽量落位，但不会超过建筑总数（一建筑一设施）。
     expect(sectSpace.placements.length).toBeGreaterThan(0);
     expect(sectSpace.placements.length).toBeLessThanOrEqual(buildings.length);

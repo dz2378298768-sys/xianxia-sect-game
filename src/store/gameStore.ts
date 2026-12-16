@@ -123,7 +123,7 @@ import {
   tryPlaceFacility,
   tryRemoveFacility,
 } from './spaceBridge';
-import { facilityTransportMultiplier, isFacilityRoadConnected, placeRoad, recommendPlots, removeRoad, syncSpaceWithBuildings, UNIQUE_FACILITY_TYPES, validateRoad } from '@/domain/spacePlanning';
+import { facilityTransportMultiplier, isFacilityRoadConnected, placeRoad, recommendPlots, removeRoad, syncSpaceWithBuildings, UNIQUE_FACILITY_TYPES, validateRoad, ensurePlotGrid } from '@/domain/spacePlanning';
 import { sectHousingCapacity } from '@/domain/capacity';
 import { settleLevyFromStock, applyLevyProgress } from '@/domain/tribute';
 import { resourceLabel } from '@/domain/monthlySettlement';
@@ -388,6 +388,8 @@ interface GameState {
   sectSpace: SectSpaceState;
   /** 批次 B：在指定地块建造设施；冲突时返回原因，不改动状态。 */
   placeSectFacility: (input: { facilityId: string; blueprintId: string; plotIds: string[]; level?: number }) => { ok: boolean; reason: string };
+  /** 开垦新区域：校验宗门等级/声望/灵石后解锁，并生成该区域地块。 */
+  unlockSectRegion: (regionId: string) => { ok: boolean; reason: string };
   /** 批次 B：拆除设施并释放地块。 */
   removeSectFacility: (facilityId: string) => void;
   /** 批次 B：启停设施。 */
@@ -5734,6 +5736,41 @@ export const useGameStore = create<GameState>()(
           buildings: [...s.buildings, newBuilding],
         }));
         return { ok: true, reason: `${config.name}已落成` };
+      },
+      unlockSectRegion: regionId => {
+        const state = get();
+        const region = state.sectSpace.regions.find(r => r.id === regionId);
+        if (!region) return { ok: false, reason: '没有这片区域' };
+        if (!region.locked) return { ok: false, reason: '这片区域已经开垦过了' };
+        const req = region.unlockRequirement;
+        if (!req) return { ok: false, reason: '这片区域无法开垦' };
+        // 等级门槛：按宗门等级顺序比较，不用字符串比大小。
+        const levelIndex = SectLevelOrder.indexOf(state.sectLevel);
+        const needIndex = SectLevelOrder.indexOf(req.sectLevel as SectLevel);
+        if (needIndex >= 0 && levelIndex < needIndex) {
+          return { ok: false, reason: `需宗门晋升至「${SectLevelNames[req.sectLevel as SectLevel]}」方可开垦` };
+        }
+        if (state.reputation < req.reputation) {
+          return { ok: false, reason: `声望不足（需 ${req.reputation}，现有 ${Math.floor(state.reputation)}）` };
+        }
+        if (state.spiritStones < req.cost) {
+          return { ok: false, reason: `灵石不足（需 ${req.cost}，现有 ${Math.floor(state.spiritStones)}）` };
+        }
+        // 开垦：解除锁定并补齐该区域地块（ensurePlotGrid 会按区域定义生成）。
+        const unlocked = { ...region, locked: false };
+        const nextSpace = ensurePlotGrid({
+          ...state.sectSpace,
+          regions: state.sectSpace.regions.map(r => (r.id === regionId ? unlocked : r)),
+        });
+        set(s => ({
+          sectSpace: nextSpace,
+          spiritStones: s.spiritStones - req.cost,
+          notifications: [
+            createNotification('success', '开垦新区域', `${region.name}已开垦，可在此建设新的宗门设施。`, { year: s.year, month: s.month }),
+            ...s.notifications,
+          ].slice(0, 50),
+        }));
+        return { ok: true, reason: `${region.name}已开垦` };
       },
       removeSectFacility: facilityId => {
         set(state => {

@@ -9773,8 +9773,40 @@ button:disabled.is-pressing,
 .sect-plot-grid { position: absolute; inset: 0; overflow: auto; display: grid; align-content: center; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 64px 14px 16px; background: #263e35ed; }
 .sect-plot-grid button { min-height: 44px; padding: 5px; color: #efe6cb; font-size: 12px; border: 1px solid #9caa8655; background: #3d5548; }
 .sect-plot-grid button[aria-pressed='true'] { color: #261f16; background: #ddbf78; border-color: #fff1bd; }
+/* 邻区建筑提示：3D 场景只画当前区域，别区建筑不在画面内，
+   用一条压在场景底部的提示告诉玩家"那边还有建筑"，避免误以为凭空消失。 */
+.sect-neighbor-note {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: calc(100% - 24px);
+  pointer-events: none;
+}
+.sect-neighbor-note span {
+  padding: 6px 10px;
+  color: #fff1d4;
+  font-size: 11.5px;
+  line-height: 1.5;
+  background: #213c36eb;
+  border: 1px solid #d7c59b66;
+  box-shadow: 0 2px 6px #142a2633;
+}
 .settlement-management-body { padding: 14px; font-size: 13px; line-height: 1.7; color: #3c362b; }
 .settlement-management-body p { margin: 8px 0; overflow-wrap: anywhere; }
+/* 开垦新区面板：随宗门成长解锁新山头，解决早期地图无处可建的卡死。 */
+.sect-unlock-panel { margin-top: 14px; padding: 12px; border: 1px solid var(--panel-edge, rgba(68,60,49,.22)); background: rgba(216,198,162,.35); }
+.sect-unlock-panel > b { display: block; margin-bottom: 4px; }
+.sect-unlock-panel > p { margin: 0 0 8px; font-size: 12px; color: var(--ui-ink-soft, #5F5343); }
+.sect-unlock-item { padding: 9px 0; border-top: 1px solid var(--panel-edge, rgba(68,60,49,.18)); }
+.sect-unlock-item > div { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.sect-unlock-item > div span { font-size: 11px; color: var(--ui-ink-soft, #5F5343); }
+.sect-unlock-item p { margin: 4px 0 6px; font-size: 12px; }
+.sect-unlock-item button.primary { min-height: 34px; padding: 6px 14px; }
+.sect-unlock-item button.primary:disabled { opacity: .5; cursor: not-allowed; }
 .game-layout-desktop .sect-map-workspace.is-embedded { min-height: 0; height: 100%; }
 .game-layout-desktop .sect-map-workspace.is-embedded .settlement-view,
 .game-layout-desktop .sect-map-workspace.is-embedded .settlement-management { min-height: 0; }

@@ -19,9 +19,15 @@ import type { GameDate } from '@/domain/reform/types';
 const date: GameDate = { year: 1, month: 1 };
 
 describe('批次 B：空间经营与建筑重设', () => {
-  it('新档空间结构完整：两区域、每区 4x5 地块、无占用', () => {
+  it('新档空间结构完整：两个可建区域各 4x5 地块、无占用，另登记待开垦区域', () => {
     const space = createInitialSpace();
-    expect(space.regions).toHaveLength(2);
+    // 可建区域：初始两区（待开垦区域以锁定态登记，未开垦故不占地）
+    const buildable = space.regions.filter(r => !r.locked);
+    expect(buildable).toHaveLength(2);
+    expect(buildable.map(r => r.id).sort()).toEqual(['north_ridge', 'valley']);
+    // 另有可开垦区域登记在册，等级/声望达标后可开垦
+    expect(space.regions.filter(r => r.locked).length).toBeGreaterThan(0);
+    // 地块总数只算已解锁区域：每区 4x5 = 40
     expect(space.plots).toHaveLength(40);
     expect(space.plots.every(p => !p.occupiedBy)).toBe(true);
     expect(space.placements).toHaveLength(0);

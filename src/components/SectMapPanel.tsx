@@ -5,6 +5,7 @@ import { playClick } from '@/utils/sound';
 import { FACILITY_BLUEPRINTS, blueprintById, previewPlacement, recommendPlots, spaceTagText, UNIQUE_FACILITY_TYPES,
   facilityTransportMultiplier, transportEntrances, validateRoad } from '@/domain/spacePlanning';
 import { BUILDING_CONFIGS } from '@/data/buildings';
+import { SectLevelNames, SectLevelOrder } from '@/types/game';
 import type { BuildingType } from '@/types/building';
 import { buildCapacityReport } from '@/domain/capacity';
 import { buildRequirementReason } from '@/domain/buildRequirements';
@@ -54,6 +55,12 @@ function SectMap({ inspect }: { inspect: (plot: SectPlot) => void }) {
     {space.regions.map(region => {
       const plots = space.plots.filter(plot => plot.regionId === region.id);
       const free = plots.filter(p => !p.occupiedBy && !p.roadId).length;
+      // 未开垦区域没有地块，明确标注避免玩家以为"空地 0 格"是 bug。
+      if (region.locked) return <article key={region.id}>
+        <b>{region.name}</b> · 未开垦
+        <p>{spaceTagText(region.tags)} · 产出 +{region.efficiencyBonus}%</p>
+        <p className="sect-warning">尚未开垦，无可用地块。可在下方「开垦新区域」中开垦。</p>
+      </article>;
       return <article key={region.id}>
         <b>{region.name}</b> · 空地 {free} 格 · 路 {plots.filter(p => p.roadId).length} 格
         <p>{spaceTagText(region.tags)}</p>
@@ -177,6 +184,18 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
   }, [buildings, fallenDisciples]);
   const focus = plots.find(p => p.id === selected[0]);
   const facility = focus?.occupiedBy ? space.placements.find(p => p.facilityId === focus.occupiedBy) : undefined;
+  // 邻区建筑摘要：3D 场景一次只画当前区域，别区的建筑不在画面内，
+  // 若不提示，玩家会以为建筑凭空消失（实测开局 9 座有 1 座在北岭看不到）。
+  const neighborRegions = useMemo(() => space.regions
+    .filter(r => r.id !== regionId)
+    .map(r => {
+      const regionPlotIds = new Set(space.plots.filter(p => p.regionId === r.id).map(p => p.id));
+      const buildings = space.placements
+        .filter(p => p.plotIds.some(id => regionPlotIds.has(id)))
+        .map(p => blueprintById(p.blueprintId)?.name ?? p.blueprintId);
+      return { regionName: r.name, buildings };
+    })
+    .filter(r => r.buildings.length > 0), [space, regionId]);
   const planning = view === 'place' || view === 'roads';
   const select = (ids: string[]) => { playClick(); setMessage(''); setSelected(ids); };
   const mode = (next: View, ids: string[] = []) => { setView(next); select(ids); };
@@ -209,6 +228,12 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
   const plan = { plots, selected, select, complete: setMessage };
   const openBuild = (id?: string) => mode('place', id ? [id] : []);
   const focusVacant = focus && !focus.occupiedBy && !focus.roadId;
+  // 可开垦区域：登记在空间里但尚未开垦（无地块）。
+  const lockedRegions = space.regions.filter(r => r.locked);
+  const unlockRegion = useGameStore(s => s.unlockSectRegion);
+  const sectLevel = useGameStore(s => s.sectLevel);
+  const reputation = useGameStore(s => s.reputation);
+  const funds = useGameStore(s => s.spiritStones);
   return <div className={`sect-map-workspace${embedded ? ' is-embedded' : ''}`} onKeyDown={e => {
     if (e.key === 'Escape' && planning) { e.stopPropagation(); mode('map'); }
   }}>
@@ -217,7 +242,7 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
         <div><h2>{region?.name}</h2><small>{spaceTagText(region?.tags ?? [])}</small></div>
         <div className="settlement-toolbar-actions">
           <select aria-label="选择区域" value={regionId} onChange={e => { setRegionId(e.target.value); select([]); }}>
-            {space.regions.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
+            {space.regions.map(r => <option key={r.id} value={r.id} disabled={r.locked}>{r.name}{r.locked ? '（未开垦）' : ''}</option>)}
           </select>
           <button type="button" className="settlement-build-button" onClick={() => openBuild(focusVacant ? focus.id : undefined)}>建造设施</button>
         </div>
@@ -225,7 +250,8 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
       <div className="settlement-canvas">
         <Suspense fallback={<p>正在展开山景…</p>}>
           <SectThreeScene plots={plots} placements={space.placements} discipleCount={disciples.length} workingCount={working}
-            spirits={spirits} selected={selected} entrances={view === 'roads' ? entrances : []} planning={planning} onSelectPlot={pick} onBuild={planning ? undefined : openBuild} />
+            spirits={spirits} selected={selected} entrances={view === 'roads' ? entrances : []} planning={planning}
+            neighborRegions={neighborRegions} onSelectPlot={pick} onBuild={planning ? undefined : openBuild} />
         </Suspense>
       </div>
       <div className="settlement-footer">
@@ -259,6 +285,30 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
           <button type="button" onClick={() => mode('roads', focusVacant ? [focus.id] : [])}>规划道路</button>
         </section>}
         {view === 'map' && <SectMap inspect={inspect} />}
+        {view === 'map' && lockedRegions.length > 0 && <section className="sect-unlock-panel">
+          <b>开垦新区域</b>
+          <p>宗门声名渐盛，可开垦新的山头扩建宗门。</p>
+          {lockedRegions.map(r => {
+            const req = r.unlockRequirement;
+            if (!req) return null;
+            const levelOk = SectLevelOrder.indexOf(sectLevel) >= SectLevelOrder.indexOf(req.sectLevel as never);
+            const repOk = reputation >= req.reputation;
+            const fundOk = funds >= req.cost;
+            const ready = levelOk && repOk && fundOk;
+            const reason = !levelOk ? `需宗门晋升至「${SectLevelNames[req.sectLevel as never]}」`
+              : !repOk ? `声望不足（需 ${req.reputation}，现有 ${Math.floor(reputation)}）`
+              : !fundOk ? `灵石不足（需 ${req.cost}，现有 ${Math.floor(funds)}）`
+              : `开垦后可获 20 格新地（${spaceTagText(r.tags)}）`;
+            return <article key={r.id} className="sect-unlock-item">
+              <div><b>{r.name}</b> <span>{spaceTagText(r.tags)} · 产出 +{r.efficiencyBonus}%</span></div>
+              <p className={ready ? '' : 'sect-warning'} role="status">{reason}</p>
+              <button type="button" className="primary" disabled={!ready}
+                onClick={() => { const res = unlockRegion(r.id); setMessage(res.ok ? res.reason : res.reason); }}>
+                花费 {req.cost} 灵石开垦
+              </button>
+            </article>;
+          })}
+        </section>}
         {view === 'place' && <FacilityPlacer {...plan} blueprintId={blueprintId} change={id => { setBlueprint(id); select(selected.slice(0, blueprintById(id)!.plotCount)); }} />}
         {view === 'roads' && <RoadPlanner {...plan} entrances={entrances} />}
         {view === 'production' && <BuildingOutput />}

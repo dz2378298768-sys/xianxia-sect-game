@@ -24,6 +24,9 @@ interface SceneProps {
   planning: boolean;
   onSelectPlot: (id: string) => void;
   onBuild?: (id: string) => void;
+  /** 其他区域的建筑摘要（区域名 + 建筑名列表）。3D 场景一次只画一个区域，
+   *  邻区建筑不在画面内，若不提示玩家会以为建筑凭空消失。 */
+  neighborRegions?: { regionName: string; buildings: string[] }[];
 }
 
 // CC0: mint.gg/free-3d-models/{low-poly-chinese-temple,anime-wuxia-swordsman}, Grab3D package LICENSE.txt.
@@ -464,7 +467,7 @@ export function SectThreeScene(props: SceneProps) {
   latest.current = props;
   const [fallback, setFallback] = useState(false);
   const [grid, setGrid] = useState(false);
-  const { plots, placements, discipleCount, workingCount, spirits, selected, entrances, planning } = props;
+  const { plots, placements, discipleCount, workingCount, spirits, selected, entrances, planning, neighborRegions = [] } = props;
   const spiritKey = spirits.map(s => `${s.id}:${s.tier}`).join('|');
   useEffect(() => {
     if (!canvas.current) return;
@@ -491,6 +494,11 @@ export function SectThreeScene(props: SceneProps) {
         onClick={() => props.onSelectPlot(plot.id)}>
         {plot.x + 1},{plot.y + 1} · {plot.occupiedBy ? names.get(plot.occupiedBy) : plot.roadId ? '道路' : entrances.includes(plot.id) ? '接驳' : '空地'}
       </button>)}
+    </div>}
+    {neighborRegions.length > 0 && <div className="sect-neighbor-note" role="status">
+      {neighborRegions.map(n => <span key={n.regionName}>
+        {n.regionName}另有 {n.buildings.length} 座建筑：{n.buildings.join('、')}
+      </span>)}
     </div>}
   </div>;
 }
