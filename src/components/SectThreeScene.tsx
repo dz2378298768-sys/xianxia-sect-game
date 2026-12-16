@@ -5,11 +5,20 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { areAdjacent, blueprintById } from '@/domain/spacePlanning';
 import type { SectPlot, FacilityPlacement } from '@/types/space';
 
+/** 一位归位英灵在山景中的投影：功绩档位决定光的大小与颜色 */
+export interface SpiritProjection {
+  id: string;
+  name: string;
+  /** 功绩档位 1/2/3，对应 enshrinement 的 getSpiritMeritTier */
+  tier: 1 | 2 | 3;
+}
+
 interface SceneProps {
   plots: SectPlot[];
   placements: FacilityPlacement[];
   discipleCount: number;
   workingCount: number;
+  spirits: SpiritProjection[];
   selected: string[];
   entrances: string[];
   planning: boolean;
@@ -196,7 +205,11 @@ function facility(p: FacilityPlacement, models: Models, long: boolean) {
   return group;
 }
 
-function settlement(parent: THREE.Group, { plots, placements, discipleCount, workingCount }: SceneProps, models: Models) {
+/** 功绩档位 → 灵光色 / 核心半径，竹青→古铜金→亮金逐级升辉 */
+const SPIRIT_TIER_COLOR = [0xbfe6cf, 0xf0cf7a, 0xffe09a];
+const SPIRIT_TIER_RADIUS = [0.085, 0.12, 0.165];
+
+function settlement(parent: THREE.Group, { plots, placements, discipleCount, workingCount, spirits }: SceneProps, models: Models) {
   const roads = plots.filter(p => p.roadId);
   const paths: THREE.Vector3[][] = [];
   for (const plot of plots) {
@@ -257,6 +270,39 @@ function settlement(parent: THREE.Group, { plots, placements, discipleCount, wor
       else person.position.set(-4.25, 0, i * .72 - 4);
       person.rotation.y = i * 2.4;
     }
+  }
+
+  // 英灵归位：已供奉的英灵在英灵祠上空化作环绕灵光，功绩档位决定大小与亮度。
+  const shrine = placements.find(p => p.blueprintId === 'enshrinement_hall' && p.operational);
+  const shrineCell = shrine && plots.find(plot => shrine.plotIds.includes(plot.id));
+  if (shrineCell && spirits.length) {
+    const center = position(shrineCell);
+    const halo = new THREE.PointLight(0xffd98a, 0.9, 3.4, 2);
+    halo.position.copy(center).setY(2.15);
+    parent.add(halo);
+    spirits.forEach((spirit, i) => {
+      const tier = Math.max(1, Math.min(3, spirit.tier)) - 1;
+      const color = SPIRIT_TIER_COLOR[tier];
+      const radius = SPIRIT_TIER_RADIUS[tier];
+      const orb = new THREE.Group();
+      const core = new THREE.Mesh(new THREE.SphereGeometry(radius, 12, 10),
+        new THREE.MeshBasicMaterial({ color }));
+      const glow = new THREE.Mesh(new THREE.SphereGeometry(radius * 2.1, 10, 8),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.22, depthWrite: false }));
+      orb.add(core, glow);
+      orb.userData.plotId = shrineCell.id;
+      parent.add(orb);
+      const phase = (i / spirits.length) * Math.PI * 2;
+      const orbit = 0.34 + tier * 0.09 + (i % 2) * 0.05;
+      const move = (time: number) => {
+        const a = phase + time * (0.34 - tier * 0.05);
+        const hover = 2.1 + tier * 0.16 + Math.sin(time * 1.15 + i) * 0.11;
+        orb.position.set(center.x + Math.cos(a) * orbit, hover, center.z + Math.sin(a) * orbit);
+        glow.scale.setScalar(0.86 + 0.2 * Math.sin(time * 2 + i * 1.7));
+      };
+      move(0);
+      walkers.push(move);
+    });
   }
   return walkers;
 }
@@ -418,7 +464,8 @@ export function SectThreeScene(props: SceneProps) {
   latest.current = props;
   const [fallback, setFallback] = useState(false);
   const [grid, setGrid] = useState(false);
-  const { plots, placements, discipleCount, workingCount, selected, entrances, planning } = props;
+  const { plots, placements, discipleCount, workingCount, spirits, selected, entrances, planning } = props;
+  const spiritKey = spirits.map(s => `${s.id}:${s.tier}`).join('|');
   useEffect(() => {
     if (!canvas.current) return;
     let renderer: THREE.WebGLRenderer;
@@ -428,7 +475,7 @@ export function SectThreeScene(props: SceneProps) {
     runtime.current = scene;
     return () => { scene.dispose(); runtime.current = null; };
   }, []);
-  useEffect(() => runtime.current?.update(), [plots, placements, discipleCount, workingCount]);
+  useEffect(() => runtime.current?.update(), [plots, placements, discipleCount, workingCount, spiritKey]);
   useEffect(() => runtime.current?.highlight(), [plots, selected, entrances, planning]);
   const names = useMemo(() => new Map(placements.map(p => [p.facilityId, blueprintById(p.blueprintId)?.name])), [placements]);
   return <div className="sect-three-scene">

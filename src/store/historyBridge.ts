@@ -51,6 +51,15 @@ export interface HistoryFactsInput {
   factionState?: FactionState;
   politicalState?: PoliticalState;
   worldState?: WorldState;
+  /** 弟子个人里程碑：让弟子一生的大事也进入历史事实与事件链。 */
+  disciples?: { id: string; name: string; milestones?: { id: string; date: GameDate; type: string; title: string; description: string }[] }[];
+}
+
+/** 弟子里程碑 type → 事件链因果标签；"出师"类 event 单列为 taught。 */
+function discipleMilestoneTag(m: { type: string; title: string }): string | null {
+  if (m.type === 'event' && (m.title.includes('出师') || m.title.includes('传艺'))) return 'disciple:taught';
+  const known = new Set(['joined', 'promotion', 'breakthrough', 'exploration', 'tournament', 'death', 'ascension']);
+  return known.has(m.type) ? `disciple:${m.type}` : null;
 }
 
 /** 把多源事实转成历史原子事实，fact.id 保持稳定。 */
@@ -102,6 +111,23 @@ export function collectFacts(input: HistoryFactsInput): HistoryFact[] {
       tags: [treaty.breachState, 'treaty'],
     });
   }
+  // 弟子个人里程碑：每个弟子的一生节点也作为可追溯的历史原子事实。
+  // id 含弟子 ID 与里程碑 ID，保证稳定、读档不重复；characterIds 让叙事可归因到具体的人。
+  for (const disciple of input.disciples ?? []) {
+    for (const m of disciple.milestones ?? []) {
+      const tag = discipleMilestoneTag(m);
+      if (!tag) continue;
+      facts.push({
+        id: `dmilestone:${disciple.id}:${m.id}`,
+        date: m.date,
+        kind: m.type === 'ascension' || m.type === 'breakthrough' ? 'milestone' : m.type === 'death' ? 'death' : 'milestone',
+        title: `${disciple.name} · ${m.title}`,
+        narrative: m.description,
+        characterIds: [disciple.id],
+        tags: [tag, 'disciple'],
+      });
+    }
+  }
   return facts;
 }
 
@@ -118,6 +144,13 @@ export function deriveChainTags(input: HistoryFactsInput): string[] {
   if ((input.factionState?.incidents ?? []).some(i => i.factionIds.length >= 2)) tags.add('faction_support');
   if (input.worldState?.intel.some(i => i.level === 'rumor')) tags.add('intel_rumor');
   if (input.sectHistory.some(h => h.type === 'building_event')) tags.add('explore_disaster');
+  // 弟子个人里程碑标签：并入链推进的因果标签集合。
+  for (const disciple of input.disciples ?? []) {
+    for (const m of disciple.milestones ?? []) {
+      const tag = discipleMilestoneTag(m);
+      if (tag) tags.add(tag);
+    }
+  }
   return [...tags];
 }
 

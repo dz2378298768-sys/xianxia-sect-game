@@ -10,6 +10,8 @@ import { buildCapacityReport } from '@/domain/capacity';
 import { buildRequirementReason } from '@/domain/buildRequirements';
 import { calculateBuildingOutput, calculateBuildingMaintenance } from '@/utils/gameLogic';
 import type { SectPlot } from '@/types/space';
+import { getEnshrinementBonus, getSpiritMeritTier } from '@/domain/enshrinement';
+import type { SpiritProjection } from './SectThreeScene';
 
 const SectThreeScene = lazy(() => import('./SectThreeScene').then(m => ({ default: m.SectThreeScene })));
 const views = { map: '总览', place: '建造', roads: '道路', production: '产出' };
@@ -157,6 +159,7 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
   const space = useGameStore(s => s.sectSpace);
   const disciples = useGameStore(s => s.disciples);
   const buildings = useGameStore(s => s.buildings);
+  const fallenDisciples = useGameStore(s => s.fallenDisciples);
   const [regionId, setRegionId] = useState(space.regions[0]?.id ?? 'valley');
   const [view, setView] = useState<View>('map');
   const [selected, setSelected] = useState<string[]>([]);
@@ -166,6 +169,12 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
   const plots = useMemo(() => space.plots.filter(p => p.regionId === regionId), [space.plots, regionId]);
   const entrances = useMemo(() => transportEntrances(space, regionId), [space, regionId]);
   const working = disciples.filter(d => d.assignedBuilding || d.managingBuilding).length;
+  const spirits = useMemo<SpiritProjection[]>(() => {
+    const hall = buildings.find(b => b.type === 'enshrinement_hall');
+    if (!hall || hall.status !== 'active') return [];
+    const bonus = getEnshrinementBonus(fallenDisciples, hall.level, hall.status === 'active');
+    return bonus.activeSpirits.map(f => ({ id: f.id, name: f.name, tier: getSpiritMeritTier(f.contribution) }));
+  }, [buildings, fallenDisciples]);
   const focus = plots.find(p => p.id === selected[0]);
   const facility = focus?.occupiedBy ? space.placements.find(p => p.facilityId === focus.occupiedBy) : undefined;
   const planning = view === 'place' || view === 'roads';
@@ -216,11 +225,11 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
       <div className="settlement-canvas">
         <Suspense fallback={<p>正在展开山景…</p>}>
           <SectThreeScene plots={plots} placements={space.placements} discipleCount={disciples.length} workingCount={working}
-            selected={selected} entrances={view === 'roads' ? entrances : []} planning={planning} onSelectPlot={pick} onBuild={planning ? undefined : openBuild} />
+            spirits={spirits} selected={selected} entrances={view === 'roads' ? entrances : []} planning={planning} onSelectPlot={pick} onBuild={planning ? undefined : openBuild} />
         </Suspense>
       </div>
       <div className="settlement-footer">
-        <span>门下 {disciples.length} 人 · 在岗 {working} 人</span>
+        <span>门下 {disciples.length} 人 · 在岗 {working} 人{spirits.length > 0 && ` · 祠中英灵 ${spirits.length} 位`}</span>
         <span>{planning ? `${views[view]}选址 · 已选 ${selected.length} 格` : '拖动旋转 · 滚轮缩放 · 双击空地建造'}</span>
       </div>
     </section>

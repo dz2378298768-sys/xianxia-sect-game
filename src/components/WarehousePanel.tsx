@@ -141,6 +141,23 @@ interface ItemData {
   recipeUnlocked?: boolean;
 }
 
+/**
+ * 服用丹药后的结果文案（纯函数，便于测试）。
+ * 延寿类丹药每人只生效一次：已服过要如实说"已达上限"，不能再说"生效"。
+ */
+export function describePillConsumption(
+  discipleName: string,
+  pillName: string,
+  pillType: PillType,
+  consumedPills: PillType[] | undefined,
+): string {
+  const cfg = PILL_CONFIGS[pillType];
+  const isLifespanPill = !!cfg?.firstUseOnly && !!cfg?.lifespanBonus;
+  const alreadyUsed = isLifespanPill && (consumedPills ?? []).includes(pillType);
+  const tail = isLifespanPill ? (alreadyUsed ? '，延寿已达上限' : '，延寿生效') : '';
+  return `${discipleName} 服下 ${pillName}${tail}`;
+}
+
 export const WarehousePanel: React.FC = () => {
   const {
     pillInventory, artifactInventory, talismanInventory, beastInventory, spiritStones,
@@ -151,6 +168,7 @@ export const WarehousePanel: React.FC = () => {
     unlockedPillRecipes, unlockedArtifactRecipes, unlockedTalismanRecipes,
   } = useGameStore();
   const [activeTab, setActiveTab] = useState<WarehouseTab>('pills');
+  const isPillTab = activeTab === 'pills'; // 丹药 tab 下"赠送"即"服用"，文案随之正名
   // 选中物品的详情弹窗（替代原生 title hover，手机端无 hover）
   const [selectedItem, setSelectedItem] = useState<ItemData | null>(null);
   // 图鉴图加载状态：onerror 时失败隐藏，默认展示背景色兜底
@@ -896,7 +914,7 @@ export const WarehousePanel: React.FC = () => {
                   onClick={() => { setActionMode(actionMode === 'gift' ? null : 'gift'); setSelectedDiscipleId(null); }}
                 >
                   <SectIcon name="crystal" size={13} />
-                  <span>赠送弟子</span>
+                  <span>{isPillTab ? '服用丹药' : '赠送弟子'}</span>
                 </button>
               </div>
             )}
@@ -919,7 +937,7 @@ export const WarehousePanel: React.FC = () => {
                 )}
                 {actionMode === 'gift' && (
                   <label className="wh-input-row">
-                    <span className="wh-input-label">加满意度（空=按物品种类默认）</span>
+                    <span className="wh-input-label">{isPillTab ? '服丹附带满意度（空=默认10）' : '加满意度（空=按物品种类默认）'}</span>
                     <input
                       type="number"
                       min={0}
@@ -1038,13 +1056,22 @@ export const WarehousePanel: React.FC = () => {
                         ? Math.max(0, Math.min(100, parseInt(inputSatisfaction, 10) || 0))
                         : undefined;
                       const r = giftItemToDisciple(selectedDiscipleId, kind, selectedItem.id, bonus);
-                      showToast(r.ok ? `赠送成功：${disciples.find(x => x.id === selectedDiscipleId)?.name} 收到 ${selectedItem.name}` : `赠送失败：${r.reason || '未知'}`);
+                      showToast(r.ok
+                        ? (isPillTab
+                            ? describePillConsumption(
+                                disciples.find(x => x.id === selectedDiscipleId)?.name ?? '弟子',
+                                selectedItem.name,
+                                selectedItem.id as PillType,
+                                disciples.find(x => x.id === selectedDiscipleId)?.consumedPills,
+                              )
+                            : `赠送成功：${disciples.find(x => x.id === selectedDiscipleId)?.name} 收到 ${selectedItem.name}`)
+                        : `${isPillTab ? '服用失败' : '赠送失败'}：${r.reason || '未知'}`);
                     }
                     setActionMode(null);
                     setSelectedDiscipleId(null);
                   }}
                 >
-                  {actionMode === 'exchange' ? '确认兑换（扣贡献）' : '确认赠送（加满意度）'}
+                  {actionMode === 'exchange' ? '确认兑换（扣贡献）' : (isPillTab ? '确认服用（附带满意度）' : '确认赠送（加满意度）')}
                 </button>
               </div>
             )}

@@ -465,6 +465,8 @@ export interface Disciple {
   backpack?: DiscipleBackpackItem[];
   // 人物经历
   milestones?: DiscipleMilestone[]; // 关键节点，旧存档缺省为空
+  /** 已服用的"首次有效"丹药类型（增寿类），防止重复赠送无限刷寿命。旧存档缺省为空。 */
+  consumedPills?: PillType[];
   master: string | null;        // 师傅名称
   friends: string[];            // 好友名称列表
   daoPartner: string | null;    // 道侣名称（新增）

@@ -187,7 +187,10 @@ describe('完整主游戏联动：1200 个月', () => {
     expect(worldActionCount).toBeGreaterThan(0);
     expect(historyCount).toBeGreaterThan(0);
     expect(final.disciples.length).toBeGreaterThan(0);
-    console.log(`[千月联动] 末期 Y${final.year}M${final.month}，最低灵石 ${minSpiritStones}，世界行动 ${worldActionCount}，历史节点 ${historyCount}`);
+    // 长局经济红线：1200 月全程最深赤字须在可控范围，防止开局经济休克回归。
+    expect(minSpiritStones, '1200 月联动最深赤字不低于 -300').toBeGreaterThanOrEqual(-300);
+    expect(final.spiritStones, '1200 月期末灵石为正').toBeGreaterThan(0);
+    console.log(`[千月联动] 末期 Y${final.year}M${final.month}，最低灵石 ${minSpiritStones}，期末灵石 ${Math.round(final.spiritStones)}，世界行动 ${worldActionCount}，历史节点 ${historyCount}`);
   });
 });
 

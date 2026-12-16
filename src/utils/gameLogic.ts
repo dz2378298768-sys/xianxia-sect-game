@@ -633,7 +633,10 @@ export const MAINTENANCE_COST_TABLE: Record<string, number[]> = {
   mountain_gate: [15, 30, 60, 100, 150, 220, 300, 400, 550, 750],
   lecture_hall: [15, 35, 70],
   servant_hall: [15, 25, 40, 55, 75, 100, 130, 165, 205, 250],
-  outer_residence: [10, 20, 40],
+  // 外门居所：百人开局需要 Lv10 容量，原表仅 3 档会把 Lv10 外推到月维护 60，
+  // 超过开局全部劳务收入（约 38），导致开局连续赤字。补齐 L4-L10 的温和档位，
+  // 保留前三档与「升级有成本」的设计，只消除外推失控造成的开局窒息。
+  outer_residence: [10, 20, 40, 48, 56, 64, 72, 80, 88, 96],
   inner_residence: [15, 30, 60],
   core_residence: [20, 40, 80],
   secret_library: [45, 90, 180, 300],

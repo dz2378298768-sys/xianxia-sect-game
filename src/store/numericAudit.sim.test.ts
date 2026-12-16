@@ -35,6 +35,7 @@ describe('数值体检：120 月曲线', () => {
 
   it('固定种子跑满 120 月并输出诊断', () => {
     const allReports: string[] = [];
+    const summaries: { seed: number; final: number; min: number }[] = [];
 
     for (const seed of seeds) {
       Math.random = makeRng(seed);
@@ -125,10 +126,17 @@ describe('数值体检：120 月曲线', () => {
         `  曲线抽样: ${[0, 11, 23, 35, 59, 83, 119].map(i => rows[i] ? `Y${rows[i].y}M${rows[i].m}:${rows[i].stones}(${rows[i].delta >= 0 ? '+' : ''}${rows[i].delta})` : '').join(' | ')}`,
       ].join('\n'));
 
-      // 诊断模式：先收集全部数据，不中途断言（末尾统一汇总）
       expect(rows.length).toBe(120);
+      summaries.push({ seed, final: last.stones, min: minStones });
     }
 
     console.log('\n========== 数值体检报告（120 月 × 3 种子）==========\n' + allReports.join('\n\n'));
+
+    // 长局经济红线：三个固定种子 120 月期末灵石必须为正，且允许开局阵痛但不低于可控赤字。
+    // 此前脚本只打印不拦截，负灵石长期无人发现；这里把修复成果固化为回归断言。
+    for (const s of summaries) {
+      expect(s.final, `种子 ${s.seed} 期末灵石为正`).toBeGreaterThan(0);
+      expect(s.min, `种子 ${s.seed} 最深赤字不低于 -300`).toBeGreaterThanOrEqual(-300);
+    }
   });
 });

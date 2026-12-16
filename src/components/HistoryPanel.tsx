@@ -22,6 +22,9 @@ const STAGE_LABEL: Record<string, string> = {
   signed: '签订', strained: '紧张', breached: '破裂', renewed: '续签',
   candidate: '候选', faction_backed: '派系支持', installed: '就位',
   clue: '线索', expedition: '探险', relic: '遗物', disaster: '灾劫',
+  // 弟子人生链
+  joined: '入门', promoted: '晋升', breakthrough: '突破',
+  ascended: '飞升', taught: '出师', 'student-breakthrough': '弟子突破',
 };
 const stageLabel = (stage: string) => STAGE_LABEL[stage] ?? STAGE_LABEL[stage.toLowerCase()] ?? '相关阶段';
 

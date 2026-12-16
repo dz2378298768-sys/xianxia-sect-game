@@ -77,5 +77,28 @@ export function defaultChainTemplates(): EventChainTemplate[] {
         { stage: 'disaster', requires: ['explore_disaster'], next: [], outcome: '探索受挫，弟子伤亡' },
       ],
     },
+    // —— 弟子人生链：由弟子个人里程碑（milestones）驱动，让每个弟子的一生进入宗门历史 ——
+    {
+      id: 'chain:disciple-rise', title: '草根登云', causalTag: 'disciple',
+      stages: [
+        { stage: 'joined', requires: ['disciple:joined'], next: ['promoted'], windowMonths: 360 },
+        { stage: 'promoted', requires: ['disciple:promotion'], next: ['breakthrough'], windowMonths: 360 },
+        { stage: 'breakthrough', requires: ['disciple:breakthrough'], next: [], outcome: '寒门出贵子：一名弟子自入门起连过晋升与突破，名留宗史，宗门声望小幅提升' },
+      ],
+    },
+    {
+      id: 'chain:disciple-ascension', title: '飞升余泽', causalTag: 'disciple',
+      stages: [
+        { stage: 'breakthrough', requires: ['disciple:breakthrough'], next: ['ascended'], windowMonths: 600 },
+        { stage: 'ascended', requires: ['disciple:ascension'], next: [], outcome: '弟子飞升，宗门承其余泽：声望与气运显著上涨' },
+      ],
+    },
+    {
+      id: 'chain:disciple-legacy', title: '薪火相传', causalTag: 'disciple',
+      stages: [
+        { stage: 'taught', requires: ['disciple:taught'], next: ['student-breakthrough'], windowMonths: 480 },
+        { stage: 'student-breakthrough', requires: ['disciple:breakthrough'], next: [], outcome: '亲传出师，弟子随后突破：师承延续，宗门气运小幅提升' },
+      ],
+    },
   ];
 }

@@ -437,6 +437,8 @@ interface GameState {
   sellShopItem: (itemId: string) => { success: boolean; reason?: string; gain?: number };
   setProductionTarget: (buildingId: string, slotIndex: number, target: NonNullable<Building['productionTargets']>[number]) => void;
   clearProductionTarget: (buildingId: string, slotIndex: number) => void;
+  /** 手动开炉：按当前在岗弟子与原料，立即炼制一次（复用月结同源算法），产出入库并给出反馈。 */
+  craftNow: (buildingId: string) => { ok: boolean; reason?: string; produced?: { name: string; quantity: number }[] };
   // 建筑贡献度设置（玩家手动调整每建筑获取/扣除的贡献）
   setBuildingContributionSettings: (
     buildingId: string,
@@ -1154,6 +1156,46 @@ function safeArray<T>(value: unknown): T[] {
 }
 
 /**
+ * 服用丹药的唯一算法：把一枚丹药的效果折算成弟子的属性 patch。
+ * 「赠送弟子」「弟子兑换」两条入口共用此函数，杜绝两套规则打架。
+ *
+ * 幂等语义：标记了 firstUseOnly 的丹药，其延寿效果对每个弟子只生效一次，
+ * 靠 disciple.consumedPills 记录已服类型来防重复刷寿命；突破加成每次都算
+ * （突破成功后由突破流程清零），回灵丹每次恢复修为。
+ *
+ * @returns 合并到弟子上的局部字段；未知丹药返回空对象。
+ */
+function computePillConsumptionPatch(
+  disciple: Disciple,
+  pillType: PillType,
+): Partial<Disciple> {
+  const cfg = PILL_CONFIGS[pillType];
+  if (!cfg) return {};
+  const patch: Partial<Disciple> = {};
+
+  if (cfg.breakthroughBonus > 0) {
+    patch.breakthroughBonus = (disciple.breakthroughBonus || 0) + cfg.breakthroughBonus;
+  }
+
+  if (cfg.lifespanBonus && cfg.lifespanBonus > 0) {
+    const consumed = disciple.consumedPills ?? [];
+    if (!cfg.firstUseOnly || !consumed.includes(pillType)) {
+      patch.maxAge = (disciple.maxAge || 0) + cfg.lifespanBonus;
+      if (cfg.firstUseOnly) {
+        patch.consumedPills = [...consumed, pillType];
+      }
+    }
+  }
+
+  if (pillType === 'recovery_pill') {
+    const req = getStageBreakthroughRequired(disciple.realm, disciple.realmStage);
+    patch.realmProgress = Math.min(req, (disciple.realmProgress || 0) + 50);
+  }
+
+  return patch;
+}
+
+/**
  * 弟子档案自愈。
  *
  * 旧档/被外部改坏的档常出现：age 写成 NaN（界面显示「NaN 岁」）、satisfaction 缺失
@@ -1200,6 +1242,7 @@ function sanitizeDisciples(disciples: Disciple[]): Disciple[] {
         apprenticeIds: safeArray(d.apprenticeIds),
         backpack: safeArray(d.backpack),
         milestones: safeArray(d.milestones),
+        consumedPills: safeArray(d.consumedPills),
         tournamentHistory: safeArray(d.tournamentHistory),
       } as Disciple;
     });
@@ -2719,9 +2762,12 @@ export const useGameStore = create<GameState>()(
                 rootScar: Math.max(0, (d2.rootScar ?? 0) - result.healedScar),
                 cultivationSpeed: recomputeCultivationSpeed({ ...breakthroughed, rootScar: Math.max(0, (d2.rootScar ?? 0) - result.healedScar) }),
                 maxAge: realmChanged ? recomputeLifespan(breakthroughed) : d2.maxAge,
-                // 丹药延寿效果：首次服用有效
-                ...(hasPill && pillLifespan > 0 && pillCfg?.firstUseOnly
-                  ? { maxAge: (realmChanged ? recomputeLifespan(breakthroughed) : d2.maxAge) + pillLifespan }
+                // 丹药延寿效果：首次服用有效（与手动服用共用 consumedPills，防止双份延寿）
+                ...(hasPill && pillForBreak && pillLifespan > 0 && pillCfg?.firstUseOnly && !(d2.consumedPills ?? []).includes(pillForBreak)
+                  ? {
+                      maxAge: (realmChanged ? recomputeLifespan(breakthroughed) : d2.maxAge) + pillLifespan,
+                      consumedPills: [...(d2.consumedPills ?? []), pillForBreak],
+                    }
                   : {}),
                 breakthroughAttempts: 0,
                 breakthroughBonus: 0,
@@ -4575,6 +4621,7 @@ export const useGameStore = create<GameState>()(
           factionState: politicalResult.factionState,
           politicalState: politicalResult.political,
           worldState: nextWorldState,
+          disciples: finalDisciples.map(d => ({ id: d.id, name: d.name, milestones: d.milestones })),
         };
         const historyAdvance = advanceHistoryMonth(
           normalizeHistoryState(state.historyState),
@@ -4582,6 +4629,27 @@ export const useGameStore = create<GameState>()(
           historyInput,
         );
         let nextHistoryState = historyAdvance.history;
+
+        // 弟子人生链达成时，把"一生进入宗门历史"兑现为可见的宗门增益。
+        // 用链状态 diff 保证一次性：仅本月从 active 变 resolved 的弟子链才结算，读档不重复。
+        const prevChainStatus = new Map(state.eventChains.chains.map(c => [c.chainId, c.status]));
+        const newlyResolvedDiscipleChains = historyAdvance.chains.chains.filter(c =>
+          c.chainId.startsWith('chain:disciple-') && c.status === 'resolved' && prevChainStatus.get(c.chainId) !== 'resolved');
+        for (const chain of newlyResolvedDiscipleChains) {
+          const isAscension = chain.chainId === 'chain:disciple-ascension';
+          const isLegacy = chain.chainId === 'chain:disciple-legacy';
+          const repGain = isAscension ? 30 : isLegacy ? 8 : 12;
+          finalReputation += repGain;
+          newSectFortune = Math.max(-100, Math.min(100, newSectFortune + (isAscension ? 6 : 2)));
+          pendingSectHistory.unshift({
+            id: `disciple-chain:${chain.chainId}:${currentDate.year}-${currentDate.month}`,
+            date: currentDate,
+            type: 'disciple_choice',
+            title: `人生链达成 · ${chain.chainId === 'chain:disciple-rise' ? '草根登云' : isAscension ? '飞升余泽' : '薪火相传'}`,
+            description: chain.outcome ?? '弟子的一生进入宗门史册。',
+          });
+          newNotifications.push(createNotification('success', '弟子青史留名', chain.outcome ?? '弟子的人生链达成。', currentDate));
+        }
         // 年末生成年度摘要；逢十年额外生成十年史与多结局。
         if (currentDate.month === 12) {
           const beforeRes = beforeFacts?.resources ?? {};
@@ -7665,6 +7733,120 @@ export const useGameStore = create<GameState>()(
           }),
         }));
       },
+      craftNow: (buildingId) => {
+        const state = get();
+        const building = state.buildings.find(b => b.id === buildingId);
+        if (!building) return { ok: false, reason: '找不到这座建筑' };
+        const isCraftHall = building.type === 'pill_hall' || building.type === 'forge_hall' || building.type === 'talisman_hall';
+        if (!isCraftHall) return { ok: false, reason: '只有丹堂、炼器堂、符堂可以开炉' };
+        if (building.status !== 'active') return { ok: false, reason: `${building.name}已停运，请先启用` };
+
+        const targets = (building.productionTargets || []).filter(t => t && (t.pillType || t.artifactType || t.talismanType));
+        if (targets.length === 0) return { ok: false, reason: '尚未设置生产目标，请先选择要炼制的丹方/图谱/符谱' };
+
+        // 在岗弟子：与月结同一口径（building.assignedDisciples → state.disciples）
+        const assigned = (building.assignedDisciples || [])
+          .map(id => state.disciples.find(d => d.id === id))
+          .filter((d): d is Disciple => !!d);
+        if (assigned.length === 0) return { ok: false, reason: `${building.name}没有在岗弟子，请先在「弟子分配」安排人手` };
+
+        // 预估可支配贡献：与月结一致，避免月初贡献为 0 就一律跳过
+        const projected = assigned.map(d => ({
+          ...d,
+          contributionPoints: (d.contributionPoints || 0) + computeMonthlyContribution(d, building),
+        }));
+
+        // 原料副本：produceWorkBuilding 会就地扣减，绝不直接改 state
+        const mats = { herbs: state.herbInventory, iron: state.ironInventory, paper: state.paperInventory };
+        const specialMats = { ...state.specialMaterials };
+        const prods = produceWorkBuilding(building, state, mats, specialMats, projected);
+
+        const date = { year: state.year, month: state.month };
+        const produced: { name: string; quantity: number }[] = [];
+        const warnings: string[] = [];
+        let herbDelta = 0, ironDelta = 0, paperDelta = 0;
+        const specialDelta: Record<string, number> = {};
+        const contributionByDisciple = new Map<string, number>();
+
+        for (const prod of prods) {
+          const itemName = prod.pillType ? PILL_CONFIGS[prod.pillType]?.name
+            : prod.artifactType ? ARTIFACT_CONFIGS[prod.artifactType]?.name
+            : prod.talismanType ? TALISMAN_CONFIGS[prod.talismanType]?.name : '未知';
+          if (prod.skippedReason) {
+            warnings.push(`${itemName}：${prod.skippedReason}`);
+            continue;
+          }
+          if (prod.quantity <= 0) continue;
+
+          // 原料消耗（用函数返回的真实消耗量，而非副本差值）
+          herbDelta += prod.herbsConsumed;
+          ironDelta += prod.ironConsumed;
+          paperDelta += prod.paperConsumed;
+          for (const [name, amount] of Object.entries(prod.specialConsumed)) {
+            specialDelta[name] = (specialDelta[name] || 0) + amount;
+          }
+          // 贡献按在岗弟子均摊，与月结同源
+          if (prod.contributionCost > 0 && prod.discipleIds.length > 0) {
+            const per = Math.ceil(prod.contributionCost / prod.discipleIds.length);
+            for (const did of prod.discipleIds) contributionByDisciple.set(did, (contributionByDisciple.get(did) || 0) + per);
+          }
+
+          produced.push({ name: itemName || '成品', quantity: prod.quantity });
+        }
+
+        if (produced.length === 0) {
+          const detail = warnings.length > 0 ? warnings.join('；') : '原料不足或没有可用的在岗弟子';
+          return { ok: false, reason: `本次未能开炉：${detail}` };
+        }
+
+        // 库存写回：成品入库、原料扣减
+        const pillInventory = [...state.pillInventory];
+        const artifactInventory = [...state.artifactInventory];
+        const talismanInventory = [...state.talismanInventory];
+        for (const prod of prods) {
+          if (prod.quantity <= 0 || prod.skippedReason) continue;
+          if (prod.pillType) {
+            const ex = pillInventory.find(p => p.type === prod.pillType);
+            if (ex) ex.quantity += prod.quantity; else pillInventory.push({ type: prod.pillType, quantity: prod.quantity });
+          } else if (prod.artifactType) {
+            const ex = artifactInventory.find(a => a.type === prod.artifactType);
+            if (ex) ex.quantity += prod.quantity; else artifactInventory.push({ type: prod.artifactType, quantity: prod.quantity });
+          } else if (prod.talismanType) {
+            const ex = talismanInventory.find(t => t.type === prod.talismanType);
+            if (ex) ex.quantity += prod.quantity; else talismanInventory.push({ type: prod.talismanType, quantity: prod.quantity });
+          }
+        }
+        const specialMaterials = { ...state.specialMaterials };
+        for (const [name, amount] of Object.entries(specialDelta)) {
+          specialMaterials[name] = Math.max(0, (specialMaterials[name] || 0) - amount);
+        }
+        // 贡献扣减：手动操作即时生效（月结里的麦单是延后统一扣，这里没有那层时序，故直接扣）
+        const disciples = state.disciples.map(d => {
+          const cost = contributionByDisciple.get(d.id) || 0;
+          return cost > 0 ? { ...d, contributionPoints: Math.max(0, (d.contributionPoints || 0) - cost) } : d;
+        });
+
+        const summary = produced.map(p => `${p.name}×${p.quantity}`).join('、');
+        const notifs = [...state.notifications];
+        notifs.unshift(createNotification('success', '开炉成', `${building.name}开炉，产出 ${summary}`, date));
+        for (const w of warnings) {
+          notifs.unshift(createNotification('warning', '开炉跳过', `${building.name}·${w}`, date));
+        }
+
+        set({
+          herbInventory: Math.max(0, state.herbInventory - herbDelta),
+          ironInventory: Math.max(0, state.ironInventory - ironDelta),
+          paperInventory: Math.max(0, state.paperInventory - paperDelta),
+          specialMaterials,
+          pillInventory,
+          artifactInventory,
+          talismanInventory,
+          disciples,
+          notifications: notifs.slice(0, 50),
+        });
+
+        return { ok: true, produced, reason: warnings.length > 0 ? `另有 ${warnings.length} 项未成：${warnings.join('；')}` : undefined };
+      },
       setBuildingContributionSettings: (buildingId, settings) => {
         set(state => ({
           buildings: state.buildings.map(b =>
@@ -7719,21 +7901,8 @@ export const useGameStore = create<GameState>()(
             if (slot) {
               patch[`equipped${slot.charAt(0).toUpperCase() + slot.slice(1)}`] = itemType;
             } else {
-              // 丹药类：从丹药配置读取实际效果
-              const pillCfg = PILL_CONFIGS[itemType as PillType];
-              if (pillCfg) {
-                if (pillCfg.breakthroughBonus > 0) {
-                  patch.breakthroughBonus = (d.breakthroughBonus || 0) + pillCfg.breakthroughBonus;
-                }
-                if (pillCfg.lifespanBonus && pillCfg.lifespanBonus > 0) {
-                  patch.maxAge = (d.maxAge || 0) + pillCfg.lifespanBonus;
-                }
-                // 回灵丹：恢复修为进度
-                if (itemType === 'recovery_pill') {
-                  const bkReq = getStageBreakthroughRequired(d.realm, d.realmStage);
-                  patch.realmProgress = Math.min(bkReq, (d.realmProgress || 0) + 50);
-                }
-              }
+              // 丹药类：复用唯一服用算法（含首次延寿幂等）
+              Object.assign(patch, computePillConsumptionPatch(d, itemType as PillType));
             }
             return { ...d, ...patch };
           });
@@ -7799,21 +7968,8 @@ export const useGameStore = create<GameState>()(
             if (slot) {
               patch[`equipped${slot.charAt(0).toUpperCase() + slot.slice(1)}`] = itemType;
             } else {
-              // 丹药类：从丹药配置读取实际效果
-              const pillCfg = PILL_CONFIGS[itemType as PillType];
-              if (pillCfg) {
-                if (pillCfg.breakthroughBonus > 0) {
-                  patch.breakthroughBonus = (d.breakthroughBonus || 0) + pillCfg.breakthroughBonus;
-                }
-                if (pillCfg.lifespanBonus && pillCfg.lifespanBonus > 0) {
-                  patch.maxAge = (d.maxAge || 0) + pillCfg.lifespanBonus;
-                }
-                // 回灵丹：恢复修为进度
-                if (itemType === 'recovery_pill') {
-                  const bkReq = getStageBreakthroughRequired(d.realm, d.realmStage);
-                  patch.realmProgress = Math.min(bkReq, (d.realmProgress || 0) + 50);
-                }
-              }
+              // 丹药类：复用唯一服用算法（含首次延寿幂等）
+              Object.assign(patch, computePillConsumptionPatch(d, itemType as PillType));
             }
             return { ...d, ...patch };
           });

@@ -5313,6 +5313,66 @@ button:disabled.is-pressing,
   font-size: 10px;
 }
 
+/* 手动开炉：立即炼制一次，与月结同源算法 */
+.craft-now-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.craft-now-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 5px;
+  border: 1px solid var(--gold-400);
+  background: linear-gradient(180deg, rgba(212, 168, 87, 0.16) 0%, rgba(138, 106, 42, 0.1) 100%);
+  color: var(--gold-100);
+  font-size: 12px;
+  font-family: var(--font-display), serif;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+.craft-now-btn:hover {
+  border-color: var(--gold-200);
+  background: linear-gradient(180deg, rgba(212, 168, 87, 0.28) 0%, rgba(138, 106, 42, 0.18) 100%);
+  color: #fff6dc;
+}
+
+.craft-now-hint {
+  font-size: 10px;
+  color: var(--ink-400);
+  line-height: 1.4;
+}
+
+.craft-feedback {
+  margin-top: 6px;
+  padding: 6px 9px;
+  border-radius: 5px;
+  font-size: 11px;
+  line-height: 1.5;
+  border-left: 2px solid transparent;
+}
+
+.craft-feedback--ok {
+  color: var(--jade-light);
+  background: rgba(74, 122, 107, 0.12);
+  border-left-color: var(--jade-light);
+}
+
+.craft-feedback--fail {
+  color: var(--sect-pill-light);
+  background: rgba(194, 58, 46, 0.1);
+  border-left-color: var(--cinnabar);
+}
+
 .production-slot-clear {
   display: flex;
   align-items: center;

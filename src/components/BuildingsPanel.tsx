@@ -388,7 +388,7 @@ export const BuildingsPanel: React.FC = () => {
   const {
     buildings, disciples, spiritStones, reputation, sectLevel,
     upgradeBuilding, downgradeBuilding, toggleBuilding, setBuildingManager,
-    setProductionTarget, clearProductionTarget, setBuildingContributionSettings,
+    setProductionTarget, clearProductionTarget, craftNow, setBuildingContributionSettings,
     unlockedPillRecipes, unlockedArtifactRecipes, unlockedTalismanRecipes,
     buyBeast, captureBeast, beastInventory,
     buyCaveMansion, challengeCaveMansion, challengeSkyscraperTower,
@@ -397,6 +397,7 @@ export const BuildingsPanel: React.FC = () => {
   } = useGameStore();
   const { selectedBuildingId, setSelectedBuildingId, requestView } = useUIStore();
   const [buildError, setBuildError] = useState<string | null>(null);
+  const [craftFeedback, setCraftFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [showVacant, setShowVacant] = useState(false);
   const [showManagerPicker, setShowManagerPicker] = useState(false);
   const [showBeastCapturePicker, setShowBeastCapturePicker] = useState(false);
@@ -410,7 +411,21 @@ export const BuildingsPanel: React.FC = () => {
     setBuildError(message);
     setTimeout(() => setBuildError(null), 3000);
   };
-  
+
+  // 手动开炉：复用月结同源算法，立即产出并给出可见反馈
+  const handleCraftNow = (buildingId: string) => {
+    const b = buildings.find(x => x.id === buildingId);
+    const result = craftNow(buildingId);
+    if (result.ok) {
+      const names = (result.produced || []).map(p => `${p.name}×${p.quantity}`).join('、');
+      const tail = result.reason ? `；${result.reason}` : '';
+      setCraftFeedback({ ok: true, text: `${b?.name ?? '堂口'}开炉成：${names}${tail}` });
+    } else {
+      setCraftFeedback({ ok: false, text: result.reason || '开炉失败' });
+    }
+    setTimeout(() => setCraftFeedback(null), 3600);
+  };
+
   const handleUpgrade = (buildingId: string) => {
     const ok = upgradeBuilding(buildingId);
     if (!ok) {
@@ -1446,6 +1461,7 @@ export const BuildingsPanel: React.FC = () => {
 
                 {/* 生产目标选择器：丹堂/炼器堂/符堂（多槽位，按等级解锁） */}
                 {(selectedBuilding.type === 'pill_hall' || selectedBuilding.type === 'forge_hall' || selectedBuilding.type === 'talisman_hall') && (
+                  <>
                   <ProductionTargetSelector
                     building={selectedBuilding}
                     unlockedPillRecipes={unlockedPillRecipes}
@@ -1454,6 +1470,24 @@ export const BuildingsPanel: React.FC = () => {
                     onSet={(slotIndex, target) => setProductionTarget(selectedBuilding.id, slotIndex, target)}
                     onClear={(slotIndex) => clearProductionTarget(selectedBuilding.id, slotIndex)}
                   />
+                  <div className="craft-now-row">
+                    <button
+                      type="button"
+                      className="craft-now-btn"
+                      onClick={() => handleCraftNow(selectedBuilding.id)}
+                      title="按当前在岗弟子与原料，立即炼制一次（月结时仍会自动生产）"
+                    >
+                      <FlaskConical size={13} />
+                      <span>立即开炉</span>
+                    </button>
+                    <span className="craft-now-hint">消耗原料与弟子贡献，即刻成丹入库</span>
+                  </div>
+                  {craftFeedback && (
+                    <div className={craftFeedback.ok ? 'craft-feedback craft-feedback--ok' : 'craft-feedback craft-feedback--fail'}>
+                      {craftFeedback.text}
+                    </div>
+                  )}
+                  </>
                 )}
 
                 {/* 贡献度设置：居所类建筑不显示（居所不涉及贡献产出/消耗） */}
