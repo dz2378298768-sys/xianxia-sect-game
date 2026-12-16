@@ -9577,6 +9577,61 @@ button:disabled.is-pressing,
   color: #F2E8CE !important;
 }
 
+/* ---- 库房：暖纸底色下把"深底浅字"翻回"浅底墨字" ----
+   上面的 !important 是为"深色库房"写的（深底配浅字）。
+   但暖纸主题已把库房底色换成纸色，若字仍钉死浅色 → 浅压浅，文字隐形。
+   这里按同一批选择器、同样 !important 力度在暖纸作用域内翻正，
+   底色与字色成对修改，避免再出现撞色。
+   ============================================================ */
+.game-layout-desktop .warehouse-nav-item,
+.game-layout-desktop .warehouse-nav-label,
+.game-layout-desktop .warehouse-nav-count,
+.game-layout-desktop .warehouse-nav-item-active,
+.game-layout-desktop .warehouse-nav-item-active .warehouse-nav-count {
+  color: var(--ui-ink) !important;
+}
+.game-layout-desktop .warehouse-nav-item-active .warehouse-nav-count {
+  color: var(--ui-bronze) !important;
+}
+.game-layout-desktop .warehouse-banner-title,
+.game-layout-desktop .warehouse-banner-sub {
+  color: var(--ui-ink) !important;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55) !important;
+}
+.game-layout-desktop .warehouse-item-name {
+  color: var(--ui-ink) !important;
+}
+.game-layout-desktop .warehouse-item-qty-zero {
+  color: var(--ui-ink-soft) !important;
+}
+.game-layout-desktop .warehouse-item-tier {
+  color: #F0E6D2 !important;
+}
+
+/* ============================================================
+   世界页试炼卡片：暖纸主题下把深色卡片里的字翻回浅色
+   ------------------------------------------------------------
+   .trial-card 是深蓝渐变底（rgba(30,40,60,.6)→rgba(20,28,42,.8)），
+   而卡内文字用 var(--gold-200)/var(--ink-300)/var(--cinnabar) 等
+   语义变量 —— 暖纸主题把这些变量改写成深墨，于是深墨压深蓝，
+   实测对比度低至 1.07（几乎隐形）。
+
+   修法：不改全局语义变量（会波及全站），只在本卡片作用域内
+   把这些变量重新指回浅色系，深色底与浅色字重新配对。
+   ============================================================ */
+.game-layout-desktop .trial-card {
+  --ink-100: #F2E8CE;
+  --ink-200: #EFE4C8;
+  --ink-300: #E4D7B8;
+  --ink-400: #D8C9A8;
+  --ink-500: #D8C9A8;
+  --gold-100: #F5E6B8;
+  --gold-200: #E8C77A;
+  --gold-300: #D4A857;
+  --cinnabar: #E8776A;
+  --jade-light: #8FC0A8;
+}
+
 /* 时钟倍速按钮：半透明深褐在米纸上仅 3.0:1，加深到实墨 */
 .game-layout-desktop .clock-speed-btn,
 .game-layout-desktop .clock-speed-btn-active { color: #443C31 !important; }
@@ -9763,4 +9818,116 @@ button:disabled.is-pressing,
   .sect-map-workspace.is-embedded { display: flex; flex-direction: column; overflow: auto; }
   .sect-map-workspace.is-embedded .settlement-view { min-height: 420px; }
   .sect-map-workspace.is-embedded .settlement-management { min-height: 350px; overflow: visible; }
+}
+
+/* ============================================================
+   库房：暖纸主题适配层
+   ------------------------------------------------------------
+   根因：库房沿用旧深色皮肤（半透明黑底 rgba(13,17,23,*) + 浅金字），
+   而 .game-layout-desktop 暖纸主题把 --gold-200 / --ink-400 改写成
+   深墨语义色。两套系统打架 → 浅底压深字、深底压深字，出现
+   「黑不溜秋」与「文字看不见」。
+
+   修法：不改基础规则，只在暖纸作用域内把库房底色拉回纸色体系、
+   文字拉回墨色系。保持"基础皮肤 + 主题适配层"两层结构，
+   与项目既有范式（atlas 地块图、settlement 工作区）一致。
+
+   --warehouse-veil / --warehouse-veil-strong：库房图标区/详情弹窗的
+   渐变外圈蒙版。深色主题下是深色，暖纸主题下换成浅墨，
+   避免内联 style 写死深色导致暖纸上出现"黑方块"。
+   ============================================================ */
+
+.game-layout-desktop {
+  --warehouse-veil: rgba(68, 60, 49, 0.22);
+  --warehouse-veil-strong: rgba(68, 60, 49, 0.5);
+}
+
+.game-layout-desktop .warehouse-nav {
+  background: var(--ui-paper-dark);
+  border-right: 1px solid var(--panel-edge-strong);
+}
+
+.game-layout-desktop .warehouse-nav-icon-wrap {
+  background: rgba(68, 60, 49, 0.08);
+  border: 1px solid var(--panel-edge);
+}
+
+.game-layout-desktop .warehouse-nav-item-active .warehouse-nav-icon-wrap {
+  border-color: var(--ui-bronze);
+  background: rgba(176, 138, 74, 0.18);
+}
+
+.game-layout-desktop .warehouse-nav-count {
+  color: var(--ui-ink-soft);
+}
+
+.game-layout-desktop .warehouse-nav-item-active .warehouse-nav-count {
+  color: var(--ui-bronze);
+}
+
+.game-layout-desktop .warehouse-item {
+  background: var(--ui-paper-light);
+  border: 1px solid var(--panel-edge);
+}
+
+.game-layout-desktop .warehouse-item:hover {
+  border-color: var(--ui-bronze);
+  background: #fbf3dd;
+}
+
+.game-layout-desktop .warehouse-item-icon-wrap {
+  background: radial-gradient(circle at center, rgba(176, 138, 74, 0.14), rgba(216, 198, 162, 0.5));
+  background-image: radial-gradient(circle at center, rgba(176, 138, 74, 0.14), rgba(216, 198, 162, 0.5));
+  border: 1px solid var(--panel-edge);
+}
+
+.game-layout-desktop .warehouse-item-name {
+  color: var(--ui-ink);
+}
+
+.game-layout-desktop .warehouse-item-qty {
+  background: linear-gradient(135deg, #c9a45c, #a9803a);
+  color: #241c12;
+  box-shadow: 0 1px 3px rgba(68, 60, 49, 0.3);
+}
+
+.game-layout-desktop .warehouse-item-qty-zero {
+  background: rgba(68, 60, 49, 0.14);
+  color: var(--ui-ink-soft);
+  box-shadow: none;
+}
+
+.game-layout-desktop .warehouse-item-tier {
+  background: rgba(68, 60, 49, 0.82);
+  color: #f0e6d2;
+}
+
+.game-layout-desktop .warehouse-banner {
+  border: 1px solid var(--panel-edge-strong);
+  background:
+    linear-gradient(120deg, rgba(176, 138, 74, 0.12), rgba(216, 198, 162, 0.85) 45%, rgba(113, 141, 122, 0.2) 100%),
+    var(--ui-paper-dark);
+}
+
+.game-layout-desktop .warehouse-banner-catalog {
+  border-color: var(--ui-bronze);
+  box-shadow: 0 4px 16px rgba(68, 60, 49, 0.18);
+}
+
+.game-layout-desktop .warehouse-banner-overlay {
+  background: linear-gradient(
+    90deg,
+    rgba(240, 230, 210, 0.9) 0%,
+    rgba(240, 230, 210, 0.55) 45%,
+    rgba(240, 230, 210, 0.15) 100%
+  );
+}
+
+.game-layout-desktop .warehouse-banner-title {
+  color: var(--ui-ink);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+.game-layout-desktop .warehouse-banner-sub {
+  color: var(--ui-ink-soft);
 }

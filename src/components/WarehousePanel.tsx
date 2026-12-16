@@ -471,7 +471,7 @@ export const WarehousePanel: React.FC = () => {
               >
                 <div
                   className="warehouse-item-icon-wrap"
-                  style={{ background: `radial-gradient(circle at center, ${theme.bg}, rgba(13, 17, 23, 0.6))` }}
+                  style={{ background: `radial-gradient(circle at center, ${theme.bg}, var(--warehouse-veil, rgba(13, 17, 23, 0.6)))` }}
                 >
                   <SectIcon
                     name={item.iconName}
@@ -519,7 +519,7 @@ export const WarehousePanel: React.FC = () => {
           <div
             className="warehouse-detail-card warehouse-detail-card--large"
             onClick={e => e.stopPropagation()}
-            style={{ background: `radial-gradient(circle at top, ${theme.bg}, rgba(13, 17, 23, 0.95))` }}
+            style={{ background: `radial-gradient(circle at top, ${theme.bg}, var(--warehouse-veil-strong, rgba(13, 17, 23, 0.95)))` }}
           >
             <button
               type="button"
