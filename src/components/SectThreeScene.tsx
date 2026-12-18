@@ -410,7 +410,13 @@ function mountScene(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, la
       const active = selected.includes(p.id), entry = entrances.includes(p.id);
       if (!active && (!planning || p.occupiedBy)) continue;
       const at = position(p);
-      const border = new THREE.Mesh(new THREE.RingGeometry(active ? 1.23 : 1.31, 1.35, 4, Math.PI / 4),
+      // 描边必须正好框住 2×2 的草格：四边与地块网格平行、外沿贴齐格线。
+      // RingGeometry 取 thetaSegments=4、thetaStart=π/4 得到正放的方框（不再是转了 45° 的菱形），
+      // 半边长 = 半径 / √2，故半径 = 半边长 × √2。选中格贴满整格，可建/接驳格略内收。
+      const half = active ? 1 : .94;
+      const thickness = active ? .13 : .11;
+      const k = Math.SQRT2;
+      const border = new THREE.Mesh(new THREE.RingGeometry((half - thickness) * k, half * k, 4, 1, Math.PI / 4),
         new THREE.MeshBasicMaterial({ color: active ? 0xffdc75 : entry ? 0x70ffdc : 0xfff3c6, transparent: true, opacity: active || entry ? 1 : .46, side: THREE.DoubleSide }));
       border.rotation.x = -Math.PI / 2;
       border.position.copy(at).setY(.095);
