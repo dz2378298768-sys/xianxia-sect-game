@@ -3,7 +3,7 @@ import { useGameStore } from '@/store/gameStore';
 import { useUIStore } from '@/store/uiStore';
 import { playClick } from '@/utils/sound';
 import { FACILITY_BLUEPRINTS, blueprintById, previewPlacement, recommendPlots, spaceTagText, UNIQUE_FACILITY_TYPES,
-  facilityTransportMultiplier, transportEntrances, validateRoad } from '@/domain/spacePlanning';
+  facilityTransportMultiplier, transportEntrances, validateRoad, REGION_GRID, ROAD_SUBDIV, parseRoadCell } from '@/domain/spacePlanning';
 import { BUILDING_CONFIGS } from '@/data/buildings';
 import { SectLevelNames, SectLevelOrder } from '@/types/game';
 import type { BuildingType } from '@/types/building';
@@ -19,6 +19,11 @@ const views = { map: '总览', place: '建造', roads: '道路', production: '�
 type View = keyof typeof views;
 const categories: Record<string, string> = { organization_hub: '中枢', residence_cultivation: '居修', basic_production: '生产', specialized_production: '工坊', defense_public: '守山' };
 const coord = (plot: SectPlot) => `${plot.x + 1},${plot.y + 1}`;
+/** 道路小格坐标：按细分网格（每格 3×3）显示，如 5,2 */
+const roadCoord = (id: string) => {
+  const cell = parseRoadCell(id);
+  return cell ? `${cell.sx + 1},${cell.sy + 1}` : id;
+};
 const resources: Record<string, string> = { spiritStones: '灵石', herbs: '灵草', iron: '玄铁', paper: '灵纸', reputation: '声望', pills: '丹药', artifacts: '法器', talismans: '符箓', beasts: '灵兽' };
 
 function BuildingOutput() {
@@ -94,11 +99,11 @@ function RoadPlanner({ plots, selected, select, complete, entrances }: PlanProps
   const roads = space.roads.filter(r => plots.some(p => r.plotIds.includes(p.id)));
   return <>
     <b>{!gate ? '请先建造山门' : local ? '从山门旁铺到设施旁' : `从${plots[0]?.regionId === 'north_ridge' ? '南' : '北'}缘驿道接入山门`}</b>
-    <p>在图上点选连续空地，可转弯、分段铺设。只认共边，不认对角。未接通的设施运输系数为 50%。</p>
+    <p>在图上点选连续小格，可转弯、分段铺设。每块地细分为 3×3 个小格（共 {REGION_GRID.cols * ROAD_SUBDIV}×{REGION_GRID.rows * ROAD_SUBDIV}），道路只占其中 1/9，铺路不必占整块地；只认共边，不认对角。未接通的设施运输系数为 50%。</p>
     {gate && <p>青色接驳格 · {entryCells.map(coord).join('　') || '入口被建筑占满'}</p>}
     <article>
-      <b>已选 {selected.length} 格</b>
-      <p role="status">{issues[0] ?? '地块相连，可以铺路'}</p>
+      <b>已选 {selected.length} 小格</b>
+      <p role="status">{issues[0] ?? '小格相连，可以铺路'}</p>
       <div className="sect-actions">
         <button type="button" className="primary" disabled={!!issues.length} onClick={() => {
           const result = place(`road:${Date.now()}`, selected);
@@ -109,9 +114,9 @@ function RoadPlanner({ plots, selected, select, complete, entrances }: PlanProps
       </div>
     </article>
     {roads.map((road, index) => <article key={road.id}>
-      <b>路段 {index + 1} · {road.plotIds.length} 格</b>
-      <p>{plots.filter(p => road.plotIds.includes(p.id)).map(coord).join('　')}</p>
-      <button type="button" onClick={() => { if (confirm(`拆除路段 ${index + 1} 的全部 ${road.plotIds.length} 格？沿线设施可能断路。`)) complete(remove(road.id).reason); }}>拆除此段</button>
+      <b>路段 {index + 1} · {road.plotIds.length} 小格</b>
+      <p>{road.plotIds.map(roadCoord).join('　')}</p>
+      <button type="button" onClick={() => { if (confirm(`拆除路段 ${index + 1} 的全部 ${road.plotIds.length} 小格？沿线设施可能断路。`)) complete(remove(road.id).reason); }}>拆除此段</button>
     </article>)}
   </>;
 }
@@ -204,6 +209,16 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
     mode('map', space.placements.find(p => p.facilityId === plot.occupiedBy)?.plotIds ?? [plot.id]);
   };
   const pick = (id: string) => {
+    // 道路选址：选中的是 3×3 细分小格，一个地块里可以只铺其中几小格
+    const cell = parseRoadCell(id);
+    if (cell) {
+      if (view !== 'roads') return;
+      if (space.roads.some(road => road.plotIds.includes(id))) { setMessage('此处已有道路'); return; }
+      const host = plots.find(p => p.x === Math.floor(cell.sx / ROAD_SUBDIV) && p.y === Math.floor(cell.sy / ROAD_SUBDIV));
+      if (host?.occupiedBy) { setMessage('此处已有建筑'); return; }
+      select(selected.includes(id) ? selected.filter(item => item !== id) : [...selected, id]);
+      return;
+    }
     const plot = plots.find(p => p.id === id);
     if (!plot) return;
     if (!planning) return inspect(plot);
@@ -249,8 +264,8 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
       </div>
       <div className="settlement-canvas">
         <Suspense fallback={<p>正在展开山景…</p>}>
-          <SectThreeScene plots={plots} placements={space.placements} discipleCount={disciples.length} workingCount={working}
-            spirits={spirits} selected={selected} entrances={view === 'roads' ? entrances : []} planning={planning}
+          <SectThreeScene plots={plots} placements={space.placements} roads={space.roads} discipleCount={disciples.length} workingCount={working}
+            spirits={spirits} selected={selected} entrances={view === 'roads' ? entrances : []} planning={planning} roadPlanning={view === 'roads'}
             neighborRegions={neighborRegions} onSelectPlot={pick} onBuild={planning ? undefined : openBuild} />
         </Suspense>
       </div>
@@ -298,7 +313,7 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
             const reason = !levelOk ? `需宗门晋升至「${SectLevelNames[req.sectLevel as never]}」`
               : !repOk ? `声望不足（需 ${req.reputation}，现有 ${Math.floor(reputation)}）`
               : !fundOk ? `灵石不足（需 ${req.cost}，现有 ${Math.floor(funds)}）`
-              : `开垦后可获 20 格新地（${spaceTagText(r.tags)}）`;
+              : `开垦后可获 ${REGION_GRID.cols * REGION_GRID.rows} 格新地（${spaceTagText(r.tags)}）`;
             return <article key={r.id} className="sect-unlock-item">
               <div><b>{r.name}</b> <span>{spaceTagText(r.tags)} · 产出 +{r.efficiencyBonus}%</span></div>
               <p className={ready ? '' : 'sect-warning'} role="status">{reason}</p>

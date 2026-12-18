@@ -2,8 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { areAdjacent, blueprintById } from '@/domain/spacePlanning';
-import type { SectPlot, FacilityPlacement } from '@/types/space';
+import { blueprintById, parseRoadCell, roadCellId, REGION_GRID, ROAD_SUBDIV } from '@/domain/spacePlanning';
+import type { SectPlot, FacilityPlacement, RoadSegment } from '@/types/space';
+import { buildFacilityModel, type Models, type ModelKey } from './sectFacilityModels';
 
 /** 一位归位英灵在山景中的投影：功绩档位决定光的大小与颜色 */
 export interface SpiritProjection {
@@ -16,12 +17,16 @@ export interface SpiritProjection {
 interface SceneProps {
   plots: SectPlot[];
   placements: FacilityPlacement[];
+  /** 全部区域的道路记录：道路铺在每格 3×3 的细分小格上（plotIds 是小格 id） */
+  roads?: RoadSegment[];
   discipleCount: number;
   workingCount: number;
   spirits: SpiritProjection[];
   selected: string[];
   entrances: string[];
   planning: boolean;
+  /** 道路选址：点击时拾取的是 3×3 细分小格（返回小格 id），而不是整块地块 */
+  roadPlanning?: boolean;
   onSelectPlot: (id: string) => void;
   onBuild?: (id: string) => void;
   /** 其他区域的建筑摘要（区域名 + 建筑名列表）。3D 场景一次只画一个区域，
@@ -30,15 +35,19 @@ interface SceneProps {
 }
 
 // CC0: mint.gg/free-3d-models/{low-poly-chinese-temple,anime-wuxia-swordsman}, Grab3D package LICENSE.txt.
-const paths = {
+const paths: Record<ModelKey, string> = {
   temple: 'models/mint-low-poly-chinese-temple/model.glb',
   disciple: 'models/mint-anime-wuxia-swordsman/model.glb',
   house: 'models/grab3d-tea-house/tea-house-front-light.glb',
 };
-type Model = keyof typeof paths;
-type Models = Partial<Record<Model, THREE.Object3D>>;
+type Model = ModelKey;
 const step = 2;
-const position = (p: SectPlot) => new THREE.Vector3((p.x - 1.5) * step, 0, (p.y - 2) * step);
+/** 每格 2 世界单位；地块按当前网格居中，列/行数一变坐标自动跟着居中 */
+const position = (p: SectPlot) => new THREE.Vector3((p.x - (REGION_GRID.cols - 1) / 2) * step, 0, (p.y - (REGION_GRID.rows - 1) / 2) * step);
+/** 道路小格边长（世界单位）：建筑格的 1/3 */
+const roadStep = step / ROAD_SUBDIV;
+/** 道路小格 (sx,sy) 的世界坐标：整片区域以原点居中 */
+const roadPosition = (sx: number, sy: number) => new THREE.Vector3(-REGION_GRID.cols + (sx + .5) * roadStep, 0, -REGION_GRID.rows + (sy + .5) * roadStep);
 const shared = new WeakSet<THREE.BufferGeometry>();
 
 // Instances own their tinted materials. Only the GLB root owns textures and shared buffers.
@@ -98,16 +107,18 @@ function box(parent: THREE.Object3D, color: number, w: number, h: number, d: num
 function landscape(parent: THREE.Group, ridge: boolean) {
   let seed = ridge ? 402 : 123;
   const random = () => ((seed = (1664525 * seed + 1013904223) >>> 0) / 4294967296);
-  const ground = new THREE.PlaneGeometry(72, 72, 100, 100).rotateX(-Math.PI / 2);
+  // 台地按当前网格尺寸自适应：每格 2 单位，6×6 时半宽/半深为 6，平地外沿各留 0.6 余量
+  const halfW = REGION_GRID.cols * step / 2, halfD = REGION_GRID.rows * step / 2, pad = .6;
+  const ground = new THREE.PlaneGeometry(84, 84, 100, 100).rotateX(-Math.PI / 2);
   const points = ground.attributes.position;
   const shades = [];
-  // 溪流贴着山门东侧山脚走（x≈9.3），退到聚落画面之外，只在右缘露出一线水色，
-  // 不再斜切进右下角把地块画面压成一块“黑边”。
-  const stream = (z: number) => 9.3 + Math.sin(z * .42) * .72;
+  // 溪流贴着山门东侧山脚走，退到聚落画面之外，只在右缘露出一线水色。
+  const streamX = halfW + 5.3;
+  const stream = (z: number) => streamX + Math.sin(z * .42) * .72;
   const elevation = (x: number, z: number) => {
     const bank = Math.abs(x - stream(z));
     if (bank < 1) return -.5 * (1 - bank);
-    const dist = Math.max(0, Math.abs(x) - 4.6, Math.abs(z) - 5.6);
+    const dist = Math.max(0, Math.abs(x) - (halfW + pad), Math.abs(z) - (halfD + pad));
     const peaks = 1.5 + Math.sin(x * 1.31 + z * .32) * .56 + Math.cos(z * .94 - x * .61) * .44;
     return Math.max(0, dist - 1.2) * Math.min(1, bank - 1) * peaks * (ridge ? .3 : .21);
   };
@@ -124,22 +135,23 @@ function landscape(parent: THREE.Group, ridge: boolean) {
   const land = mesh(parent, ground, 0xffffff, 0, 0, 0);
   land.material.vertexColors = true;
   land.castShadow = false;
-  const water = mesh(parent, new THREE.PlaneGeometry(3.4, 64).rotateX(-Math.PI / 2), 0x55b3aa, 9.3, -.06, 0);
+  const water = mesh(parent, new THREE.PlaneGeometry(3.4, 72).rotateX(-Math.PI / 2), 0x55b3aa, streamX, -.06, 0);
   water.material.roughness = .3;
   water.castShadow = false;
   // 河心一道亮水光，让溪流是清透的青绿而不是发黑的一条暗带
-  const ripple = mesh(parent, new THREE.PlaneGeometry(1.1, 64).rotateX(-Math.PI / 2), 0x93dcd0, 9.3, -.05, 0);
+  const ripple = mesh(parent, new THREE.PlaneGeometry(1.1, 72).rotateX(-Math.PI / 2), 0x93dcd0, streamX, -.05, 0);
   ripple.material.roughness = .2;
   ripple.castShadow = ripple.receiveShadow = false;
   // Batch tree crowns and trunks so the forest costs only two draw calls.
-  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(.042, .08, 1, 6), new THREE.MeshStandardMaterial({ color: 0x604938 }), 250);
-  const crowns = new THREE.InstancedMesh(new THREE.ConeGeometry(.45, 1.1, 7), new THREE.MeshStandardMaterial({ flatShading: true }), 750);
+  const TREE_COUNT = 340;
+  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(.042, .08, 1, 6), new THREE.MeshStandardMaterial({ color: 0x604938 }), TREE_COUNT);
+  const crowns = new THREE.InstancedMesh(new THREE.ConeGeometry(.45, 1.1, 7), new THREE.MeshStandardMaterial({ flatShading: true }), TREE_COUNT * 3);
   const dummy = new THREE.Object3D();
   let n = 0;
-  for (let i = 0; i < 250; i++) {
-    const x = random() * 30 - 15, z = random() * 30 - 15;
-    if ((Math.abs(x) < 4.7 && Math.abs(z) < 5.8) || Math.abs(x - stream(z)) < 1.2) continue;
-    const h = (.54 + random() * .78) * (z > 4 ? .66 : 1);
+  for (let i = 0; i < TREE_COUNT; i++) {
+    const x = random() * 38 - 19, z = random() * 38 - 19;
+    if ((Math.abs(x) < halfW + pad + .1 && Math.abs(z) < halfD + pad + .1) || Math.abs(x - stream(z)) < 1.2) continue;
+    const h = (.54 + random() * .78) * (z > halfD - 2 ? .66 : 1);
     const y = elevation(x, z) - .15;
     dummy.position.set(x, y + h * .5, z);
     dummy.scale.setScalar(h);
@@ -162,49 +174,8 @@ function landscape(parent: THREE.Group, ridge: boolean) {
 }
 
 function facility(p: FacilityPlacement, models: Models, long: boolean) {
-  const group = new THREE.Group();
-  const type = p.blueprintId;
-  const category = blueprintById(type)?.category;
-  const width = long ? 3.65 : 1.8;
-  const farm = type === 'spirit_farm' || type === 'herb_garden';
-  const tower = type === 'skyscraper_tower' || type === 'secret_library';
-  box(group, farm ? 0x77583e : 0xa8a088, width, .07, 1.66, 0, .04, 0);
-  if (farm) {
-    for (let i = 0; i < 6; i++) {
-      box(group, i % 2 ? 0x709644 : 0x9ca74d, width - .24, .13, .16, 0, .13, -.64 + i * .25);
-    }
-    for (const z of [-.78, .78]) box(group, 0xbaa274, width, .08, .08, 0, .18, z);
-  } else if (type === 'spirit_mine') {
-    for (let i = 0; i < 7; i++) {
-      const ore = mesh(group, new THREE.DodecahedronGeometry(.27 + i * .036), i % 2 ? 0x496667 : 0x788684, Math.cos(i) * .46, .29, Math.sin(i) * .44);
-      ore.scale.y = 1.5;
-    }
-    box(group, 0x483c32, .84, .7, .2, 0, .4, .64);
-    box(group, 0x998061, 1.1, .12, .34, 0, .78, .64);
-  } else {
-    const source = category === 'organization_hub' ? models.temple : category === 'residence_cultivation' ? models.house : undefined;
-    if (source) {
-      const house = instance(source, tower ? 2.6 : 1.95, width - .04, 1.8);
-      house.position.y = .08;
-      group.add(house);
-    } else {
-      const roof = category === 'specialized_production' ? 0x49445d : category === 'basic_production' ? 0x805236 : 0x2c5454;
-      const floors = tower ? 3 : Math.min(2, Math.ceil(p.level / 3));
-      for (let f = 0; f < floors; f++) {
-        const base = .08 + f * .69, w = width * (.74 - .07 * f);
-        box(group, 0xe0c69a, w, .56, 1.04, 0, base + .28, 0);
-        for (const x of [-w * .46, -.2, .2, w * .46]) box(group, 0x824737, .064, .59, 1.15, x, base + .29, 0);
-        box(group, 0x644437, .35, .49, .06, 0, base + .24, .52);
-        for (const side of [-1, 1]) {
-          const slope = box(group, roof, w + .35, .11, .91, 0, base + .72, side * .36);
-          slope.rotation.x = side * .41;
-          box(group, 0xc59858, w + .4, .048, .065, 0, base + .54, side * .77);
-        }
-        box(group, roof, w + .46, .12, .13, 0, base + .91, 0);
-      }
-      if (type === 'forge_hall' || type === 'pill_hall') mesh(group, new THREE.CylinderGeometry(.12, .21, 1.4, 8), 0x665748, -.88, .78, -.21);
-    }
-  }
+  // 每种建筑有专属造型（牌坊山门、重檐藏经阁、货仓后勤署、丹炉丹房…），见 sectFacilityModels.ts
+  const group = buildFacilityModel(p, { long, models, instance });
   group.traverse(obj => {
     obj.userData.plotId = p.plotIds[0];
     if (!p.operational && obj instanceof THREE.Mesh) {
@@ -218,30 +189,49 @@ function facility(p: FacilityPlacement, models: Models, long: boolean) {
 const SPIRIT_TIER_COLOR = [0xbfe6cf, 0xf0cf7a, 0xffe09a];
 const SPIRIT_TIER_RADIUS = [0.085, 0.12, 0.165];
 
-function settlement(parent: THREE.Group, { plots, placements, discipleCount, workingCount, spirits }: SceneProps, models: Models) {
-  const roads = plots.filter(p => p.roadId);
+function settlement(parent: THREE.Group, { plots, placements, roads = [], discipleCount, workingCount, spirits }: SceneProps, models: Models) {
+  const regionId = plots[0]?.regionId;
   const paths: THREE.Vector3[][] = [];
   for (const plot of plots) {
     const at = position(plot);
-    // 地块底纹：浅浅的草色棋盘格，让 4×5 可用地块像沙盘上的格子一样一眼可数
-    const tile = box(parent, (plot.x + plot.y) % 2 ? 0xa4b378 : 0x96a66c, 2, .02, 2, at.x, -.02, at.z);
+    // 地块底纹：浅浅的草色棋盘格，让整片可用地块像沙盘上的格子一样一眼可数
+    const tile = box(parent, (plot.x + plot.y) % 2 ? 0xa4b378 : 0x96a66c, step, .02, step, at.x, -.02, at.z);
     tile.material.transparent = true;
     tile.material.opacity = .34;
     tile.material.depthWrite = false;
     tile.castShadow = false;
     tile.userData.plotId = plot.id;
-    if (!plot.roadId) continue;
-    const pave = (x: number, z: number, w: number, d: number) => {
-      const slab = box(parent, 0xc6b18c, w, .045, d, x, .015, z);
-      slab.userData.plotId = plot.id;
-      slab.castShadow = false;
-    };
-    pave(at.x, at.z, .62, .62);
-    for (const b of plots.filter(p => (p.roadId || p.occupiedBy) && areAdjacent(plot, p))) {
-      const dx = b.x - plot.x, dz = b.y - plot.y;
-      if (b.roadId && (dx > 0 || dz > 0)) paths.push([at, position(b)]);
-      const length = b.roadId ? .69 : .92;
-      pave(at.x + dx * (.31 + length / 2), at.z + dz * (.31 + length / 2), dx ? length : .62, dz ? length : .62);
+  }
+  // 道路：铺在每格 3×3 的细分小格上，一小格一块石板，只占建筑格的 1/9，不再一整块地都拿来走路
+  const roadCells = new Map<string, { x: number; y: number }>();
+  for (const road of roads) {
+    for (const id of road.plotIds) {
+      const cell = parseRoadCell(id);
+      if (!cell || cell.regionId !== regionId) continue;
+      roadCells.set(`${cell.sx},${cell.sy}`, { x: cell.sx, y: cell.sy });
+    }
+  }
+  const roadAnchors: THREE.Vector3[] = [];
+  for (const cell of roadCells.values()) {
+    const at = roadPosition(cell.x, cell.y);
+    roadAnchors.push(at);
+    const slab = box(parent, (cell.x + cell.y) % 2 ? 0xcab793 : 0xc2ad87, roadStep * .94, .045, roadStep * .94, at.x, .018, at.z);
+    slab.userData.plotId = `${regionId}:${Math.floor(cell.x / ROAD_SUBDIV)},${Math.floor(cell.y / ROAD_SUBDIV)}`;
+    slab.castShadow = false;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = cell.x + dx, ny = cell.y + dy;
+      if (roadCells.has(`${nx},${ny}`)) {
+        if (dx === 1 || dy === 1) paths.push([at, roadPosition(nx, ny)]);
+        continue;
+      }
+      // 路边紧贴已建建筑时，向屋前多铺半块石阶，像路通到了门口
+      const host = plots.find(p => p.x === Math.floor(nx / ROAD_SUBDIV) && p.y === Math.floor(ny / ROAD_SUBDIV));
+      if (!host?.occupiedBy) continue;
+      const apron = box(parent, 0xc6b18c,
+        dx ? roadStep * .5 : roadStep * .94, .045, dy ? roadStep * .5 : roadStep * .94,
+        at.x + dx * roadStep * .72, .015, at.z + dy * roadStep * .72);
+      apron.userData.plotId = host.id;
+      apron.castShadow = false;
     }
   }
   for (const p of placements) {
@@ -253,7 +243,7 @@ function settlement(parent: THREE.Group, { plots, placements, discipleCount, wor
     if (cells.length > 1 && cells[0].x === cells[1].x) building.rotation.y = -Math.PI / 2;
     parent.add(building);
   }
-  const free = [...roads, ...plots.filter(p => !p.occupiedBy && !p.roadId)];
+  const anchors: THREE.Vector3[] = [...roadAnchors, ...plots.filter(p => !p.occupiedBy && !p.roadId).map(position)];
   const count = Math.min(12, discipleCount, Math.ceil(Math.sqrt(discipleCount) * 1.6));
   const walkers: ((time: number) => void)[] = [];
   for (let i = 0; i < count; i++) {
@@ -277,8 +267,8 @@ function settlement(parent: THREE.Group, { plots, placements, discipleCount, wor
       move(0);
       walkers.push(move);
     } else {
-      const anchor = free[i % free.length];
-      if (anchor) person.position.copy(position(anchor)).add(new THREE.Vector3(.6 * Math.cos(i * 2.4), .04, .55 * Math.sin(i * 2.4)));
+      const anchor = anchors[i % anchors.length];
+      if (anchor) person.position.copy(anchor).add(new THREE.Vector3(.6 * Math.cos(i * 2.4), .04, .55 * Math.sin(i * 2.4)));
       else person.position.set(-4.25, 0, i * .72 - 4);
       person.rotation.y = i * 2.4;
     }
@@ -322,13 +312,13 @@ function settlement(parent: THREE.Group, { plots, placements, discipleCount, wor
 function mountScene(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, latest: React.MutableRefObject<SceneProps>) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xc1d4c9);
-  scene.fog = new THREE.Fog(0xc1d4c9, 25, 60);
-  const camera = new THREE.PerspectiveCamera(39, 1, .1, 105);
+  scene.fog = new THREE.Fog(0xc1d4c9, 32, 74);
+  const camera = new THREE.PerspectiveCamera(39, 1, .1, 130);
   const controls = new OrbitControls(camera, canvas);
   controls.minDistance = 5;
-  controls.maxDistance = 32;
+  controls.maxDistance = 48;
   controls.maxPolarAngle = Math.PI * .36;
-  controls.maxTargetRadius = 5;
+  controls.maxTargetRadius = 9;
   controls.screenSpacePanning = false;
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
   renderer.shadowMap.enabled = true;
@@ -361,10 +351,33 @@ function mountScene(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, la
   reduced.addEventListener('change', animate);
   const reset = () => {
     // 正对山门由南向北看：地块与建筑横平竖直，像展开一张宗门沙盘，不再斜着构图。
-    // 窄屏时整体后退一点，保证四列地块完整入画、不被裁掉。
-    const k = Math.min(1.85, Math.max(1, 1.28 / (camera.aspect || 1.4)));
-    controls.target.set(0, .1, -1);
-    camera.position.set(0, 12.6, 13.4).multiplyScalar(k);
+    // 取景按当前地块范围自动计算：6×6 大沙盘会让相机自动后退到整片地块都入画，
+    // 窄屏（竖屏/小窗）时同样以"四角都在画面内"为准继续后退，不会裁掉边缘地块。
+    const plots = latest.current.plots;
+    const xs = plots.map(p => (p.x - (REGION_GRID.cols - 1) / 2) * step);
+    const zs = plots.map(p => (p.y - (REGION_GRID.rows - 1) / 2) * step);
+    const minX = (xs.length ? Math.min(...xs) : -step) - step / 2, maxX = (xs.length ? Math.max(...xs) : step) + step / 2;
+    const minZ = (zs.length ? Math.min(...zs) : -step) - step / 2, maxZ = (zs.length ? Math.max(...zs) : step) + step / 2;
+    const target = new THREE.Vector3((minX + maxX) / 2, .1, (minZ + maxZ) / 2);
+    const dir = new THREE.Vector3(0, 12.5, 14.4).normalize();
+    const corners: THREE.Vector3[] = [];
+    for (const x of [minX, maxX]) for (const z of [minZ, maxZ]) for (const y of [0, 3.5]) corners.push(new THREE.Vector3(x, y, z));
+    const fits = (distance: number) => {
+      camera.position.copy(target).addScaledVector(dir, distance);
+      camera.lookAt(target);
+      camera.updateMatrixWorld();
+      return corners.every(c => {
+        const v = c.clone().project(camera);
+        return Math.abs(v.x) <= .92 && v.y <= .86 && v.y >= -.88;
+      });
+    };
+    let lo = 5, hi = 95;
+    for (let i = 0; i < 26; i++) {
+      const mid = (lo + hi) / 2;
+      if (fits(mid)) hi = mid; else lo = mid;
+    }
+    controls.target.copy(target);
+    camera.position.copy(target).addScaledVector(dir, hi);
     controls.update();
     draw();
   };
@@ -422,6 +435,18 @@ function mountScene(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, la
       border.position.copy(at).setY(.095);
       markers.add(border);
     }
+    // 道路选址：选中的是 1/3 格宽的小格，用金色小方块标在对应的细分小格上
+    const regionId = plots[0]?.regionId;
+    for (const id of selected) {
+      const cell = parseRoadCell(id);
+      if (!cell || cell.regionId !== regionId) continue;
+      const at = roadPosition(cell.sx, cell.sy);
+      const chip = new THREE.Mesh(new THREE.PlaneGeometry(roadStep * .92, roadStep * .92),
+        new THREE.MeshBasicMaterial({ color: 0xffdc75, transparent: true, opacity: .88, side: THREE.DoubleSide }));
+      chip.rotation.x = -Math.PI / 2;
+      chip.position.set(at.x, .105, at.z);
+      markers.add(chip);
+    }
     scene.add(markers);
     draw();
   };
@@ -439,15 +464,31 @@ function mountScene(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, la
   const move = (e: PointerEvent) => {
     if (press && Math.hypot(e.clientX - press.clientX, e.clientY - press.clientY) > 5) press = null;
   };
-  const pick = (e: MouseEvent) => {
+  const aim = (e: MouseEvent) => {
     const r = canvas.getBoundingClientRect();
     ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) * 2 / r.width - 1, 1 - (e.clientY - r.top) * 2 / r.height), camera);
+  };
+  const pick = (e: MouseEvent) => {
+    aim(e);
     return ray.intersectObjects(contents.children, true).find(hit => hit.object.userData.plotId)?.object.userData.plotId as string | undefined;
+  };
+  // 道路选址拾取细分小格：把点击射线打到地面，按 1/3 格宽换算成小格坐标
+  const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const pickRoadCell = (e: MouseEvent) => {
+    const regionId = latest.current.plots[0]?.regionId;
+    if (!regionId) return undefined;
+    aim(e);
+    const hit = new THREE.Vector3();
+    if (!ray.ray.intersectPlane(groundPlane, hit)) return undefined;
+    const sx = Math.floor((hit.x + REGION_GRID.cols) / roadStep);
+    const sy = Math.floor((hit.z + REGION_GRID.rows) / roadStep);
+    if (sx < 0 || sy < 0 || sx >= REGION_GRID.cols * ROAD_SUBDIV || sy >= REGION_GRID.rows * ROAD_SUBDIV) return undefined;
+    return roadCellId(regionId, sx, sy);
   };
   const up = (e: PointerEvent) => {
     if (press?.pointerId !== e.pointerId) return;
     press = null;
-    const id = pick(e);
+    const id = latest.current.roadPlanning ? pickRoadCell(e) : pick(e);
     if (id) latest.current.onSelectPlot(id);
   };
   const double = (e: MouseEvent) => {

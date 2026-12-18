@@ -42,9 +42,12 @@ export interface SectPlot {
   tags: string[];
   occupiedBy?: string;
   roadId?: string;
+  /** 预留格：开局自动落位时特意留出的入口通道，推荐空位会跳过它，玩家仍可手动建造或铺路。 */
+  reserved?: boolean;
 }
 
-/** 宗门道路：道路占用地块但不占建筑容量，连接建筑与山门运输网络。 */
+/** 宗门道路：铺在建筑地块细分出的 3×3 小格上（plotIds 存小格 id，如 valley:r4,1），
+ *  只占 1/9 格宽的小格；所在整块地会被标记 roadId，不能再建建筑。 */
 export interface RoadSegment {
   id: string;
   plotIds: string[];

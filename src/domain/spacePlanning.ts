@@ -19,6 +19,18 @@ import type {
  * 纯函数，不读写 store；配置（蓝图/区域）与放置状态分离，存档只保存放置。
  */
 
+/**
+ * 地块网格尺寸：每区 6x6 = 36 格，初始两区（山谷/北岭）共 72 格，开垦后每区再 +36。
+ *
+ * 4x5 时代两区共 40 格，建满一轮设施后几乎无处可扩，玩家没有"自由发挥"的余地。
+ * 现在把沙盘放大到 6x6：开局 9 座建筑只占上半区，留出大片空地给玩家自己规划格局。
+ * 建筑占整格（2×2 世界单位）；道路不占整格，而是铺在每格 3×3 的细分小格上（见 ROAD_SUBDIV）。
+ */
+export const REGION_GRID = { cols: 6, rows: 6 } as const;
+
+/** 道路小格：每个建筑地块细分为 3×3 = 9 个道路小格，边长是建筑格的 1/3。 */
+export const ROAD_SUBDIV = 3;
+
 export const DEFAULT_REGIONS: SectRegion[] = [
   { id: 'valley', name: '山谷总部', tags: ['valley', 'soil', 'spirit'], efficiencyBonus: 0 },
   {
@@ -26,7 +38,7 @@ export const DEFAULT_REGIONS: SectRegion[] = [
     // 北岭不只有矿脉：山坳（末两行）可建居所与药园，让需要"谷地/沃土"的建筑
     // 也能分流到北岭，山谷不再因为独占地形而爆满无处可建。
     plotTagLayers: [
-      { rows: [3, 4], tags: ['valley', 'soil'] },
+      { rows: [REGION_GRID.rows - 2, REGION_GRID.rows - 1], tags: ['valley', 'soil'] },
     ],
   },
 ];
@@ -41,7 +53,7 @@ export const UNLOCKABLE_REGIONS: SectRegion[] = [
     id: 'east_market', name: '东市坊', tags: ['valley', 'spirit'], efficiencyBonus: 4,
     locked: true,
     plotTagLayers: [
-      { cols: [0, 1, 2, 3], rows: [2, 3, 4], tags: ['soil'] },
+      { rows: [2, 3, 4, 5], cols: [0, 1, 2, 3, 4, 5], tags: ['soil'] },
     ],
     unlockRequirement: { sectLevel: 'famous', reputation: 300, cost: 3000 },
   },
@@ -163,14 +175,79 @@ export function blueprintById(id: string): FacilityBlueprint | undefined {
   return FACILITY_BLUEPRINTS.find(b => b.id === id);
 }
 
+/** 道路小格的稳定 id，例如 valley:r4,1 表示山谷区第 5 列第 2 行的小格。 */
+export const roadCellId = (regionId: string, sx: number, sy: number): string => `${regionId}:r${sx},${sy}`;
+
+/** 解析道路小格 id；旧存档里的整格地块 id（valley:1,4）返回 null，由迁移逻辑处理。 */
+export function parseRoadCell(id: string): { regionId: string; sx: number; sy: number } | null {
+  const match = /^(.+):r(\d+),(\d+)$/.exec(id);
+  if (!match) return null;
+  return { regionId: match[1], sx: Number(match[2]), sy: Number(match[3]) };
+}
+
+/** 本区道路小格网格的列数/行数。 */
+export function roadGridSize(): { cols: number; rows: number } {
+  return { cols: REGION_GRID.cols * ROAD_SUBDIV, rows: REGION_GRID.rows * ROAD_SUBDIV };
+}
+
+/** 由道路记录推导"哪些地块上有路"：任一小格落在该地块内，整块地就不能再建建筑。 */
+function roadPlotMap(roads: RoadSegment[]): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const road of roads) {
+    for (const id of road.plotIds) {
+      const cell = parseRoadCell(id);
+      if (!cell) continue;
+      map.set(`${cell.regionId}:${Math.floor(cell.sx / ROAD_SUBDIV)},${Math.floor(cell.sy / ROAD_SUBDIV)}`, road.id);
+    }
+  }
+  return map;
+}
+
+/** 用道路记录重算每块地的 roadId（派生字段，不单独持久化）。 */
+function withRoadOccupancy(space: SectSpaceState): SectSpaceState {
+  const byPlot = roadPlotMap(space.roads);
+  return {
+    ...space,
+    plots: space.plots.map(plot => {
+      const roadId = byPlot.get(plot.id);
+      return roadId === plot.roadId ? plot : { ...plot, roadId };
+    }),
+  };
+}
+
 /**
- * 地块网格尺寸：每区 4x5 = 20 格，两个区（山谷/北岭）共 40 格。
- *
- * 旧版每区 4x3 = 12 格（两区共 24 格）装不下全部 18 类设施——18 类共需 30 格，
- * 且灵田/居所只能建在山谷，结果是「地图是唯一建造入口，但地图永远建不全」。
- * 扩到两区共 40 格后仍有取舍，但不会被地形卡死。
+ * 旧存档迁移：过去道路直接占用整块地块（如 valley:1,4）。
+ * 现在道路铺在 3×3 小格上，读档时把每个旧地块换成穿过它中心的一排 3 个小格：
+ * 横向路段取中线横排，纵向路段取中线竖排，保证旧路仍然连通。
  */
-export const REGION_GRID = { cols: 4, rows: 5 } as const;
+function migrateLegacyRoads(roads: RoadSegment[]): RoadSegment[] {
+  return roads.map(road => {
+    if (road.plotIds.every(id => parseRoadCell(id))) return road;
+    const cells: string[] = [];
+    const legacy = new Map<string, { x: number; y: number }[]>();
+    for (const id of road.plotIds) {
+      if (parseRoadCell(id)) { cells.push(id); continue; }
+      const match = /^(.+):(\d+),(\d+)$/.exec(id);
+      if (!match) continue;
+      const list = legacy.get(match[1]) ?? [];
+      list.push({ x: Number(match[2]), y: Number(match[3]) });
+      legacy.set(match[1], list);
+    }
+    const mid = Math.floor(ROAD_SUBDIV / 2);
+    for (const [regionId, list] of legacy) {
+      const xs = list.map(p => p.x), ys = list.map(p => p.y);
+      const horizontal = Math.max(...xs) - Math.min(...xs) >= Math.max(...ys) - Math.min(...ys);
+      for (const p of list) {
+        for (let i = 0; i < ROAD_SUBDIV; i++) {
+          cells.push(horizontal
+            ? roadCellId(regionId, p.x * ROAD_SUBDIV + i, p.y * ROAD_SUBDIV + mid)
+            : roadCellId(regionId, p.x * ROAD_SUBDIV + mid, p.y * ROAD_SUBDIV + i));
+        }
+      }
+    }
+    return { ...road, plotIds: [...new Set(cells)] };
+  });
+}
 
 function buildPlots(regions: SectRegion[], existing: SectPlot[] = []): SectPlot[] {
   const byId = new Map(existing.map(p => [p.id, p]));
@@ -214,8 +291,8 @@ export function ensurePlotGrid(space: SectSpaceState): SectSpaceState {
   for (const region of [...DEFAULT_REGIONS, ...UNLOCKABLE_REGIONS]) {
     if (!regions.some(r => r.id === region.id)) regions.push({ ...region, tags: [...region.tags] });
   }
-  const roads = space.roads ?? [];
-  const roadByPlot = new Map(roads.flatMap(road => road.plotIds.map(id => [id, road.id] as const)));
+  const roads = migrateLegacyRoads(space.roads ?? []);
+  const roadByPlot = roadPlotMap(roads);
   const plots = buildPlots(regions, space.plots).map(plot => ({ ...plot, roadId: roadByPlot.get(plot.id) }));
   return { ...space, regions, plots, roads };
 }
@@ -320,17 +397,40 @@ export function placeFacility(
   };
 }
 
-/** 道路是否合法：道路必须在同一区域、连成一片，并且不能穿过建筑地块。 */
+/**
+ * 道路是否合法：道路铺在 3×3 细分小格上，必须在同一区域、按共边连成一片，
+ * 不能落在建筑占用的地块里，也不能与已有道路重叠。
+ */
 export function validateRoad(space: SectSpaceState, plotIds: string[], ignoreRoadId?: string): string[] {
   if (!plotIds.length) return ['请选择铺路地块'];
   if (new Set(plotIds).size !== plotIds.length) return ['不能重复选取地块'];
-  const selected = space.plots.filter(plot => plotIds.includes(plot.id));
-  if (selected.length !== plotIds.length) return ['地块不存在'];
-  if (new Set(selected.map(plot => plot.regionId)).size > 1) return ['道路不能跨区域铺设'];
-  if (!isContiguous(selected, plotIds)) return ['道路地块必须相连'];
-  if (selected.some(plot => plot.occupiedBy)) return ['道路不能穿过建筑占地'];
-  if (selected.some(plot => (plot.roadId && plot.roadId !== ignoreRoadId) ||
-    space.roads.some(road => road.id !== ignoreRoadId && road.plotIds.includes(plot.id)))) return ['道路地块已被占用'];
+  const cells = plotIds.map(parseRoadCell);
+  if (cells.some(cell => !cell)) return ['地块不存在'];
+  const parsed = cells as NonNullable<ReturnType<typeof parseRoadCell>>[];
+  if (new Set(parsed.map(cell => cell.regionId)).size > 1) return ['道路不能跨区域铺设'];
+  const { cols, rows } = roadGridSize();
+  if (parsed.some(cell => cell.sx < 0 || cell.sy < 0 || cell.sx >= cols || cell.sy >= rows)) return ['地块不存在'];
+  const regionId = parsed[0].regionId;
+  // 建筑占整格：小格落在任何已占用地块里都不许铺路（建筑优先，路要绕行）。
+  const occupiedPlots = new Set(space.plots.filter(plot => plot.regionId === regionId && plot.occupiedBy)
+    .map(plot => `${plot.x},${plot.y}`));
+  if (parsed.some(cell => occupiedPlots.has(`${Math.floor(cell.sx / ROAD_SUBDIV)},${Math.floor(cell.sy / ROAD_SUBDIV)}`))) {
+    return ['道路不能穿过建筑占地'];
+  }
+  const taken = new Set(space.roads.filter(road => road.id !== ignoreRoadId).flatMap(road => road.plotIds));
+  if (parsed.some(cell => taken.has(roadCellId(regionId, cell.sx, cell.sy)))) return ['道路地块已被占用'];
+  // 小格共边连通（上下左右），不认对角
+  const selected = new Set(parsed.map(cell => `${cell.sx},${cell.sy}`));
+  const visited = new Set<string>([`${parsed[0].sx},${parsed[0].sy}`]);
+  const queue: [number, number][] = [[parsed[0].sx, parsed[0].sy]];
+  while (queue.length) {
+    const [x, y] = queue.shift()!;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const next = `${x + dx},${y + dy}`;
+      if (selected.has(next) && !visited.has(next)) { visited.add(next); queue.push([x + dx, y + dy]); }
+    }
+  }
+  if (visited.size !== selected.size) return ['道路地块必须相连'];
   return [];
 }
 
@@ -339,12 +439,11 @@ export function placeRoad(space: SectSpaceState, input: { roadId: string; plotId
   const issues = validateRoad(space, input.plotIds);
   if (issues.length) throw new Error(`铺路失败：${issues.join('、')}`);
   const road: RoadSegment = { id: input.roadId, plotIds: [...input.plotIds], level: input.level ?? 1, placedAt: { ...input.date } };
-  const roadPlots = new Set(input.plotIds);
-  return { ...space, plots: space.plots.map(plot => roadPlots.has(plot.id) ? { ...plot, roadId: input.roadId } : plot), roads: [...space.roads, road] };
+  return withRoadOccupancy({ ...space, roads: [...space.roads, road] });
 }
 
 export function removeRoad(space: SectSpaceState, roadId: string): SectSpaceState {
-  return { ...space, plots: space.plots.map(plot => plot.roadId === roadId ? { ...plot, roadId: undefined } : plot), roads: space.roads.filter(road => road.id !== roadId) };
+  return withRoadOccupancy({ ...space, roads: space.roads.filter(road => road.id !== roadId) });
 }
 
 /** 建筑是否接入山门道路网络：找到山门入口，再沿道路和建筑边缘做连通搜索。 */
@@ -352,6 +451,7 @@ export function facilityTransportMultiplier(space: SectSpaceState, facilityId: s
   return isFacilityRoadConnected(space, facilityId) ? 1 : 0.5;
 }
 
+/** 山门/驿道接驳的"入口地块"（UI 高亮与提示用）：本区有山门取山门四邻地块，否则取靠近山谷的整条边缘。 */
 export function transportEntrances(space: SectSpaceState, regionId?: string): string[] {
   const gate = space.placements.find(p => p.blueprintId === 'mountain_gate');
   if (!gate || !regionId) return [];
@@ -363,29 +463,67 @@ export function transportEntrances(space: SectSpaceState, regionId?: string): st
   return plots.filter(p => p.y === edge).map(p => p.id);
 }
 
+/** 建筑占地外沿紧贴的道路小格 id（四面共边相邻，不含对角），路通到这些格子就算通到门口。 */
+function perimeterRoadCells(space: SectSpaceState, plotIds: string[]): string[] {
+  const { cols, rows } = roadGridSize();
+  const cells: string[] = [];
+  const push = (regionId: string, sx: number, sy: number) => {
+    if (sx >= 0 && sy >= 0 && sx < cols && sy < rows) cells.push(roadCellId(regionId, sx, sy));
+  };
+  for (const plotId of plotIds) {
+    const plot = space.plots.find(entry => entry.id === plotId);
+    if (!plot) continue;
+    const x0 = plot.x * ROAD_SUBDIV, y0 = plot.y * ROAD_SUBDIV;
+    const x1 = x0 + ROAD_SUBDIV - 1, y1 = y0 + ROAD_SUBDIV - 1;
+    for (let y = y0; y <= y1; y++) { push(plot.regionId, x0 - 1, y); push(plot.regionId, x1 + 1, y); }
+    for (let x = x0; x <= x1; x++) { push(plot.regionId, x, y0 - 1); push(plot.regionId, x, y1 + 1); }
+  }
+  return cells;
+}
+
 export function isFacilityRoadConnected(space: SectSpaceState, facilityId: string): boolean {
   const placement = space.placements.find(entry => entry.facilityId === facilityId);
   if (!placement) return false;
   const gate = space.placements.find(entry => entry.blueprintId === 'mountain_gate');
   if (!gate) return false;
   if (facilityId === gate.facilityId) return true;
-  const roadPlots = new Set(space.roads.flatMap(road => road.plotIds));
-  const region = space.plots.find(plot => placement.plotIds.includes(plot.id))?.regionId;
-  // 异区以靠近山谷的整条边界为驿道出口，避免旧档建筑堵住唯一入口。
-  const start = new Set(transportEntrances(space, region).filter(id => roadPlots.has(id)));
-  const target = new Set(placement.plotIds.flatMap(plotId => adjacentPlotIds(space, plotId)).filter(id => roadPlots.has(id)));
-  if (start.size === 0 || target.size === 0) return false;
+  const regionId = space.plots.find(plot => placement.plotIds.includes(plot.id))?.regionId;
+  if (!regionId) return false;
+  const { rows } = roadGridSize();
+  const roadCells = new Set<string>();
+  for (const road of space.roads) {
+    for (const id of road.plotIds) {
+      const cell = parseRoadCell(id);
+      if (cell && cell.regionId === regionId) roadCells.add(`${cell.sx},${cell.sy}`);
+    }
+  }
+  if (!roadCells.size) return false;
+  const keyOf = (id: string): string | null => {
+    const cell = parseRoadCell(id);
+    return cell && cell.regionId === regionId ? `${cell.sx},${cell.sy}` : null;
+  };
+  // 起点：本区有山门时，是山门四面紧贴的小格；无山门的异区（北岭等）以靠近山谷的整条边缘小格为驿道出口。
+  const gatePlot = space.plots.find(plot => gate.plotIds.includes(plot.id));
+  const start = gatePlot?.regionId === regionId
+    ? perimeterRoadCells(space, gate.plotIds).map(keyOf).filter((key): key is string => !!key && roadCells.has(key))
+    : [...roadCells].filter(key => Number(key.split(',')[1]) === (regionId === 'north_ridge' ? rows - 1 : 0));
+  // 终点：紧贴设施占地外沿、且已铺路的小格
+  const target = perimeterRoadCells(space, placement.plotIds).map(keyOf)
+    .filter((key): key is string => !!key && roadCells.has(key));
+  if (start.length === 0 || target.length === 0) return false;
   const visited = new Set(start);
   const queue = [...start];
   while (queue.length) {
     const current = queue.shift()!;
-    for (const id of adjacentPlotIds(space, current)) {
-      if (!roadPlots.has(id) || visited.has(id)) continue;
-      visited.add(id);
-      queue.push(id);
+    const [x, y] = current.split(',').map(Number);
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const next = `${x + dx},${y + dy}`;
+      if (!roadCells.has(next) || visited.has(next)) continue;
+      visited.add(next);
+      queue.push(next);
     }
   }
-  return [...target].some(id => visited.has(id));
+  return target.some(key => visited.has(key));
 }
 
 function adjacentPlotIds(space: SectSpaceState, plotId: string): string[] {
@@ -412,7 +550,8 @@ export function recommendPlots(
 ): string[][] {
   const blueprint = blueprintById(blueprintId);
   if (!blueprint) return [];
-  const free = space.plots.filter(p => !p.occupiedBy);
+  // 预留格（山门前的入口通道）不参与自动推荐，免得新档一落地就把山门四面堵死、无路可铺
+  const free = space.plots.filter(p => !p.occupiedBy && !p.reserved);
   const results: string[][] = [];
   const seen = new Set<string>();
   for (const start of free) {
@@ -465,6 +604,18 @@ export function seedSpaceFromBuildings(
         date: { year: 1, month: 1 },
         level: building.level ?? 1,
       });
+      // 山门落位后，把它朝聚落内侧的一格留作入口通道：新档自动落位时跳过，
+      // 保证山门至少有一面紧贴空地，开局就能从山门起铺道路，不会四面被建筑堵死。
+      if (building.type === 'mountain_gate' && plots.length === 1) {
+        const gate = result.plots.find(p => p.id === plots[0]);
+        if (gate) {
+          const inward = gate.regionId === 'north_ridge' ? gate.y - 1 : gate.y + 1;
+          const spare = [[gate.x, inward], [gate.x + 1, gate.y], [gate.x - 1, gate.y]]
+            .map(([x, y]) => result.plots.find(p => p.regionId === gate.regionId && p.x === x && p.y === y && !p.occupiedBy))
+            .find((p): p is SectPlot => !!p);
+          if (spare) result = { ...result, plots: result.plots.map(p => p.id === spare.id ? { ...p, reserved: true } : p) };
+        }
+      }
     } catch {
       // 地块不足时保留建筑本体，玩家可在地图面板重新规划
     }

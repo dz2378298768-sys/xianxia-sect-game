@@ -4,7 +4,7 @@ import { useReformStore } from './reformStore';
 import { useClockStore } from './clockStore';
 import { saveToSlot, loadFromSlot } from '@/utils/saveSlots';
 import { normalizeSectSpace } from './spaceBridge';
-import { recommendPlots } from '@/domain/spacePlanning';
+import { recommendPlots, REGION_GRID } from '@/domain/spacePlanning';
 
 function makeStorage(): Storage {
   const storage = new Map<string, string>();
@@ -25,13 +25,19 @@ describe('批次 B：空间经营端到端', () => {
 
   it('新档初始建筑已落位到地图，地块与区域结构完整', () => {
     const { sectSpace, buildings } = useGameStore.getState();
-    expect(sectSpace.plots).toHaveLength(40);
+    expect(sectSpace.plots).toHaveLength(REGION_GRID.cols * REGION_GRID.rows * 2); // 6×6×2 = 72
     // 初始两区可建；另有待开垦区域以锁定态登记（开垦后才产生地块）
     expect(sectSpace.regions.filter(r => !r.locked)).toHaveLength(2);
     expect(sectSpace.regions.filter(r => r.locked).length).toBeGreaterThan(0);
     // 初始建筑应尽量落位，但不会超过建筑总数（一建筑一设施）。
     expect(sectSpace.placements.length).toBeGreaterThan(0);
     expect(sectSpace.placements.length).toBeLessThanOrEqual(buildings.length);
+    // 山门至少有一面紧贴空地（预留入口通道），否则开局无路可铺、全宗运输减半
+    const gate = sectSpace.placements.find(p => p.blueprintId === 'mountain_gate')!;
+    const gatePlot = sectSpace.plots.find(p => gate.plotIds.includes(p.id))!;
+    const freeNeighbor = sectSpace.plots.some(p => p.regionId === gatePlot.regionId
+      && Math.abs(p.x - gatePlot.x) + Math.abs(p.y - gatePlot.y) === 1 && !p.occupiedBy);
+    expect(freeNeighbor).toBe(true);
   });
 
   it('生产建筑允许同类多实例，唯一核心设施仍禁止重复', () => {
@@ -92,6 +98,6 @@ describe('批次 B：空间经营端到端', () => {
     if (!loaded.ok) return;
     const restored = normalizeSectSpace(loaded.snapshot.sectSpace);
     expect(restored.placements.length).toBe(before + 1);
-    expect(normalizeSectSpace(null).plots).toHaveLength(40);
+    expect(normalizeSectSpace(null).plots).toHaveLength(REGION_GRID.cols * REGION_GRID.rows * 2);
   });
 });

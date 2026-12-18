@@ -49,7 +49,7 @@ describe('地图容量 · 山谷不再爆满', () => {
     expect(locked.map(r => r.id).sort()).toEqual(['back_mountain', 'east_market']);
     // 锁定区域不生成地块：地要开垦才有
     expect(space.plots.filter(p => locked.some(r => r.id === p.regionId))).toHaveLength(0);
-    // 初始两区各 4x5
+    // 初始两区各 6x6（共 72 格）
     expect(space.plots.filter(p => p.regionId === 'valley')).toHaveLength(REGION_GRID.cols * REGION_GRID.rows);
     expect(space.plots.filter(p => p.regionId === 'north_ridge')).toHaveLength(REGION_GRID.cols * REGION_GRID.rows);
   });

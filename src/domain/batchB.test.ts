@@ -11,7 +11,7 @@ import {
   recommendPlots,
   isContiguous,
   isFacilityRoadConnected, placeRoad, removeRoad, validateRoad,
-  normalizeSpaceState,
+  normalizeSpaceState, REGION_GRID, ROAD_SUBDIV, roadCellId, roadGridSize,
 } from './spacePlanning';
 import { buildCapacityReport, housingCapacity, placementsMissingSpace } from './capacity';
 import type { GameDate } from '@/domain/reform/types';
@@ -19,7 +19,7 @@ import type { GameDate } from '@/domain/reform/types';
 const date: GameDate = { year: 1, month: 1 };
 
 describe('批次 B：空间经营与建筑重设', () => {
-  it('新档空间结构完整：两个可建区域各 4x5 地块、无占用，另登记待开垦区域', () => {
+  it('新档空间结构完整：两个可建区域各 6x6 地块、无占用，另登记待开垦区域', () => {
     const space = createInitialSpace();
     // 可建区域：初始两区（待开垦区域以锁定态登记，未开垦故不占地）
     const buildable = space.regions.filter(r => !r.locked);
@@ -27,8 +27,9 @@ describe('批次 B：空间经营与建筑重设', () => {
     expect(buildable.map(r => r.id).sort()).toEqual(['north_ridge', 'valley']);
     // 另有可开垦区域登记在册，等级/声望达标后可开垦
     expect(space.regions.filter(r => r.locked).length).toBeGreaterThan(0);
-    // 地块总数只算已解锁区域：每区 4x5 = 40
-    expect(space.plots).toHaveLength(40);
+    // 地块总数只算已解锁区域：每区 6x6，两区共 72 格
+    expect(space.plots).toHaveLength(REGION_GRID.cols * REGION_GRID.rows * 2);
+    expect(space.plots).toHaveLength(72);
     expect(space.plots.every(p => !p.occupiedBy)).toBe(true);
     expect(space.placements).toHaveLength(0);
   });
@@ -44,25 +45,55 @@ describe('批次 B：空间经营与建筑重设', () => {
     expect(isContiguous(space.plots, ['valley:0,0', 'valley:1,0'])).toBe(true);
   });
 
-  it('道路不能空选、重复、跨区、斜接或穿过设施', () => {
+  it('道路铺在 3×3 小格上：空选、重复、跨区、斜接、穿建筑、压旧路都不合法', () => {
     const space = placeFacility(createInitialSpace(), { facilityId: 'gate', blueprintId: 'mountain_gate', plotIds: ['valley:0,0'], date });
-    for (const ids of [[], ['missing'], ['valley:0,0'], ['valley:1,0', 'valley:1,0'], ['valley:1,0', 'valley:2,1'], ['valley:1,0', 'north_ridge:2,0']]) {
+    const rc = (sx: number, sy: number) => roadCellId('valley', sx, sy);
+    for (const ids of [
+      [], ['missing'], ['valley:0,0'],                       // 空选 / 不存在 / 旧整格 id 不再合法
+      [rc(4, 1), rc(4, 1)],                                  // 重复
+      [rc(4, 1), rc(5, 2)],                                  // 对角不相邻
+      [rc(4, 1), roadCellId('north_ridge', 7, 1)],           // 跨区
+      [rc(2, 1)],                                            // 落在山门(0,0)地块内 → 穿过设施
+    ]) {
       expect(validateRoad(space, ids).length).toBeGreaterThan(0);
     }
-    const paved = placeRoad(space, { roadId: 'a', plotIds: ['valley:1,0'], date });
-    expect(validateRoad(paved, ['valley:1,0'])).toContain('道路地块已被占用');
+    const paved = placeRoad(space, { roadId: 'a', plotIds: [rc(4, 1)], date });
+    expect(validateRoad(paved, [rc(4, 1)])).toContain('道路地块已被占用');
     expect(validatePlacement(paved, 'logistics_hall', ['valley:1,0'])).toContain('occupied');
-    expect(() => placeRoad(paved, { roadId: 'a', plotIds: ['valley:2,0'], date })).toThrow();
+    expect(() => placeRoad(paved, { roadId: 'a', plotIds: [rc(7, 1)], date })).toThrow();
+    expect(validatePlacement(removeRoad(paved, 'a'), 'logistics_hall', ['valley:1,0'])).toEqual([]);
+  });
+
+  it('道路只占 1/9 格：同一块地还能在其余小格上继续铺路，拆路后整块地恢复可建', () => {
+    expect(ROAD_SUBDIV).toBe(3);
+    expect(roadGridSize()).toEqual({ cols: REGION_GRID.cols * 3, rows: REGION_GRID.rows * 3 });
+    const space = placeFacility(createInitialSpace(), { facilityId: 'gate', blueprintId: 'mountain_gate', plotIds: ['valley:0,0'], date });
+    const rc = (sx: number, sy: number) => roadCellId('valley', sx, sy);
+    // 在 (1,0) 地块正中的小格铺路：只占这块地的 1/9，整块地被标记 roadId 不可建
+    const paved = placeRoad(space, { roadId: 'a', plotIds: [rc(4, 1)], date });
+    const plot = paved.plots.find(p => p.id === 'valley:1,0')!;
+    expect(plot.roadId).toBe('a');
+    expect(paved.plots.find(p => p.id === 'valley:2,0')!.roadId).toBeUndefined();
+    // 同地块的其它小格仍可继续铺（贴着小格共边延伸），不会被整格挡住
+    expect(validateRoad(paved, [rc(3, 1)])).toEqual([]);
+    expect(validateRoad(paved, [rc(5, 1)])).toEqual([]);
+    expect(validateRoad(paved, [rc(4, 2)])).toEqual([]);
+    const extended = placeRoad(paved, { roadId: 'b', plotIds: [rc(4, 2), rc(4, 3)], date });
+    expect(extended.roads).toHaveLength(2);
+    // 拆掉唯一一段路后，地块恢复空地
     expect(validatePlacement(removeRoad(paved, 'a'), 'logistics_hall', ['valley:1,0'])).toEqual([]);
   });
 
   it('北岭须有山门并由本区道路通往南缘驿道，山谷同坐标道路不能代替', () => {
     let space = placeFacility(createInitialSpace(), { facilityId: 'mine', blueprintId: 'spirit_mine', plotIds: ['north_ridge:1,2'], date });
-    space = placeRoad(space, { roadId: 'ridge', plotIds: ['north_ridge:1,3'], date });
-    space = placeRoad(space, { roadId: 'outlet', plotIds: ['north_ridge:1,4'], date });
-    expect(isFacilityRoadConnected(space, 'mine')).toBe(false);
+    const nr = (sx: number, sy: number) => roadCellId('north_ridge', sx, sy);
+    // 矿洞（1,2 地块，小格 3..5 × 6..8）南沿向下铺到山坳：小格 (4,9..14)
+    space = placeRoad(space, { roadId: 'ridge', plotIds: [9, 10, 11, 12, 13, 14].map(sy => nr(4, sy)), date });
+    expect(isFacilityRoadConnected(space, 'mine')).toBe(false); // 尚无山门
+    // 再向下接 3 小格到南缘驿道（最后一行小格）
+    space = placeRoad(space, { roadId: 'outlet', plotIds: [15, 16, 17].map(sy => nr(4, sy)), date });
     space = placeFacility(space, { facilityId: 'gate', blueprintId: 'mountain_gate', plotIds: ['valley:0,4'], date });
-    space = placeRoad(space, { roadId: 'valley', plotIds: ['valley:1,4'], date });
+    space = placeRoad(space, { roadId: 'valley', plotIds: [roadCellId('valley', 3, 13)], date });
     expect(isFacilityRoadConnected(space, 'mine')).toBe(true);
     expect(isFacilityRoadConnected(removeRoad(space, 'outlet'), 'mine')).toBe(false);
   });
@@ -71,14 +102,31 @@ describe('批次 B：空间经营与建筑重设', () => {
     let space = createInitialSpace();
     space = placeFacility(space, { facilityId: 'gate', blueprintId: 'mountain_gate', plotIds: ['valley:0,0'], date });
     space = placeFacility(space, { facilityId: 'hall', blueprintId: 'logistics_hall', plotIds: ['valley:3,2'], date });
-    space = placeRoad(space, { roadId: 'a', plotIds: ['valley:1,0'], date });
-    space = placeRoad(space, { roadId: 'b', plotIds: ['valley:3,1', 'valley:2,1'], date });
+    const v = (sx: number, sy: number) => roadCellId('valley', sx, sy);
+    space = placeRoad(space, { roadId: 'a', plotIds: [v(3, 1)], date }); // 紧贴山门东侧
+    space = placeRoad(space, { roadId: 'b', plotIds: [v(8, 5), v(8, 6)], date }); // 紧贴后勤署西侧（3,2 地块小格 9..11 × 6..8）
     expect(isFacilityRoadConnected(space, 'hall')).toBe(false);
-    const joined = placeRoad(space, { roadId: 'bridge', plotIds: ['valley:2,0'], date });
+    const joined = placeRoad(space, { roadId: 'bridge', plotIds: [v(4, 1), v(5, 1), v(6, 1), v(7, 1), v(8, 1), v(8, 2), v(8, 3), v(8, 4)], date });
     expect(isFacilityRoadConnected(joined, 'hall')).toBe(true);
     expect(isFacilityRoadConnected(removeRoad(joined, 'bridge'), 'hall')).toBe(false);
     const broken = { ...space, roads: [{ ...space.roads[0], plotIds: space.roads.flatMap(r => r.plotIds) }] };
     expect(isFacilityRoadConnected(broken, 'hall')).toBe(false);
+  });
+
+  it('旧存档的整格道路迁移为小格：仍是连通的，且读档幂等', () => {
+    // 旧格式：道路 plotIds 是整格地块 id（valley:1,0 等）
+    const legacy = {
+      ...placeFacility(createInitialSpace(), { facilityId: 'gate', blueprintId: 'mountain_gate', plotIds: ['valley:0,0'], date }),
+      roads: [{ id: 'old', plotIds: ['valley:1,0', 'valley:2,0'], level: 1, placedAt: date }],
+    };
+    const migrated = normalizeSpaceState(legacy);
+    const cells = migrated.roads[0].plotIds;
+    expect(cells).toHaveLength(6);
+    expect(cells.every(id => /:r\d+,\d+$/.test(id))).toBe(true);
+    expect(migrated.plots.find(p => p.id === 'valley:1,0')!.roadId).toBe('old');
+    expect(migrated.plots.find(p => p.id === 'valley:2,0')!.roadId).toBe('old');
+    // 幂等：再读一次不会重复扩张
+    expect(normalizeSpaceState(migrated).roads[0].plotIds).toEqual(cells);
   });
 
   it('至少两种合理布局：推荐空位返回多个不同位置', () => {
@@ -145,7 +193,7 @@ describe('批次 B：空间经营与建筑重设', () => {
   it('读档规整损坏的空间状态，不丢已有合法放置', () => {
     const base = createInitialSpace();
     const placed = placeFacility(base, { facilityId: 'farm:1', blueprintId: 'spirit_farm', plotIds: ['valley:0,0', 'valley:1,0'], date });
-    expect(normalizeSpaceState(null).plots).toHaveLength(40);
+    expect(normalizeSpaceState(null).plots).toHaveLength(REGION_GRID.cols * REGION_GRID.rows * 2);
     const restored = normalizeSpaceState({ ...placed, placements: [...placed.placements, null] });
     expect(restored.placements).toHaveLength(1);
   });
