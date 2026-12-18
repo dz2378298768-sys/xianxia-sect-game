@@ -3,78 +3,34 @@ import { createInitialBuildings } from '@/utils/gameLogic';
 import {
   FACILITY_BLUEPRINTS,
   INITIAL_CORRIDORS,
+  INITIAL_DECORATIONS,
   INITIAL_FACILITY_LAYOUT,
+  INITIAL_ROADS,
   REGION_GRID,
-  ROAD_SUBDIV,
   createInitialSpace,
+  decoratedPlotIds,
   ensurePlotGrid,
+  facilityTransportMultiplier,
   isFacilityRoadConnected,
+  parseRoadCell,
   placeRoad,
   recommendPlots,
-  roadCellId,
-  roadGridSize,
   seedSpaceFromBuildings,
+  validateRoad,
 } from './spacePlanning';
+import { validateDecoration } from './decorations';
+import { seedInitialSettlement } from '@/store/spaceBridge';
 import type { SectSpaceState } from '@/types/space';
 
-const date = { year: 1, month: 1 };
 const initial = () => seedSpaceFromBuildings(createInitialSpace(), createInitialBuildings());
+/** 新档完整开局：初始建筑 + 开局路网 + 沿路点缀 */
+const newGameSpace = () => seedInitialSettlement(initial());
 
-/** 某建筑占地外沿紧贴的小格（四面共边，不含对角），与 isFacilityRoadConnected 的口径一致。 */
-function perimeter(space: SectSpaceState, plotIds: string[]): string[] {
-  const { cols, rows } = roadGridSize();
-  const out: string[] = [];
-  for (const id of plotIds) {
-    const p = space.plots.find(q => q.id === id);
-    if (!p) continue;
-    const x0 = p.x * ROAD_SUBDIV, y0 = p.y * ROAD_SUBDIV, x1 = x0 + ROAD_SUBDIV - 1, y1 = y0 + ROAD_SUBDIV - 1;
-    const push = (sx: number, sy: number) => {
-      if (sx >= 0 && sy >= 0 && sx < cols && sy < rows) out.push(roadCellId(p.regionId, sx, sy));
-    };
-    for (let y = y0; y <= y1; y++) { push(x0 - 1, y); push(x1 + 1, y); }
-    for (let x = x0; x <= x1; x++) { push(x, y0 - 1); push(x, y1 + 1); }
-  }
-  return out;
-}
+const roadCellsIn = (space: SectSpaceState, regionId: string) =>
+  space.roads.flatMap(road => road.plotIds).filter(id => parseRoadCell(id)?.regionId === regionId);
 
-/** 从入口出发、在"未建建筑"的小格上做 BFS，得到所有铺得到路的小格。 */
-function reachableCells(space: SectSpaceState, regionId: string): Set<string> {
-  const { cols, rows } = roadGridSize();
-  const occupied = new Set(space.plots.filter(p => p.regionId === regionId && p.occupiedBy).map(p => `${p.x},${p.y}`));
-  const free = (sx: number, sy: number) => sx >= 0 && sy >= 0 && sx < cols && sy < rows
-    && !occupied.has(`${Math.floor(sx / ROAD_SUBDIV)},${Math.floor(sy / ROAD_SUBDIV)}`);
-  const gate = space.placements.find(p => p.blueprintId === 'mountain_gate');
-  const gatePlot = space.plots.find(p => gate?.plotIds.includes(p.id));
-  const seeds: [number, number][] = [];
-  if (gatePlot?.regionId === regionId) {
-    for (const id of perimeter(space, gate!.plotIds)) {
-      const m = /:r(\d+),(\d+)$/.exec(id);
-      if (m) seeds.push([Number(m[1]), Number(m[2])]);
-    }
-  } else {
-    for (let x = 0; x < cols; x++) seeds.push([x, rows - 1]); // 异区南缘驿道
-  }
-  const seen = new Set<string>();
-  const queue: [number, number][] = [];
-  for (const [x, y] of seeds) {
-    if (!free(x, y)) continue;
-    const k = `${x},${y}`;
-    if (!seen.has(k)) { seen.add(k); queue.push([x, y]); }
-  }
-  while (queue.length) {
-    const [x, y] = queue.shift()!;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const nx = x + dx, ny = y + dy, k = `${nx},${ny}`;
-      if (seen.has(k) || !free(nx, ny)) continue;
-      seen.add(k);
-      queue.push([nx, ny]);
-    }
-  }
-  return seen;
-}
-
-describe('开局宗门格局：8×8 沙盘与可通路的留白', () => {
-  it('9 座初始建筑按手工格局落位，不再挤在左上角', () => {
+describe('开局宗门格局：中轴对称、开局即通路的 8×8 沙盘', () => {
+  it('9 座初始建筑按中轴对称格局落位：山门与后勤署并立南缘，讲经堂居中轴北端', () => {
     const space = initial();
     expect(space.placements).toHaveLength(9);
     for (const [type, slot] of Object.entries(INITIAL_FACILITY_LAYOUT)) {
@@ -82,92 +38,99 @@ describe('开局宗门格局：8×8 沙盘与可通路的留白', () => {
       expect(placement, `${type} 应落位`).toBeTruthy();
       expect(placement!.plotIds.sort()).toEqual(slot.plots.map(([x, y]) => `${slot.regionId}:${x},${y}`).sort());
     }
-    // 山门在南缘中轴、讲经堂在神道尽头
+    // 中轴（两列之间的缝 x=3|4）：山门(3,7) 与后勤署(4,7) 成对；讲经堂(3,2)-(4,2) 骑在中轴上
     expect(space.placements.find(p => p.blueprintId === 'mountain_gate')!.plotIds).toEqual(['valley:3,7']);
+    expect(space.placements.find(p => p.blueprintId === 'logistics_hall')!.plotIds).toEqual(['valley:4,7']);
     expect(space.placements.find(p => p.blueprintId === 'lecture_hall')!.plotIds.sort()).toEqual(['valley:3,2', 'valley:4,2']);
+    // 两翼院落左右镜像：西侧 x=0..1，东侧 x=6..7，同一行成对
+    expect(space.placements.find(p => p.blueprintId === 'herb_garden')!.plotIds.sort()).toEqual(['valley:0,2', 'valley:1,2']);
+    expect(space.placements.find(p => p.blueprintId === 'secret_library')!.plotIds.sort()).toEqual(['valley:6,2', 'valley:7,2']);
+    expect(space.placements.find(p => p.blueprintId === 'servant_hall')!.plotIds.sort()).toEqual(['valley:0,4', 'valley:1,4']);
+    expect(space.placements.find(p => p.blueprintId === 'spirit_farm')!.plotIds.sort()).toEqual(['valley:6,4', 'valley:7,4']);
+    expect(space.placements.find(p => p.blueprintId === 'outer_residence')!.plotIds.sort()).toEqual(['valley:0,6', 'valley:1,6']);
   });
 
-  it('每座初始建筑外沿都紧贴连通的空地：从山门能铺路到全部建筑', () => {
-    const space = initial();
-    const gate = space.placements.find(p => p.blueprintId === 'mountain_gate')!;
-    const valleyReach = reachableCells(space, 'valley');
-    expect(valleyReach.size).toBeGreaterThan(0);
-    // 山门自己至少有一面紧贴空地（否则一步都铺不出去）
-    const gateOpen = perimeter(space, gate.plotIds).filter(id => {
-      const m = /:r(\d+),(\d+)$/.exec(id)!;
-      return valleyReach.has(`${m[1]},${m[2]}`);
-    });
-    expect(gateOpen.length, '山门应至少有两小格可起步').toBeGreaterThanOrEqual(2);
-
-    for (const p of space.placements) {
-      const region = space.plots.find(q => q.id === p.plotIds[0])!.regionId;
-      const reach = region === 'valley' ? valleyReach : reachableCells(space, region);
-      const touches = perimeter(space, p.plotIds).some(id => {
-        const m = /:r(\d+),(\d+)$/.exec(id)!;
-        return reach.has(`${m[1]},${m[2]}`);
-      });
-      expect(touches, `${p.blueprintId} 应能由道路接入`).toBe(true);
+  it('开局路网四段：中轴神道 + 东西两巷 + 北岭驿道，全部合法且 9 座建筑运输 100%', () => {
+    // 每段路单独在空格局上校验合法（共边连通、不压建筑、不越界）
+    const blank = initial();
+    for (const road of INITIAL_ROADS) {
+      expect(validateRoad(blank, [...road.cells]), `${road.name} 应合法`).toEqual([]);
     }
-  });
+    expect(INITIAL_ROADS.map(r => r.id)).toEqual(['initial-avenue', 'initial-west-lane', 'initial-east-lane', 'initial-ridge-lane']);
 
-  it('沿神道与两侧空巷真的能铺出一条贯通路网，让全部初始建筑运输 100%', () => {
-    // 中轴神道（x=10 列）+ 东西两条纵巷（x=6 / x=17）+ 三条横巷，全部落在留白的空巷里。
-    let space = initial();
-    const rc = (sx: number, sy: number) => roadCellId('valley', sx, sy);
-    const cells: string[] = [];
-    for (let sy = 9; sy <= 20; sy++) cells.push(rc(10, sy));   // 神道：讲经堂南沿 → 山门北沿
-    for (let sy = 6; sy <= 20; sy++) cells.push(rc(6, sy));    // 西巷：贴药圃、杂役堂、外门居所东沿
-    for (let sy = 6; sy <= 20; sy++) cells.push(rc(17, sy));   // 东巷：贴藏经阁、灵田西沿
-    for (let sx = 6; sx <= 10; sx++) cells.push(rc(sx, 13));   // 西横巷：神道 ↔ 西巷
-    for (let sx = 10; sx <= 17; sx++) cells.push(rc(sx, 13));  // 东横巷：神道 ↔ 东巷
-    for (let sx = 12; sx <= 17; sx++) cells.push(rc(sx, 17));  // 后勤横巷：东巷 ↔ 后勤署北沿
-    const unique = [...new Set(cells)];
-    expect(unique).toHaveLength(56);
-    space = placeRoad(space, { roadId: 'main-road', plotIds: unique, date });
-    // 北岭：灵材作坊南沿沿 (0,y) 空巷直下南缘驿道（sy=23 为最后一行）
-    const ridgeCells = Array.from({ length: 18 }, (_, i) => roadCellId('north_ridge', 2, 6 + i));
-    space = placeRoad(space, { roadId: 'ridge-road', plotIds: ridgeCells, date });
+    const space = newGameSpace();
+    expect(space.roads).toHaveLength(4);
+    // 山谷：广场 18 + 神道 18 + 西巷 17 + 东巷 17 = 70 小格；北岭驿道 18 小格
+    expect(roadCellsIn(space, 'valley')).toHaveLength(70);
+    expect(roadCellsIn(space, 'north_ridge')).toHaveLength(18);
     for (const p of space.placements) {
-      if (p.blueprintId === 'mountain_gate') continue;
       expect(isFacilityRoadConnected(space, p.facilityId), `${p.blueprintId} 应已通路`).toBe(true);
+      expect(facilityTransportMultiplier(space, p.facilityId), `${p.blueprintId} 运输应为 100%`).toBe(1);
     }
-    // 铺满全部 9 座初始建筑的路网：山谷 56 小格（约 6.2 块地的面积）+ 北岭 18 小格
-    expect(unique.length / (ROAD_SUBDIV * ROAD_SUBDIV)).toBeLessThan(7);
   });
 
-  it('中轴神道四格留空并标记为预留，自动推荐不会占用', () => {
-    const space = initial();
-    expect(INITIAL_CORRIDORS).toEqual(['valley:3,3', 'valley:3,4', 'valley:3,5', 'valley:3,6']);
+  it('开局路网与建筑互不重叠：山谷仍留 32 格可建空地、北岭留 56 格', () => {
+    const space = newGameSpace();
+    const occupied = space.plots.filter(p => p.occupiedBy);
+    const roadPlots = space.plots.filter(p => p.roadId);
+    const free = space.plots.filter(p => !p.occupiedBy && !p.roadId);
+    expect(space.plots).toHaveLength(REGION_GRID.cols * REGION_GRID.rows * 2);
+    expect(occupied).toHaveLength(16); // 山谷 14 + 北岭 2
+    expect(roadPlots).toHaveLength(24); // 山谷 18 + 北岭 6
+    expect(occupied.some(p => p.roadId)).toBe(false);
+    expect(free.filter(p => p.regionId === 'valley')).toHaveLength(32);
+    expect(free.filter(p => p.regionId === 'north_ridge')).toHaveLength(56);
+    // 空地仍够把剩余 12 种设施（19 格）各建一遍，还余 69 格给分院、装饰与后续扩建
+    const needForEveryFacilityOnce = FACILITY_BLUEPRINTS.reduce((sum, b) => sum + b.plotCount, 0);
+    expect(needForEveryFacilityOnce).toBe(35);
+    expect(free.length - (needForEveryFacilityOnce - 16)).toBeGreaterThanOrEqual(65);
+  });
+
+  it('开局点缀 8 件：神道两侧石灯 + 广场北角赤枫，都落在已铺路地块里，不占可建空地', () => {
+    const space = newGameSpace();
+    expect(space.decorations).toHaveLength(INITIAL_DECORATIONS.length);
+    expect(space.decorations.filter(d => d.type === 'stone_lantern')).toHaveLength(6);
+    expect(space.decorations.filter(d => d.type === 'red_maple')).toHaveLength(2);
+    let paved = initial();
+    for (const road of INITIAL_ROADS) paved = placeRoad(paved, { roadId: road.id, plotIds: [...road.cells], date: { year: 1, month: 1 } });
+    for (const d of space.decorations) {
+      // 每一件都摆得合法（不压路、不压建筑、不越界）
+      expect(validateDecoration(paved, d.cellId), `${d.id} 应可摆放`).toEqual([]);
+    }
+    // 点缀全在道路已占用的地块里：装饰不会额外锁掉可建空地
+    const roadPlots = new Set(space.plots.filter(p => p.roadId).map(p => p.id));
+    for (const id of decoratedPlotIds(space)) expect(roadPlots.has(id), `${id} 应已是道路地块`).toBe(true);
+    expect(space.plots.filter(p => p.regionId === 'valley' && !p.occupiedBy && !p.roadId)).toHaveLength(32);
+  });
+
+  it('中轴神道、两巷与北岭驿道都是预留通道，自动推荐不会占用', () => {
+    const space = newGameSpace();
+    // 山谷 18 格 + 北岭 6 格 = 24 格
+    expect(INITIAL_CORRIDORS).toHaveLength(24);
     for (const id of INITIAL_CORRIDORS) {
       const plot = space.plots.find(p => p.id === id)!;
       expect(plot.reserved, `${id} 应为预留通道`).toBe(true);
-      expect(plot.occupiedBy).toBeUndefined();
+      expect(plot.roadId, `${id} 开局应已铺路`).toBeTruthy();
     }
     for (const blueprint of FACILITY_BLUEPRINTS) {
       for (const option of recommendPlots(space, blueprint.id, 3)) {
-        expect(option.some(id => INITIAL_CORRIDORS.includes(id)), `${blueprint.id} 的推荐位不应压神道`).toBe(false);
+        for (const id of option) {
+          expect(INITIAL_CORRIDORS.includes(id), `${blueprint.id} 的推荐位不应压开局路网`).toBe(false);
+        }
       }
     }
   });
 
-  it('留白足够：开局两区共 128 格，空出 112 格，够把 21 种设施各建一遍还剩 77 格', () => {
-    const space = initial();
-    const occupied = space.plots.filter(p => p.occupiedBy).length;
-    const free = space.plots.filter(p => !p.occupiedBy);
-    expect(space.plots).toHaveLength(REGION_GRID.cols * REGION_GRID.rows * 2);
-    expect(occupied).toBe(16); // 山谷 14 + 北岭 2
-    expect(free).toHaveLength(112);
-    const needForEveryFacilityOnce = FACILITY_BLUEPRINTS.reduce((sum, b) => sum + b.plotCount, 0);
-    expect(needForEveryFacilityOnce).toBe(35);
-    // 空出的地不仅够全建一遍，还余下 77 格可做第二座分院、装饰与道路留白
-    expect(free.length - needForEveryFacilityOnce).toBeGreaterThanOrEqual(70);
-    // 单看山谷：50 格空地，装得下所有需要"山谷/沃土"的设施（灵田/药圃/灵兽苑/三类居所）
-    const valleyFree = space.plots.filter(p => p.regionId === 'valley' && !p.occupiedBy).length;
-    expect(valleyFree).toBe(50);
-    expect(valleyFree).toBeGreaterThanOrEqual(12);
-    // 北岭：62 格空地，够放矿洞、炼器阁、灵材作坊等矿脉设施
-    const ridgeFree = space.plots.filter(p => p.regionId === 'north_ridge' && !p.occupiedBy).length;
-    expect(ridgeFree).toBe(62);
+  it('开局布置幂等：已铺过路或不是初始格局时不再重复铺，旧档补落位也不加路', () => {
+    const seeded = newGameSpace();
+    expect(seedInitialSettlement(seeded).roads).toHaveLength(4);
+    expect(seedInitialSettlement(seeded).decorations).toHaveLength(INITIAL_DECORATIONS.length);
+    // 旧档补落位（syncSpaceWithBuildings）不会自己长出路来：路只在新档开局由 seedInitialSettlement 铺
+    expect(initial().roads).toHaveLength(0);
+    expect(initial().decorations).toHaveLength(0);
+    // 山门不在初始位置的自由格局：不自动铺路
+    const custom = createInitialSpace();
+    expect(seedInitialSettlement(custom).roads).toHaveLength(0);
   });
 
   it('旧存档（6×6 网格）读档后补齐到 8×8，仍按格局落位、不重复', () => {

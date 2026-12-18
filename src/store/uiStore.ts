@@ -39,6 +39,8 @@ interface UIState {
   eventHistoryOpen: boolean;
   siegeReport: import('./siegeReport').SiegeReportData | null;
   requestedView: PanelView | null;
+  /** 首页地图 → 领地地图的聚焦请求：打开领地时定位到指定区域并选中这些地块，消费后清空。 */
+  mapFocus: { regionId: string; plotIds: string[] } | null;
 
   setActivePanel: (panel: PanelType | null) => void;
   setSelectedDiscipleId: (id: string | null) => void;
@@ -55,6 +57,7 @@ interface UIState {
   setEventHistoryOpen: (open: boolean) => void;
   setSiegeReport: (report: import('./siegeReport').SiegeReportData | null) => void;
   requestView: (view: PanelView | null) => void;
+  setMapFocus: (focus: { regionId: string; plotIds: string[] } | null) => void;
 }
 
 export const useUIStore = create<UIState>((set) => ({
@@ -71,6 +74,7 @@ export const useUIStore = create<UIState>((set) => ({
   eventHistoryOpen: false,
   siegeReport: null,
   requestedView: null,
+  mapFocus: null,
 
   setActivePanel: (panel) => set({ activePanel: panel }),
   setSelectedDiscipleId: (id) => set({ selectedDiscipleId: id }),
@@ -87,4 +91,5 @@ export const useUIStore = create<UIState>((set) => ({
   setEventHistoryOpen: (open) => set({ eventHistoryOpen: open }),
   setSiegeReport: (report) => set({ siegeReport: report }),
   requestView: (view) => set({ requestedView: view }),
+  setMapFocus: (focus) => set({ mapFocus: focus }),
 }));

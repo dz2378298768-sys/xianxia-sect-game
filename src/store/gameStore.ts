@@ -119,6 +119,7 @@ import { createOrderOffers, normalizeOrders, materialsAvailable, consumeMaterial
 import {
   createEmptySectSpace,
   normalizeSectSpace,
+  seedInitialSettlement,
   spaceToLedgerDrafts,
   tryPlaceFacility,
   tryRemoveFacility,
@@ -736,7 +737,8 @@ const createInitialState = () => {
     settlementGuard: createEmptySettlementGuard(),
     sectLedger: createEmptySectLedger(),
     // 新档同样用建筑事实校正一遍：设施容量/启停必须等于建筑，而不是蓝图初值。
-    sectSpace: syncSpaceWithBuildings(createEmptySectSpace(), buildings),
+    // 开局即铺好神道、两巷与北岭驿道，并沿神道摆上石灯与赤枫（见 seedInitialSettlement）。
+    sectSpace: seedInitialSettlement(syncSpaceWithBuildings(createEmptySectSpace(), buildings)),
     factionState: createEmptyFactionState(),
     politicalState: createDefaultPolitical({ year: 1, month: 1 }),
     worldState: createEmptyWorldState(),

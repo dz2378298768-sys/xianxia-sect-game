@@ -104,7 +104,7 @@ function RoadPlanner({ plots, selected, select, complete, entrances }: PlanProps
   return <>
     <b>{!gate ? '请先建造山门' : local ? '从山门旁铺到设施旁' : `从${plots[0]?.regionId === 'north_ridge' ? '南' : '北'}缘驿道接入山门`}</b>
     <p>在图上点选连续小格，可转弯、分段铺设。每块地细分为 3×3 个小格（共 {REGION_GRID.cols * ROAD_SUBDIV}×{REGION_GRID.rows * ROAD_SUBDIV}），道路只占其中 1/9，铺路不必占整块地；只认共边，不认对角。未接通的设施运输系数为 50%。</p>
-    <p>开局已留出中轴神道（山门直通讲经堂）与两侧空巷，沿空巷铺路即可把全部初始建筑接入山门。</p>
+    <p>开局已铺好中轴神道、东西两巷与北岭驿道，全部初始建筑都已接入山门；新建设施请在它旁边接着路网铺，或拆改旧路。</p>
     {gate && <p>青色接驳格 · {entryCells.map(coord).join('　') || '入口被建筑占满'}</p>}
     <article>
       <b>已选 {selected.length} 小格</b>
@@ -206,6 +206,127 @@ function FacilityPlacer({ plots, selected, select, complete, blueprintId, change
   </>;
 }
 
+/**
+ * 首页宗门沙盘：只读总览。
+ * 保留与「领地」相同的 3D 沙盘与区域切换，点建筑弹出详情卡（等级、运转、通路、维护、月产），
+ * 建造 / 铺路 / 装饰 / 拆改全部收进「领地」，首页不再重复一套管理面板。
+ */
+export function SectHomeMap() {
+  const space = useGameStore(s => s.sectSpace);
+  const disciples = useGameStore(s => s.disciples);
+  const buildings = useGameStore(s => s.buildings);
+  const fallenDisciples = useGameStore(s => s.fallenDisciples);
+  const [regionId, setRegionId] = useState(space.regions[0]?.id ?? 'valley');
+  const [selected, setSelected] = useState<string[]>([]);
+  const region = space.regions.find(r => r.id === regionId);
+  const plots = useMemo(() => space.plots.filter(p => p.regionId === regionId), [space.plots, regionId]);
+  const working = disciples.filter(d => d.assignedBuilding || d.managingBuilding).length;
+  const spirits = useMemo<SpiritProjection[]>(() => {
+    const hall = buildings.find(b => b.type === 'enshrinement_hall');
+    if (!hall || hall.status !== 'active') return [];
+    const bonus = getEnshrinementBonus(fallenDisciples, hall.level, hall.status === 'active');
+    return bonus.activeSpirits.map(f => ({ id: f.id, name: f.name, tier: getSpiritMeritTier(f.contribution) }));
+  }, [buildings, fallenDisciples]);
+  const neighborRegions = useMemo(() => space.regions
+    .filter(r => r.id !== regionId)
+    .map(r => {
+      const regionPlotIds = new Set(space.plots.filter(p => p.regionId === r.id).map(p => p.id));
+      const list = space.placements
+        .filter(p => p.plotIds.some(id => regionPlotIds.has(id)))
+        .map(p => blueprintById(p.blueprintId)?.name ?? p.blueprintId);
+      return { regionName: r.name, buildings: list };
+    })
+    .filter(r => r.buildings.length > 0), [space, regionId]);
+  const connected = space.placements.filter(p => p.blueprintId === 'mountain_gate' || facilityTransportMultiplier(space, p.facilityId) === 1).length;
+  const focus = plots.find(p => p.id === selected[0]);
+  const facility = focus?.occupiedBy ? space.placements.find(p => p.facilityId === focus.occupiedBy) : undefined;
+  const building = facility ? buildings.find(b => b.id === facility.facilityId) : undefined;
+  const blueprint = facility ? blueprintById(facility.blueprintId) : undefined;
+  const config = facility ? BUILDING_CONFIGS[facility.blueprintId as BuildingType] : undefined;
+  const focusDecor = focus ? decorationsOnPlot(space, focus.id) : [];
+  const crew = building ? disciples.filter(d => building.assignedDisciples.includes(d.id)) : [];
+  const output = building && building.status === 'active'
+    ? Object.entries(calculateBuildingOutput(building, crew))
+      .filter(([k, v]) => resources[k] && v)
+      .map(([k, v]) => `${resources[k]} +${v}`).join('、')
+    : '';
+  const inspect = (id: string) => {
+    if (parseRoadCell(id)) return;
+    const plot = plots.find(p => p.id === id);
+    if (!plot) return;
+    playClick();
+    if (plot.occupiedBy) {
+      const placement = space.placements.find(p => p.facilityId === plot.occupiedBy);
+      setSelected(placement?.plotIds ?? [plot.id]);
+    } else {
+      setSelected(prev => prev[0] === plot.id ? [] : [plot.id]);
+    }
+  };
+  // 交给「领地」地图接力：定位到同一区域并选中对应地块，玩家落地即可继续建造或规划。
+  const goTerritory = (plotIds: string[]) => {
+    playClick();
+    const ui = useUIStore.getState();
+    ui.setMapFocus({ regionId, plotIds });
+    ui.requestView({ panel: 'territory', tab: 'space' });
+  };
+  const transportOk = facility ? facilityTransportMultiplier(space, facility.facilityId) === 1 : false;
+  return <div className="sect-map-workspace is-home">
+    <section className="settlement-view" aria-label="宗门聚落地图">
+      <div className="settlement-toolbar">
+        <div><h2>{region?.name}</h2><small>{spaceTagText(region?.tags ?? [])}</small></div>
+        <div className="settlement-toolbar-actions">
+          <select aria-label="选择区域" value={regionId} onChange={e => { setRegionId(e.target.value); setSelected([]); }}>
+            {space.regions.map(r => <option key={r.id} value={r.id} disabled={r.locked}>{r.name}{r.locked ? '（未开垦）' : ''}</option>)}
+          </select>
+        </div>
+      </div>
+      <div className="settlement-canvas">
+        <Suspense fallback={<p>正在展开山景…</p>}>
+          <SectThreeScene plots={plots} placements={space.placements} roads={space.roads} decorations={space.decorations} discipleCount={disciples.length} workingCount={working}
+            spirits={spirits} selected={selected} entrances={[]} planning={false} neighborRegions={neighborRegions} onSelectPlot={inspect} />
+        </Suspense>
+        {focus && <section className="sect-home-card" role="status" aria-label="建筑详情">
+          <button type="button" className="sect-home-card-close" aria-label="关闭详情" onClick={() => { playClick(); setSelected([]); }}>×</button>
+          <span className="sect-home-card-kicker">{coord(focus)} · {region?.name}</span>
+          {facility && blueprint && config ? <>
+            <h3>{blueprint.name}<em>{facility.level} 级</em></h3>
+            <div className="sect-home-card-tags">
+              <span className={facility.operational ? 'is-ok' : 'is-off'}>{facility.operational ? '运转中' : '已停用'}</span>
+              <span className={transportOk ? 'is-ok' : 'is-warn'}>{transportOk ? '已通路 · 运输 100%' : '未通路 · 运输 50%'}</span>
+            </div>
+            <p className="sect-home-card-desc">{config.description}</p>
+            <dl className="sect-home-card-facts">
+              {blueprint.housing > 0
+                ? <div><dt>居所</dt><dd>可住 {building?.discipleCapacity ?? blueprint.housing} 人</dd></div>
+                : <div><dt>岗位</dt><dd>在岗 {crew.length}/{building?.discipleCapacity ?? blueprint.laborSlots}</dd></div>}
+              <div><dt>维护</dt><dd>{building ? calculateBuildingMaintenance(building) : blueprint.maintenance} 灵石/月</dd></div>
+              {output && <div><dt>月产</dt><dd>{output}</dd></div>}
+              {focusDecor.length > 0 && <div><dt>点缀</dt><dd>{focusDecor.map(d => decorationById(d.type)?.name ?? d.type).join('、')}</dd></div>}
+            </dl>
+            <div className="sect-home-card-actions">
+              <button type="button" className="primary" onClick={() => goTerritory(facility.plotIds)}>前往领地管理</button>
+              <button type="button" onClick={() => { playClick(); const ui = useUIStore.getState(); ui.setSelectedBuildingId(facility.facilityId); ui.requestView({ panel: 'territory', tab: 'buildings' }); }}>建筑详情</button>
+            </div>
+          </> : <>
+            <h3>{focus.roadId ? '石板路' : '空地'}</h3>
+            {focusDecor.length > 0 && <p className="sect-home-card-desc">点缀：{focusDecor.map(d => decorationById(d.type)?.name ?? d.type).join('、')}</p>}
+            <p className="sect-home-card-desc">
+              {focus.roadId ? '已接入宗门路网的石板路，弟子沿路往来各院。' : `可规划的空地（${spaceTagText(focus.tags)}），建造设施、铺路与点缀都在「领地」里进行。`}
+            </p>
+            <div className="sect-home-card-actions">
+              <button type="button" className="primary" onClick={() => goTerritory(focus.roadId ? [] : [focus.id])}>前往领地规划</button>
+            </div>
+          </>}
+        </section>}
+      </div>
+      <div className="settlement-footer">
+        <span>门下 {disciples.length} 人 · 在岗 {working} 人 · 路网已通 {connected}/{space.placements.length} 座{spirits.length > 0 && ` · 祠中英灵 ${spirits.length} 位`}</span>
+        <span>点击建筑查看详情 · 拖动旋转 · 滚轮缩放</span>
+      </div>
+    </section>
+  </div>;
+}
+
 export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
   const space = useGameStore(s => s.sectSpace);
   const disciples = useGameStore(s => s.disciples);
@@ -218,6 +339,17 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
   const [blueprintId, setBlueprint] = useState(() => FACILITY_BLUEPRINTS.find(b => !buildings.some(item => item.type === b.id))?.id ?? FACILITY_BLUEPRINTS[0].id);
   const [decorType, setDecorType] = useState<DecorationType>('spirit_pine');
   const [decorEraser, setDecorEraser] = useState(false);
+  // 从首页地图点「前往领地」过来时，接力定位区域与选中地块（消费后清空，避免下次打开仍被拉回）。
+  const mapFocus = useUIStore(s => s.mapFocus);
+  const setMapFocus = useUIStore(s => s.setMapFocus);
+  React.useEffect(() => {
+    if (!mapFocus) return;
+    setRegionId(mapFocus.regionId);
+    setView('map');
+    setMessage('');
+    setSelected(mapFocus.plotIds);
+    setMapFocus(null);
+  }, [mapFocus, setMapFocus]);
   const placeDecor = useGameStore(s => s.placeSectDecoration);
   const removeDecor = useGameStore(s => s.removeSectDecoration);
   const region = space.regions.find(r => r.id === regionId);

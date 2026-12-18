@@ -3,14 +3,19 @@ import type { PopulationGroup } from '@/domain/reform/types';
 import type { SectSpaceState } from '@/types/space';
 import type { LedgerDraft } from '@/domain/ledger';
 import {
+  INITIAL_DECORATIONS,
+  INITIAL_ROADS,
   createInitialSpace,
   normalizeSpaceState,
   placeFacility,
+  placeRoad,
   removeFacility,
   validatePlacement,
+  validateRoad,
   blueprintById,
   placementIssueText,
 } from '@/domain/spacePlanning';
+import { placeDecoration } from '@/domain/decorations';
 import { buildCapacityReport, type SectBuildingLike } from '@/domain/capacity';
 
 /**
@@ -20,6 +25,30 @@ import { buildCapacityReport, type SectBuildingLike } from '@/domain/capacity';
 
 export function createEmptySectSpace(): SectSpaceState {
   return createInitialSpace();
+}
+
+/**
+ * 新档开局布置：在标准开局格局上铺好神道、东西两巷与北岭驿道，并沿神道摆上石灯与赤枫。
+ * 只在「初始格局且尚未动工」时生效：旧档补落位、玩家已铺过路或摆过装饰时一律不重复铺。
+ */
+export function seedInitialSettlement(space: SectSpaceState): SectSpaceState {
+  const gate = space.placements.find(p => p.blueprintId === 'mountain_gate');
+  if (!gate || gate.plotIds.length !== 1 || gate.plotIds[0] !== 'valley:3,7') return space;
+  if (space.roads.length || (space.decorations?.length ?? 0) > 0) return space;
+  const date: GameDate = { year: 1, month: 1 };
+  let result = space;
+  for (const road of INITIAL_ROADS) {
+    if (validateRoad(result, [...road.cells]).length) continue;
+    result = placeRoad(result, { roadId: road.id, plotIds: [...road.cells], date });
+  }
+  for (const decor of INITIAL_DECORATIONS) {
+    try {
+      result = placeDecoration(result, { id: `initial-decor:${decor.cellId}`, type: decor.type, cellId: decor.cellId, date });
+    } catch {
+      // 小格被占用时略过这一件，不阻断开局
+    }
+  }
+  return result;
 }
 
 export function normalizeSectSpace(value: unknown): SectSpaceState {

@@ -23,10 +23,10 @@ import { createInitialBuildings } from '@/utils/gameLogic';
 import type { SectSpaceState } from '@/types/space';
 
 const date = { year: 1, month: 1 };
-/** 带开局格局的空间：山门在 (3,7)、神道 (3,3)-(3,6) 留空、(4,7) 为空地 */
+/** 带开局格局的空间（未铺开局路网）：山门在 (3,7)、中轴 (3,3)-(4,6) 留空、(4,6) 为空地 */
 const initialSpace = () => seedSpaceFromBuildings(createInitialSpace(), createInitialBuildings());
-/** 空格子：山谷 (4,7) 地块内的 (12,21) 小格（开局格局里 (4,7) 是空地） */
-const freeCell = roadCellId('valley', 12, 21);
+/** 空格子：山谷 (4,6) 地块内的 (13,19) 小格（开局格局里 (4,6) 是空地） */
+const freeCell = roadCellId('valley', 13, 19);
 /** 山门 (3,7) 占地的中心小格：不能摆装饰 */
 const gateCell = roadCellId('valley', 10, 22);
 /** 中轴神道 (3,4) 地块的中心小格：留白，可铺路也可摆装饰 */
@@ -57,7 +57,7 @@ describe('小格装饰：8 种点缀物与占用规则', () => {
     // 未开垦的东市坊没有地块
     expect(validateDecoration(space, roadCellId('east_market', 1, 1))).toContain('这片区域尚未开垦');
     expect(validateDecoration(space, gateCell)).toContain('不能摆在建筑占地上');
-    // 同一块地的其余小格可以摆（(3,7) 是山门占地，(4,7) 是空地）
+    // 同一块地的其余小格可以摆（(3,7) 是山门占地，(4,6) 是空地）
     expect(validateDecoration(space, freeCell)).toEqual([]);
     const paved = placeRoad(space, { roadId: 'r1', plotIds: [roadCellId('valley', 10, 12)], date });
     expect(validateDecoration(paved, roadCellId('valley', 10, 12))).toContain('此处已有道路');
@@ -69,8 +69,8 @@ describe('小格装饰：8 种点缀物与占用规则', () => {
     let space = withDecor('spirit_pine', freeCell);
     expect(space.decorations).toHaveLength(1);
     expect(decorationAtCell(space, freeCell)?.type).toBe('spirit_pine');
-    expect(decorationsOnPlot(space, 'valley:4,7')).toHaveLength(1);
-    expect(decorationsOnPlot(space, 'valley:4,6')).toHaveLength(0);
+    expect(decorationsOnPlot(space, 'valley:4,6')).toHaveLength(1);
+    expect(decorationsOnPlot(space, 'valley:4,5')).toHaveLength(0);
     expect(() => placeDecoration(space, { id: 'd-spirit_pine', type: 'red_maple', cellId: avenueCell, date })).toThrow();
     const removed = removeDecoration(space, space.decorations[0].id);
     expect(removed.decorations).toHaveLength(0);

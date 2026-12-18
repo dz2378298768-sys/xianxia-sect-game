@@ -4,6 +4,7 @@ import { computeMaintenance } from '@/domain/balance';
 import { isResidenceType } from '@/types/building';
 import type { BuildingType } from '@/types/building';
 import type {
+  DecorationType,
   FacilityBlueprint,
   FacilityPlacement,
   PlacementIssue,
@@ -192,38 +193,91 @@ export function roadGridSize(): { cols: number; rows: number } {
 }
 
 /**
- * 开局宗门格局：新档初始建筑按"南向山门 + 中轴神道 + 两侧院落"手工落位，
- * 不再让自动推荐从左上角一路排满、把山门四面堵死。
+ * 开局宗门格局：新档按"中轴对称"的手工格局落位——南缘山门与后勤署并立为门面，
+ * 中轴神道直上讲经堂前的广场，东西两巷串起两侧院落，全部初始建筑开局即由石板路接通。
  *
- * 山谷区（8×8，x 自左向右、y 自北向南；画面下方是南/近镜头一侧）：
+ * 山谷区（8×8，x 自左向右、y 自北向南；画面下方是南/近镜头一侧，中轴在两列之间的缝 x=3|4）：
  *
- *          x: 0     1     2     3     4     5     6     7
- *   y=0..1:        .     .     .     .     .     .     .     .   （后山留白，待扩建）
- *   y=2:        药圃  药圃   巷   讲经堂 讲经堂  巷   藏经阁  巷
- *   y=3:         巷    巷    巷   神道   院    巷   藏经阁  巷
- *   y=4:        杂役  杂役   巷   神道   院    巷    院    巷
- *   y=5:         巷    巷    巷   神道   院    巷    灵田  巷
- *   y=6:        外门  外门   巷   神道  后勤署 巷    灵田  巷
- *   y=7:         巷    巷    巷   山门   巷    巷    巷    巷
+ *          x: 0      1      2      3      4      5      6      7
+ *   y=0..1:       .      .      .      .      .      .      .      .   （后山留白，待扩建）
+ *   y=2:        药圃   药圃    巷    讲经堂 讲经堂   巷    藏经阁 藏经阁
+ *   y=3:         .      .     巷     广场   广场    巷      .      .
+ *   y=4:        杂役   杂役    巷     神道   神道    巷     灵田   灵田
+ *   y=5:         .      .     巷     神道   神道    巷      .      .
+ *   y=6:        外门   外门    巷     神道   神道    巷      .      .
+ *   y=7:         .      .      .     山门   后勤署   .      .      .
  *
- * 空巷 + 神道连成一片：从山门向北可直上讲经堂，向西可到外门、杂役、药圃，
- * 向东可到后勤署、灵田、藏经阁。北岭灵脉只放一座灵材作坊（(0,1)-(1,1)），
- * 南缘整条边留空作驿道接驳。坐标是建筑左上角地块，2 格建筑横向排布。
+ * 神道宽 2 小格（中轴缝两侧各 1 小格），北端展开成 6×3 小格的广场正对讲经堂；
+ * 西巷沿 x=2 列西沿（紧贴西侧院落的东墙）、东巷沿 x=5 列东沿（紧贴东侧院落的西墙），
+ * 由广场东西两侧各 2 小格横巷接通。北岭灵脉只放一座灵材作坊（(0,1)-(1,1)），
+ * 一条驿道自其南沿直下南缘，接山谷驿道。坐标是建筑左上角地块，2 格建筑横向排布。
  */
 export const INITIAL_FACILITY_LAYOUT: Record<string, { regionId: string; plots: [number, number][] }> = {
   mountain_gate: { regionId: 'valley', plots: [[3, 7]] },
+  logistics_hall: { regionId: 'valley', plots: [[4, 7]] },
   lecture_hall: { regionId: 'valley', plots: [[3, 2], [4, 2]] },
-  secret_library: { regionId: 'valley', plots: [[6, 2], [6, 3]] },
+  secret_library: { regionId: 'valley', plots: [[6, 2], [7, 2]] },
   herb_garden: { regionId: 'valley', plots: [[0, 2], [1, 2]] },
   servant_hall: { regionId: 'valley', plots: [[0, 4], [1, 4]] },
   outer_residence: { regionId: 'valley', plots: [[0, 6], [1, 6]] },
-  spirit_farm: { regionId: 'valley', plots: [[6, 5], [6, 6]] },
-  logistics_hall: { regionId: 'valley', plots: [[4, 6]] },
+  spirit_farm: { regionId: 'valley', plots: [[6, 4], [7, 4]] },
   material_workshop: { regionId: 'north_ridge', plots: [[0, 1], [1, 1]] },
 };
 
-/** 中轴神道：山门(3,7) → 讲经堂(3,2) 正南的四块地。自动推荐跳过，留给玩家铺主路与摆装饰。 */
-export const INITIAL_CORRIDORS: readonly string[] = ['valley:3,3', 'valley:3,4', 'valley:3,5', 'valley:3,6'];
+const roadCellSpan = (regionId: string, xs: number[], ys: number[]): string[] =>
+  ys.flatMap(sy => xs.map(sx => roadCellId(regionId, sx, sy)));
+const cellRange = (from: number, to: number): number[] => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+
+/**
+ * 开局路网：新档自动铺好的四段石板路（存小格 id），全部初始建筑因此开局即 100% 运输。
+ * - 中轴神道：讲经堂前广场（6×3 小格）+ 2 小格宽的神道直通山门，同时贴着山门与后勤署的北沿；
+ * - 西巷 / 东巷：各 15 小格纵巷 + 2 小格横巷接广场，紧贴两侧院落的门脸；
+ * - 北岭驿道：自灵材作坊南沿直下南缘，接山谷驿道。
+ */
+export const INITIAL_ROADS: readonly { id: string; name: string; cells: string[] }[] = [
+  {
+    id: 'initial-avenue', name: '中轴神道', cells: [
+      ...roadCellSpan('valley', cellRange(9, 14), cellRange(9, 11)),
+      ...roadCellSpan('valley', [11, 12], cellRange(12, 20)),
+    ],
+  },
+  {
+    id: 'initial-west-lane', name: '西巷', cells: [
+      ...roadCellSpan('valley', [6], cellRange(6, 20)),
+      ...roadCellSpan('valley', [7, 8], [10]),
+    ],
+  },
+  {
+    id: 'initial-east-lane', name: '东巷', cells: [
+      ...roadCellSpan('valley', [17], cellRange(6, 20)),
+      ...roadCellSpan('valley', [15, 16], [10]),
+    ],
+  },
+  { id: 'initial-ridge-lane', name: '北岭驿道', cells: roadCellSpan('north_ridge', [2], cellRange(6, 23)) },
+];
+
+/** 开局点缀：神道两侧各三盏石灯、广场北角两株赤枫。都落在已铺路的地块里，不占可建空地。 */
+export const INITIAL_DECORATIONS: readonly { type: DecorationType; cellId: string }[] = [
+  { type: 'stone_lantern', cellId: roadCellId('valley', 10, 13) },
+  { type: 'stone_lantern', cellId: roadCellId('valley', 10, 16) },
+  { type: 'stone_lantern', cellId: roadCellId('valley', 10, 19) },
+  { type: 'stone_lantern', cellId: roadCellId('valley', 13, 13) },
+  { type: 'stone_lantern', cellId: roadCellId('valley', 13, 16) },
+  { type: 'stone_lantern', cellId: roadCellId('valley', 13, 19) },
+  { type: 'red_maple', cellId: roadCellId('valley', 8, 9) },
+  { type: 'red_maple', cellId: roadCellId('valley', 15, 9) },
+];
+
+/**
+ * 预留通道：开局路网压到的地块（山谷 18 格 + 北岭 6 格）。
+ * 自动推荐与自动落位都会跳过它们；路网本身开局已铺好，玩家仍可拆改。
+ */
+export const INITIAL_CORRIDORS: readonly string[] = [...new Set(INITIAL_ROADS.flatMap(road =>
+  road.cells.map(id => {
+    const cell = parseRoadCell(id)!;
+    return `${cell.regionId}:${Math.floor(cell.sx / ROAD_SUBDIV)},${Math.floor(cell.sy / ROAD_SUBDIV)}`;
+  }),
+))];
 
 /** 已摆装饰的小格 id 集合。 */
 export function decoratedCellSet(space: SectSpaceState): Set<string> {

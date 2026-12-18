@@ -4,7 +4,7 @@ import { useReformStore } from './reformStore';
 import { useClockStore } from './clockStore';
 import { saveToSlot, loadFromSlot } from '@/utils/saveSlots';
 import { normalizeSectSpace } from './spaceBridge';
-import { recommendPlots, REGION_GRID } from '@/domain/spacePlanning';
+import { isFacilityRoadConnected, recommendPlots, REGION_GRID } from '@/domain/spacePlanning';
 
 function makeStorage(): Storage {
   const storage = new Map<string, string>();
@@ -38,6 +38,12 @@ describe('批次 B：空间经营端到端', () => {
     const freeNeighbor = sectSpace.plots.some(p => p.regionId === gatePlot.regionId
       && Math.abs(p.x - gatePlot.x) + Math.abs(p.y - gatePlot.y) === 1 && !p.occupiedBy);
     expect(freeNeighbor).toBe(true);
+    // 开局即铺好中轴神道、东西两巷与北岭驿道，并沿神道摆上石灯与赤枫；全部初始建筑运输 100%
+    expect(sectSpace.roads).toHaveLength(4);
+    expect(sectSpace.decorations).toHaveLength(8);
+    for (const p of sectSpace.placements) {
+      expect(isFacilityRoadConnected(sectSpace, p.facilityId), `${p.blueprintId} 应已通路`).toBe(true);
+    }
   });
 
   it('生产建筑允许同类多实例，唯一核心设施仍禁止重复', () => {

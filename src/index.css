@@ -10034,3 +10034,60 @@ button:disabled.is-pressing,
 .game-layout-desktop .warehouse-banner-sub {
   color: var(--ui-ink-soft);
 }
+
+/* ============================================================
+   首页宗门沙盘（只读总览）：只留地图 + 建筑详情卡，建造收进「领地」
+   ============================================================ */
+.sect-map-workspace.is-home { grid-template-columns: minmax(0, 1fr); }
+.sect-map-workspace.is-home .settlement-view { min-height: 0; }
+.sect-home-card {
+  position: absolute; z-index: 4; right: 14px; top: 14px;
+  width: 304px; max-width: calc(100% - 28px);
+  padding: 14px 16px 14px;
+  color: #f0ead8;
+  background: linear-gradient(160deg, rgba(24, 39, 35, .95), rgba(14, 25, 24, .97));
+  border: 1px solid rgba(226, 202, 146, .32);
+  border-left: 3px solid #c8aa69;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .42);
+}
+.sect-home-card-close {
+  position: absolute; top: 8px; right: 8px;
+  width: 26px; height: 26px; display: grid; place-items: center;
+  color: #d8ccae; font-size: 16px; line-height: 1;
+  background: transparent; border: 1px solid transparent;
+}
+.sect-home-card-close:hover { color: #fff3d9; border-color: rgba(226, 202, 146, .35); }
+.sect-home-card-kicker { display: block; padding-right: 26px; color: #c7b17b; font-size: 11px; letter-spacing: .08em; }
+.sect-home-card h3 {
+  margin: 4px 0 8px; padding-right: 26px;
+  color: #f6ecd2; font-family: 'LXGW WenKai', serif; font-size: 20px; font-weight: 600; letter-spacing: 1px;
+  display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+}
+.sect-home-card h3 em { font-style: normal; color: #d9c28c; font-size: 12px; letter-spacing: 0; }
+.sect-home-card-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.sect-home-card-tags span {
+  padding: 2px 8px; font-size: 11px; line-height: 1.6; border: 1px solid transparent;
+}
+.sect-home-card-tags .is-ok { color: #cfe9d3; background: rgba(86, 143, 104, .28); border-color: rgba(134, 190, 150, .35); }
+.sect-home-card-tags .is-off { color: #e6d6c4; background: rgba(120, 104, 86, .34); border-color: rgba(190, 170, 140, .3); }
+.sect-home-card-tags .is-warn { color: #ffe1b8; background: rgba(168, 92, 40, .32); border-color: rgba(224, 150, 92, .45); }
+.sect-home-card-desc { margin: 6px 0 8px; color: #d9d2bd; font-size: 12.5px; line-height: 1.65; }
+.sect-home-card-facts { margin: 0 0 10px; display: grid; gap: 4px; }
+.sect-home-card-facts > div { display: flex; gap: 10px; font-size: 12.5px; line-height: 1.55; }
+.sect-home-card-facts dt { flex: 0 0 38px; color: #b8aa88; }
+.sect-home-card-facts dd { margin: 0; color: #f1e7cd; }
+.sect-home-card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.sect-home-card-actions button {
+  min-height: 36px; padding: 6px 14px; font-size: 12.5px;
+  color: #f0e4c6; background: rgba(226, 202, 146, .08); border: 1px solid rgba(226, 202, 146, .36);
+}
+.sect-home-card-actions button:hover { background: rgba(226, 202, 146, .16); }
+.sect-home-card-actions button.primary { color: #1c241f; background: #c8aa69; border-color: #c8aa69; font-weight: 700; }
+.sect-home-card-actions button.primary:hover { background: #dfc282; }
+.sect-home-card button:focus-visible { outline: 3px solid #bd8136; outline-offset: 2px; }
+.sect-map-workspace.is-home .sect-neighbor-note { max-width: calc(100% - 344px); }
+@media (max-width: 1180px) {
+  .sect-home-card { width: 272px; padding: 12px 13px; }
+  .sect-home-card h3 { font-size: 18px; }
+  .sect-home-card-desc { font-size: 12px; }
+}

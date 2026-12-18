@@ -32,7 +32,7 @@ import { EldersPanel } from '@/components/EldersPanel';
 import { AllocationPanel } from '@/components/AllocationPanel';
 import { ReformOverviewPanel } from '@/components/ReformOverviewPanel';
 import { SectLedgerPanel } from '@/components/SectLedgerPanel';
-import { SectMapPanel } from '@/components/SectMapPanel';
+import { SectHomeMap, SectMapPanel } from '@/components/SectMapPanel';
 import { FactionPanel } from '@/components/FactionPanel';
 import { RegionPanel } from '@/components/RegionPanel';
 import { HistoryPanel } from '@/components/HistoryPanel';
@@ -495,9 +495,9 @@ const GameLayout: React.FC = () => {
 
       {/* 核心内容区 */}
       <div className="flex-1 relative overflow-hidden min-h-0">
-        {/* 自由经营时，桌面中心直接呈现可规划的宗门聚落；其他分区沿用山景作背景。 */}
+        {/* 自由经营时，桌面中心只呈现只读的宗门沙盘：点建筑看详情，建造与规划统一收进「领地」分区。 */}
         {isDesktop && activePanel === null ? (
-          <SectMapPanel />
+          <SectHomeMap />
         ) : (
           <MountainScene
             buildings={buildings.filter(b => b.status !== 'locked')}
