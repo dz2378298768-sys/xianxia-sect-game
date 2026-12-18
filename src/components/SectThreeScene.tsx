@@ -101,13 +101,15 @@ function landscape(parent: THREE.Group, ridge: boolean) {
   const ground = new THREE.PlaneGeometry(72, 72, 100, 100).rotateX(-Math.PI / 2);
   const points = ground.attributes.position;
   const shades = [];
-  const stream = (z: number) => 6.1 + Math.sin(z * .52) * .68;
+  // 溪流贴着山门东侧山脚走（x≈9.3），退到聚落画面之外，只在右缘露出一线水色，
+  // 不再斜切进右下角把地块画面压成一块“黑边”。
+  const stream = (z: number) => 9.3 + Math.sin(z * .42) * .72;
   const elevation = (x: number, z: number) => {
     const bank = Math.abs(x - stream(z));
-    if (bank < .68) return -.4 * (1 - bank / .68);
+    if (bank < 1) return -.5 * (1 - bank);
     const dist = Math.max(0, Math.abs(x) - 4.6, Math.abs(z) - 5.6);
-    const peaks = 1.8 + Math.sin(x * 1.31 + z * .32) * .68 + Math.cos(z * .94 - x * .61) * .54;
-    return Math.max(0, dist - 1) * Math.min(1, bank - .68) * peaks * (ridge ? .36 : .27);
+    const peaks = 1.5 + Math.sin(x * 1.31 + z * .32) * .56 + Math.cos(z * .94 - x * .61) * .44;
+    return Math.max(0, dist - 1.2) * Math.min(1, bank - 1) * peaks * (ridge ? .3 : .21);
   };
   for (let i = 0; i < points.count; i++) {
     const x = points.getX(i), z = points.getZ(i);
@@ -122,9 +124,13 @@ function landscape(parent: THREE.Group, ridge: boolean) {
   const land = mesh(parent, ground, 0xffffff, 0, 0, 0);
   land.material.vertexColors = true;
   land.castShadow = false;
-  const water = mesh(parent, new THREE.PlaneGeometry(3.5, 60).rotateX(-Math.PI / 2), 0x408c89, 6.1, -.058, 0);
-  water.material.roughness = .24;
+  const water = mesh(parent, new THREE.PlaneGeometry(3.4, 64).rotateX(-Math.PI / 2), 0x55b3aa, 9.3, -.06, 0);
+  water.material.roughness = .3;
   water.castShadow = false;
+  // 河心一道亮水光，让溪流是清透的青绿而不是发黑的一条暗带
+  const ripple = mesh(parent, new THREE.PlaneGeometry(1.1, 64).rotateX(-Math.PI / 2), 0x93dcd0, 9.3, -.05, 0);
+  ripple.material.roughness = .2;
+  ripple.castShadow = ripple.receiveShadow = false;
   // Batch tree crowns and trunks so the forest costs only two draw calls.
   const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(.042, .08, 1, 6), new THREE.MeshStandardMaterial({ color: 0x604938 }), 250);
   const crowns = new THREE.InstancedMesh(new THREE.ConeGeometry(.45, 1.1, 7), new THREE.MeshStandardMaterial({ flatShading: true }), 750);
@@ -132,7 +138,7 @@ function landscape(parent: THREE.Group, ridge: boolean) {
   let n = 0;
   for (let i = 0; i < 250; i++) {
     const x = random() * 30 - 15, z = random() * 30 - 15;
-    if ((Math.abs(x) < 4.7 && Math.abs(z) < 5.8) || Math.abs(x - stream(z)) < .8) continue;
+    if ((Math.abs(x) < 4.7 && Math.abs(z) < 5.8) || Math.abs(x - stream(z)) < 1.2) continue;
     const h = (.54 + random() * .78) * (z > 4 ? .66 : 1);
     const y = elevation(x, z) - .15;
     dummy.position.set(x, y + h * .5, z);
@@ -217,8 +223,11 @@ function settlement(parent: THREE.Group, { plots, placements, discipleCount, wor
   const paths: THREE.Vector3[][] = [];
   for (const plot of plots) {
     const at = position(plot);
-    const tile = box(parent, 0xffffff, 2, .02, 2, at.x, -.02, at.z);
-    tile.material.visible = false;
+    // 地块底纹：浅浅的草色棋盘格，让 4×5 可用地块像沙盘上的格子一样一眼可数
+    const tile = box(parent, (plot.x + plot.y) % 2 ? 0xa4b378 : 0x96a66c, 2, .02, 2, at.x, -.02, at.z);
+    tile.material.transparent = true;
+    tile.material.opacity = .34;
+    tile.material.depthWrite = false;
     tile.castShadow = false;
     tile.userData.plotId = plot.id;
     if (!plot.roadId) continue;
@@ -313,7 +322,7 @@ function settlement(parent: THREE.Group, { plots, placements, discipleCount, wor
 function mountScene(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, latest: React.MutableRefObject<SceneProps>) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xc1d4c9);
-  scene.fog = new THREE.Fog(0xc1d4c9, 19, 38);
+  scene.fog = new THREE.Fog(0xc1d4c9, 25, 60);
   const camera = new THREE.PerspectiveCamera(39, 1, .1, 105);
   const controls = new OrbitControls(camera, canvas);
   controls.minDistance = 5;
@@ -351,8 +360,11 @@ function mountScene(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, la
   const animate = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(tick); };
   reduced.addEventListener('change', animate);
   const reset = () => {
-    controls.target.set(0, .2, 0);
-    camera.position.set(5.6, 10.7, 10.6).multiplyScalar(Math.min(1.9, Math.max(1, 1.22 / camera.aspect)));
+    // 正对山门由南向北看：地块与建筑横平竖直，像展开一张宗门沙盘，不再斜着构图。
+    // 窄屏时整体后退一点，保证四列地块完整入画、不被裁掉。
+    const k = Math.min(1.85, Math.max(1, 1.28 / (camera.aspect || 1.4)));
+    controls.target.set(0, .1, -1);
+    camera.position.set(0, 12.6, 13.4).multiplyScalar(k);
     controls.update();
     draw();
   };
