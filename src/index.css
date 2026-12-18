@@ -9680,44 +9680,47 @@ button:disabled.is-pressing,
 }
 .world-atlas-mountains, .world-atlas-river { display: none; }
 .world-atlas-routes { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-/* 默认不落墨；只有真实商路（金褐/断红）与选中节点的灵脉通路（墨色细虚线）才画 */
+/* 九州古道：常驻显示；选中某地后，自山门到该地的去程高亮为朱砂点线 */
+.world-road { fill: none; stroke: rgba(96, 72, 44, .54); stroke-width: 1.7; stroke-dasharray: 1.5 6.5; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.world-road.is-sea { stroke: rgba(38, 92, 102, .64); stroke-width: 1.5; stroke-dasharray: 6 6; }
+.world-road.is-route { stroke: #a2372a; stroke-width: 2.9; stroke-dasharray: 2 7; }
+/* 商路：金褐运行中 / 断红已中断 */
 .world-route-line { fill: none; stroke: rgba(92, 68, 40, .62); stroke-width: 1.8; stroke-dasharray: 4 7; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-.world-route-line.is-trading { stroke: #9a5a2e; stroke-width: 2.6; stroke-dasharray: 7 5; }
-.world-route-line.is-disrupted { stroke: #963d2e; stroke-width: 2.4; stroke-dasharray: 2 5; opacity: .85; }
-.world-route-line.is-link { stroke: rgba(84, 60, 34, .66); stroke-width: 1.8; stroke-dasharray: 4 7; }
-.world-atlas-sea-label { position: absolute; z-index: 1; right: 1.6%; top: 9%; color: rgba(22, 66, 74, .82); font: 600 13px 'Noto Serif SC', serif; letter-spacing: .3em; writing-mode: vertical-rl; text-shadow: 0 1px 0 rgba(238, 247, 241, .65); pointer-events: none; user-select: none; }
+.world-route-line.is-trading { stroke: #9a5a2e; stroke-width: 2.8; stroke-dasharray: 8 5; }
+.world-route-line.is-disrupted { stroke: #963d2e; stroke-width: 2.6; stroke-dasharray: 2 5; opacity: .9; }
+.world-atlas-sea-label { position: absolute; z-index: 1; right: 1.2%; top: 30%; color: rgba(20, 64, 74, .84); font: 600 14px 'Noto Serif SC', serif; letter-spacing: .3em; writing-mode: vertical-rl; text-shadow: 0 1px 0 rgba(238, 247, 241, .7); pointer-events: none; user-select: none; }
 /* 地形题字：HTML 定位而非画进 SVG，窄屏拉伸时不会跟着变形 */
 .world-atlas-land-label { position: absolute; z-index: 1; transform: translate(-50%, -50%); color: rgba(38, 78, 64, .8); font: 600 18px 'Noto Serif SC', serif; letter-spacing: .42em; white-space: nowrap; pointer-events: none; user-select: none; text-shadow: 0 1px 0 rgba(250, 243, 224, .8), 0 0 10px rgba(248, 240, 220, .7); }
 .world-atlas-land-label.is-ruins { color: rgba(120, 62, 46, .82); font-size: 16px; }
 .world-atlas-land-label.is-forest { color: rgba(34, 80, 54, .78); font-size: 16px; }
-.world-atlas-land-label.is-home { color: rgba(36, 86, 68, .72); font-size: 15px; letter-spacing: .34em; }
-/* 地点：插图立在地貌上，名字与状态直接题在下方（觅长生式），不再用悬浮卡片 */
+.world-atlas-land-label.is-home { color: rgba(36, 86, 68, .76); font-size: 13px; letter-spacing: .2em; }
+/* 地点：图标底缘（锚点）踩在地面上，名字与状态题在脚下（觅长生式），不再悬浮 */
 .world-place {
   position: absolute; z-index: 2; display: flex; flex-direction: column; align-items: center;
   padding: 0; margin: 0; border: 0; background: none; cursor: pointer;
-  transform: translate(-50%, -27px); color: #2e261a; text-align: center; font-family: 'Noto Serif SC', serif;
+  transform: translate(-50%, -45px); color: #2e261a; text-align: center; font-family: 'Noto Serif SC', serif;
   transition: transform 160ms ease;
 }
-.world-place-figure { position: relative; z-index: 1; display: block; width: 58px; height: 55px; filter: drop-shadow(0 3px 3px rgba(45, 35, 20, .26)); transition: transform 160ms ease, filter 160ms ease; }
+.world-place-figure { position: relative; z-index: 1; display: block; width: 56px; height: 52px; filter: drop-shadow(0 3px 3px rgba(45, 35, 20, .28)); transition: transform 160ms ease, filter 160ms ease; }
 .world-place-figure svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .world-place-name {
-  position: relative; z-index: 1; margin-top: 1px; padding: 0 7px; border-radius: 4px;
-  color: #2b2318; font: 700 13px/1.35 'Noto Serif SC', serif; letter-spacing: .04em; white-space: nowrap;
-  background: radial-gradient(ellipse at 50% 50%, rgba(251, 244, 226, .82) 0%, rgba(251, 244, 226, .5) 55%, rgba(251, 244, 226, 0) 78%);
+  position: relative; z-index: 1; margin-top: 0; padding: 0 6px; border-radius: 4px;
+  color: #2b2318; font: 700 12.5px/1.35 'Noto Serif SC', serif; letter-spacing: .04em; white-space: nowrap;
+  background: radial-gradient(ellipse at 50% 50%, rgba(251, 244, 226, .86) 0%, rgba(251, 244, 226, .55) 55%, rgba(251, 244, 226, 0) 78%);
   text-shadow: 0 0 2px #fbf4e2, 0 0 5px #f8f0dc, 0 1px 0 #fbf4e2, 0 -1px 0 #fbf4e2, 1px 0 0 #fbf4e2, -1px 0 0 #fbf4e2;
 }
 .world-place-note {
   position: relative; z-index: 1; margin-top: 0; padding: 0 6px; border-radius: 6px;
-  color: #4f4332; font: 600 9.5px/1.45 'Noto Serif SC', serif; letter-spacing: .02em; white-space: nowrap;
+  color: #4f4332; font: 600 9px/1.45 'Noto Serif SC', serif; letter-spacing: .02em; white-space: nowrap;
   background: rgba(250, 243, 226, .62); text-shadow: 0 0 2px rgba(250, 243, 226, .9);
 }
 .world-place:hover { z-index: 6; }
-.world-place:hover .world-place-figure, .world-place.is-selected .world-place-figure { transform: translateY(-3px) scale(1.06); }
+.world-place:hover .world-place-figure, .world-place.is-selected .world-place-figure { transform: translateY(-3px) scale(1.05); }
 .world-place.is-selected .world-place-figure { filter: drop-shadow(0 4px 4px rgba(45, 35, 20, .3)) drop-shadow(0 0 6px rgba(226, 168, 72, .9)); }
 .world-place:hover .world-place-name, .world-place.is-selected .world-place-name, .world-place.is-home .world-place-name { color: #8c2f22; }
-/* 选中光环：像落下一枚朱砂阵印 */
+/* 选中光环：像落在地面上的一枚朱砂阵印，圆心就是图标脚下 */
 .world-place.is-selected::before {
-  content: ''; position: absolute; left: 50%; top: 24px; width: 76px; height: 30px; transform: translate(-50%, -50%);
+  content: ''; position: absolute; left: 50%; top: 45px; width: 72px; height: 24px; transform: translate(-50%, -50%);
   border-radius: 50%; border: 2px dashed rgba(150, 52, 38, .9); z-index: 0; pointer-events: none;
   background: radial-gradient(ellipse at 50% 50%, rgba(246, 198, 108, .58), rgba(246, 198, 108, .16) 55%, rgba(246, 198, 108, 0) 76%);
   box-shadow: 0 0 12px rgba(224, 160, 66, .5);
@@ -9725,14 +9728,19 @@ button:disabled.is-pressing,
 .world-place.is-exploration .world-place-note { color: #34555c; }
 .world-place.is-dangerous .world-place-note { color: #8c3a2b; }
 .world-place:focus-visible { outline: 2px solid #963d2e; outline-offset: 4px; border-radius: 8px; }
-/* 宗门山门：比地名小一号的插图，按正道/魔道/中立分色 */
-.world-place-sect { z-index: 3; transform: translate(-50%, -23px); }
-.world-place-sect .world-place-figure { width: 48px; height: 46px; }
-.world-place-sect .world-place-name { font-size: 11.5px; font-weight: 600; color: #33291d; padding: 0 5px; }
-.world-place-sect.alignment-righteous .world-place-name { color: #1f4d45; }
-.world-place-sect.alignment-demonic .world-place-name { color: #70202f; }
-.world-place-sect.alignment-neutral .world-place-name { color: #2a4759; }
-.world-place-sect.is-selected::before { top: 20px; width: 62px; height: 24px; }
+/* 宗门山门：比地名小一号的插图，按正道/魔道/中立分色；名下标出所在州域 */
+.world-place-sect { z-index: 3; transform: translate(-50%, -34px); }
+.world-place-sect .world-place-figure { width: 42px; height: 40px; }
+.world-place-sect .world-place-name { font-size: 11px; font-weight: 700; color: #33291d; padding: 0 5px; }
+.world-place-sect.alignment-righteous .world-place-name { color: #1c4a43; }
+.world-place-sect.alignment-demonic .world-place-name { color: #6e1f2d; }
+.world-place-sect.alignment-neutral .world-place-name { color: #274658; }
+.world-place-region {
+  position: relative; z-index: 1; margin-top: -1px; padding: 0 5px; border-radius: 5px;
+  color: #66573f; font: 600 8.5px/1.4 'Noto Serif SC', serif; letter-spacing: .08em; white-space: nowrap;
+  background: rgba(250, 243, 226, .6); text-shadow: 0 0 2px rgba(250, 243, 226, .9);
+}
+.world-place-sect.is-selected::before { top: 34px; width: 56px; height: 19px; }
 .world-place-sect.relation-hostile .world-place-name { text-decoration: underline wavy rgba(150, 61, 46, .6); text-underline-offset: 3px; }
 .world-place-sect.relation-ally .world-place-name { text-decoration: underline solid rgba(63, 122, 82, .65); text-underline-offset: 3px; }
 .world-node-trade { position: absolute; z-index: 2; left: calc(50% + 17px); top: -4px; display: grid; place-items: center; width: 19px; height: 19px; color: #fff7e8; font: normal 10px 'Noto Serif SC', serif; background: #9a5a2e; border-radius: 50%; box-shadow: 0 1px 3px rgba(40, 26, 10, .35); pointer-events: none; }
@@ -9754,6 +9762,10 @@ button:disabled.is-pressing,
 .world-dossier-facts small { margin-bottom: 3px; color: #786849; font-size: 10px; }
 .world-dossier-facts b { color: #40382e; font-size: 11px; line-height: 1.6; font-weight: 600; }
 .world-dossier-warning, .world-sect-link, .world-exploration-link { margin-top: 8px; padding: 7px 9px; color: #614834; font-size: 10px; line-height: 1.7; background: rgba(151, 104, 54, .09); }
+.world-dossier-route { display: grid; gap: 2px; margin-top: 8px; padding: 7px 10px; border-left: 2px solid #963d2e; background: rgba(150, 61, 46, .07); color: #4a3b2b; font: 11px/1.7 'Noto Serif SC', serif; }
+.world-dossier-route b { color: #8c2f22; font-size: 10px; letter-spacing: .08em; }
+.world-dossier-route .world-route-chain { font-weight: 600; color: #3a3026; }
+.world-dossier-route small { color: #6a5c47; font-size: 10px; }
 .world-sect-link { display: grid; color: #425843; background: rgba(78, 111, 76, .1); }
 .world-exploration-link { display: grid; gap: 3px; color: #36555a; background: rgba(70, 119, 126, .11); }
 .world-exploration-link b { color: #2f646e; }
@@ -9765,9 +9777,9 @@ button:disabled.is-pressing,
 .world-atlas-legend .legend-demonic { background: #7d2c3c; }
 .world-atlas-legend .legend-neutral { background: #4a7389; }
 .world-atlas-legend .legend-danger { background: #a8624c; }
-.world-atlas-legend .legend-route { width: 16px; height: 2px; border: 0; background: #8b6b43; }
-.world-atlas-legend .legend-trade { width: 16px; height: 0; border: 0; border-top: 2.5px dashed #9a5a2e; border-radius: 0; background: transparent; }
-.world-atlas-legend .legend-link { width: 16px; height: 0; border: 0; border-top: 1.8px dotted #6a4f30; border-radius: 0; background: transparent; }
+.world-atlas-legend .legend-route { width: 18px; height: 0; border: 0; border-top: 2px dotted #6a4f30; border-radius: 0; background: transparent; }
+.world-atlas-legend .legend-trip { width: 18px; height: 0; border: 0; border-top: 2.6px dotted #a2372a; border-radius: 0; background: transparent; }
+.world-atlas-legend .legend-trade { width: 18px; height: 0; border: 0; border-top: 2.6px dashed #9a5a2e; border-radius: 0; background: transparent; }
 .world-atlas-empty { padding: 30px; color: #625849; text-align: center; }
 .world-atlas-wrap :focus-visible { outline: 2px solid #963d2e; outline-offset: 2px; }
 
@@ -9882,6 +9894,8 @@ button:disabled.is-pressing,
 .world-sect-index { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; color: #534634; }
 .world-sect-index button, .world-back-region { padding: 6px 10px; min-height: 36px; color: #3c4a37; background: #e5dfc8; border: 1px solid #7e8d7166; }
 .world-sect-index button[aria-pressed='true'] { color: #fff1d7; background: #425c48; }
+.world-sect-index button small { margin-left: 5px; font-size: 9px; font-weight: 500; opacity: .68; letter-spacing: .02em; }
+.world-sect-index button[aria-pressed='true'] small { opacity: .82; }
 .world-sect-index button:focus-visible, .world-back-region:focus-visible { outline: 2px solid #963d2e; outline-offset: 3px; }
 @media (max-width: 760px) {
   .sect-map-workspace.is-embedded { height: auto; display: flex; min-height: 0; }
