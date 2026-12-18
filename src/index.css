@@ -9864,13 +9864,17 @@ button:disabled.is-pressing,
 .sect-unlock-item p { margin: 4px 0 6px; font-size: 12px; }
 .sect-unlock-item button.primary { min-height: 34px; padding: 6px 14px; }
 .sect-unlock-item button.primary:disabled { opacity: .5; cursor: not-allowed; }
+/* 桌面首页聚落沙盘：与左右纵轴、顶栏严格对齐，别钻进 HUD / 五岳令底下 */
+.game-layout-desktop .sect-map-workspace:not(.is-embedded) {
+  inset: calc(var(--hud-h, 84px) + 12px) 316px 14px 202px;
+}
 .game-layout-desktop .sect-map-workspace.is-embedded { min-height: 0; height: 100%; }
 .game-layout-desktop .sect-map-workspace.is-embedded .settlement-view,
 .game-layout-desktop .sect-map-workspace.is-embedded .settlement-management { min-height: 0; }
 .game-layout-desktop .sect-map-workspace.is-embedded .settlement-management-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .game-layout-desktop .sect-map-workspace.is-embedded .settlement-canvas { min-height: 150px; }
 @media (orientation: landscape) and (max-height: 760px) and (min-width: 1025px) {
-  .game-layout-desktop .sect-map-workspace:not(.is-embedded) { inset-block: 8px 64px; }
+  .game-layout-desktop .sect-map-workspace:not(.is-embedded) { inset: calc(var(--hud-h, 84px) + 12px) 316px 14px 202px; }
   .game-layout-desktop .settlement-view,
   .game-layout-desktop .settlement-management { min-height: 0; }
   .game-layout-desktop .settlement-management-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
