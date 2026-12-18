@@ -19,7 +19,7 @@ import type { GameDate } from '@/domain/reform/types';
 const date: GameDate = { year: 1, month: 1 };
 
 describe('批次 B：空间经营与建筑重设', () => {
-  it('新档空间结构完整：两个可建区域各 6x6 地块、无占用，另登记待开垦区域', () => {
+  it('新档空间结构完整：两个可建区域各 8x8 地块、无占用，另登记待开垦区域', () => {
     const space = createInitialSpace();
     // 可建区域：初始两区（待开垦区域以锁定态登记，未开垦故不占地）
     const buildable = space.regions.filter(r => !r.locked);
@@ -27,11 +27,12 @@ describe('批次 B：空间经营与建筑重设', () => {
     expect(buildable.map(r => r.id).sort()).toEqual(['north_ridge', 'valley']);
     // 另有可开垦区域登记在册，等级/声望达标后可开垦
     expect(space.regions.filter(r => r.locked).length).toBeGreaterThan(0);
-    // 地块总数只算已解锁区域：每区 6x6，两区共 72 格
+    // 地块总数只算已解锁区域：每区 8x8，两区共 128 格
     expect(space.plots).toHaveLength(REGION_GRID.cols * REGION_GRID.rows * 2);
-    expect(space.plots).toHaveLength(72);
+    expect(space.plots).toHaveLength(128);
     expect(space.plots.every(p => !p.occupiedBy)).toBe(true);
     expect(space.placements).toHaveLength(0);
+    expect(space.decorations).toEqual([]);
   });
 
   it('地块校验覆盖边界、占用、标签、数量、邻接', () => {
@@ -87,11 +88,12 @@ describe('批次 B：空间经营与建筑重设', () => {
   it('北岭须有山门并由本区道路通往南缘驿道，山谷同坐标道路不能代替', () => {
     let space = placeFacility(createInitialSpace(), { facilityId: 'mine', blueprintId: 'spirit_mine', plotIds: ['north_ridge:1,2'], date });
     const nr = (sx: number, sy: number) => roadCellId('north_ridge', sx, sy);
-    // 矿洞（1,2 地块，小格 3..5 × 6..8）南沿向下铺到山坳：小格 (4,9..14)
-    space = placeRoad(space, { roadId: 'ridge', plotIds: [9, 10, 11, 12, 13, 14].map(sy => nr(4, sy)), date });
+    const lastRow = REGION_GRID.rows * ROAD_SUBDIV - 1;
+    // 矿洞（1,2 地块，小格 3..5 × 6..8）南沿向下铺到山坳：小格 (4,9..20)
+    space = placeRoad(space, { roadId: 'ridge', plotIds: Array.from({ length: 12 }, (_, i) => nr(4, 9 + i)), date });
     expect(isFacilityRoadConnected(space, 'mine')).toBe(false); // 尚无山门
     // 再向下接 3 小格到南缘驿道（最后一行小格）
-    space = placeRoad(space, { roadId: 'outlet', plotIds: [15, 16, 17].map(sy => nr(4, sy)), date });
+    space = placeRoad(space, { roadId: 'outlet', plotIds: [lastRow - 2, lastRow - 1, lastRow].map(sy => nr(4, sy)), date });
     space = placeFacility(space, { facilityId: 'gate', blueprintId: 'mountain_gate', plotIds: ['valley:0,4'], date });
     space = placeRoad(space, { roadId: 'valley', plotIds: [roadCellId('valley', 3, 13)], date });
     expect(isFacilityRoadConnected(space, 'mine')).toBe(true);

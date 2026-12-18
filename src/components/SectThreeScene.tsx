@@ -3,8 +3,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { blueprintById, parseRoadCell, roadCellId, REGION_GRID, ROAD_SUBDIV } from '@/domain/spacePlanning';
-import type { SectPlot, FacilityPlacement, RoadSegment } from '@/types/space';
+import type { SectPlot, FacilityPlacement, RoadSegment, Decoration } from '@/types/space';
 import { buildFacilityModel, type Models, type ModelKey } from './sectFacilityModels';
+import { buildDecorationModel } from './sectDecorModels';
 
 /** 一位归位英灵在山景中的投影：功绩档位决定光的大小与颜色 */
 export interface SpiritProjection {
@@ -19,6 +20,8 @@ interface SceneProps {
   placements: FacilityPlacement[];
   /** 全部区域的道路记录：道路铺在每格 3×3 的细分小格上（plotIds 是小格 id） */
   roads?: RoadSegment[];
+  /** 小格装饰（灵松、石碑、石灯…）：同样落在 3×3 细分小格上 */
+  decorations?: Decoration[];
   discipleCount: number;
   workingCount: number;
   spirits: SpiritProjection[];
@@ -27,6 +30,8 @@ interface SceneProps {
   planning: boolean;
   /** 道路选址：点击时拾取的是 3×3 细分小格（返回小格 id），而不是整块地块 */
   roadPlanning?: boolean;
+  /** 装饰选址：点击时拾取的是 3×3 细分小格，且优先命中已摆装饰的本体 */
+  decorPlanning?: boolean;
   onSelectPlot: (id: string) => void;
   onBuild?: (id: string) => void;
   /** 其他区域的建筑摘要（区域名 + 建筑名列表）。3D 场景一次只画一个区域，
@@ -143,13 +148,13 @@ function landscape(parent: THREE.Group, ridge: boolean) {
   ripple.material.roughness = .2;
   ripple.castShadow = ripple.receiveShadow = false;
   // Batch tree crowns and trunks so the forest costs only two draw calls.
-  const TREE_COUNT = 340;
+  const TREE_COUNT = 420;
   const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(.042, .08, 1, 6), new THREE.MeshStandardMaterial({ color: 0x604938 }), TREE_COUNT);
   const crowns = new THREE.InstancedMesh(new THREE.ConeGeometry(.45, 1.1, 7), new THREE.MeshStandardMaterial({ flatShading: true }), TREE_COUNT * 3);
   const dummy = new THREE.Object3D();
   let n = 0;
   for (let i = 0; i < TREE_COUNT; i++) {
-    const x = random() * 38 - 19, z = random() * 38 - 19;
+    const x = random() * 44 - 22, z = random() * 44 - 22;
     if ((Math.abs(x) < halfW + pad + .1 && Math.abs(z) < halfD + pad + .1) || Math.abs(x - stream(z)) < 1.2) continue;
     const h = (.54 + random() * .78) * (z > halfD - 2 ? .66 : 1);
     const y = elevation(x, z) - .15;
@@ -189,7 +194,7 @@ function facility(p: FacilityPlacement, models: Models, long: boolean) {
 const SPIRIT_TIER_COLOR = [0xbfe6cf, 0xf0cf7a, 0xffe09a];
 const SPIRIT_TIER_RADIUS = [0.085, 0.12, 0.165];
 
-function settlement(parent: THREE.Group, { plots, placements, roads = [], discipleCount, workingCount, spirits }: SceneProps, models: Models) {
+function settlement(parent: THREE.Group, { plots, placements, roads = [], decorations = [], discipleCount, workingCount, spirits }: SceneProps, models: Models) {
   const regionId = plots[0]?.regionId;
   const paths: THREE.Vector3[][] = [];
   for (const plot of plots) {
@@ -201,6 +206,22 @@ function settlement(parent: THREE.Group, { plots, placements, roads = [], discip
     tile.material.depthWrite = false;
     tile.castShadow = false;
     tile.userData.plotId = plot.id;
+  }
+  // 小格装饰：每件落在 1 个细分小格中心（与道路小格同一坐标系），脚下对齐格心、不越出小格
+  const decoratedPlots = new Set<string>();
+  for (const d of decorations) {
+    const cell = parseRoadCell(d.cellId);
+    if (!cell || cell.regionId !== regionId) continue;
+    const at = roadPosition(cell.sx, cell.sy);
+    const hostId = `${regionId}:${Math.floor(cell.sx / ROAD_SUBDIV)},${Math.floor(cell.sy / ROAD_SUBDIV)}`;
+    decoratedPlots.add(hostId);
+    const item = buildDecorationModel(d.type);
+    item.position.set(at.x, .015, at.z);
+    item.traverse(obj => {
+      obj.userData.plotId = hostId;
+      obj.userData.decorCellId = d.cellId;
+    });
+    parent.add(item);
   }
   // 道路：铺在每格 3×3 的细分小格上，一小格一块石板，只占建筑格的 1/9，不再一整块地都拿来走路
   const roadCells = new Map<string, { x: number; y: number }>();
@@ -243,7 +264,8 @@ function settlement(parent: THREE.Group, { plots, placements, roads = [], discip
     if (cells.length > 1 && cells[0].x === cells[1].x) building.rotation.y = -Math.PI / 2;
     parent.add(building);
   }
-  const anchors: THREE.Vector3[] = [...roadAnchors, ...plots.filter(p => !p.occupiedBy && !p.roadId).map(position)];
+  // 闲逛弟子只落在道路小格与没有装饰的空地上，不站进花木石碑里
+  const anchors: THREE.Vector3[] = [...roadAnchors, ...plots.filter(p => !p.occupiedBy && !p.roadId && !decoratedPlots.has(p.id)).map(position)];
   const count = Math.min(12, discipleCount, Math.ceil(Math.sqrt(discipleCount) * 1.6));
   const walkers: ((time: number) => void)[] = [];
   for (let i = 0; i < count; i++) {
@@ -312,13 +334,14 @@ function settlement(parent: THREE.Group, { plots, placements, roads = [], discip
 function mountScene(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, latest: React.MutableRefObject<SceneProps>) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xc1d4c9);
-  scene.fog = new THREE.Fog(0xc1d4c9, 32, 74);
-  const camera = new THREE.PerspectiveCamera(39, 1, .1, 130);
+  // 8×8 大沙盘相机更远：雾与远裁面跟着后移，免得远排建筑被雾糊住
+  scene.fog = new THREE.Fog(0xc1d4c9, 46, 104);
+  const camera = new THREE.PerspectiveCamera(39, 1, .1, 180);
   const controls = new OrbitControls(camera, canvas);
   controls.minDistance = 5;
-  controls.maxDistance = 48;
+  controls.maxDistance = 64;
   controls.maxPolarAngle = Math.PI * .36;
-  controls.maxTargetRadius = 9;
+  controls.maxTargetRadius = 12;
   controls.screenSpacePanning = false;
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
   renderer.shadowMap.enabled = true;
@@ -326,11 +349,11 @@ function mountScene(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, la
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.02;
   const sun = new THREE.DirectionalLight(0xffe1b0, 2.45);
-  sun.position.set(-9, 14, 7);
+  sun.position.set(-12, 19, 10);
   sun.castShadow = true;
-  Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10 });
+  Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15 });
   sun.shadow.camera.updateProjectionMatrix();
-  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.normalBias = .012;
   scene.add(sun, new THREE.HemisphereLight(0xe2f0ff, 0xc3b299, 1.8));
   let frame = 0, stopped = false;
@@ -371,8 +394,8 @@ function mountScene(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, la
         return Math.abs(v.x) <= .92 && v.y <= .86 && v.y >= -.88;
       });
     };
-    let lo = 5, hi = 95;
-    for (let i = 0; i < 26; i++) {
+    let lo = 5, hi = 140;
+    for (let i = 0; i < 28; i++) {
       const mid = (lo + hi) / 2;
       if (fits(mid)) hi = mid; else lo = mid;
     }
@@ -472,12 +495,17 @@ function mountScene(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, la
     aim(e);
     return ray.intersectObjects(contents.children, true).find(hit => hit.object.userData.plotId)?.object.userData.plotId as string | undefined;
   };
-  // 道路选址拾取细分小格：把点击射线打到地面，按 1/3 格宽换算成小格坐标
+  // 道路/装饰选址拾取细分小格：把点击射线打到地面，按 1/3 格宽换算成小格坐标。
+  // 装饰模式下先看是否点中了装饰本体（树冠、石碑比小格略高，按命中的那件装饰算更跟手）。
   const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const pickRoadCell = (e: MouseEvent) => {
     const regionId = latest.current.plots[0]?.regionId;
     if (!regionId) return undefined;
     aim(e);
+    if (latest.current.decorPlanning) {
+      const hitDecor = ray.intersectObjects(contents.children, true).find(hit => hit.object.userData.decorCellId);
+      if (hitDecor) return hitDecor.object.userData.decorCellId as string;
+    }
     const hit = new THREE.Vector3();
     if (!ray.ray.intersectPlane(groundPlane, hit)) return undefined;
     const sx = Math.floor((hit.x + REGION_GRID.cols) / roadStep);
@@ -488,7 +516,8 @@ function mountScene(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, la
   const up = (e: PointerEvent) => {
     if (press?.pointerId !== e.pointerId) return;
     press = null;
-    const id = latest.current.roadPlanning ? pickRoadCell(e) : pick(e);
+    const cellMode = latest.current.roadPlanning || latest.current.decorPlanning;
+    const id = cellMode ? pickRoadCell(e) : pick(e);
     if (id) latest.current.onSelectPlot(id);
   };
   const double = (e: MouseEvent) => {
@@ -526,8 +555,9 @@ export function SectThreeScene(props: SceneProps) {
   latest.current = props;
   const [fallback, setFallback] = useState(false);
   const [grid, setGrid] = useState(false);
-  const { plots, placements, discipleCount, workingCount, spirits, selected, entrances, planning, neighborRegions = [] } = props;
+  const { plots, placements, decorations, discipleCount, workingCount, spirits, selected, entrances, planning, neighborRegions = [] } = props;
   const spiritKey = spirits.map(s => `${s.id}:${s.tier}`).join('|');
+  const decorKey = (decorations ?? []).map(d => `${d.id}:${d.cellId}`).join('|');
   useEffect(() => {
     if (!canvas.current) return;
     let renderer: THREE.WebGLRenderer;
@@ -537,7 +567,7 @@ export function SectThreeScene(props: SceneProps) {
     runtime.current = scene;
     return () => { scene.dispose(); runtime.current = null; };
   }, []);
-  useEffect(() => runtime.current?.update(), [plots, placements, discipleCount, workingCount, spiritKey]);
+  useEffect(() => runtime.current?.update(), [plots, placements, decorKey, discipleCount, workingCount, spiritKey]);
   useEffect(() => runtime.current?.highlight(), [plots, selected, entrances, planning]);
   const names = useMemo(() => new Map(placements.map(p => [p.facilityId, blueprintById(p.blueprintId)?.name])), [placements]);
   return <div className="sect-three-scene">

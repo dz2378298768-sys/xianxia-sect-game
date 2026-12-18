@@ -42,7 +42,7 @@ export interface SectPlot {
   tags: string[];
   occupiedBy?: string;
   roadId?: string;
-  /** 预留格：开局自动落位时特意留出的入口通道，推荐空位会跳过它，玩家仍可手动建造或铺路。 */
+  /** 预留格：中轴神道等特意留出的通道，自动推荐与自动落位会跳过它，玩家仍可手动建造、铺路或摆装饰。 */
   reserved?: boolean;
 }
 
@@ -52,6 +52,20 @@ export interface RoadSegment {
   id: string;
   plotIds: string[];
   level: number;
+  placedAt: GameDate;
+}
+
+/** 装饰类型：摆在 3×3 细分小格上的点缀物，不产出资源，只为宗门添景。 */
+export type DecorationType =
+  | 'spirit_pine' | 'red_maple' | 'bamboo' | 'flower_bed'
+  | 'stele' | 'stone_lantern' | 'rockery' | 'lotus_pond';
+
+/** 已摆放的装饰：只占 1 个小格，可与道路同处一块地（不同小格）。 */
+export interface Decoration {
+  id: string;
+  type: DecorationType;
+  /** 所在小格 id，与道路小格同一坐标系（如 valley:r10,17） */
+  cellId: string;
   placedAt: GameDate;
 }
 
@@ -110,6 +124,8 @@ export interface SectSpaceState {
   placements: FacilityPlacement[];
   construction: ConstructionItem[];
   roads: RoadSegment[];
+  /** 小格装饰（灵松、石碑、石灯…）。旧存档缺此字段时读档补 []。 */
+  decorations: Decoration[];
 }
 
 /** 放置预览：建造前展示占地、容量、维护和产出影响。 */

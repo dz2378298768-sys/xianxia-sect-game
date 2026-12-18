@@ -20,15 +20,16 @@ import type {
  */
 
 /**
- * 地块网格尺寸：每区 6x6 = 36 格，初始两区（山谷/北岭）共 72 格，开垦后每区再 +36。
+ * 地块网格尺寸：每区 8x8 = 64 格，初始两区（山谷/北岭）共 128 格，开垦后每区再 +64。
  *
- * 4x5 时代两区共 40 格，建满一轮设施后几乎无处可扩，玩家没有"自由发挥"的余地。
- * 现在把沙盘放大到 6x6：开局 9 座建筑只占上半区，留出大片空地给玩家自己规划格局。
- * 建筑占整格（2×2 世界单位）；道路不占整格，而是铺在每格 3×3 的细分小格上（见 ROAD_SUBDIV）。
+ * 6x6 时代两区共 72 格：开局 9 座建筑占掉 16 格，剩下的地既不够铺开格局，
+ * 也放不下装饰点缀。扩到 8x8 后，开局建筑只占山谷 14 格 + 北岭 2 格，
+ * 山谷还留出 50 格（含中轴神道与两侧巷道）给玩家自己规划与点缀。
+ * 建筑占整格（2×2 世界单位）；道路与装饰都落在每格 3×3 的细分小格上（见 ROAD_SUBDIV）。
  */
-export const REGION_GRID = { cols: 6, rows: 6 } as const;
+export const REGION_GRID = { cols: 8, rows: 8 } as const;
 
-/** 道路小格：每个建筑地块细分为 3×3 = 9 个道路小格，边长是建筑格的 1/3。 */
+/** 细分小格：每个建筑地块细分为 3×3 = 9 个小格，边长是建筑格的 1/3；道路与装饰都落在小格上。 */
 export const ROAD_SUBDIV = 3;
 
 export const DEFAULT_REGIONS: SectRegion[] = [
@@ -53,7 +54,7 @@ export const UNLOCKABLE_REGIONS: SectRegion[] = [
     id: 'east_market', name: '东市坊', tags: ['valley', 'spirit'], efficiencyBonus: 4,
     locked: true,
     plotTagLayers: [
-      { rows: [2, 3, 4, 5], cols: [0, 1, 2, 3, 4, 5], tags: ['soil'] },
+      { rows: [2, 3, 4, 5, 6, 7], tags: ['soil'] },
     ],
     unlockRequirement: { sectLevel: 'famous', reputation: 300, cost: 3000 },
   },
@@ -190,6 +191,55 @@ export function roadGridSize(): { cols: number; rows: number } {
   return { cols: REGION_GRID.cols * ROAD_SUBDIV, rows: REGION_GRID.rows * ROAD_SUBDIV };
 }
 
+/**
+ * 开局宗门格局：新档初始建筑按"南向山门 + 中轴神道 + 两侧院落"手工落位，
+ * 不再让自动推荐从左上角一路排满、把山门四面堵死。
+ *
+ * 山谷区（8×8，x 自左向右、y 自北向南；画面下方是南/近镜头一侧）：
+ *
+ *          x: 0     1     2     3     4     5     6     7
+ *   y=0..1:        .     .     .     .     .     .     .     .   （后山留白，待扩建）
+ *   y=2:        药圃  药圃   巷   讲经堂 讲经堂  巷   藏经阁  巷
+ *   y=3:         巷    巷    巷   神道   院    巷   藏经阁  巷
+ *   y=4:        杂役  杂役   巷   神道   院    巷    院    巷
+ *   y=5:         巷    巷    巷   神道   院    巷    灵田  巷
+ *   y=6:        外门  外门   巷   神道  后勤署 巷    灵田  巷
+ *   y=7:         巷    巷    巷   山门   巷    巷    巷    巷
+ *
+ * 空巷 + 神道连成一片：从山门向北可直上讲经堂，向西可到外门、杂役、药圃，
+ * 向东可到后勤署、灵田、藏经阁。北岭灵脉只放一座灵材作坊（(0,1)-(1,1)），
+ * 南缘整条边留空作驿道接驳。坐标是建筑左上角地块，2 格建筑横向排布。
+ */
+export const INITIAL_FACILITY_LAYOUT: Record<string, { regionId: string; plots: [number, number][] }> = {
+  mountain_gate: { regionId: 'valley', plots: [[3, 7]] },
+  lecture_hall: { regionId: 'valley', plots: [[3, 2], [4, 2]] },
+  secret_library: { regionId: 'valley', plots: [[6, 2], [6, 3]] },
+  herb_garden: { regionId: 'valley', plots: [[0, 2], [1, 2]] },
+  servant_hall: { regionId: 'valley', plots: [[0, 4], [1, 4]] },
+  outer_residence: { regionId: 'valley', plots: [[0, 6], [1, 6]] },
+  spirit_farm: { regionId: 'valley', plots: [[6, 5], [6, 6]] },
+  logistics_hall: { regionId: 'valley', plots: [[4, 6]] },
+  material_workshop: { regionId: 'north_ridge', plots: [[0, 1], [1, 1]] },
+};
+
+/** 中轴神道：山门(3,7) → 讲经堂(3,2) 正南的四块地。自动推荐跳过，留给玩家铺主路与摆装饰。 */
+export const INITIAL_CORRIDORS: readonly string[] = ['valley:3,3', 'valley:3,4', 'valley:3,5', 'valley:3,6'];
+
+/** 已摆装饰的小格 id 集合。 */
+export function decoratedCellSet(space: SectSpaceState): Set<string> {
+  return new Set((space.decorations ?? []).map(d => d.cellId));
+}
+
+/** 内有装饰的地块 id 集合（有装饰的整块地不能再建楼，但仍可在其余小格铺路、继续点缀）。 */
+export function decoratedPlotIds(space: SectSpaceState): Set<string> {
+  const ids = new Set<string>();
+  for (const d of space.decorations ?? []) {
+    const cell = parseRoadCell(d.cellId);
+    if (cell) ids.add(`${cell.regionId}:${Math.floor(cell.sx / ROAD_SUBDIV)},${Math.floor(cell.sy / ROAD_SUBDIV)}`);
+  }
+  return ids;
+}
+
 /** 由道路记录推导"哪些地块上有路"：任一小格落在该地块内，整块地就不能再建建筑。 */
 function roadPlotMap(roads: RoadSegment[]): Map<string, string> {
   const map = new Map<string, string>();
@@ -268,7 +318,10 @@ function buildPlots(regions: SectRegion[], existing: SectPlot[] = []): SectPlot[
             (!layer.cols || layer.cols.includes(x)))
           .flatMap(layer => layer.tags);
         const tags = [...new Set([...region.tags, ...layerTags])];
-        plots.push(prev ? { ...prev, tags: prev.tags ?? tags } : { id, regionId: region.id, x, y, tags });
+        // 中轴神道属于预留通道：自动推荐与自动落位都跳过它，玩家仍可手动铺路、摆装饰或硬建。
+        const reserved = prev?.reserved || INITIAL_CORRIDORS.includes(id);
+        plots.push(prev ? { ...prev, tags: prev.tags ?? tags, ...(reserved ? { reserved: true } : {}) }
+          : { id, regionId: region.id, x, y, tags, ...(reserved ? { reserved: true } : {}) });
       }
     }
   }
@@ -282,7 +335,7 @@ function buildPlots(regions: SectRegion[], existing: SectPlot[] = []): SectPlot[
 /** 生成新档地块网格：初始两区可建，可开垦区域以锁定态登记（未解锁故不生成地块）。 */
 export function createInitialSpace(): SectSpaceState {
   const regions = [...DEFAULT_REGIONS, ...UNLOCKABLE_REGIONS].map(r => ({ ...r, tags: [...r.tags] }));
-  return { regions, plots: buildPlots(regions), placements: [], construction: [], roads: [] };
+  return { regions, plots: buildPlots(regions), placements: [], construction: [], roads: [], decorations: [] };
 }
 
 /** 补齐区域与地块（老存档/旧网格读档时调用），保持 x,y 顺序稳定且复用已有格子。 */
@@ -294,7 +347,7 @@ export function ensurePlotGrid(space: SectSpaceState): SectSpaceState {
   const roads = migrateLegacyRoads(space.roads ?? []);
   const roadByPlot = roadPlotMap(roads);
   const plots = buildPlots(regions, space.plots).map(plot => ({ ...plot, roadId: roadByPlot.get(plot.id) }));
-  return { ...space, regions, plots, roads };
+  return { ...space, regions, plots, roads, decorations: space.decorations ?? [] };
 }
 
 export function areAdjacent(a: SectPlot, b: SectPlot): boolean {
@@ -332,7 +385,7 @@ export function validatePlacement(
   const plots = plotIds.map(id => space.plots.find(p => p.id === id)).filter((p): p is SectPlot => !!p);
   if (plots.length !== plotIds.length) issues.push('out_of_bounds');
   if (plots.some(p => p.roadId || (p.occupiedBy && p.occupiedBy !== ignoreFacilityId) ||
-    space.roads.some(road => road.plotIds.includes(p.id)))) issues.push('occupied');
+    space.roads.some(road => road.plotIds.includes(p.id)) || decoratedPlotIds(space).has(p.id))) issues.push('occupied');
   const regionIds = new Set(plots.map(p => p.regionId));
   if (regionIds.size > 1) issues.push('wrong_region');
   const region = space.regions.find(r => r.id === [...regionIds][0]);
@@ -419,6 +472,9 @@ export function validateRoad(space: SectSpaceState, plotIds: string[], ignoreRoa
   }
   const taken = new Set(space.roads.filter(road => road.id !== ignoreRoadId).flatMap(road => road.plotIds));
   if (parsed.some(cell => taken.has(roadCellId(regionId, cell.sx, cell.sy)))) return ['道路地块已被占用'];
+  // 装饰也落在小格上：道路与装饰不能同占一小格（同一块地的其余小格不受影响）
+  const decorated = decoratedCellSet(space);
+  if (parsed.some(cell => decorated.has(roadCellId(regionId, cell.sx, cell.sy)))) return ['此处已有装饰，先移开再铺路'];
   // 小格共边连通（上下左右），不认对角
   const selected = new Set(parsed.map(cell => `${cell.sx},${cell.sy}`));
   const visited = new Set<string>([`${parsed[0].sx},${parsed[0].sy}`]);
@@ -550,8 +606,10 @@ export function recommendPlots(
 ): string[][] {
   const blueprint = blueprintById(blueprintId);
   if (!blueprint) return [];
-  // 预留格（山门前的入口通道）不参与自动推荐，免得新档一落地就把山门四面堵死、无路可铺
-  const free = space.plots.filter(p => !p.occupiedBy && !p.reserved);
+  // 预留格（中轴神道、山门入口通道）与已摆装饰的地块不参与自动推荐，
+  // 免得新档一落地就把主道堵死、或把推荐位推到花木石碑身上。
+  const decorated = decoratedPlotIds(space);
+  const free = space.plots.filter(p => !p.occupiedBy && !p.reserved && !decorated.has(p.id));
   const results: string[][] = [];
   const seen = new Set<string>();
   for (const start of free) {
@@ -585,7 +643,8 @@ function combinations<T>(items: T[], size: number): T[][] {
 }
 
 /** 把已有建筑落位到地图：新档初始建筑必须在地图上有对应设施，避免“有建筑却没有设施”。
- *  找不到合法地块时跳过该建筑（不影响建筑本体结算），由玩家后续手动规划。 */
+ *  开局建筑优先按 INITIAL_FACILITY_LAYOUT 的手工格局落位（留出神道与巷道），
+ *  格局位被占或没有预设的建筑才退回自动推荐；找不到合法地块时跳过（由玩家手动规划）。 */
 export function seedSpaceFromBuildings(
   space: SectSpaceState,
   buildings: { id: string; type: string; level?: number }[],
@@ -594,7 +653,13 @@ export function seedSpaceFromBuildings(
   for (const building of buildings) {
     if (!blueprintById(building.type)) continue;
     if (result.placements.some(p => p.facilityId === building.id)) continue;
-    const plots = recommendPlots(result, building.type, 1)[0];
+    let plots: string[] | undefined;
+    const slot = INITIAL_FACILITY_LAYOUT[building.type];
+    if (slot) {
+      const ids = slot.plots.map(([x, y]) => `${slot.regionId}:${x},${y}`);
+      if (validatePlacement(result, building.type, ids).length === 0) plots = ids;
+    }
+    if (!plots) plots = recommendPlots(result, building.type, 1)[0];
     if (!plots) continue;
     try {
       result = placeFacility(result, {
@@ -604,10 +669,10 @@ export function seedSpaceFromBuildings(
         date: { year: 1, month: 1 },
         level: building.level ?? 1,
       });
-      // 山门落位后，把它朝聚落内侧的一格留作入口通道：新档自动落位时跳过，
-      // 保证山门至少有一面紧贴空地，开局就能从山门起铺道路，不会四面被建筑堵死。
-      if (building.type === 'mountain_gate' && plots.length === 1) {
-        const gate = result.plots.find(p => p.id === plots[0]);
+      // 没有预设格局而退回自动推荐的山门（例如自定义/旧数据）：仍把它朝聚落内侧的一格留作入口通道，
+      // 保证山门至少有一面紧贴空地。走预设格局的山门不需要，神道与巷道已经留好。
+      if (building.type === 'mountain_gate' && plots.length === 1 && !slot) {
+        const gate = result.plots.find(p => p.id === plots![0]);
         if (gate) {
           const inward = gate.regionId === 'north_ridge' ? gate.y - 1 : gate.y + 1;
           const spare = [[gate.x, inward], [gate.x + 1, gate.y], [gate.x - 1, gate.y]]
@@ -658,7 +723,8 @@ export function syncSpaceWithBuildings(
 export function validSpaceState(value: unknown): value is SectSpaceState {
   if (!value || typeof value !== 'object') return false;
   const s = value as SectSpaceState;
-  return Array.isArray(s.regions) && Array.isArray(s.plots) && Array.isArray(s.placements) && Array.isArray(s.construction) && Array.isArray(s.roads);
+  return Array.isArray(s.regions) && Array.isArray(s.plots) && Array.isArray(s.placements) && Array.isArray(s.construction) && Array.isArray(s.roads)
+    && (s.decorations === undefined || Array.isArray(s.decorations));
 }
 
 export function normalizeSpaceState(value: unknown): SectSpaceState {
@@ -669,5 +735,8 @@ export function normalizeSpaceState(value: unknown): SectSpaceState {
     placements: value.placements.filter(p => !!p && typeof p.facilityId === 'string' && Array.isArray(p.plotIds)),
     construction: value.construction.filter(c => !!c && typeof c.id === 'string' && Array.isArray(c.plotIds)),
     roads: Array.isArray(value.roads) ? value.roads.filter(road => !!road && typeof road.id === 'string' && Array.isArray(road.plotIds)) : [],
+    decorations: Array.isArray(value.decorations)
+      ? value.decorations.filter(d => !!d && typeof d.id === 'string' && typeof d.type === 'string' && typeof d.cellId === 'string' && !!parseRoadCell(d.cellId))
+      : [],
   });
 }

@@ -3,10 +3,12 @@ import { useGameStore } from '@/store/gameStore';
 import { useUIStore } from '@/store/uiStore';
 import { playClick } from '@/utils/sound';
 import { FACILITY_BLUEPRINTS, blueprintById, previewPlacement, recommendPlots, spaceTagText, UNIQUE_FACILITY_TYPES,
-  facilityTransportMultiplier, transportEntrances, validateRoad, REGION_GRID, ROAD_SUBDIV, parseRoadCell } from '@/domain/spacePlanning';
+  facilityTransportMultiplier, transportEntrances, validateRoad, REGION_GRID, ROAD_SUBDIV, parseRoadCell, decoratedPlotIds } from '@/domain/spacePlanning';
+import { DECORATION_DEFS, decorationAtCell, decorationById, decorationsOf, decorationsOnPlot } from '@/domain/decorations';
 import { BUILDING_CONFIGS } from '@/data/buildings';
 import { SectLevelNames, SectLevelOrder } from '@/types/game';
 import type { BuildingType } from '@/types/building';
+import type { DecorationType } from '@/types/space';
 import { buildCapacityReport } from '@/domain/capacity';
 import { buildRequirementReason } from '@/domain/buildRequirements';
 import { calculateBuildingOutput, calculateBuildingMaintenance } from '@/utils/gameLogic';
@@ -15,7 +17,7 @@ import { getEnshrinementBonus, getSpiritMeritTier } from '@/domain/enshrinement'
 import type { SpiritProjection } from './SectThreeScene';
 
 const SectThreeScene = lazy(() => import('./SectThreeScene').then(m => ({ default: m.SectThreeScene })));
-const views = { map: '总览', place: '建造', roads: '道路', production: '产出' };
+const views = { map: '总览', place: '建造', roads: '道路', decor: '装饰', production: '产出' };
 type View = keyof typeof views;
 const categories: Record<string, string> = { organization_hub: '中枢', residence_cultivation: '居修', basic_production: '生产', specialized_production: '工坊', defense_public: '守山' };
 const coord = (plot: SectPlot) => `${plot.x + 1},${plot.y + 1}`;
@@ -59,7 +61,9 @@ function SectMap({ inspect }: { inspect: (plot: SectPlot) => void }) {
     {capacity.warnings.map(w => <p className="sect-warning" key={w}>{w}</p>)}
     {space.regions.map(region => {
       const plots = space.plots.filter(plot => plot.regionId === region.id);
-      const free = plots.filter(p => !p.occupiedBy && !p.roadId).length;
+      const decorated = decoratedPlotIds(space);
+      const decorCount = decorationsOf(space).filter(d => parseRoadCell(d.cellId)?.regionId === region.id).length;
+      const free = plots.filter(p => !p.occupiedBy && !p.roadId && !decorated.has(p.id)).length;
       // 未开垦区域没有地块，明确标注避免玩家以为"空地 0 格"是 bug。
       if (region.locked) return <article key={region.id}>
         <b>{region.name}</b> · 未开垦
@@ -67,7 +71,7 @@ function SectMap({ inspect }: { inspect: (plot: SectPlot) => void }) {
         <p className="sect-warning">尚未开垦，无可用地块。可在下方「开垦新区域」中开垦。</p>
       </article>;
       return <article key={region.id}>
-        <b>{region.name}</b> · 空地 {free} 格 · 路 {plots.filter(p => p.roadId).length} 格
+        <b>{region.name}</b> · 空地 {free} 格 · 路 {plots.filter(p => p.roadId).length} 格{decorCount > 0 && ` · 装饰 ${decorCount} 件`}
         <p>{spaceTagText(region.tags)}</p>
         {space.placements.filter(p => plots.some(plot => p.plotIds.includes(plot.id))).map(p => {
           const cell = plots.find(plot => p.plotIds.includes(plot.id))!;
@@ -100,6 +104,7 @@ function RoadPlanner({ plots, selected, select, complete, entrances }: PlanProps
   return <>
     <b>{!gate ? '请先建造山门' : local ? '从山门旁铺到设施旁' : `从${plots[0]?.regionId === 'north_ridge' ? '南' : '北'}缘驿道接入山门`}</b>
     <p>在图上点选连续小格，可转弯、分段铺设。每块地细分为 3×3 个小格（共 {REGION_GRID.cols * ROAD_SUBDIV}×{REGION_GRID.rows * ROAD_SUBDIV}），道路只占其中 1/9，铺路不必占整块地；只认共边，不认对角。未接通的设施运输系数为 50%。</p>
+    <p>开局已留出中轴神道（山门直通讲经堂）与两侧空巷，沿空巷铺路即可把全部初始建筑接入山门。</p>
     {gate && <p>青色接驳格 · {entryCells.map(coord).join('　') || '入口被建筑占满'}</p>}
     <article>
       <b>已选 {selected.length} 小格</b>
@@ -118,6 +123,40 @@ function RoadPlanner({ plots, selected, select, complete, entrances }: PlanProps
       <p>{road.plotIds.map(roadCoord).join('　')}</p>
       <button type="button" onClick={() => { if (confirm(`拆除路段 ${index + 1} 的全部 ${road.plotIds.length} 小格？沿线设施可能断路。`)) complete(remove(road.id).reason); }}>拆除此段</button>
     </article>)}
+  </>;
+}
+
+function DecorPlanner({ paletteType, setPaletteType, eraser, setEraser }: {
+  paletteType: DecorationType;
+  setPaletteType: (type: DecorationType) => void;
+  eraser: boolean;
+  setEraser: (on: boolean) => void;
+}) {
+  const space = useGameStore(s => s.sectSpace);
+  const funds = useGameStore(s => s.spiritStones);
+  const active = decorationById(paletteType);
+  const count = decorationsOf(space).length;
+  return <>
+    <b>点缀山门</b>
+    <p>装饰只占 1/9 小格：同一块地可以「中间铺路、两侧栽树」，也能沿神道成排摆石灯与石碑。已有建筑占地或道路的小格不能摆；拆除不返还灵石。</p>
+    <div className="sect-decor-palette" role="group" aria-label="选择装饰">
+      {DECORATION_DEFS.map(d => {
+        const on = !eraser && paletteType === d.id;
+        return <button key={d.id} type="button" className={on ? 'is-active' : ''} aria-pressed={on}
+          onClick={() => { setPaletteType(d.id); setEraser(false); }}>
+          <span>{d.name}</span><small>{d.cost} 灵石</small>
+        </button>;
+      })}
+      <button type="button" className={`sect-decor-erase${eraser ? ' is-active' : ''}`} aria-pressed={eraser}
+        onClick={() => setEraser(!eraser)}>
+        <span>拆除</span><small>点装饰即拆</small>
+      </button>
+    </div>
+    <article>
+      <b>{eraser ? '拆除模式' : `${active?.name ?? '装饰'} · ${active?.cost ?? 0} 灵石`} · 库存 {Math.floor(funds)} 灵石</b>
+      <p>{eraser ? '在图上点已摆好的装饰即可拆除（不返还灵石）。' : active?.description}</p>
+      <p>全宗已点缀 {count} 件 · 在图上点小格即可摆放，可连续点选。</p>
+    </article>
   </>;
 }
 
@@ -177,6 +216,10 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [message, setMessage] = useState('');
   const [blueprintId, setBlueprint] = useState(() => FACILITY_BLUEPRINTS.find(b => !buildings.some(item => item.type === b.id))?.id ?? FACILITY_BLUEPRINTS[0].id);
+  const [decorType, setDecorType] = useState<DecorationType>('spirit_pine');
+  const [decorEraser, setDecorEraser] = useState(false);
+  const placeDecor = useGameStore(s => s.placeSectDecoration);
+  const removeDecor = useGameStore(s => s.removeSectDecoration);
   const region = space.regions.find(r => r.id === regionId);
   const plots = useMemo(() => space.plots.filter(p => p.regionId === regionId), [space.plots, regionId]);
   const entrances = useMemo(() => transportEntrances(space, regionId), [space, regionId]);
@@ -189,6 +232,9 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
   }, [buildings, fallenDisciples]);
   const focus = plots.find(p => p.id === selected[0]);
   const facility = focus?.occupiedBy ? space.placements.find(p => p.facilityId === focus.occupiedBy) : undefined;
+  const focusDecor = focus ? decorationsOnPlot(space, focus.id) : [];
+  // 可建造的空地：没建筑、没铺路、也没有装饰占着
+  const focusVacant = !!focus && !focus.occupiedBy && !focus.roadId && !focusDecor.length;
   // 邻区建筑摘要：3D 场景一次只画当前区域，别区的建筑不在画面内，
   // 若不提示，玩家会以为建筑凭空消失（实测开局 9 座有 1 座在北岭看不到）。
   const neighborRegions = useMemo(() => space.regions
@@ -209,9 +255,21 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
     mode('map', space.placements.find(p => p.facilityId === plot.occupiedBy)?.plotIds ?? [plot.id]);
   };
   const pick = (id: string) => {
-    // 道路选址：选中的是 3×3 细分小格，一个地块里可以只铺其中几小格
+    // 道路 / 装饰选址：选中的是 3×3 细分小格，一个地块里可以只铺其中几小格、或只摆一两件装饰
     const cell = parseRoadCell(id);
     if (cell) {
+      if (view === 'decor') {
+        const existing = decorationAtCell(space, id);
+        if (decorEraser) {
+          if (!existing) { setMessage('此处没有可拆的装饰'); return; }
+          setMessage(removeDecor(existing.id).reason);
+          return;
+        }
+        const result = placeDecor({ type: decorType, cellId: id });
+        if (result.ok) setSelected([id]);
+        setMessage(result.reason);
+        return;
+      }
       if (view !== 'roads') return;
       if (space.roads.some(road => road.plotIds.includes(id))) { setMessage('此处已有道路'); return; }
       const host = plots.find(p => p.x === Math.floor(cell.sx / ROAD_SUBDIV) && p.y === Math.floor(cell.sy / ROAD_SUBDIV));
@@ -242,7 +300,6 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
   };
   const plan = { plots, selected, select, complete: setMessage };
   const openBuild = (id?: string) => mode('place', id ? [id] : []);
-  const focusVacant = focus && !focus.occupiedBy && !focus.roadId;
   // 可开垦区域：登记在空间里但尚未开垦（无地块）。
   const lockedRegions = space.regions.filter(r => r.locked);
   const unlockRegion = useGameStore(s => s.unlockSectRegion);
@@ -264,14 +321,16 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
       </div>
       <div className="settlement-canvas">
         <Suspense fallback={<p>正在展开山景…</p>}>
-          <SectThreeScene plots={plots} placements={space.placements} roads={space.roads} discipleCount={disciples.length} workingCount={working}
-            spirits={spirits} selected={selected} entrances={view === 'roads' ? entrances : []} planning={planning} roadPlanning={view === 'roads'}
-            neighborRegions={neighborRegions} onSelectPlot={pick} onBuild={planning ? undefined : openBuild} />
+          <SectThreeScene plots={plots} placements={space.placements} roads={space.roads} decorations={space.decorations} discipleCount={disciples.length} workingCount={working}
+            spirits={spirits} selected={selected} entrances={view === 'roads' ? entrances : []} planning={planning} roadPlanning={view === 'roads'} decorPlanning={view === 'decor'}
+            neighborRegions={neighborRegions} onSelectPlot={pick} onBuild={planning || view === 'decor' ? undefined : openBuild} />
         </Suspense>
       </div>
       <div className="settlement-footer">
         <span>门下 {disciples.length} 人 · 在岗 {working} 人{spirits.length > 0 && ` · 祠中英灵 ${spirits.length} 位`}</span>
-        <span>{planning ? `${views[view]}选址 · 已选 ${selected.length} 格` : '拖动旋转 · 滚轮缩放 · 双击空地建造'}</span>
+        <span>{planning ? `${views[view]}选址 · 已选 ${selected.length} 格`
+          : view === 'decor' ? `${decorEraser ? '拆除装饰' : `${decorationById(decorType)?.name ?? '装饰'}点缀`} · 点小格${decorEraser ? '拆除' : '摆放'}`
+          : '拖动旋转 · 滚轮缩放 · 双击空地建造'}</span>
       </div>
     </section>
     <aside className="settlement-management">
@@ -282,7 +341,8 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
       <div className="settlement-management-body" key={`${regionId}-${view}`}>
         {message && <p className="sect-feedback" role="status">{message}</p>}
         {view === 'map' && focus && <section className="sect-focus" role="status">
-          <b>{coord(focus)} · {facility ? blueprintById(facility.blueprintId)?.name : focus.roadId ? '已铺道路' : '空地'}</b>
+          <b>{coord(focus)} · {facility ? blueprintById(facility.blueprintId)?.name : focus.roadId ? '已铺道路' : focusDecor.length ? '空地 · 有装饰' : '空地'}</b>
+          {focusDecor.length > 0 && <p>点缀：{focusDecor.map(d => decorationById(d.type)?.name ?? d.type).join('、')}</p>}
           {facility && <>
             <p>{BUILDING_CONFIGS[facility.blueprintId as BuildingType]?.description}</p>
             <p>{facility.level} 级 · {facility.operational ? '运转中' : '已停用'} · 运输 {facilityTransportMultiplier(space, facility.facilityId) * 100}%</p>
@@ -297,7 +357,8 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
             </div>
           </>}
           {focusVacant && <button type="button" onClick={() => openBuild(focus.id)}>在这里建造</button>}
-          <button type="button" onClick={() => mode('roads', focusVacant ? [focus.id] : [])}>规划道路</button>
+          {!focus.occupiedBy && <button type="button" onClick={() => mode('roads', focusVacant ? [focus.id] : [])}>规划道路</button>}
+          {!focus.occupiedBy && <button type="button" onClick={() => mode('decor', [])}>布置装饰</button>}
         </section>}
         {view === 'map' && <SectMap inspect={inspect} />}
         {view === 'map' && lockedRegions.length > 0 && <section className="sect-unlock-panel">
@@ -326,6 +387,7 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
         </section>}
         {view === 'place' && <FacilityPlacer {...plan} blueprintId={blueprintId} change={id => { setBlueprint(id); select(selected.slice(0, blueprintById(id)!.plotCount)); }} />}
         {view === 'roads' && <RoadPlanner {...plan} entrances={entrances} />}
+        {view === 'decor' && <DecorPlanner paletteType={decorType} setPaletteType={setDecorType} eraser={decorEraser} setEraser={setDecorEraser} />}
         {view === 'production' && <BuildingOutput />}
       </div>
     </aside>

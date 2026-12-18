@@ -8691,7 +8691,7 @@ button:disabled.is-pressing,
 .settlement-management-head span { display: block; font-family: 'LXGW WenKai',serif; font-size: 16px; }
 .settlement-management-head small { display: block; margin-top: 3px; color: #6d6250; font-size: 10px; }
 .settlement-management-seal { display: grid !important; place-items: center; width: 32px; height: 32px; color: #9b3426; border: 1px solid rgba(155,52,38,.4); }
-.settlement-mode-tabs { display: grid; grid-template-columns: repeat(4,1fr); border-bottom: 1px solid rgba(68,60,49,.16); }
+.settlement-mode-tabs { display: grid; grid-template-columns: repeat(5,1fr); border-bottom: 1px solid rgba(68,60,49,.16); }
 .settlement-mode-tabs button { min-height: 40px; color: #746953; font-size: 11px; border-bottom: 2px solid transparent; }
 .settlement-mode-tabs button.is-active { color: #443c31; border-bottom-color: #a83b2b; background: rgba(68,60,49,.05); }
 .settlement-management-body { flex: 1; min-height: 0; overflow: auto; }
@@ -9894,6 +9894,15 @@ button:disabled.is-pressing,
 .sect-focus { padding: 10px; background: #fbf1db; border: 1px solid #beaa78; margin-bottom: 14px; }
 .sect-focus > button { margin-top: 8px; }
 .settlement-mode-tabs button { font-size: 13px; }
+/* 小格装饰面板：8 种点缀物两列色板 + 拆除工具，选中项用黛绿/朱红区分 */
+.sect-decor-palette { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 10px 0 4px; }
+.settlement-management-body .sect-decor-palette button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-height: 46px; padding: 6px 9px; text-align: left; line-height: 1.35; }
+.sect-decor-palette button span { font-size: 13px; font-weight: 600; }
+.sect-decor-palette button small { font-size: 10.5px; color: #85775c; }
+.settlement-management-body .sect-decor-palette button.is-active { color: #fff6e2; background: #3f5f4b; border-color: #31493a; }
+.settlement-management-body .sect-decor-palette button.is-active small { color: #e6dcc2; }
+.settlement-management-body .sect-decor-palette button.sect-decor-erase { border-style: dashed; }
+.settlement-management-body .sect-decor-palette button.sect-decor-erase.is-active { background: #a83b2b; border-color: #8a2f22; border-style: solid; }
 .sect-map-workspace button:focus-visible, .sect-map-workspace select:focus-visible { outline: 3px solid #bd8136; outline-offset: 2px; }
 .world-sect-index { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; color: #534634; }
 .world-sect-index button, .world-back-region { padding: 6px 10px; min-height: 36px; color: #3c4a37; background: #e5dfc8; border: 1px solid #7e8d7166; }

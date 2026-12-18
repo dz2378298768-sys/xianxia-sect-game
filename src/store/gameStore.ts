@@ -113,7 +113,7 @@ import {
 import { createEventLedger } from '@/domain/monthlyEvents';
 import { calculateIntegratedModifiers, buildingIntegratedOutputMultiplier } from '@/domain/integratedModifiers';
 import type { EnqueueEventInput } from '@/domain/monthlyEvents';
-import type { SectSpaceState } from '@/types/space';
+import type { DecorationType, SectSpaceState } from '@/types/space';
 import type { ProductionOrder } from '@/types/productionOrder';
 import { createOrderOffers, normalizeOrders, materialsAvailable, consumeMaterials, orderProgressPerMonth, monthIndex } from '@/domain/productionOrders';
 import {
@@ -124,6 +124,7 @@ import {
   tryRemoveFacility,
 } from './spaceBridge';
 import { facilityTransportMultiplier, isFacilityRoadConnected, placeRoad, recommendPlots, removeRoad, syncSpaceWithBuildings, UNIQUE_FACILITY_TYPES, validateRoad, ensurePlotGrid } from '@/domain/spacePlanning';
+import { decorationById, decorationAtCell, decorationsOf, placeDecoration, removeDecoration, validateDecoration } from '@/domain/decorations';
 import { sectHousingCapacity } from '@/domain/capacity';
 import { settleLevyFromStock, applyLevyProgress } from '@/domain/tribute';
 import { resourceLabel } from '@/domain/monthlySettlement';
@@ -398,6 +399,9 @@ interface GameState {
   placeSectRoad: (roadId: string, plotIds: string[]) => { ok: boolean; reason: string };
   removeSectRoad: (roadId: string) => { ok: boolean; reason: string };
   isFacilityRoadConnected: (facilityId: string) => boolean;
+  /** 小格装饰：在 3×3 细分小格上摆放 / 拆除点缀物（灵松、石碑、石灯…），只花灵石、不产出。 */
+  placeSectDecoration: (input: { type: DecorationType; cellId: string }) => { ok: boolean; reason: string };
+  removeSectDecoration: (decorationId: string) => { ok: boolean; reason: string };
   /** 批次 C：派系态势、政治事件与任命记录。 */
   factionState: FactionState;
   /** 批次 C：两部法令、提案、授权与议事席位。 */
@@ -5844,6 +5848,35 @@ export const useGameStore = create<GameState>()(
         return { ok: true, reason: '道路已拆除' };
       },
       isFacilityRoadConnected: facilityId => isFacilityRoadConnected(get().sectSpace ?? createEmptySectSpace(), facilityId),
+      placeSectDecoration: input => {
+        const state = get();
+        const def = decorationById(input.type);
+        if (!def) return { ok: false, reason: '未知装饰类型' };
+        const space = state.sectSpace ?? createEmptySectSpace();
+        const issues = validateDecoration(space, input.cellId);
+        if (issues.length) return { ok: false, reason: issues.join('、') };
+        if (state.spiritStones < def.cost) return { ok: false, reason: `灵石不足：${def.name}需 ${def.cost} 灵石` };
+        try {
+          const next = placeDecoration(space, {
+            id: `decor:${input.type}:${Date.now()}:${Math.random().toString(36).slice(2, 6)}`,
+            type: input.type,
+            cellId: input.cellId,
+            date: { year: state.year, month: state.month },
+          });
+          set({ sectSpace: next, spiritStones: state.spiritStones - def.cost });
+          return { ok: true, reason: `${def.name}已落成` };
+        } catch (error) {
+          return { ok: false, reason: error instanceof Error ? error.message : '摆放失败' };
+        }
+      },
+      removeSectDecoration: decorationId => {
+        const state = get();
+        const space = state.sectSpace ?? createEmptySectSpace();
+        const target = decorationsOf(space).find(d => d.id === decorationId);
+        if (!target) return { ok: false, reason: '装饰不存在' };
+        set({ sectSpace: removeDecoration(space, decorationId) });
+        return { ok: true, reason: `${decorationById(target.type)?.name ?? '装饰'}已拆除` };
+      },
       setProposalAgenda: proposalId => {
         set(state => ({ politicalState: setAgenda(state.politicalState ?? createDefaultPolitical({ year: state.year, month: state.month }), proposalId) }));
       },

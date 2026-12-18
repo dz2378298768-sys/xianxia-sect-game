@@ -60,10 +60,11 @@ describe('系统整合：新系统真实影响结果', () => {
     expect(mine!.baseOutput.iron).toBeGreaterThan(0);
   });
 
-  it('开局灵田不可重复建造：地图与建筑保持一一对应', () => {
+  it('已占用地块不可重复建造：地图与建筑保持一一对应', () => {
     expect(useGameStore.getState().buildings.filter(b => b.type === 'spirit_farm')).toHaveLength(1);
+    // 开局药圃占地（valley:0,2 + valley:1,2）已被占，不能再往上叠建
     const again = useGameStore.getState().placeSectFacility({
-      facilityId: 'fac:spirit_farm_2', blueprintId: 'spirit_farm', plotIds: ['valley:0,0', 'valley:1,0'],
+      facilityId: 'fac:spirit_farm_2', blueprintId: 'spirit_farm', plotIds: ['valley:0,2', 'valley:1,2'],
     });
     expect(again.ok).toBe(false);
     expect(useGameStore.getState().buildings.filter(b => b.type === 'spirit_farm')).toHaveLength(1);
