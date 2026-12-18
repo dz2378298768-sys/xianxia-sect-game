@@ -10,8 +10,21 @@ import { FACILITY_BLUEPRINTS } from '@/domain/spacePlanning';
 import { EXPLORATION_REGIONS } from '@/data/exploration';
 import { SectAlignmentNames, SectRelationNames, SectLevelNames, DiplomaticStatusNames } from '@/types/game';
 import type { ExternalPower, RegionNode, WorldState } from '@/types/region';
-import { WORLD_POSITION, sectMarkerPosition } from '@/components/worldAtlasLayout';
+import { ATLAS_HEIGHT, ATLAS_WIDTH, WORLD_POSITION, atlasPoint, sectMarkerPosition } from '@/components/worldAtlasLayout';
+import type { AtlasPoint } from '@/components/worldAtlasLayout';
 import { WorldAtlasBackdrop } from '@/components/WorldAtlasBackdrop';
+import { REGION_PLACE_KIND, sectPlaceKind, WorldPlaceIcon } from '@/components/WorldPlaceIcon';
+
+/** 灵脉通路：两点之间画一条轻微弯曲的墨线，避免“点对点拉直线”的星图感 */
+function routeArc(from: AtlasPoint, to: AtlasPoint, maxOffset = 32) {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const off = Math.min(maxOffset, len * 0.16);
+  const mx = (from.x + to.x) / 2 - (dy / len) * off;
+  const my = (from.y + to.y) / 2 + (dx / len) * off;
+  return `M ${from.x.toFixed(1)} ${from.y.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${to.x.toFixed(1)} ${to.y.toFixed(1)}`;
+}
 
 /**
  * 批次 D 区域与势力面板：区域图 / 势力 / 契约 / 情报四段视图。
@@ -43,6 +56,8 @@ const RegionsView: React.FC<{ world: WorldState }> = ({ world }) => {
   const otherSects = useGameStore(s => s.otherSects);
   const [selectedId, setSelectedId] = useState(world.sectRegionId ?? 'home');
   const [sectId, setSectId] = useState<string | null>(null);
+  // 初次进入只展示山河与地名，不急着落墨连线；玩家亲手点过某地后才浮现灵脉通路
+  const [picked, setPicked] = useState(false);
   const sect = otherSects.find(item => item.id === sectId);
   const mapRegions = useMemo(() => {
     const existingIds = new Set(world.regions.map(region => region.id));
@@ -79,35 +94,57 @@ const RegionsView: React.FC<{ world: WorldState }> = ({ world }) => {
       <div><span className="world-atlas-overline">九州灵脉图 · 山河志</span><h2>云外九州</h2></div>
       <p>灵脉连通之处，便是宗门伸向天下的道路。</p>
     </header>
+    <div className="world-atlas-viewport">
     <section className="world-atlas" aria-label="可交互的九州世界地图">
       <WorldAtlasBackdrop />
       <div className="world-atlas-paper" aria-hidden="true" />
-      <span className="world-atlas-land-label" aria-hidden="true" style={{ left: '48.5%', top: '10.5%' }}>北岭</span>
-      <span className="world-atlas-land-label is-ruins" aria-hidden="true" style={{ left: '79%', top: '9.5%' }}>沉戟古原</span>
-      <span className="world-atlas-land-label is-forest" aria-hidden="true" style={{ left: '68.8%', top: '88%' }}>万木妖林</span>
-      <svg className="world-atlas-routes" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        {mapRegions.filter(region => world.regions.some(worldRegion => worldRegion.id === region.id)).flatMap(region => region.connectedRegionIds.filter(id => region.id < id).map(id => {
-          const from = WORLD_POSITION[region.id] ?? { x: 50, y: 50 };
-          const to = WORLD_POSITION[id] ?? { x: 50, y: 50 };
-          const route = world.tradeRoutes.find(item => (item.fromRegionId === region.id && item.toRegionId === id) || (item.fromRegionId === id && item.toRegionId === region.id));
-          return <line key={`${region.id}-${id}`} x1={from.x} y1={from.y} x2={to.x} y2={to.y} className={route ? `world-route-line ${route.status === 'active' ? 'is-trading' : 'is-disrupted'}` : 'world-route-line'} />;
-        }))}
-        {EXPLORATION_REGIONS.filter(region => mapRegions.some(mapRegion => mapRegion.id === region.id)).map(region => {
-          const target = WORLD_POSITION[region.id];
-          const home = WORLD_POSITION[world.sectRegionId ?? 'home'];
-          return target && home ? <line key={`expedition-${region.id}`} x1={home.x} y1={home.y} x2={target.x} y2={target.y} className="world-expedition-line" /> : null;
+      <span className="world-atlas-land-label" aria-hidden="true" style={{ left: '48%', top: '7.5%' }}>北岭</span>
+      <span className="world-atlas-land-label is-ruins" aria-hidden="true" style={{ left: '75.5%', top: '6.5%' }}>沉戟古原</span>
+      <span className="world-atlas-land-label is-forest" aria-hidden="true" style={{ left: '72.5%', top: '88%' }}>万木妖林</span>
+      <span className="world-atlas-land-label is-home" aria-hidden="true" style={{ left: '8%', top: '25%' }}>云岫</span>
+      {/* 默认不画任何连线：只有真实商路，或选中某地后浮现的灵脉通路才落墨 */}
+      <svg className="world-atlas-routes" viewBox={`0 0 ${ATLAS_WIDTH} ${ATLAS_HEIGHT}`} preserveAspectRatio="none" aria-hidden="true">
+        {world.tradeRoutes.map(route => {
+          if (!WORLD_POSITION[route.fromRegionId] || !WORLD_POSITION[route.toRegionId]) return null;
+          return <path
+            key={route.id}
+            d={routeArc(atlasPoint(route.fromRegionId), atlasPoint(route.toRegionId), 34)}
+            className={`world-route-line ${route.status === 'active' ? 'is-trading' : 'is-disrupted'}`}
+          />;
         })}
+        {picked && !sect && selected && Object.keys(WORLD_POSITION).includes(selected.id)
+          ? mapRegions
+            .filter(region => region.id !== selected.id
+              && Object.keys(WORLD_POSITION).includes(region.id)
+              && (selected.connectedRegionIds.includes(region.id) || region.connectedRegionIds.includes(selected.id)))
+            .map(region => <path
+              key={`link-${region.id}`}
+              d={routeArc(atlasPoint(selected.id), atlasPoint(region.id), 26)}
+              className="world-route-line is-link"
+            />)
+          : null}
       </svg>
-      <span className="world-atlas-sea-label">东溟</span><span className="world-atlas-sea-label world-atlas-sea-west">西荒海</span>
+      <span className="world-atlas-sea-label">东溟</span>
       {mapRegions.map(region => {
         const pos = WORLD_POSITION[region.id] ?? { x: 50, y: 50 };
         const home = region.id === (world.sectRegionId ?? 'home') && !world.sectExiled;
         const controller = region.controlledBy ? world.powers.find(power => power.id === region.controlledBy) : undefined;
         const explore = EXPLORATION_REGIONS.find(item => item.id === region.id);
         const isUnlocked = !!explore && (unlockedExplorationRegions.includes(explore.id) || explore.initiallyUnlocked);
-        return <button key={region.id} type="button" className={`world-map-node ${explore ? 'is-exploration' : ''} ${!sect && selectedId === region.id ? 'is-selected' : ''} ${home ? 'is-home' : ''} ${region.danger >= 60 ? 'is-dangerous' : ''}`} style={{ left: `${pos.x}%`, top: `${pos.y}%` }} onClick={() => { setSectId(null); setSelectedId(region.id); }} aria-pressed={!sect && selectedId === region.id} aria-label={`${region.name}${explore ? isUnlocked ? '，已解锁探索' : '，尚未解锁探索' : `，危险度${region.danger}`}${home ? '，本宗山门' : ''}`}>
-          <span className="world-node-seal">{WORLD_LORE[region.id]?.glyph ?? '域'}</span><b>{region.name}</b>
-          <small>{explore ? isUnlocked ? '可派遣探索' : '探索未解锁' : controller ? `${controller.name}势力范围` : home ? '本宗山门' : `险度 ${region.danger}`}</small>
+        const isSelected = !sect && selectedId === region.id;
+        const note = explore ? (isUnlocked ? '可派遣探索' : '探索未解锁') : controller ? `${controller.name}势力范围` : home ? '本宗山门' : `险度 ${region.danger}`;
+        return <button
+          key={region.id}
+          type="button"
+          className={`world-place ${explore ? 'is-exploration' : ''} ${isSelected ? 'is-selected' : ''} ${home ? 'is-home' : ''} ${region.danger >= 60 ? 'is-dangerous' : ''}`}
+          style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
+          onClick={() => { playClick(); setSectId(null); setSelectedId(region.id); setPicked(true); }}
+          aria-pressed={isSelected}
+          aria-label={`${region.name}${explore ? isUnlocked ? '，已解锁探索' : '，尚未解锁探索' : `，危险度${region.danger}`}${home ? '，本宗山门' : ''}`}
+        >
+          <span className="world-place-figure"><WorldPlaceIcon kind={REGION_PLACE_KIND[region.id] ?? 'valley'} /></span>
+          <span className="world-place-name">{region.name}</span>
+          <span className="world-place-note">{note}</span>
           {world.tradeRoutes.some(route => (route.fromRegionId === region.id || route.toRegionId === region.id) && route.status === 'active') && <i className="world-node-trade" title="有运行中的商路">商</i>}
         </button>;
       })}
@@ -119,16 +156,27 @@ const RegionsView: React.FC<{ world: WorldState }> = ({ world }) => {
             .map(region => WORLD_POSITION[region.id])
             .filter((point): point is { x: number; y: number } => !!point),
         );
-        return <button key={sect.id} type="button" className={`world-sect-marker alignment-${sect.alignment} relation-${sect.relation}`}
-          style={{ left: `${x}%`, top: `${y}%` }} aria-pressed={sect.id === sectId}
+        const isSelected = sect.id === sectId;
+        return <button
+          key={sect.id}
+          type="button"
+          className={`world-place world-place-sect alignment-${sect.alignment} relation-${sect.relation} ${isSelected ? 'is-selected' : ''}`}
+          style={{ left: `${x}%`, top: `${y}%` }}
+          aria-pressed={isSelected}
           title={`${sect.name} · ${sect.specialty} · ${sect.distance.toLocaleString()}里 · ${SectRelationNames[sect.relation]}`}
-          onClick={() => { playClick(); setSectId(sect.id); }}><i aria-hidden="true">宗</i><span>{sect.name}</span></button>;
+          aria-label={`${sect.name}，${SectAlignmentNames[sect.alignment]}，${SectRelationNames[sect.relation]}`}
+          onClick={() => { playClick(); setSectId(sect.id); }}
+        >
+          <span className="world-place-figure"><WorldPlaceIcon kind={sectPlaceKind(sect.alignment)} /></span>
+          <span className="world-place-name">{sect.name}</span>
+        </button>;
       })}
       <div className="world-atlas-compass" aria-hidden="true"><span>北</span><b>✦</b></div>
       <div className="world-atlas-caption">山川有灵 · 九州有界 · 道途由人而开</div>
     </section>
+    </div>
     <div className="world-sect-index" aria-label="各宗名录">
-      <span>各宗方位仅作示意</span>
+      <span>各宗名录 · 点击查看</span>
       {otherSects.map(item => <button key={item.id} type="button" aria-pressed={item.id === sectId}
         onClick={() => { playClick(); setSectId(item.id); }}>{item.name}</button>)}
     </div>
@@ -157,7 +205,15 @@ const RegionsView: React.FC<{ world: WorldState }> = ({ world }) => {
       {lore?.sectRegion && <div className="world-sect-link"><b>宗门根基相连</b><span>{linkedSpaces[0]?.name ?? '宗门领地'} · 已建 {placed.length} 座设施 · {placed.map(item => FACILITY_BLUEPRINTS.find(blueprint => blueprint.id === item.blueprintId)?.name ?? item.blueprintId).slice(0, 3).join('、') || '尚无落位设施'}</span><span>宗门建筑总数 {buildings.length} · 区域经营数据来自实际宗门沙盘</span></div>}
       {tradeRoutes.length > 0 && <div className="world-dossier-warning">商路 {tradeRoutes.length} 条 · {tradeRoutes.map(route => route.status === 'active' ? '运行中' : '已中断').join('、')}</div>}
     </section>}
-    <footer className="world-atlas-legend"><span><i className="legend-home" />宗门山门</span><span><i className="legend-safe" />安定区域</span><span><i className="legend-danger" />危险区域</span><span><i className="legend-route" />灵脉通路</span><span><i className="legend-trade" />商路</span><span><i className="legend-expedition" />远征指引（非商路）</span></footer>
+    <footer className="world-atlas-legend">
+      <span><i className="legend-home" />本宗山门</span>
+      <span><i className="legend-righteous" />正道宗门</span>
+      <span><i className="legend-demonic" />魔道宗门</span>
+      <span><i className="legend-neutral" />中立散修</span>
+      <span><i className="legend-danger" />险地 · 古战场</span>
+      <span><i className="legend-trade" />商路</span>
+      <span><i className="legend-link" />选中后显示灵脉通路</span>
+    </footer>
   </div>;
 };
 
