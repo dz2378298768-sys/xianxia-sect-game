@@ -10,6 +10,8 @@ import { FACILITY_BLUEPRINTS } from '@/domain/spacePlanning';
 import { EXPLORATION_REGIONS } from '@/data/exploration';
 import { SectAlignmentNames, SectRelationNames, SectLevelNames, DiplomaticStatusNames } from '@/types/game';
 import type { ExternalPower, RegionNode, WorldState } from '@/types/region';
+import { WORLD_POSITION, sectMarkerPosition } from '@/components/worldAtlasLayout';
+import { WorldAtlasBackdrop } from '@/components/WorldAtlasBackdrop';
 
 /**
  * 批次 D 区域与势力面板：区域图 / 势力 / 契约 / 情报四段视图。
@@ -36,10 +38,6 @@ const WORLD_LORE: Record<string, { epithet: string; tale: string; sectRegion?: s
   outer: { epithet: '云岫山麓 · 入世门户', tale: '山门之外的村镇与驿道维系着凡俗香火。宗门在此安置的巡守、药圃与驿亭，构成修士踏入九州前的第一道经营线。', sectRegion: 'valley', glyph: '麓' },
   secret: { epithet: '天外秘境 · 灵潮裂隙', tale: '传说此境随灵潮显隐，入口并不常驻于山河之间。探索所得与宗门积累的情报、弟子修为和远征准备相互牵连。', glyph: '秘' },
 };
-const WORLD_POSITION: Record<string, { x: number; y: number }> = {
-  home: { x: 22, y: 58 }, outer: { x: 31, y: 71 }, vein: { x: 46, y: 34 }, forest: { x: 68, y: 62 }, ruins: { x: 83, y: 28 }, secret: { x: 90, y: 52 },
-};
-
 const RegionsView: React.FC<{ world: WorldState }> = ({ world }) => {
   const unlockedExplorationRegions = useGameStore(s => s.unlockedExplorationRegions);
   const otherSects = useGameStore(s => s.otherSects);
@@ -82,7 +80,11 @@ const RegionsView: React.FC<{ world: WorldState }> = ({ world }) => {
       <p>灵脉连通之处，便是宗门伸向天下的道路。</p>
     </header>
     <section className="world-atlas" aria-label="可交互的九州世界地图">
+      <WorldAtlasBackdrop />
       <div className="world-atlas-paper" aria-hidden="true" />
+      <span className="world-atlas-land-label" aria-hidden="true" style={{ left: '48.5%', top: '10.5%' }}>北岭</span>
+      <span className="world-atlas-land-label is-ruins" aria-hidden="true" style={{ left: '79%', top: '9.5%' }}>沉戟古原</span>
+      <span className="world-atlas-land-label is-forest" aria-hidden="true" style={{ left: '68.8%', top: '88%' }}>万木妖林</span>
       <svg className="world-atlas-routes" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         {mapRegions.filter(region => world.regions.some(worldRegion => worldRegion.id === region.id)).flatMap(region => region.connectedRegionIds.filter(id => region.id < id).map(id => {
           const from = WORLD_POSITION[region.id] ?? { x: 50, y: 50 };
@@ -110,9 +112,13 @@ const RegionsView: React.FC<{ world: WorldState }> = ({ world }) => {
         </button>;
       })}
       {otherSects.map((sect, index) => {
-        const angle = (index / Math.max(otherSects.length, 1)) * Math.PI * 2 - Math.PI / 2;
-        const x = 50 + Math.cos(angle) * 28;
-        const y = 50 + Math.sin(angle) * 27;
+        const { x, y } = sectMarkerPosition(
+          index,
+          otherSects.length,
+          mapRegions
+            .map(region => WORLD_POSITION[region.id])
+            .filter((point): point is { x: number; y: number } => !!point),
+        );
         return <button key={sect.id} type="button" className={`world-sect-marker alignment-${sect.alignment} relation-${sect.relation}`}
           style={{ left: `${x}%`, top: `${y}%` }} aria-pressed={sect.id === sectId}
           title={`${sect.name} · ${sect.specialty} · ${sect.distance.toLocaleString()}里 · ${SectRelationNames[sect.relation]}`}
