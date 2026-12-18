@@ -3,12 +3,13 @@ import { useGameStore } from '@/store/gameStore';
 import { useUIStore } from '@/store/uiStore';
 import { playClick } from '@/utils/sound';
 import { FACILITY_BLUEPRINTS, blueprintById, previewPlacement, recommendPlots, spaceTagText, UNIQUE_FACILITY_TYPES,
-  facilityTransportMultiplier, transportEntrances, validateRoad, REGION_GRID, ROAD_SUBDIV, parseRoadCell, decoratedPlotIds } from '@/domain/spacePlanning';
+  facilityTransportMultiplier, transportEntrances, validateRoad, REGION_GRID, ROAD_SUBDIV, parseRoadCell, decoratedPlotIds,
+  roadsInRegion, roadPlanningSeed } from '@/domain/spacePlanning';
 import { DECORATION_DEFS, decorationAtCell, decorationById, decorationsOf, decorationsOnPlot } from '@/domain/decorations';
 import { BUILDING_CONFIGS } from '@/data/buildings';
 import { SectLevelNames, SectLevelOrder } from '@/types/game';
-import type { BuildingType } from '@/types/building';
-import type { DecorationType } from '@/types/space';
+import type { Building, BuildingType } from '@/types/building';
+import type { DecorationType, SectSpaceState } from '@/types/space';
 import { buildCapacityReport } from '@/domain/capacity';
 import { buildRequirementReason } from '@/domain/buildRequirements';
 import { calculateBuildingOutput, calculateBuildingMaintenance } from '@/utils/gameLogic';
@@ -27,6 +28,37 @@ const roadCoord = (id: string) => {
   return cell ? `${cell.sx + 1},${cell.sy + 1}` : id;
 };
 const resources: Record<string, string> = { spiritStones: '灵石', herbs: '灵草', iron: '玄铁', paper: '灵纸', reputation: '声望', pills: '丹药', artifacts: '法器', talismans: '符箓', beasts: '灵兽' };
+
+/** 唯一设施（山门/藏经阁/通天塔）与洞府全宗只可建一座：已有建筑即视为不可再建。 */
+const isUniqueFacility = (id: string, buildings: Building[]) =>
+  (UNIQUE_FACILITY_TYPES.has(id as BuildingType) || id === 'cave_mansion') && buildings.some(b => b.type === id);
+
+/** 设施在本区是否可建：未重复占唯一名额、已解锁、且本区地形满足蓝图标签要求。 */
+function blueprintUsableInRegion(
+  space: SectSpaceState, buildings: Building[], regionId: string, blueprintId: string, sectLevel: string, reputation: number,
+): boolean {
+  const config = BUILDING_CONFIGS[blueprintId as BuildingType];
+  if (!config || isUniqueFacility(blueprintId, buildings)) return false;
+  if (buildRequirementReason(config.unlockRequirement, { sectLevel, reputation, buildings })) return false;
+  const blueprint = blueprintById(blueprintId);
+  if (!blueprint) return false;
+  const region = space.regions.find(r => r.id === regionId);
+  const tags = new Set([...(region?.tags ?? []), ...space.plots.filter(p => p.regionId === regionId).flatMap(p => p.tags)]);
+  return blueprint.requiredTags.every(tag => tags.has(tag));
+}
+
+/**
+ * 建造面板默认选中的设施：优先「本区可建且还没建过」的第一种，其次本区可建的任一种；
+ * 避免一打开建造页就默认选中需要矿脉/未解锁的设施、把"本区无地可建"当成默认反馈。
+ */
+function defaultBlueprintFor(
+  space: SectSpaceState, buildings: Building[], regionId: string, sectLevel: string, reputation: number,
+): string {
+  const usable = FACILITY_BLUEPRINTS.filter(b => blueprintUsableInRegion(space, buildings, regionId, b.id, sectLevel, reputation));
+  return (usable.find(b => !buildings.some(item => item.type === b.id)) ?? usable[0]
+    ?? FACILITY_BLUEPRINTS.find(b => !isUniqueFacility(b.id, buildings))
+    ?? FACILITY_BLUEPRINTS[0]).id;
+}
 
 function BuildingOutput() {
   const buildings = useGameStore(s => s.buildings);
@@ -100,7 +132,8 @@ function RoadPlanner({ plots, selected, select, complete, entrances }: PlanProps
   const local = plots.some(p => p.occupiedBy === gate?.facilityId && !!p.occupiedBy);
   const issues = validateRoad(space, selected);
   const entryCells = plots.filter(p => entrances.includes(p.id) && !p.occupiedBy);
-  const roads = space.roads.filter(r => plots.some(p => r.plotIds.includes(p.id)));
+  // 道路段存的是小格 id（valley:r11,12），必须按小格所属区域筛选；拿地块 id 比对会永远筛空、拆路按钮消失。
+  const roads = roadsInRegion(space, plots[0]?.regionId ?? '');
   return <>
     <b>{!gate ? '请先建造山门' : local ? '从山门旁铺到设施旁' : `从${plots[0]?.regionId === 'north_ridge' ? '南' : '北'}缘驿道接入山门`}</b>
     <p>在图上点选连续小格，可转弯、分段铺设。每块地细分为 3×3 个小格（共 {REGION_GRID.cols * ROAD_SUBDIV}×{REGION_GRID.rows * ROAD_SUBDIV}），道路只占其中 1/9，铺路不必占整块地；只认共边，不认对角。未接通的设施运输系数为 50%。</p>
@@ -167,14 +200,19 @@ function FacilityPlacer({ plots, selected, select, complete, blueprintId, change
   const place = useGameStore(s => s.placeSectFacility);
   const sectLevel = useGameStore(s => s.sectLevel);
   const reputation = useGameStore(s => s.reputation);
-  const blueprint = blueprintById(blueprintId)!;
-  const config = BUILDING_CONFIGS[blueprintId as BuildingType];
+  const blueprint = blueprintById(blueprintId) ?? FACILITY_BLUEPRINTS[0];
+  const config = BUILDING_CONFIGS[blueprint.id as BuildingType];
   const cost = config.buildCost?.spiritStones ?? 0;
-  const uniqueBuilt = (id: string) => (UNIQUE_FACILITY_TYPES.has(id as BuildingType) || id === 'cave_mansion') && buildings.some(b => b.type === id);
+  const uniqueBuilt = (id: string) => isUniqueFacility(id, buildings);
   const locked = (id: string) => buildRequirementReason(BUILDING_CONFIGS[id as BuildingType].unlockRequirement, { sectLevel, reputation, buildings });
-  const reason = uniqueBuilt(blueprintId) ? '全宗仅可建造一座，已建成' : locked(blueprintId) || (funds < cost ? `还差 ${Math.ceil(cost - funds)} 灵石` : '');
-  const preview = previewPlacement(space, blueprintId, selected);
-  const options = useMemo(() => recommendPlots({ ...space, plots }, blueprintId, 3), [space, plots, blueprintId]);
+  const reason = uniqueBuilt(blueprint.id) ? '全宗仅可建造一座，已建成' : locked(blueprint.id) || (funds < cost ? `还差 ${Math.ceil(cost - funds)} 灵石` : '');
+  const preview = previewPlacement(space, blueprint.id, selected);
+  const options = useMemo(() => recommendPlots({ ...space, plots }, blueprint.id, 3), [space, plots, blueprint.id]);
+  // 推荐为空时区分"地形不符"与"真的没空地"，别让玩家以为地图满了。
+  const missingTags = blueprint.requiredTags.filter(tag => !plots.some(p => p.tags.includes(tag)));
+  const emptyHint = missingTags.length
+    ? `本区地形不符（需 ${spaceTagText(missingTags)}），请切换区域选址`
+    : '本区无符合条件的连片空地，可切换区域、调整道路或拆除装饰';
   return <>
     <select aria-label="选择设施" value={blueprintId} onChange={e => change(e.target.value)}>
       {FACILITY_BLUEPRINTS.map(b => <option key={b.id} value={b.id}>{categories[b.category]} · {b.name}{uniqueBuilt(b.id) ? '（已建）' : locked(b.id) ? '（未解锁）' : ''}</option>)}
@@ -182,7 +220,7 @@ function FacilityPlacer({ plots, selected, select, complete, blueprintId, change
     <p>{config.description}</p>
     <article className="sect-map-recommendations">
       <b>本区推荐位置</b>
-      {!options.length && <p>本区无符合条件的连片空地，可切换区域或调整道路。</p>}
+      {!options.length && <p>{emptyHint}</p>}
       {options.map((ids, i) => <button type="button" className="sect-line" key={ids.join('|')} onClick={() => select(ids)}>
         <span>方案 {i + 1}</span><span>{plots.filter(p => ids.includes(p.id)).map(coord).join('　')}</span>
       </button>)}
@@ -195,14 +233,14 @@ function FacilityPlacer({ plots, selected, select, complete, blueprintId, change
       <p className={reason || !preview.ok ? 'sect-warning' : ''} role="status">{reason || (!selected.length ? '点击地图空地，或采用下方推荐位置' : preview.reason)}</p>
       <div className="sect-actions">
         <button type="button" className="primary" disabled={!preview.ok || !!reason} onClick={() => {
-          const result = place({ facilityId: `facility:${blueprintId}:${Date.now()}`, blueprintId, plotIds: selected });
+          const result = place({ facilityId: `facility:${blueprint.id}:${Date.now()}`, blueprintId: blueprint.id, plotIds: selected });
           if (result.ok) select([]);
           complete(result.ok ? `${blueprint.name}已落成` : result.reason);
         }}>确认建造</button>
         <button type="button" onClick={() => select([])}>清空选择</button>
       </div>
     </article>
-    {!reason && !options.length && <p>本区无符合条件的连片空地，可切换区域或调整道路。</p>}
+    {!reason && !options.length && <p>{emptyHint}</p>}
   </>;
 }
 
@@ -336,7 +374,9 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
   const [view, setView] = useState<View>('map');
   const [selected, setSelected] = useState<string[]>([]);
   const [message, setMessage] = useState('');
-  const [blueprintId, setBlueprint] = useState(() => FACILITY_BLUEPRINTS.find(b => !buildings.some(item => item.type === b.id))?.id ?? FACILITY_BLUEPRINTS[0].id);
+  const sectLevel = useGameStore(s => s.sectLevel);
+  const reputation = useGameStore(s => s.reputation);
+  const [blueprintId, setBlueprint] = useState(() => defaultBlueprintFor(space, buildings, space.regions[0]?.id ?? 'valley', sectLevel, reputation));
   const [decorType, setDecorType] = useState<DecorationType>('spirit_pine');
   const [decorEraser, setDecorEraser] = useState(false);
   // 从首页地图点「前往领地」过来时，接力定位区域与选中地块（消费后清空，避免下次打开仍被拉回）。
@@ -411,9 +451,21 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
     }
     const plot = plots.find(p => p.id === id);
     if (!plot) return;
+    // 地块图（二维降级视图）只给出整块地 id：道路/装饰按 3×3 小格操作，不能把地块 id 塞进小格选区。
+    if (view === 'roads') { setMessage('道路按 3×3 小格铺设，请切回山景点选小格'); return; }
+    if (view === 'decor') {
+      if (decorEraser) { setMessage('拆除装饰请在三维地图上点已摆的装饰'); return; }
+      const seed = roadPlanningSeed(space, plot.id);
+      if (!seed) { setMessage(plot.occupiedBy ? '不能摆在建筑占地上' : plot.roadId ? '此处已有道路' : '这块地没有空余小格了'); return; }
+      const result = placeDecor({ type: decorType, cellId: seed });
+      if (result.ok) setSelected([seed]);
+      setMessage(result.reason);
+      return;
+    }
     if (!planning) return inspect(plot);
     if (plot.occupiedBy || plot.roadId) { setMessage(plot.roadId ? '此处已有道路' : '此处已有建筑'); return; }
-    const limit = view === 'roads' ? plots.length : blueprintById(blueprintId)!.plotCount;
+    if (view === 'place' && decorationsOnPlot(space, plot.id).length) { setMessage('此处已有装饰，先拆除再建造'); return; }
+    const limit = blueprintById(blueprintId)?.plotCount ?? 1;
     if (selected.includes(id)) {
       select(selected.filter(item => item !== id));
       return;
@@ -431,12 +483,24 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
     select(next);
   };
   const plan = { plots, selected, select, complete: setMessage };
-  const openBuild = (id?: string) => mode('place', id ? [id] : []);
+  const openBuild = (id?: string) => {
+    // 有装饰的整块地不能再建楼：双击/详情入口先拦住并给出原因，避免选址后只看到一句泛泛的"已被占用"。
+    if (id && decorationsOnPlot(space, id).length) { setMessage('此处已有装饰，先拆除再建造'); return; }
+    mode('place', id ? [id] : []);
+  };
+  // 切到「建造 / 道路」时顺手预选当前焦点地块：建造选整块地，道路只选 1 个合法小格（不能塞地块 id）。
+  const seedForView = (key: View): string[] => {
+    if (planning || !focus) return [];
+    if (key === 'place') return focusVacant ? [focus.id] : [];
+    if (key === 'roads') {
+      const seed = roadPlanningSeed(space, focus.id);
+      return seed ? [seed] : [];
+    }
+    return [];
+  };
   // 可开垦区域：登记在空间里但尚未开垦（无地块）。
   const lockedRegions = space.regions.filter(r => r.locked);
   const unlockRegion = useGameStore(s => s.unlockSectRegion);
-  const sectLevel = useGameStore(s => s.sectLevel);
-  const reputation = useGameStore(s => s.reputation);
   const funds = useGameStore(s => s.spiritStones);
   return <div className={`sect-map-workspace${embedded ? ' is-embedded' : ''}`} onKeyDown={e => {
     if (e.key === 'Escape' && planning) { e.stopPropagation(); mode('map'); }
@@ -445,7 +509,15 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
       <div className="settlement-toolbar">
         <div><h2>{region?.name}</h2><small>{spaceTagText(region?.tags ?? [])}</small></div>
         <div className="settlement-toolbar-actions">
-          <select aria-label="选择区域" value={regionId} onChange={e => { setRegionId(e.target.value); select([]); }}>
+          <select aria-label="选择区域" value={regionId} onChange={e => {
+            const next = e.target.value;
+            setRegionId(next);
+            select([]);
+            // 换区后原先选中的设施可能未解锁或地形不符（如灵矿只在北岭），自动换成该区可建的第一种。
+            if (view === 'place' && !blueprintUsableInRegion(space, buildings, next, blueprintId, sectLevel, reputation)) {
+              setBlueprint(defaultBlueprintFor(space, buildings, next, sectLevel, reputation));
+            }
+          }}>
             {space.regions.map(r => <option key={r.id} value={r.id} disabled={r.locked}>{r.name}{r.locked ? '（未开垦）' : ''}</option>)}
           </select>
           <button type="button" className="settlement-build-button" onClick={() => openBuild(focusVacant ? focus.id : undefined)}>建造设施</button>
@@ -468,7 +540,12 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
     <aside className="settlement-management">
       <div className="settlement-mode-tabs" aria-label="领地管理">
         {(Object.keys(views) as View[]).map(key => <button key={key} type="button" aria-pressed={view === key} className={view === key ? 'is-active' : ''}
-          onClick={() => mode(key, !planning && focusVacant && (key === 'place' || key === 'roads') ? [focus.id] : [])}>{views[key]}</button>)}
+          onClick={() => {
+            if (key === 'place' && !blueprintUsableInRegion(space, buildings, regionId, blueprintId, sectLevel, reputation)) {
+              setBlueprint(defaultBlueprintFor(space, buildings, regionId, sectLevel, reputation));
+            }
+            mode(key, seedForView(key));
+          }}>{views[key]}</button>)}
       </div>
       <div className="settlement-management-body" key={`${regionId}-${view}`}>
         {message && <p className="sect-feedback" role="status">{message}</p>}
@@ -489,7 +566,7 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
             </div>
           </>}
           {focusVacant && <button type="button" onClick={() => openBuild(focus.id)}>在这里建造</button>}
-          {!focus.occupiedBy && <button type="button" onClick={() => mode('roads', focusVacant ? [focus.id] : [])}>规划道路</button>}
+          {!focus.occupiedBy && <button type="button" onClick={() => { const seed = roadPlanningSeed(space, focus.id); mode('roads', seed ? [seed] : []); }}>规划道路</button>}
           {!focus.occupiedBy && <button type="button" onClick={() => mode('decor', [])}>布置装饰</button>}
         </section>}
         {view === 'map' && <SectMap inspect={inspect} />}
@@ -517,7 +594,7 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
             </article>;
           })}
         </section>}
-        {view === 'place' && <FacilityPlacer {...plan} blueprintId={blueprintId} change={id => { setBlueprint(id); select(selected.slice(0, blueprintById(id)!.plotCount)); }} />}
+        {view === 'place' && <FacilityPlacer {...plan} blueprintId={blueprintId} change={id => { setBlueprint(id); select(selected.slice(0, blueprintById(id)?.plotCount ?? 1)); }} />}
         {view === 'roads' && <RoadPlanner {...plan} entrances={entrances} />}
         {view === 'decor' && <DecorPlanner paletteType={decorType} setPaletteType={setDecorType} eraser={decorEraser} setEraser={setDecorEraser} />}
         {view === 'production' && <BuildingOutput />}

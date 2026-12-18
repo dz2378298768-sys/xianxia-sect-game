@@ -10091,3 +10091,15 @@ button:disabled.is-pressing,
   .sect-home-card h3 { font-size: 18px; }
   .sect-home-card-desc { font-size: 12px; }
 }
+
+/* 1025–1240 窄桌面：领地面板抽屉只有 ~500–720px 宽，若地图与 310px 管理栏并排，
+   三维沙盘会被挤成 170px 细条。改为上下堆叠：沙盘占上半屏，管理面板在下方滚动。 */
+@media (min-width: 1025px) and (max-width: 1240px) {
+  .game-layout-desktop .sect-map-workspace.is-embedded {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(360px, 66%) minmax(0, 1fr);
+    overflow: hidden;
+  }
+  .game-layout-desktop .sect-map-workspace.is-embedded .settlement-canvas { min-height: 220px; }
+  .game-layout-desktop .sect-map-workspace.is-embedded .settlement-management { min-height: 0; }
+}

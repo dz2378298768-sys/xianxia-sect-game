@@ -555,7 +555,7 @@ export function SectThreeScene(props: SceneProps) {
   latest.current = props;
   const [fallback, setFallback] = useState(false);
   const [grid, setGrid] = useState(false);
-  const { plots, placements, decorations, discipleCount, workingCount, spirits, selected, entrances, planning, neighborRegions = [] } = props;
+  const { plots, placements, roads = [], decorations, discipleCount, workingCount, spirits, selected, entrances, planning, neighborRegions = [] } = props;
   const spiritKey = spirits.map(s => `${s.id}:${s.tier}`).join('|');
   const decorKey = (decorations ?? []).map(d => `${d.id}:${d.cellId}`).join('|');
   useEffect(() => {
@@ -567,7 +567,7 @@ export function SectThreeScene(props: SceneProps) {
     runtime.current = scene;
     return () => { scene.dispose(); runtime.current = null; };
   }, []);
-  useEffect(() => runtime.current?.update(), [plots, placements, decorKey, discipleCount, workingCount, spiritKey]);
+  useEffect(() => runtime.current?.update(), [plots, placements, roads, decorKey, discipleCount, workingCount, spiritKey]);
   useEffect(() => runtime.current?.highlight(), [plots, selected, entrances, planning]);
   const names = useMemo(() => new Map(placements.map(p => [p.facilityId, blueprintById(p.blueprintId)?.name])), [placements]);
   return <div className="sect-three-scene">

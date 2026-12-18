@@ -556,6 +556,29 @@ export function removeRoad(space: SectSpaceState, roadId: string): SectSpaceStat
   return withRoadOccupancy({ ...space, roads: space.roads.filter(road => road.id !== roadId) });
 }
 
+/** 某区域内铺设的道路段：按小格所属区域判断（道路 plotIds 存的是小格 id，不能拿地块 id 直接比对）。 */
+export function roadsInRegion(space: SectSpaceState, regionId: string): RoadSegment[] {
+  return space.roads.filter(road => road.plotIds.some(id => parseRoadCell(id)?.regionId === regionId));
+}
+
+/**
+ * 道路规划起始小格：给空地详情里的「规划道路」预选 1 个合法小格。
+ * 优先地块中心小格；中心被装饰占用时按由中向外的顺序找第一块既没铺路、也没装饰的小格。
+ * 地块已有建筑/道路，或 9 个小格都被占满时返回 null。
+ */
+export function roadPlanningSeed(space: SectSpaceState, plotId: string): string | null {
+  const plot = space.plots.find(p => p.id === plotId);
+  if (!plot || plot.occupiedBy || plot.roadId) return null;
+  const taken = new Set<string>(space.roads.flatMap(road => road.plotIds));
+  const decorated = decoratedCellSet(space);
+  const x0 = plot.x * ROAD_SUBDIV, y0 = plot.y * ROAD_SUBDIV;
+  for (const [dx, dy] of [[1, 1], [0, 1], [2, 1], [1, 0], [1, 2], [0, 0], [2, 0], [0, 2], [2, 2]]) {
+    const id = roadCellId(plot.regionId, x0 + dx, y0 + dy);
+    if (!taken.has(id) && !decorated.has(id)) return id;
+  }
+  return null;
+}
+
 /** 建筑是否接入山门道路网络：找到山门入口，再沿道路和建筑边缘做连通搜索。 */
 export function facilityTransportMultiplier(space: SectSpaceState, facilityId: string): number {
   return isFacilityRoadConnected(space, facilityId) ? 1 : 0.5;

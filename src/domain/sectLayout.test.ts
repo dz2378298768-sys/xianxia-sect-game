@@ -15,10 +15,14 @@ import {
   parseRoadCell,
   placeRoad,
   recommendPlots,
+  removeRoad,
+  roadCellId,
+  roadPlanningSeed,
+  roadsInRegion,
   seedSpaceFromBuildings,
   validateRoad,
 } from './spacePlanning';
-import { validateDecoration } from './decorations';
+import { placeDecoration, validateDecoration } from './decorations';
 import { seedInitialSettlement } from '@/store/spaceBridge';
 import type { SectSpaceState } from '@/types/space';
 
@@ -144,5 +148,46 @@ describe('开局宗门格局：中轴对称、开局即通路的 8×8 沙盘', (
     expect(seeded.placements).toHaveLength(9);
     // 再次 seed 不会重复
     expect(seedSpaceFromBuildings(seeded, createInitialBuildings()).placements).toHaveLength(9);
+  });
+});
+
+describe('道路面板与规划起始小格（回归：拆路列表筛空 / 地块 id 混进小格选区）', () => {
+  it('roadsInRegion 按小格所属区域列出道路段：山谷 3 段、北岭 1 段，新铺的 1 小格路段也能列出并拆除', () => {
+    const space = newGameSpace();
+    expect(roadsInRegion(space, 'valley').map(r => r.id)).toEqual(['initial-avenue', 'initial-west-lane', 'initial-east-lane']);
+    expect(roadsInRegion(space, 'north_ridge').map(r => r.id)).toEqual(['initial-ridge-lane']);
+    // 道路 plotIds 存的是小格 id，不能用地块 id 去比对（旧实现永远筛空，导致拆路按钮消失）
+    for (const road of roadsInRegion(space, 'valley')) {
+      expect(road.plotIds.every(id => parseRoadCell(id)?.regionId === 'valley')).toBe(true);
+    }
+    // 在山谷空地中心新铺 1 小格路段：出现在山谷列表里，拆除后回到 3 段
+    const cell = roadCellId('valley', 1, 1);
+    const paved = placeRoad(space, { roadId: 'test-single', plotIds: [cell], date: { year: 1, month: 1 } });
+    expect(roadsInRegion(paved, 'valley').map(r => r.id)).toContain('test-single');
+    expect(roadsInRegion(paved, 'north_ridge').map(r => r.id)).not.toContain('test-single');
+    const removed = removeRoad(paved, 'test-single');
+    expect(roadsInRegion(removed, 'valley')).toHaveLength(3);
+    expect(removed.roads.some(r => r.id === 'test-single')).toBe(false);
+  });
+
+  it('roadPlanningSeed 给出合法的 1 小格起始选区：优先中心小格，中心被装饰占用时换到其余空格', () => {
+    const space = newGameSpace();
+    // 山谷 (0,0) 是空地：起始格 = 中心小格 valley:r1,1，可直接铺路
+    const seed = roadPlanningSeed(space, 'valley:0,0');
+    expect(seed).toBe(roadCellId('valley', 1, 1));
+    expect(parseRoadCell(seed!)).toEqual({ regionId: 'valley', sx: 1, sy: 1 });
+    expect(validateRoad(space, [seed!])).toEqual([]);
+    // 中心小格摆了灵松后，起始格退到同地块的另一个空格，仍然可铺路
+    const planted = placeDecoration(space, { id: 'decor:test', type: 'spirit_pine', cellId: seed!, date: { year: 1, month: 1 } });
+    const alt = roadPlanningSeed(planted, 'valley:0,0');
+    expect(alt).toBeTruthy();
+    expect(alt).not.toBe(seed);
+    expect(parseRoadCell(alt!)?.regionId).toBe('valley');
+    expect(Math.floor(parseRoadCell(alt!)!.sx / 3)).toBe(0);
+    expect(Math.floor(parseRoadCell(alt!)!.sy / 3)).toBe(0);
+    expect(validateRoad(planted, [alt!])).toEqual([]);
+    // 建筑占地（山门 valley:3,7）与已有道路的地块（神道 valley:3,4）不产生起始格
+    expect(roadPlanningSeed(space, 'valley:3,7')).toBeNull();
+    expect(roadPlanningSeed(space, 'valley:3,4')).toBeNull();
   });
 });
