@@ -90,6 +90,20 @@ describe('批次 C：派系政治', () => {
     expect(chooseSuccessor({ state, factions, candidateIds: [], date: d() })).toBeUndefined();
   });
 
+  it('继任理由不泄漏英文岗位标识（含旧档 army_seat/defense）', () => {
+    const state = makeOrg([makeChar('a'), makeChar('b')]);
+    const faction = makeFaction('A', 'martial', ['a']);
+    // 模拟旧档里的高权重英文岗位诉求
+    faction.demands = [
+      { id: 'd1', kind: 'position', targetId: 'army_seat', weight: 9, satisfactionBonus: 15 },
+      { id: 'd2', kind: 'position', targetId: 'defense', weight: 8, satisfactionBonus: 12 },
+    ];
+    const ranked = evaluateSuccessionSupport({ state, factions: [faction], candidateIds: ['a'], date: d() });
+    const reason = ranked[0].byFaction[0].reason;
+    expect(reason).toContain('军务席位');
+    expect(reason).not.toMatch(/army_seat|defense|any_seat/);
+  });
+
   it('一席一票：过半通过、平票维持、缺席不算赞成', () => {
     const seats = [
       { characterId: 'a', positionType: 'elder' }, { characterId: 'b', positionType: 'elder' },

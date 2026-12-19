@@ -167,6 +167,41 @@ body {
   border-left: 2px solid var(--jade-light);
   background: rgba(74, 122, 107, 0.12);
 }
+
+/* ---- 议事面板：暖纸上的辅助文字加深，杜绝浅字压浅底看不清 ---- */
+.game-layout-desktop .faction-command-panel .text-stone-400,
+.game-layout-desktop .faction-command-panel .text-stone-500,
+.game-layout-desktop .faction-command-panel .text-stone-600 { color: var(--ui-ink) !important; }
+.game-layout-desktop .faction-command-panel .text-stone-300 { color: var(--ui-ink) !important; }
+.game-layout-desktop .faction-command-panel .text-stone-200 { color: var(--ui-select) !important; }
+.game-layout-desktop .faction-command-panel .text-amber-200,
+.game-layout-desktop .faction-command-panel .text-amber-100 { color: var(--ui-cinnabar) !important; font-weight: 600; }
+
+/* 议案进度条：内联宽度 + 高对比填充，避免主题令牌覆盖导致进度不可见 */
+.council-progress-track {
+  height: 10px;
+  border: 1px solid var(--ui-bamboo);
+  border-radius: 999px;
+  background: rgba(68, 60, 49, 0.12);
+  overflow: hidden;
+}
+.council-progress-fill {
+  height: 100%;
+  background: var(--ui-bamboo);
+  border-radius: 999px;
+  transition: width 240ms ease;
+}
+/* 提案反馈：在暖纸上足够醒目，不再是几乎看不见的淡绿小字 */
+.council-feedback {
+  margin-top: 2px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--ui-bamboo);
+  background: rgba(113, 141, 122, 0.16);
+  color: var(--ui-select);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
 @media (max-width: 520px) {
   .faction-panel-heading { padding: 9px 10px 8px; gap: 9px; }
   .faction-panel-mark { width: 32px; height: 36px; font-size: 16px; }
@@ -10160,3 +10195,20 @@ button:disabled.is-pressing,
   text-align: left; white-space: pre-wrap; word-break: break-word;
   max-height: 180px; overflow: auto;
 }
+
+/* ============================================================
+   建筑作用四宫格：暖纸上的清晰边框与可读正文（UI 反馈修复）
+   原 border-*/20 与浅彩标题在米黄底上几乎无边框、看不清；
+   这里固定深墨边框 + 深彩标题 + 全墨正文，两档主题都可读。
+   ============================================================ */
+.economy-subcard { border-width: 1.5px !important; }
+.economy-subcard-row { color: #3A3328 !important; font-weight: 500; }
+.economy-subcard-empty { color: rgba(58, 51, 40, 0.55) !important; }
+.economy-subcard-red .economy-subcard-row { color: #7A2E22 !important; }
+.economy-subcard-green .economy-subcard-row { color: #315340 !important; }
+.economy-subcard-blue .economy-subcard-row { color: #2C5679 !important; }
+
+/* 建筑清单卡：名称/描述/等级在暖纸卡面上固定深墨，杜绝浅金压浅底 */
+.game-layout-desktop .building-avatar-name { color: #3A3328 !important; }
+.game-layout-desktop .building-avatar-purpose { color: #5F5343 !important; }
+.game-layout-desktop .building-avatar-level { color: #F2E8CE !important; } /* 黑底角标保留浅字 */

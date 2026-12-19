@@ -43,6 +43,37 @@ describe('批次 C：派系桥接', () => {
     expect(new Set(seats.map(s => s.characterId)).size).toBe(3);
   });
 
+  it('开局三个月内不生成派系冲突，避免宗门草创就宫斗', () => {
+    const state = org(8);
+    for (const month of [1, 2, 3]) {
+      const result = advancePoliticalMonth({
+        date: { year: 1, month }, organization: state,
+        factionState: createEmptyFactionState(), political: createEmptyPoliticalState({ year: 1, month }),
+      });
+      expect(result.incidents).toHaveLength(0);
+    }
+    // 第 4 个月不再被宽限期拦截（是否生成冲突取决于满意度，这里只确认不抛错）
+    const later = advancePoliticalMonth({
+      date: { year: 1, month: 4 }, organization: state,
+      factionState: createEmptyFactionState(), political: createEmptyPoliticalState({ year: 1, month: 4 }),
+    });
+    expect(Array.isArray(later.incidents)).toBe(true);
+  });
+
+  it('无掌门时不出现"要求掌门答复"的悬空文案', () => {
+    const state = org(8);
+    // 撤掉掌门：清空 sect_master 岗位与现任
+    state.leadership = { successionCandidateIds: [] };
+    for (const p of Object.values(state.positions)) if (p.positionType === 'sect_master') delete state.positions[p.id];
+    const result = advancePoliticalMonth({
+      date: d, organization: state,
+      factionState: createEmptyFactionState(), political: createEmptyPoliticalState(d),
+    });
+    for (const inc of result.incidents) {
+      expect(inc.outcome).not.toContain('要求掌门');
+    }
+  });
+
   it('月结推进产出政治事件并进入账本事件队列，读档去重', () => {
     const state = org(8);
     const factions = deriveFactions(state, d);

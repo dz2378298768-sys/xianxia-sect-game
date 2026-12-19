@@ -10,8 +10,12 @@ export type FactionDemandKind = 'position' | 'resource' | 'policy' | 'facility';
  */
 export const FACTION_TARGET_LABEL: Record<string, string> = {
   // 诉求 targetId
-  any_seat: '任意席位', defense: '防御事务', materials: '玄铁物资',
+  any_seat: '任意席位', army_seat: '军务席位', defense: '防御事务', materials: '玄铁物资',
   private_tribute: '私产纳贡令', promotion: '晋升法则', secret_library: '藏经阁', spiritStones: '灵石',
+  // 旧档/历史遗留的英文 targetId，统一中文化，避免英文混入叙事
+  elder_seat: '长老席位', guard_seat: '护山席位',
+  council_seat: '议事席位', hall_seat: '堂主席位', finance: '财务事务',
+  army: '军务', agriculture: '农事', charity: '善堂',
   // 岗位 key（覆盖 reform 的全部 PositionType；elder 同时作诉求目标）
   sect_master: '掌门', acting_sect_master: '代理掌门', hall_master: '堂主',
   lecturer: '讲师', exploration_leader: '历练领队', work_role: '执事',
@@ -25,10 +29,16 @@ export const FACTION_TARGET_LABEL: Record<string, string> = {
 /** 展示用派系目标名；未知内部标识不外露，避免英文混搭。 */
 export const factionTargetText = (id?: string): string => (id ? FACTION_TARGET_LABEL[id] ?? '未命名事务' : '—');
 
-/** 规整旧存档中已写入叙事文本的英文岗位标识，例如「any_seat」。 */
+/**
+ * 规整叙事文本中的英文岗位标识，覆盖三种历史写法：
+ * 「any_seat」、'any_seat'、"any_seat"。未知 key 一律替换成中文，
+ * 杜绝英文内部标识直接混入玩家可见文案。
+ */
 export const localizeFactionText = (text: string): string =>
-  text.replace(/「([a-z][a-z0-9_]*)」/g, (_match, key: string) =>
-    `「${FACTION_TARGET_LABEL[key] ?? '未命名事务'}」`);
+  text.replace(/([「『'"'])([a-z][a-z0-9_]*)([」』'"'])/g, (match, open: string, key: string, close: string) => {
+    const label = FACTION_TARGET_LABEL[key];
+    return label ? `${open}${label}${close}` : label === undefined ? '相关事务' : match;
+  });
 
 export interface FactionDemand {
   id: string;

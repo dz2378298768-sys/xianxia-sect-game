@@ -125,7 +125,7 @@ const Succession: React.FC = () => {
             </div>
             {r.byFaction.map(s => {
               const f = factions.find(x => x.id === s.factionId);
-              return <div key={s.factionId} className="text-stone-400 pl-2">· {f?.name ?? '未知派系'}：{s.support} — {s.reason}</div>;
+              return <div key={s.factionId} className="text-stone-400 pl-2">· {f?.name ?? '未知派系'}：{s.support} — {localizeFactionText(s.reason)}</div>;
             })}
           </div>
         );
@@ -182,7 +182,7 @@ const DiplomacyPolicyAgenda: React.FC = () => {
       <div className="text-stone-400">议事进度 {proposal.progress}/{proposal.requiredProgress} · 支持 {proposal.supportScore} · 阻力 {proposal.blockerScore} · 掌门偏向 {proposal.leaderAffinity >= 0 ? '+' : ''}{proposal.leaderAffinity}</div>
       {proposal.status === 'debating' && <button className="text-amber-300" onClick={() => { playClick(); cancel(); }}>暂缓议案</button>}
     </div>}
-    {feedback && <div role="status" className="text-[11px] text-emerald-300">{feedback}</div>}
+    {feedback && <div role="status" className="council-feedback">{feedback}</div>}
     <div className="text-[11px] text-stone-500">派系力量来自具名成员、关键职位与现行方针；世界行动每月按该方针调整。议案进度每月推进，通过后写入宗门历史。</div>
   </div>;
 };
@@ -203,6 +203,10 @@ const GOVERNANCE_DOMAIN_LABEL: Record<GovernanceDomain, string> = {
   production: '产业与资源', cultivation: '修行与人才', construction: '建设与维护', defense: '防务与外交', welfare: '民生与稳定',
 };
 
+/** 议案每月推进：与 legislation.ts 的 advanceGovernanceProposal 同口径。 */
+const proposalMonthlyGain = (support: number, blocker: number, leaderAffinity: number): number =>
+  Math.max(1, Math.min(2, 1 + Math.floor((support - blocker + Math.max(-20, Math.min(20, leaderAffinity))) / 40)));
+
 const GovernancePolicyAgenda: React.FC = () => {
   const political = useGameStore(s => s.politicalState);
   const propose = useGameStore(s => s.proposeGovernancePolicy);
@@ -218,23 +222,62 @@ const GovernancePolicyAgenda: React.FC = () => {
     welfare: ['welfare_protection', 'welfare_austerity'],
   };
   const currentFor = (domain: GovernanceDomain) => policies[domain];
+  const busy = proposal?.status === 'debating' || political.diplomacyProposal?.status === 'debating';
+  const debatingTarget = proposal?.status === 'debating' ? proposal.target : null;
+  const gain = proposal ? proposalMonthlyGain(proposal.supportScore, proposal.blockerScore, proposal.leaderAffinity) : 1;
+  const monthsLeft = proposal ? Math.ceil(Math.max(0, proposal.requiredProgress - proposal.progress) / gain) : 0;
+  const progressPct = proposal ? Math.min(100, Math.round(proposal.progress / proposal.requiredProgress * 100)) : 0;
+
   return <div className="p-3 space-y-3">
-    <div className="rounded border border-amber-700/50 bg-amber-950/20 p-3 text-[11px] text-stone-300">政策长期生效，修改需要议事。掌门按自身偏向执行；每项法案通过后会真实改变对应月结，并进入宗门历史。</div>
+    <div className="rounded border border-amber-700/50 bg-amber-950/20 p-3 text-[11px] text-stone-300">
+      政策长期生效，修改需要议事。点「提出议案」后，议案每月自动推进，通常 3～8 个月通过，通过后自动生效并记入宗门历史。同一时间只能推进一项议案。
+    </div>
     {(Object.keys(byDomain) as GovernanceDomain[]).map(domain => <section key={domain} className="space-y-1.5">
       <div className="text-[11px] text-amber-200">{GOVERNANCE_DOMAIN_LABEL[domain]} · 现行：{GOVERNANCE_POLICY_META[currentFor(domain)].label}</div>
       <div className="grid gap-1.5">
-        {byDomain[domain].filter(id => id !== currentFor(domain)).map(id => <div key={id} className="rounded border border-stone-700/60 bg-stone-900/40 p-2">
-          <div className="flex items-center justify-between gap-2"><span className="text-xs text-stone-200">{GOVERNANCE_POLICY_META[id].label}</span><button className="btn-secondary text-[10px]" disabled={proposal?.status === 'debating' || political.diplomacyProposal?.status === 'debating'} onClick={() => { playClick(); const result = propose(id); setFeedback(result.reason); }}>{proposal?.status === 'debating' ? '议事中' : '提出议案'}</button></div>
-          <div className="mt-1 text-[10px] text-stone-400">{GOVERNANCE_POLICY_META[id].description}</div>
-        </div>)}
+        {byDomain[domain].filter(id => id !== currentFor(domain)).map(id => {
+          const isThis = debatingTarget === id;
+          return <div key={id} className={`rounded border p-2 ${isThis ? 'border-amber-500/70 bg-amber-900/25' : 'border-stone-700/60 bg-stone-900/40'}`}>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-stone-200">{GOVERNANCE_POLICY_META[id].label}</span>
+              <button
+                className="btn-secondary text-[10px]"
+                disabled={busy}
+                onClick={() => { playClick(); const result = propose(id); setFeedback(result.reason); }}
+              >
+                {isThis ? '议事中' : busy ? '待前案结束' : '提出议案'}
+              </button>
+            </div>
+            <div className="mt-1 text-[10px] text-stone-400">{GOVERNANCE_POLICY_META[id].description}</div>
+          </div>;
+        })}
       </div>
     </section>)}
-    {proposal && <div className="rounded border border-stone-700 p-2.5 text-[11px]">
-      <div className="text-amber-200">议案：{GOVERNANCE_POLICY_META[proposal.target].label} · {proposal.status === 'debating' ? '议事中' : proposal.status === 'passed' ? '已通过' : '已搁置'}</div>
-      <div className="mt-1 text-stone-400">{GOVERNANCE_DOMAIN_LABEL[proposal.domain]} · 进度 {proposal.progress}/{proposal.requiredProgress} · 支持 {proposal.supportScore} · 阻力 {proposal.blockerScore} · 掌门偏向 {proposal.leaderAffinity >= 0 ? '+' : ''}{proposal.leaderAffinity}</div>
-      {proposal.status === 'debating' && <button className="mt-1 text-amber-300" onClick={() => { playClick(); cancelGovernance(); }}>暂缓议案</button>}
+
+    {proposal && <div className="rounded border border-amber-600/60 bg-stone-900/50 p-2.5 text-[11px] space-y-1.5 council-proposal-card">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-amber-200 font-semibold">正在议事：{GOVERNANCE_POLICY_META[proposal.target].label}</span>
+        <span className="text-[10px] text-stone-300">{proposal.status === 'debating' ? '推进中' : proposal.status === 'passed' ? '已通过' : '已搁置'}</span>
+      </div>
+      {/* 进度条：实测 DOM 用内联宽度，避免主题覆盖导致进度不可见 */}
+      <div className="council-progress-track" role="progressbar" aria-valuenow={proposal.progress} aria-valuemin={0} aria-valuemax={proposal.requiredProgress}>
+        <div className="council-progress-fill" style={{ width: `${progressPct}%` }} />
+      </div>
+      <div className="text-stone-300">进度 <b className="text-amber-200">{proposal.progress} / {proposal.requiredProgress}</b>（{progressPct}%）</div>
+      <div className="text-stone-400">
+        支持 {proposal.supportScore} · 阻力 {proposal.blockerScore} · 掌门偏向 {proposal.leaderAffinity >= 0 ? '+' : ''}{proposal.leaderAffinity}
+      </div>
+      {proposal.status === 'debating' && (
+        <div className="text-stone-300">
+          每月推进 <b className="text-emerald-300">+{gain}</b> 点 · 预计还需 <b className="text-amber-200">{monthsLeft} 个月</b>通过
+          {proposal.blockerScore > proposal.supportScore + proposal.leaderAffinity
+            && <span className="text-stone-400">（阻力大于支持，推进较慢；可提升对应派系影响力或掌门偏向来加速）</span>}
+        </div>
+      )}
+      {proposal.status === 'debating' && <button className="mt-1 text-amber-300 underline" onClick={() => { playClick(); cancelGovernance(); setFeedback('已暂缓该议案，可改提其他方针。'); }}>暂缓议案</button>}
     </div>}
-    {feedback && <div role="status" className="text-[10px] text-emerald-300">{feedback}</div>}
+
+    {feedback && <div role="status" className="council-feedback">{feedback}</div>}
   </div>;
 };
 

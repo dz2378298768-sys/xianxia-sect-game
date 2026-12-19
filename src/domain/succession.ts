@@ -1,5 +1,6 @@
 import type { GameDate, ReformOrganizationState } from '@/domain/reform/types';
 import type { Faction, SuccessionSupport } from '@/types/faction';
+import { factionTargetText } from '@/types/faction';
 
 /**
  * 继任的派系支持（批次 C）：继任结果与角色、岗位、派系状态一致。
@@ -34,7 +35,7 @@ export function factionSupportForCandidate(
   const positionDemand = faction.demands.find(d => d.kind === 'position' && d.weight >= 8);
   if (positionDemand) {
     support += positionDemand.weight;
-    reason += `，期待兑现「${positionDemand.targetId ?? '岗位'}」诉求`;
+    reason += `，期待兑现「${factionTargetText(positionDemand.targetId)}」诉求`;
   }
   // 候选人资历/忠诚不足，改革派可能反对。
   if (candidate && candidate.attributes.loyalty < 40 && faction.stance === 'traditional') {

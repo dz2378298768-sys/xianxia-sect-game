@@ -155,8 +155,10 @@ export function advancePoliticalMonth(input: PoliticalMonthInput): PoliticalMont
 
   // 2) 生成政治冲突（有原因/对象/结果），指纹去重避免读档重复。
   const seenCauses = input.factionState.incidents.map(i => i.cause);
+  const hasMaster = !!(organization.leadership?.currentMasterCharacterId
+    && organization.characters[organization.leadership.currentMasterCharacterId]);
   const incidents = generatePoliticalIncidents({
-    state: organization, factions: updatedFactions, standings, date, seenCauses,
+    state: organization, factions: updatedFactions, standings, date, seenCauses, hasMaster,
   });
   const mergedIncidents = [...input.factionState.incidents, ...incidents].slice(-50);
   const ledgerEvents: EnqueueEventInput[] = incidents.map(i => {

@@ -42,30 +42,36 @@ const PURPOSE_BY_TYPE: Record<string, string> = {
   herb_garden: '专门生产灵草，供炼丹使用', material_workshop: '生产玄铁与灵纸，供炼器、制符使用', logistics_hall: '后勤调度与余料变卖',
 };
 
-const TONE_STYLES: Record<Tone, { border: string; bg: string; title: string; dot: string }> = {
+// 子卡片用不透明深色边框 + 深墨标题：暖纸底上 20% 透明边框和浅彩标题几乎看不见，
+// 玩家反馈"没框子、看不清"，这里统一加深到可读档位，同时保留红/绿/橙/蓝的语义色相。
+const TONE_STYLES: Record<Tone, { border: string; bg: string; title: string; dot: string; card: string }> = {
   red: {
-    border: 'border-red-400/20',
-    bg: 'bg-red-500/[0.06]',
-    title: 'text-red-300/90',
-    dot: 'bg-red-400',
+    border: 'border-[#A83B2B]/45',
+    bg: 'bg-[#A83B2B]/[0.08]',
+    title: 'text-[#A83B2B]',
+    dot: 'bg-[#A83B2B]',
+    card: 'economy-subcard economy-subcard-red',
   },
   green: {
-    border: 'border-emerald-400/20',
-    bg: 'bg-emerald-500/[0.06]',
-    title: 'text-emerald-300/90',
-    dot: 'bg-emerald-400',
+    border: 'border-[#3F6049]/50',
+    bg: 'bg-[#4A7A6B]/[0.12]',
+    title: 'text-[#3F6049]',
+    dot: 'bg-[#4A7A6B]',
+    card: 'economy-subcard economy-subcard-green',
   },
   orange: {
-    border: 'border-orange-400/20',
-    bg: 'bg-orange-500/[0.06]',
-    title: 'text-orange-300/90',
-    dot: 'bg-orange-400',
+    border: 'border-[#8A6A2A]/50',
+    bg: 'bg-[#B8913E]/[0.12]',
+    title: 'text-[#8A6A2A]',
+    dot: 'bg-[#B8913E]',
+    card: 'economy-subcard economy-subcard-orange',
   },
   blue: {
-    border: 'border-sky-400/20',
-    bg: 'bg-sky-500/[0.06]',
-    title: 'text-sky-300/90',
-    dot: 'bg-sky-400',
+    border: 'border-[#3B6FA0]/50',
+    bg: 'bg-[#3B6FA0]/[0.10]',
+    title: 'text-[#3B6FA0]',
+    dot: 'bg-[#3B6FA0]',
+    card: 'economy-subcard economy-subcard-blue',
   },
 };
 
@@ -74,17 +80,17 @@ const RESIDENCE_TYPES = RESIDENCE_TYPES_WITH_CAVE;
 function Section({ title, tone, rows }: { title: string; tone: Tone; rows: string[] }) {
   const style = TONE_STYLES[tone];
   return (
-    <div className={`rounded-xl border ${style.border} ${style.bg} px-2.5 py-2 min-w-0`}>
+    <div className={`economy-subcard rounded-xl border ${style.border} ${style.bg} ${style.card} px-2.5 py-2 min-w-0`}>
       <div className={`flex items-center gap-1.5 mb-1 ${style.title}`}>
-        <span className={`w-1 h-1 rounded-full ${style.dot}`} />
-        <span className="text-[10px] font-display tracking-wide">{title}</span>
+        <span className={`w-1.5 h-1.5 rounded-full ${style.dot}`} />
+        <span className="text-[11px] font-display tracking-wide font-semibold">{title}</span>
       </div>
       <div className="space-y-0.5">
         {rows.length === 0 ? (
-          <div className="text-[10px] text-sect-jade/30">—</div>
+          <div className="text-[11px] economy-subcard-empty">—</div>
         ) : (
           rows.map((row, i) => (
-            <div key={i} className="text-[10px] leading-snug text-sect-jade/75 break-words">
+            <div key={i} className="text-[11px] leading-snug economy-subcard-row break-words">
               {row}
             </div>
           ))

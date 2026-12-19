@@ -641,11 +641,14 @@ export const BuildingsPanel: React.FC = () => {
                     </span>
                   )}
                   {/* 维护费叠加层（右下角）— 仅对开启中建筑显示 */}
-                  {!isLocked && !isClosed && (
-                    <span className="building-avatar-maintenance" title={`每月维护 ${calculateBuildingMaintenance(building)} 灵石`}>
-                      -{calculateBuildingMaintenance(building)}
-                    </span>
-                  )}
+                  {!isLocked && !isClosed && (() => {
+                    const upkeep = calculateBuildingMaintenance(building);
+                    return (
+                      <span className="building-avatar-maintenance" title={upkeep > 0 ? `每月维护 ${upkeep} 灵石` : '无维护开销'}>
+                        {upkeep > 0 ? `-${upkeep}` : '0'}
+                      </span>
+                    );
+                  })()}
                 </div>
                 <div className="building-avatar-name">{building.name}</div>
                 <div className="building-avatar-purpose">{BUILDING_PURPOSES[building.type] ?? '宗门设施'}</div>

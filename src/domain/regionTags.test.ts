@@ -33,7 +33,7 @@ describe('区域与政治文案', () => {
       state: { characters } as ReformOrganizationState,
       factions: [faction, otherFaction],
       standings: { 'faction:martial': { satisfaction: 20, influence: 20, heldPositions: [] } },
-      date: { year: 1, month: 3 },
+      date: { year: 1, month: 4 }, // 避开开局 3 个月宽限期
     });
     expect(incidents).toHaveLength(1);
     expect(incidents[0].cause).toContain('任意席位');
