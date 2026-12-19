@@ -1,5 +1,5 @@
 import type { BookConfig, BookTier, BookType, BookAttribute } from '@/data/buildings';
-import { BookAttributeNames, BookTierNames, BOOK_TIER_BONUSES, BOOK_TIER_COSTS, INITIAL_LIBRARY_BOOKS } from '@/data/buildings';
+import { BookAttributeNames, BOOK_TIER_BONUSES, BOOK_TIER_COSTS, INITIAL_LIBRARY_BOOKS } from '@/data/buildings';
 import { generateId, randomInt, pickRandom } from '@/utils/random';
 
 // 功法名称前缀
@@ -139,7 +139,6 @@ function generateDescription(type: BookType, attribute: BookAttribute): string {
 
 // 生成单本随机书籍
 export function generateRandomBook(tier: BookTier, type: BookType, forceAttribute?: BookAttribute): BookConfig {
-  const attributes: BookAttribute[] = ['gold', 'wood', 'water', 'fire', 'earth', 'thunder', 'wind', 'ice', 'universal'];
   
   // 选择属性
   let attribute: BookAttribute;
@@ -200,7 +199,6 @@ export function generateRandomBook(tier: BookTier, type: BookType, forceAttribut
 export function generateBatchBooks(count: number): BookConfig[] {
   const books: BookConfig[] = [];
   const tiers: BookTier[] = ['qi', 'foundation', 'golden', 'nascent'];
-  const types: BookType[] = ['technique', 'battle'];
   
   // 按概率分配：炼气40%，筑基30%，金丹20%，元婴10%
   const tierWeights = [0.4, 0.3, 0.2, 0.1];

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { useGameStore } from '@/store/gameStore';
+import { useGameStore, type GameState } from '@/store/gameStore';
 import { GAME_EVENT_MAP } from '@/data/events';
 import { createInitialDisciple } from '@/utils/gameLogic';
 
@@ -128,11 +128,11 @@ describe('随机事件与任务 · store 集成', () => {
 
   it('任务贡献奖励真实发放到弟子贡献点', () => {
     const disciples = Array.from({ length: 5 }, () => {
-      const d: any = createInitialDisciple('servant', 'qi');
-      d.learnedTechnique = { name: '测试功法' };
-      d.learnedBattles = [{ name: '测试战技' }];
+      const d = createInitialDisciple('servant', 'qi');
+      d.learnedTechnique = { name: '测试功法' } as unknown as NonNullable<GameState['disciples'][number]['learnedTechnique']>;
+      d.learnedBattles = [{ name: '测试战技' }] as unknown as GameState['disciples'][number]['learnedBattles'];
       d.contributionPoints = 0;
-      return d as any;
+      return d;
     });
     useGameStore.setState({
       disciples,
@@ -180,7 +180,7 @@ describe('随机事件与任务 · store 集成', () => {
         rewards: { spiritStones: 10 }, duration: 1, requirements: {},
         status: 'in-progress', assignedDiscipleId: target.id, progress: 50,
         year: 1, month: 1,
-      } as any],
+      } as unknown as GameState['trials'][number]],
       pendingEvents: [{
         eventId: 'D06',
         triggeredAt: { year: 1, month: 1 },

@@ -66,7 +66,7 @@ describe('小格装饰：8 种点缀物与占用规则', () => {
   });
 
   it('摆放与拆除：落格、可查、可拆、不返还', () => {
-    let space = withDecor('spirit_pine', freeCell);
+    const space = withDecor('spirit_pine', freeCell);
     expect(space.decorations).toHaveLength(1);
     expect(decorationAtCell(space, freeCell)?.type).toBe('spirit_pine');
     expect(decorationsOnPlot(space, 'valley:4,6')).toHaveLength(1);
@@ -103,7 +103,7 @@ describe('小格装饰：8 种点缀物与占用规则', () => {
 
   it('旧存档没有 decorations 字段时读档补空数组，损坏条目被过滤', () => {
     const base = createInitialSpace();
-    const { decorations: _omit, ...legacy } = base;
+    const { decorations: _decorations, ...legacy } = base;
     expect(normalizeSpaceState(legacy).decorations).toEqual([]);
     const mixed = normalizeSpaceState({
       ...base,

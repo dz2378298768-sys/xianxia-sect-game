@@ -96,7 +96,7 @@ export const CONSTITUTIONS: Constitution[] = [
   { id: 'epic_5', name: '太上道体', rarity: 'epic', description: '太上忘情，大道可期', effects: { cultivationBonus: 50, breakthroughBonus: 30, defenseBonus: 20, lifespanBonus: 80 } },
   { id: 'epic_6', name: '元始真体', rarity: 'epic', description: '元始之力，造化万千', effects: { cultivationBonus: 45, attackBonus: 40, defenseBonus: 35, breakthroughBonus: 20 } },
   { id: 'epic_7', name: '通天剑体', rarity: 'epic', description: '通天剑意，一剑破万法', effects: { attackBonus: 70, critBonus: 18, breakthroughBonus: 15, dodgeBonus: 10 } },
-  { id: 'epic_8', name: '菩提道体', rarity: 'epic', description: '菩提证道，明心见性', effects: { cultivationBonus: 55, breakthroughBonus: 35, wisdomBonus: 10 } as any },
+  { id: 'epic_8', name: '菩提道体', rarity: 'epic', description: '菩提证道，明心见性', effects: { cultivationBonus: 55, breakthroughBonus: 35 } },
   { id: 'epic_9', name: '斗战圣体', rarity: 'epic', description: '斗战圣王，越战越强', effects: { attackBonus: 90, defenseBonus: 40, hpBonus: 700, critBonus: 15 } },
   { id: 'epic_10', name: '九幽冥体', rarity: 'epic', description: '九幽之力，生死莫测', effects: { attackBonus: 50, defenseBonus: 45, hpBonus: 600, breakthroughBonus: 20 } },
   { id: 'epic_11', name: '血魔之体', rarity: 'epic', description: '血河老祖，以血证道', effects: { attackBonus: 60, hpBonus: 900, critBonus: 12, cultivationBonus: 20 } },

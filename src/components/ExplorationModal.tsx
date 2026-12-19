@@ -1,6 +1,6 @@
 import React from 'react';
 import { useGameStore } from '@/store/gameStore';
-import { Compass, Shield, Swords, Skull, Award, Sparkles, Map } from 'lucide-react';
+import { Compass, Shield, Swords, Award, Sparkles, Map } from 'lucide-react';
 import { useModalPause } from '@/hooks/useModalPause';
 
 const encounterIcons = [Swords, Shield, Award, Sparkles, Map];

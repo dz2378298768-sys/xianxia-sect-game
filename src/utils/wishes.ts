@@ -159,7 +159,7 @@ export function processMonthlyWishes(options: WishProcessOptions): WishProcessRe
   const notifications: Notification[] = [];
 
   // 1. 过期作废
-  let nextWishes = wishes.map(w => {
+  const nextWishes = wishes.map(w => {
     if (w.status !== 'pending') return w;
     if (absMonth(w.expiresYear, w.expiresMonth) > nowAbs) return w;
     notifications.push(createNotification(

@@ -1,13 +1,13 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { autoAssignBuilding, autoAssignManagers, autoLearnTechniqueOnBreakthrough, generateBuildingEvents, processDiscipleDepartures, calculateSectCombatPower, getResidenceCultivationBonus, MAINTENANCE_COST_TABLE, getBuildingEffectMultiplier, getCultivationEffectBonus, scaleBuildingOutput, EFFECT_CULTIVATION_BONUS_ALL, EFFECT_CULTIVATION_BONUS_INNER } from './gameLogic';
-import type { SectActiveEffect } from '@/types/game';
+import type { SectActiveEffect, Notification } from '@/types/game';
 import { BUILDING_CONFIGS } from '@/data/buildings';
 import type { Building, BuildingType } from '@/types/building';
 import type { BookConfig, BookTier, BookType } from '@/data/buildings';
-import type { Disciple, HiddenTalents, DiscipleStatus, Realm } from '@/types/disciple';
+import type { Disciple, HiddenTalents } from '@/types/disciple';
 
 // 构造测试弟子。默认 outer / 炼气 / 满意度100 / 贡献0
-function makeDisciple(overrides: Record<string, any> = {}): Disciple {
+function makeDisciple(overrides: Partial<Disciple> = {}): Disciple {
   return {
     id: 'd1',
     name: '甲',
@@ -366,7 +366,7 @@ function makeBook(overrides: Partial<BookConfig> & { tier: BookTier; type: BookT
 }
 
 // 已学功法（LearningBook 结构）
-function learnedTechnique(overrides: Record<string, any> = {}) {
+function learnedTechnique(overrides: Partial<NonNullable<Disciple['learnedTechnique']>> = {}): NonNullable<Disciple['learnedTechnique']> {
   return {
     bookId: 'old-tech',
     name: '旧功法',
@@ -488,9 +488,9 @@ describe('autoLearnTechniqueOnBreakthrough — 突破后自动学更优功法（
 
 // 英灵祠：寿终登记
 describe('processDiscipleDepartures — 英灵祠寿终记录', () => {
-  const notify = (kind: any, title: string, description: string, date: any) => ({
-    id: `n-${title}`, kind, title, description, date: date ?? { year: 0, month: 0 }, read: false,
-  }) as any;
+  const notify = (kind: Notification['type'], title: string, description: string, date?: { year: number; month: number }): Notification => ({
+    id: `n-${title}`, type: kind, title, content: description, read: false, timestamp: date ?? { year: 0, month: 0 },
+  });
 
   afterEach(() => {
     vi.restoreAllMocks();

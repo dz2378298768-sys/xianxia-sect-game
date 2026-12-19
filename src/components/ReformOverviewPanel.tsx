@@ -36,6 +36,8 @@ export const ReformOverviewPanel: React.FC = () => {
 
   React.useEffect(() => {
     reform.hydrateFromGame({ year, month, spiritStones, disciples });
+    // hydrateFromGame 为 reform store 的稳定方法；仅在主线关键事实变化时同步。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reform.hydrateFromGame, year, month, spiritStones, disciples]);
   if (isPortrait) return null;
 

@@ -72,7 +72,7 @@ export const TasksPanel: React.FC<Props> = ({ mobileMode, dense = false }) => {
   // 桌面端浮动任务栏默认收起为左侧竖条，避免长期遮挡山景
   const [minimized, setMinimized] = useState(!mobileMode && !dense);
 
-  const view: TaskStateView = {
+  const view: TaskStateView = useMemo(() => ({
     sectLevel,
     reputation,
     spiritStones,
@@ -86,7 +86,7 @@ export const TasksPanel: React.FC<Props> = ({ mobileMode, dense = false }) => {
     monthlyTaskCounters,
     claimedTasks,
     monthlyTaskIds,
-  };
+  }), [sectLevel, reputation, spiritStones, disciples, buildings, otherSects, worldState, beastInventory, gameWon, taskCounters, monthlyTaskCounters, claimedTasks, monthlyTaskIds]);
 
   const claimableCount = useMemo(
     () => TASKS.filter(t => {
@@ -94,7 +94,7 @@ export const TasksPanel: React.FC<Props> = ({ mobileMode, dense = false }) => {
       return canClaimTask(t, view).ok;
     }).length,
     // view 由上述字段派生，字段变化时重新计算
-    [sectLevel, reputation, spiritStones, disciples, buildings, otherSects, worldState, beastInventory, gameWon, taskCounters, monthlyTaskCounters, claimedTasks, monthlyTaskIds],
+    [view, monthlyTaskIds],
   );
 
   const tasks = useMemo(() => {

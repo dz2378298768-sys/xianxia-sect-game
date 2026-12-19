@@ -7,7 +7,6 @@ const SOURCE_LABELS: Record<CandidateDiscoverySource, string> = {
   spirit_test: '年度测灵', work_performance: '劳作表现', lecture: '讲学成绩',
   steward_recommendation: '管事举荐', exploration: '探索表现', chance_encounter: '偶发机缘',
 };
-const CEILINGS: Realm[] = ['mortal', 'qi', 'foundation', 'golden', 'nascent'];
 
 function random(seed: number): [number, number] {
   const next = (Math.imul(seed >>> 0, 1664525) + 1013904223) >>> 0;

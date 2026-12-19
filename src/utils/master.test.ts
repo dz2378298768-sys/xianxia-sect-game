@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { autoAssignMasters, MAX_APPRENTICES_PER_MASTER } from './gameLogic';
 import type { Disciple } from '@/types/disciple';
 
-function makeDisciple(overrides: Record<string, any> = {}): Disciple {
+function makeDisciple(overrides: Partial<Disciple> = {}): Disciple {
   return {
     id: 'd1',
     name: '甲',

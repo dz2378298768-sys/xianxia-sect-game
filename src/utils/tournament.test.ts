@@ -7,7 +7,7 @@ import {
   sectPowerMultiplier, estimateOpponentRange, getDefaultTournamentConfig,
 } from './tournament';
 
-function makeDisciple(id: string, overrides: Record<string, any> = {}): Disciple {
+function makeDisciple(id: string, overrides: Partial<Disciple> = {}): Disciple {
   return {
     id,
     name: `弟子${id}`,

@@ -23,7 +23,7 @@ import type { TalismanInventory, TalismanType } from '@/types/talisman';
 import { BeastTypeNames } from '@/types/beast';
 import type { BeastInventory } from '@/types/beast';
 import type { BeastType } from '@/types/beast';
-import type { SectLevel, MonthlyReport, Notification, OtherSect, DiplomaticStatus, SectAlignment } from '@/types/game';
+import type { SectLevel, MonthlyReport, Notification, OtherSect, DiplomaticStatus } from '@/types/game';
 import type { PeriodicReport, ReportKind } from '@/types/game';
 import type { PendingEvent, EventHistoryEntry, EventStateView } from '@/types/event';
 import { GAME_EVENTS, GAME_EVENT_MAP } from '@/data/events';
@@ -36,7 +36,7 @@ import {
   SectLevelNames, SectLevelRequirementsMap, SectLevelOrder,
   SectLevelDiscipleCap, SectLevelReputationCap,
 } from '@/types/game';
-import type { Trial, TrialReward, ContributionLog, ContributionLogType, SectHistoryEntry, AutoTradeRule, ChoiceEvent, BuildingEvent, ExplorationEncounter, TrialType, ChainEvent, PendingChainEvent, SectSchool, CalamityEvent, SectActiveEffect } from '@/types/game';
+import type { Trial, TrialReward, ContributionLog, ContributionLogType, SectHistoryEntry, AutoTradeRule, ChoiceEvent, ExplorationEncounter, ExplorationEncounterChoice, TrialType, PendingChainEvent, SectSchool, CalamityEvent, SectActiveEffect } from '@/types/game';
 import {
   createInitialDisciple, createInitialBuildings, getDefaultPromotionRules, autoAssignBuilding,
   autoAssignResidence, getResidenceUpgradeCost, getResidenceCapacityByLevel, getTrainingGroundCapacityByLevel, getCaveMansionUpgradeCost,
@@ -56,7 +56,6 @@ import {
   calculateSectCombatPower,
   calculateDiscipleCombatPower,
   processMonthlyCultivation,
-  processMonthlyWork,
   processMonthlyLearning,
   canAttemptBreakthrough,
   attemptBreakthrough,
@@ -73,23 +72,22 @@ import {
   EFFECT_CULTIVATION_BONUS_INNER,
 } from '@/utils/gameLogic';
 import { randomInt, generateId } from '@/utils/random';
-import { recomputeCultivationSpeed, applySatisfactionPenalty, recomputeLifespan, computeMonthlyContribution, MAINTENANCE_MONTHLY_SCALE, computeDiscipleStipend, computeGovernanceIncome, openingSubsidyAmount, OPENING_SUBSIDY_TOTAL } from '@/domain/balance';
+import { recomputeCultivationSpeed, applySatisfactionPenalty, recomputeLifespan, computeMonthlyContribution, computeDiscipleStipend, computeGovernanceIncome, openingSubsidyAmount, OPENING_SUBSIDY_TOTAL } from '@/domain/balance';
 import { PERSONALITY_SATISFACTION_MOD } from '@/types/disciple';
 import { applyBackground, assistantRiskMultiplier } from '@/utils/gameLogic';
-import { supplyQuote, generateOtherSects, refreshSectRelations, generateTrials } from '@/utils/worldGenerator';
+import { generateOtherSects, refreshSectRelations, generateTrials } from '@/utils/worldGenerator';
 import type { SiegeReportData } from '@/store/siegeReport';
 import type { TournamentConfig, TournamentResult, TournamentFrequency, FrequencyTournamentConfig, TournamentHistoryEntry } from '@/types/tournament';
 import { TournamentRewardTypeNames } from '@/types/tournament';
 import {
-  runTournament, shouldTournamentTrigger, getDefaultTournamentConfig, generateInterSectRewards, rewardToText,
+  runTournament, shouldTournamentTrigger, getDefaultTournamentConfig, generateInterSectRewards,
   canManuallyHoldTournament, getDivisionName, discipleMatchesDivision,
 } from '@/utils/tournament';
 import {
   saveToSlot as saveToSlotUtil, loadFromSlot as loadFromSlotUtil, CURRENT_SAVE_FORMAT_VERSION,
 } from '@/utils/saveSlots';
 import { SHOP_ITEMS } from '@/data/shop';
-import type { ShopItem } from '@/types/shop';
-import { calcRecipeMaterialContribution, getMaterialContributionCost } from '@/data/specialMaterials';
+import { calcRecipeMaterialContribution } from '@/data/specialMaterials';
 import { PILL_CONFIGS } from '@/data/pills';
 import { ARTIFACT_CONFIGS } from '@/data/artifacts';
 import { syncLeaderboardScores } from '@/services/tapLeaderboard';
@@ -102,10 +100,8 @@ import type { FallenDisciple } from '@/types/enshrinement';
 import { getEnshrinementBonus, canEnshrine } from '@/domain/enshrinement';
 import type { SettlementGuardState } from '@/types/settlement';
 import type { ContributionDayLedger, SectFactsSnapshot, SectLedgerState } from '@/types/ledger';
-import type { ContributionWallet, ContributionGood } from '@/types/ledger';
 import { beginMonthlySettlement, createEmptySettlementGuard, validSettlementGuard } from '@/domain/settlementIdentity';
 import { captureFacts } from '@/domain/realtimeSimulation';
-import { settleContributionDay } from '@/domain/contributionLedger';
 import {
   createEmptySectLedger,
   normalizeSectLedger,
@@ -128,7 +124,7 @@ import {
   tryRemoveFacility,
 } from './spaceBridge';
 import { facilityTransportMultiplier, isFacilityRoadConnected, placeRoad, recommendPlots, removeRoad, syncSpaceWithBuildings, UNIQUE_FACILITY_TYPES, validateRoad, ensurePlotGrid } from '@/domain/spacePlanning';
-import { decorationById, decorationAtCell, decorationsOf, placeDecoration, removeDecoration, validateDecoration } from '@/domain/decorations';
+import { decorationById, decorationsOf, placeDecoration, removeDecoration, validateDecoration } from '@/domain/decorations';
 import { sectHousingCapacity } from '@/domain/capacity';
 import { settleLevyFromStock, applyLevyProgress } from '@/domain/tribute';
 import { resourceLabel } from '@/domain/monthlySettlement';
@@ -151,9 +147,9 @@ import {
   activeDecree,
 } from '@/domain/legislation';
 import { generateChainEvents, processPendingChainEvents, generatePriceFluctuations, calculateExpansionCost, calculateDiscipleWelfareCost, checkCalamityTrigger, generateCalamity, getSchoolTalentBonuses } from '@/utils/gameLogic';
-import { CEREMONY_COOLDOWN_MONTHS, CEREMONY_TIERS, ceremonyTier, checkCeremony, rollCeremonyGift } from '@/domain/grandCeremony';
-import { AUCTION_BID_TIERS, auctionQuarterKey, auctionQuarterLabel, createAuctionOffer, resolveAuctionBid } from '@/domain/auction';
-import { MAX_REGION_DEV_LEVEL, investRegionDevelopment as investRegionPure, nextRegionDevCost, regionDevLevel, regionProject } from '@/domain/regionDevelopment';
+import { CEREMONY_COOLDOWN_MONTHS, ceremonyTier, checkCeremony, rollCeremonyGift } from '@/domain/grandCeremony';
+import { AUCTION_BID_TIERS, auctionQuarterKey, createAuctionOffer, resolveAuctionBid } from '@/domain/auction';
+import { investRegionDevelopment as investRegionPure, nextRegionDevCost, regionProject } from '@/domain/regionDevelopment';
 import {
   advanceObservatoryIntel,
   applyHerbCottageToBreakthrough,
@@ -167,15 +163,37 @@ import {
   recruitHallFundCost,
   recruitHallLevel,
 } from '@/domain/specialBuildings';
+import {
+  MATCHMAKE_COST,
+  MATCHMAKE_COOLDOWN_MONTHS,
+  MEDIATION_COST,
+  ENTRUST_DURATION_MONTHS,
+  activeEntrustments,
+  advanceEntrustments,
+  applyMatchmake,
+  applyMediation,
+  createEntrustment,
+  entrustEligibility,
+  entrustmentCultivationBonus,
+  matchmakeEligibility,
+  matchmakePairKey,
+  mediateEligibility,
+  type Entrustment,
+} from '@/domain/discipleRelations';
+import {
+  applyDiscipleAssignment,
+  batchAssignDisciples as batchAssignPure,
+  countVacantWorkPosts,
+  fillVacantPosts as fillVacantPostsPure,
+} from '@/domain/discipleAllocation';
 import { populationTotal } from '@/domain/reform/population';
 import type { AgeBand, RealmBand } from '@/domain/reform/types';
 import { SCHOOL_TALENT_TREES } from '@/types/game';
 import type { WorldState } from '@/types/region';
-import type { Treaty, TreatyProposal } from '@/types/treaty';
+import type { TreatyProposal } from '@/types/treaty';
 import {
   createEmptyWorldState,
   normalizeWorldState,
-  normalizeWorldTreaties,
   advanceWorldMonth,
   withTreaties,
   attachTreatyToPower,
@@ -194,11 +212,14 @@ import {
 } from './historyBridge';
 import { safeChains as normalizeChains } from '@/domain/eventChains';
 import {
-  computeLaborOutput, computeLaborStipend, laborCapacityOf,
+  laborCapacityOf,
   availableLaborFromPopulation, totalAssignedLabor,
 } from '@/domain/laborPool';
 
 // ===== 世界事件节拍：所有随机事件都按 5 日一次的节拍掷骰，散布在整月任意时刻 =====
+/** 旧宗门外交 / 老 otherSects 规则总开关：保留历史代码仅作口径参照，不再执行。 */
+const LEGACY_OTHER_SECTS_RULES = false;
+
 /** 单次节拍的异闻概率：6 次/月折算后 ≈ 24%/月，保留旧版月度手感 */
 const EVENT_TRIGGER_CHANCE = 0.045;
 /** 连续这么多次节拍未出异闻则保底（约 1.7 个游戏月） */
@@ -208,7 +229,7 @@ const BUILDING_EVENT_CHANCE_PER_TICK = 0.08 / WORLD_TICKS_PER_MONTH;
 const RELATION_CHANCE_PER_TICK = 0.03 / WORLD_TICKS_PER_MONTH;
 const CHOICE_EVENT_CHANCE_PER_TICK = 0.35 / WORLD_TICKS_PER_MONTH;
 
-interface GameState {
+export interface GameState {
   year: number;
   month: number;
   sectName: string;
@@ -320,6 +341,20 @@ interface GameState {
   /** 招贤馆「悬赏招贤」：每年一次，花灵石保底一名高天赋候选（候选直接进入本月招募名册）。 */
   lastFundedRecruitYear?: number | null;
   fundRecruitment: () => { ok: boolean; reason: string };
+  /** 进行中的「托付·照拂」；旧档缺省视为空。 */
+  entrustments?: Entrustment[];
+  /** 撮合未成冷却：pair key → 上次撮合年月。 */
+  relationCooldowns?: Record<string, { year: number; month: number }>;
+  /** 人情往来 · 撮合良缘：成年未婚同门，成功率取决于性情 / 交情 / 境界差；谢媒礼 80 灵石。 */
+  matchmakeDisciples: (aId: string, bId: string) => { ok: boolean; success?: boolean; chance?: number; reason: string };
+  /** 人情往来 · 调解宿怨：掌门出面做和，双向解开两名弟子的宿怨；和头酒席 60 灵石。 */
+  mediateRivals: (aId: string, bId: string) => { ok: boolean; reason: string };
+  /** 人情往来 · 托付照拂：把一名弟子托付给资深同门照拂 6 个月（最多同时 2 桩）。 */
+  entrustDisciple: (holderId: string, targetId: string) => { ok: boolean; reason: string };
+  /** 批量分配：把多名弟子一次分到同一建筑（传 null 则批量撤回岗位）。 */
+  batchAssignDisciples: (discipleIds: string[], buildingId: string | null) => { ok: boolean; assigned: number; skipped: number; reason: string };
+  /** 一键补位：按天赋匹配把闲置弟子填进空缺堂口。 */
+  fillVacantPosts: () => { ok: boolean; assigned: number; reason: string };
   // 经济系统
   priceMultipliers: Record<string, number>; // 商店物品价格倍率（0.8 ~ 1.2）
   // 宗门传承系统
@@ -581,6 +616,39 @@ function removeItem<T extends string>(inv: { type: T; quantity: number }[], type
   return inv.map(i => i.type === type ? { ...i, quantity: i.quantity - 1 } : i);
 }
 
+type InventoryKey = 'pillInventory' | 'artifactInventory' | 'talismanInventory' | 'beastInventory';
+
+// 按类型增减库存数量：delta < 0 扣减（不低于 0）；delta > 0 累加（缺条目则新增）
+function adjustInv<T extends string>(inv: { type: T; quantity: number }[], type: string, delta: number): { type: T; quantity: number }[] {
+  const existing = inv.find(i => i.type === type);
+  if (delta < 0) {
+    return inv.map(i => (i.type === type ? { ...i, quantity: Math.max(0, i.quantity + delta) } : i));
+  }
+  if (existing) {
+    return inv.map(i => (i.type === type ? { ...i, quantity: i.quantity + delta } : i));
+  }
+  return [...inv, { type: type as T, quantity: delta }];
+}
+
+// 根据库存键生成 Partial<GameState> 补丁（避免计算属性名退化成 any）
+function adjustInventoryInState(
+  state: Pick<GameState, InventoryKey>,
+  key: InventoryKey,
+  type: string,
+  delta: number,
+): Partial<Pick<GameState, InventoryKey>> {
+  switch (key) {
+    case 'pillInventory':
+      return { pillInventory: adjustInv(state.pillInventory, type, delta) };
+    case 'artifactInventory':
+      return { artifactInventory: adjustInv(state.artifactInventory, type, delta) };
+    case 'talismanInventory':
+      return { talismanInventory: adjustInv(state.talismanInventory, type, delta) };
+    case 'beastInventory':
+      return { beastInventory: adjustInv(state.beastInventory, type, delta) };
+  }
+}
+
 // 工作建筑按配方生产成品：返回每个槽位的产出明细数组
 // - building: 当前建筑（含 productionTargets 与 assignedDisciples）
 // - state: 用于校验配方是否已解锁（unlockedPillRecipes/...）
@@ -679,9 +747,6 @@ function produceWorkBuilding(
 
     if (!canAfford && perDiscipleCost > 0) {
       // 贡献不足：跳过此目标，不消耗材料
-      const itemName = target.pillType ? PILL_CONFIGS[target.pillType]?.name
-        : target.artifactType ? ARTIFACT_CONFIGS[target.artifactType]?.name
-        : target.talismanType ? TALISMAN_CONFIGS[target.talismanType]?.name : '未知';
       results.push({
         pillType: target.pillType, artifactType: target.artifactType, talismanType: target.talismanType,
         quantity: 0, herbsConsumed: 0, ironConsumed: 0, paperConsumed: 0,
@@ -896,6 +961,8 @@ const createInitialState = () => {
     lastCeremony: null,
     auctionRecords: {},
     pendingLedgerNotes: [],
+    entrustments: [],
+    relationCooldowns: {},
     // 第二优先·第 3 步：招贤馆年度悬赏
     lastFundedRecruitYear: null,
   };
@@ -909,9 +976,9 @@ function applyTournamentRewards(
 ) {
   let newSpiritStones = state.spiritStones;
   let newReputation = state.reputation;
-  let newPillInventory = [...state.pillInventory];
-  let newTalismanInventory = [...state.talismanInventory];
-  let newArtifactInventory = [...state.artifactInventory];
+  const newPillInventory = [...state.pillInventory];
+  const newTalismanInventory = [...state.talismanInventory];
+  const newArtifactInventory = [...state.artifactInventory];
   let newDisciples = state.disciples.map(d => ({ ...d }));
   // 贡献变化明细：调用方据此写 contributionLogs（避免此函数依赖闭包）
   const contributionChanges: { discipleId: string; amount: number; balance: number; description: string }[] = [];
@@ -1090,7 +1157,7 @@ function applyTournamentRewards(
 }
 
 /** 生产建筑初始解锁时自动设置默认生产目标 */
-function getDefaultProductionTargets(type: BuildingType, state: GameState): ProductionTarget[] {
+function getDefaultProductionTargets(type: BuildingType): ProductionTarget[] {
   // 非生产建筑无需默认生产目标
   const config = BUILDING_CONFIGS[type];
   if (!config || config.category !== 'production') return [];
@@ -1195,13 +1262,13 @@ function toTaskView(state: GameState): TaskStateView {
 
 function addToInventory<T extends string>(
   inv: { type: T; quantity: number }[],
-  type: T,
+  type: string,
   qty: number,
 ): { type: T; quantity: number }[] {
   if (qty <= 0) return inv;
   const existing = inv.find(i => i.type === type);
   if (existing) return inv.map(i => (i.type === type ? { ...i, quantity: i.quantity + qty } : i));
-  return [...inv, { type, quantity: qty }];
+  return [...inv, { type: type as T, quantity: qty }];
 }
 
 /** 数值字段安全取值：非有限数一律回落到默认值，避免 NaN 顺着 toFixed/toLocaleString 炸穿首屏 */
@@ -1601,7 +1668,8 @@ export const useGameStore = create<GameState>()(
 
         const roll = Math.random();
         const isSuccess = roll < choice.successChance;
-        const eff = isSuccess ? choice.effects.success : choice.effects.failure;
+        const eff: Partial<ExplorationEncounterChoice['effects']['success'] & ExplorationEncounterChoice['effects']['failure']> =
+          isSuccess ? choice.effects.success : choice.effects.failure;
 
         // 更新状态（移除已处理的第一个遭遇）
         const updates: Partial<GameState> = {
@@ -1618,23 +1686,22 @@ export const useGameStore = create<GameState>()(
         };
 
         // 应用效果
-        const effAny = eff as any;
         if (isSuccess) {
-          if (effAny.spiritStones) updates.spiritStones = state.spiritStones + (effAny.spiritStones ?? 0);
-          if (effAny.reputation) updates.reputation = state.reputation + (effAny.reputation ?? 0);
-          if (effAny.herb) updates.herbInventory = state.herbInventory + (effAny.herb ?? 0);
-          if (effAny.iron) updates.ironInventory = state.ironInventory + (effAny.iron ?? 0);
-          if (effAny.paper) updates.paperInventory = state.paperInventory + (effAny.paper ?? 0);
-          if (effAny.specialMaterials) {
+          if (eff.spiritStones) updates.spiritStones = state.spiritStones + (eff.spiritStones ?? 0);
+          if (eff.reputation) updates.reputation = state.reputation + (eff.reputation ?? 0);
+          if (eff.herb) updates.herbInventory = state.herbInventory + (eff.herb ?? 0);
+          if (eff.iron) updates.ironInventory = state.ironInventory + (eff.iron ?? 0);
+          if (eff.paper) updates.paperInventory = state.paperInventory + (eff.paper ?? 0);
+          if (eff.specialMaterials) {
             const newSpec = { ...state.specialMaterials };
-            for (const mat of effAny.specialMaterials) {
+            for (const mat of eff.specialMaterials) {
               newSpec[mat.name] = (newSpec[mat.name] ?? 0) + mat.amount;
             }
             updates.specialMaterials = newSpec;
           }
         } else {
-          if (effAny.spiritStones) updates.spiritStones = state.spiritStones + (effAny.spiritStones ?? 0);
-          if (effAny.discipleInjury && encounter.trialId) {
+          if (eff.spiritStones) updates.spiritStones = state.spiritStones + (eff.spiritStones ?? 0);
+          if (eff.discipleInjury && encounter.trialId) {
             // 弟子受伤：扣除满意度
             const updatedDisciples = state.disciples.map(d =>
               d.onTrialId === encounter.trialId
@@ -1645,7 +1712,7 @@ export const useGameStore = create<GameState>()(
           }
         }
 
-        set(updates as any);
+        set(updates);
       },
 
       useRedeemCode: (code: string) => {
@@ -1745,8 +1812,8 @@ export const useGameStore = create<GameState>()(
         );
         // 任务计数增量（本函数内统一累加，最后合并写回）
         const counterDelta: Record<string, number> = {};
-        let { year, month, spiritStones, reputation, herbInventory } = state;
-        const { disciples, buildings, promotionRules, pillInventory, libraryBooks, libraryCosts } = state;
+        let { year, month, spiritStones, reputation } = state;
+        const { disciples, buildings, promotionRules, libraryBooks, libraryCosts } = state;
         // 本月生效的临时效果（建筑变故 / 天灾）；月末统一递减，新生成的留到次月
         const activeEffectsAtStart = state.activeEffects ?? [];
         
@@ -1764,7 +1831,6 @@ export const useGameStore = create<GameState>()(
         let totalSpiritStoneIncome = 0;
         let totalMaintenance = 0;
         let reformSpiritStoneDelta = 0;
-        let totalHerbIncome = 0;
 
         // 工作建筑生产累加器：以当前库存为基底，按配方消耗材料、产出成品
         let accHerbs = state.herbInventory;
@@ -1819,6 +1885,8 @@ export const useGameStore = create<GameState>()(
         // 提前声明后续会用到的变量（避免块级变量先用后声明）
         let currentBuildings = [...buildings];
         let finalDisciples: Disciple[] = [];
+        let nextEntrustments: Entrustment[] = state.entrustments ?? [];
+        let entrustLedgerDrafts: import('@/domain/ledger').LedgerDraft[] = [];
         let welfareSatisfactionDelta = 0;
         // 外交权威已统一到 worldState（区域、外部势力、契约、情报）。
         // otherSects 仅用于大比参赛名单与世界观展示，不参与外交月结。
@@ -1871,7 +1939,6 @@ export const useGameStore = create<GameState>()(
           }
           if (output.herbs > 0) {
             const amount = Math.floor(output.herbs * effectMul);
-            totalHerbIncome += amount;
             accHerbs += amount;
           }
           // 材料产出累加（杂役堂）
@@ -2055,7 +2122,7 @@ export const useGameStore = create<GameState>()(
         let rivalRepGain = 0;
         let pendingSiegeReport: SiegeReportData | null = null;
         const pendingSectHistory: SectHistoryEntry[] = [];
-        if (false) {
+        if (LEGACY_OTHER_SECTS_RULES) {
         // 附庸宗门上贡：好感度≥30 的附庸才会主动上贡，每月上贡 = 对方战力 × 5% × 好感系数
         const vassalSects = refreshedOtherSects.filter(s => s.diplomaticStatus === 'vassal');
         let tributeTotal = 0;
@@ -2327,7 +2394,7 @@ export const useGameStore = create<GameState>()(
 
         const updatedDisciples = disciples.map(disciple => {
           // 计算居所和洞府的修炼加成
-          let bonusBuffs = [...disciple.buffs];
+          const bonusBuffs = [...disciple.buffs];
           
           // 居所加成（含洞府；建筑关闭时不生效）
           const residence = buildings.find(b =>
@@ -2407,6 +2474,19 @@ export const useGameStore = create<GameState>()(
           if (attentionMultiplier > 1 || hasLivingMentor) {
             bonusBuffs.push({ id: 'reform_cultivation', name: '识人培养', description: `培养关注${attentionMultiplier > 1 ? ` +${Math.round((attentionMultiplier - 1) * 100)}%` : ''}${hasLivingMentor ? ' · 师承指引' : ''}`, type: 'cultivation', value: Math.round((attentionMultiplier - 1) * 100) + (hasLivingMentor ? 5 : 0), duration: 1, remainingMonths: 1 });
           }
+          // 人情往来 · 托付·照拂：被照拂者本月修炼加成（与居所/讲经堂 buff 同口径）
+          const entrustBonus = entrustmentCultivationBonus(disciple.id, state.entrustments ?? []);
+          if (entrustBonus > 0) {
+            bonusBuffs.push({
+              id: `entrust_care_${disciple.id}`,
+              name: '托付·照拂',
+              description: `受同门照拂，修炼加成 +${entrustBonus}%`,
+              type: 'cultivation',
+              value: entrustBonus,
+              duration: 1,
+              remainingMonths: 1,
+            });
+          }
           const discipleWithBonus = { ...disciple, buffs: bonusBuffs };
 
           // 满意度影响修炼速度：每降低1%效率降低2%，但下限 20%（绝不出现负值/归零）。
@@ -2435,8 +2515,7 @@ export const useGameStore = create<GameState>()(
             if (pick) {
               const cost = libraryCosts[pick.pickBook.tier] || 0;
               if (d2.contributionPoints >= cost) {
-                const before = d2.contributionPoints;
-                let d2a: any = {
+                const d2a = {
                   ...d2,
                   contributionPoints: d2.contributionPoints - cost,
                   learningBook: pick.learningBook,
@@ -2444,7 +2523,7 @@ export const useGameStore = create<GameState>()(
                 };
                 if (pick.forgetTechnique) d2a.learnedTechnique = null;
                 if (pick.forgetBattleBookId) {
-                  d2a.learnedBattles = d2.learnedBattles.filter((b: any) => b.bookId !== pick.forgetBattleBookId);
+                  d2a.learnedBattles = d2.learnedBattles.filter(b => b.bookId !== pick.forgetBattleBookId);
                 }
                 d2 = d2a;
                 if (cost > 0) {
@@ -2529,7 +2608,7 @@ export const useGameStore = create<GameState>()(
             }
             // 4) 突破丹（即将突破）
             if (!exchange && needBreakthrough && targetPillType) {
-              const cfg: any = (PILL_CONFIGS as any)[targetPillType];
+              const cfg = PILL_CONFIGS[targetPillType as PillType];
               if (cfg) {
                 const invEntry = accPillInventory.find(i => i.type === targetPillType);
                 if (invEntry && invEntry.quantity > 0 && d2.contributionPoints >= cfg.contributionCost * 1.5) {
@@ -2556,10 +2635,10 @@ export const useGameStore = create<GameState>()(
                 if (idx >= 0) newBeastInventory[idx] = { ...newBeastInventory[idx], quantity: newBeastInventory[idx].quantity - 1 };
               }
               // 给弟子装备/加 buff
-              const patch: any = { contributionPoints: newBal, satisfaction: Math.min(100, d2.satisfaction + 2) };
-              if (exchange.kind === 'artifact') patch.equippedArtifact = exchange.itemType;
-              else if (exchange.kind === 'talisman') patch.equippedTalisman = exchange.itemType;
-              else if (exchange.kind === 'beast') patch.equippedBeast = exchange.itemType;
+              const patch: Partial<Disciple> = { contributionPoints: newBal, satisfaction: Math.min(100, d2.satisfaction + 2) };
+              if (exchange.kind === 'artifact') patch.equippedArtifact = exchange.itemType as ArtifactType;
+              else if (exchange.kind === 'talisman') patch.equippedTalisman = exchange.itemType as TalismanType;
+              else if (exchange.kind === 'beast') patch.equippedBeast = exchange.itemType as BeastType;
               else if (exchange.kind === 'pill') patch.breakthroughBonus = (d2.breakthroughBonus || 0) + 2;
               d2 = { ...d2, ...patch };
               pushContributionLog(
@@ -2583,8 +2662,7 @@ export const useGameStore = create<GameState>()(
               workContribution -= settings.monthlyCostPerDisciple;
             }
           }
-          const workBefore = d2.contributionPoints;
-          d2 = { ...d2, lifetimeWorkMerit: (d2.lifetimeWorkMerit ?? 0) + Math.max(0, baseWorkContribution), contributionPoints: Math.max(0, d2.contributionPoints + workContribution) };
+            d2 = { ...d2, lifetimeWorkMerit: (d2.lifetimeWorkMerit ?? 0) + Math.max(0, baseWorkContribution), contributionPoints: Math.max(0, d2.contributionPoints + workContribution) };
           if (workContribution !== 0) {
             const buildingName = building?.name || '无工作';
             pushContributionLog(
@@ -2701,13 +2779,9 @@ export const useGameStore = create<GameState>()(
           const actualType = currentResidence ? currentResidence.type : null;
           const actualIndex = actualType ? residenceTypeOrder.indexOf(actualType) : -1;
           
-          // 计算满意度损失
-          let satisfactionLoss = 0;
-          
           // 无工作满意度损失：每月-1%，上限20%
           if (!hasWork) {
             d2.maxSatisfactionLossWork = Math.min(20, d2.maxSatisfactionLossWork + 1);
-            satisfactionLoss += 1;
           } else {
             // 有工作时恢复
             d2.maxSatisfactionLossWork = Math.max(0, d2.maxSatisfactionLossWork - 1);
@@ -2719,7 +2793,6 @@ export const useGameStore = create<GameState>()(
             // 差距越多，损失上限越高，最多40%
             const residenceLossMax = Math.min(40, levelDiff * 10);
             d2.maxSatisfactionLossResidence = Math.min(residenceLossMax, d2.maxSatisfactionLossResidence + 1);
-            satisfactionLoss += 1;
           } else {
             // 居所匹配时恢复
             d2.maxSatisfactionLossResidence = Math.max(0, d2.maxSatisfactionLossResidence - 1);
@@ -2760,7 +2833,7 @@ export const useGameStore = create<GameState>()(
               )
             );
             // 标记为离开（稍后过滤掉）
-            d2.status = 'mortal' as any; // 临时标记
+            d2.status = 'mortal'; // 临时标记
           }
           
           if (!d2.holdBreakthrough && canAttemptBreakthrough(d2)) {
@@ -2892,7 +2965,7 @@ export const useGameStore = create<GameState>()(
               if (d.contributionPoints >= cost) {
                 const currentExp = d.combatExperience || 0;
                 const newExp = Math.min(100, currentExp + gain);
-                let dNew = { ...d, contributionPoints: d.contributionPoints - cost, combatExperience: newExp };
+                const dNew = { ...d, contributionPoints: d.contributionPoints - cost, combatExperience: newExp };
                 // 首次达到满经验
                 if (currentExp < 100 && newExp >= 100) {
                   newNotifications.push(createNotification(
@@ -2955,8 +3028,7 @@ export const useGameStore = create<GameState>()(
           enshrined: false,
         }));
 
-        // 兼容旧代码：用新的幸存者替换 activeDisciples（leftDisciples 保留概念性字段避免后续 lint 报错）
-        const leftDisciples: Disciple[] = []; // 语义保留，不再使用旧的 status=mortal 粗暴标记
+        // 兼容旧代码：用新的幸存者替换 activeDisciples（旧的 status=mortal 粗暴标记不再使用）
         const activeDisciples = depResult.survivors;
 
         currentBuildings = [...buildings];
@@ -3157,8 +3229,6 @@ export const useGameStore = create<GameState>()(
           });
         }
 
-        const totalInnerCount = finalDisciples.filter(d => d.status === 'inner').length;
-        const maxCoreCount = Math.floor(finalDisciples.filter(d => d.status === 'outer').length * 0.3);
 
         // ⚠️ 需求1：取消"每月自动招收弟子"。弟子仅由玩家在「弟子管理」面板手动招募，
         // 不再由系统随机拜师进入宗门。
@@ -3180,9 +3250,6 @@ export const useGameStore = create<GameState>()(
         }
         // 无名劳力月俸：凡俗上工人口领低薪，人多产出多的同时支出也同步上涨（防爆炸阀之二）。
         // 普通劳务收入/工资以人口组排班为唯一事实源，建筑上不另存一份人数。
-        const laborGroups = useReformStore.getState().population;
-        const laborOverview = useReformStore.getState().laborOverview(currentBuildings);
-        const servantWorkers = laborOverview.servantWork;
         // 劳务收入和工资在人口层月结后以同一结果写入主账，避免两套岗位口径重复或分叉。
 
         // 每月重新分配：确保无工作弟子被分配到有空缺的建筑，居所不匹配的弟子重新匹配
@@ -3217,6 +3284,35 @@ export const useGameStore = create<GameState>()(
         finalDisciples = syncIdentitiesWithStatus(finalDisciples, { year, month });
         if (welfareSatisfactionDelta !== 0) {
           finalDisciples = finalDisciples.map(d => ({ ...d, satisfaction: Math.max(0, Math.min(100, d.satisfaction + welfareSatisfactionDelta)) }));
+        }
+
+        // 人情往来 · 托付·照拂月结：每月双方满意度 +1，期满结为好友并记功；任一方离宗则托付落空。
+        const entrustAdvance = advanceEntrustments(state.entrustments ?? [], finalDisciples, currentDate);
+        nextEntrustments = entrustAdvance.entrustments;
+        if (entrustAdvance.changed) {
+          finalDisciples = entrustAdvance.disciples;
+          entrustLedgerDrafts = entrustAdvance.notes.map(reason => ({ category: 'event' as const, amount: 0, reason, source: 'rule' as const }));
+          for (const done of entrustAdvance.completed) {
+            pendingSectHistory.unshift({
+              id: `entrust-done-${done.id}-${currentDate.year}-${currentDate.month}`,
+              date: currentDate,
+              type: 'relation_action',
+              title: `托付·照拂期满：${done.holderName}与${done.targetName}情同手足`,
+              description: `${done.holderName}照拂${done.targetName} ${ENTRUST_DURATION_MONTHS} 个月，期满二人结为好友，${done.holderName}记功 20 贡献。`,
+            });
+            newNotifications.push(createNotification(
+              'success', '托付·照拂期满',
+              `${done.holderName}照拂${done.targetName} ${ENTRUST_DURATION_MONTHS} 个月期满，二人结为好友。`,
+              currentDate,
+            ));
+          }
+          for (const lost of entrustAdvance.broken) {
+            newNotifications.push(createNotification(
+              'warning', '托付落空',
+              `${lost.holderName}与${lost.targetName}的托付因一方离宗而中辍。`,
+              currentDate,
+            ));
+          }
         }
 
         const monthGovernancePolicies = state.politicalState?.governancePolicies ?? { production: 'production_efficiency', cultivation: 'cultivation_talent', construction: 'construction_conservation', defense: 'defense_diplomacy', welfare: 'welfare_protection' };
@@ -3318,7 +3414,6 @@ export const useGameStore = create<GameState>()(
 
         // 以明细求和作为总收入，保证月报「收入合计」与逐项明细完全一致
         totalSpiritStoneIncome = spiritStoneIncome.reduce((sum, e) => sum + e.amount, 0);
-        totalHerbIncome = Math.floor(totalHerbIncome * expansionMultiplier);
 
         spiritStones += totalSpiritStoneIncome - totalMaintenance - rivalStoneLoss + reformSpiritStoneDelta;
         reputation += reputationChange + buildingReputation + orderReputationDelta + enshrinementBonus.reputationPerMonth + rivalRepGain - rivalRepLoss;
@@ -3347,7 +3442,7 @@ export const useGameStore = create<GameState>()(
           }
         }
 
-        if (false) {
+        if (LEGACY_OTHER_SECTS_RULES) {
         // 旧宗门关系、好感度和同盟状态不再作为外交事实源。
         // 跨年回归时：每个宗门的 baseFavorability 向 50 靠拢 ±1（已达 50 的不调整）
         // 敌对/附庸门派不参与好感度自动回归（已是特殊关系）
@@ -3457,7 +3552,7 @@ export const useGameStore = create<GameState>()(
         
         // 旧 otherSects 关系刷新、正邪度好感度对齐、同盟断盟和宗门战力成长已停用。
         // 这些结果现在只能由 worldState 的外部势力与关系日志产生。
-        if (false) {
+        if (LEGACY_OTHER_SECTS_RULES) {
         // 刷新天下宗门关系（每月关系可能微调）
         refreshedOtherSects = refreshSectRelations(refreshedOtherSects);
 
@@ -3489,10 +3584,7 @@ export const useGameStore = create<GameState>()(
               typeof s.baseFavorability === 'number'
                 ? s.baseFavorability
                 : (s.favorability ?? 50) - (s.karmaFavorApplied ?? 0);
-            const prevApplied =
-              typeof s.karmaFavorApplied === 'number' ? s.karmaFavorApplied : 0;
-            const diff = targetApplied - prevApplied; // 本次变动
-            // 基础好感不受正邪度回归/下降影响；若 diff 为正（回升好感），基础好感不变，只放开上限
+              // 基础好感不受正邪度回归/下降影响；若 diff 为正（回升好感），基础好感不变，只放开上限
             const newApplied = targetApplied;
             const clampedFav = Math.max(0, Math.min(100, baseFav + newApplied));
             return {
@@ -3749,7 +3841,7 @@ export const useGameStore = create<GameState>()(
         let trialHerbs = accHerbs;
         let trialIron = accIron;
         let trialPaper = accPaper;
-        let pendingEncountersAcc = [...state.pendingEncounters];
+        const pendingEncountersAcc = [...state.pendingEncounters];
         let accMapFragments = state.explorationMapFragments;
         let accHasCompleteMap = state.hasCompleteMap;
 
@@ -4324,7 +4416,7 @@ export const useGameStore = create<GameState>()(
         const netIncome = totalSpiritStoneIncome - totalMaintenance;
         // 历史图记录「实际余额变化」：包含试炼奖励、外交、事件、破产罚没等一次性收支
         const actualStoneDelta = finalSpiritStones - state.spiritStones;
-        let newSpiritStoneHistory = [
+        const newSpiritStoneHistory = [
           ...state.spiritStoneHistory,
           { year, month, spiritStones: finalSpiritStones, netIncome: actualStoneDelta },
         ].slice(-24);
@@ -4679,7 +4771,9 @@ export const useGameStore = create<GameState>()(
         if (observatoryIntelNote) {
           extraDrafts.push({ category: 'diplomacy', subjectId: 'observatory', amount: 0, reason: `观星台·${observatoryIntelNote}`, source: 'rule' });
         }
-        // 非月结动作（山门大典 / 拍卖会 / 区域兴修）留下的说明：金额已在动作发生时结清，这里只入解释条目。
+        // 托付·照拂的月结说明（完成 / 落空），与手工动作留下的说明一起并入账本
+        extraDrafts.push(...entrustLedgerDrafts);
+        // 非月结动作（山门大典 / 拍卖会 / 区域兴修 / 人情往来）留下的说明：金额已在动作发生时结清，这里只入解释条目。
         for (const note of state.pendingLedgerNotes ?? []) {
           extraDrafts.push({ category: 'event', amount: 0, reason: note, source: 'manual' });
         }
@@ -4977,6 +5071,8 @@ export const useGameStore = create<GameState>()(
           eventChains: historyAdvance.chains,
           // 上月的非月结动作说明已写入账本，清空待入账队列
           pendingLedgerNotes: [],
+          // 进行中的「托付·照拂」（期满 / 落空者已移除）
+          entrustments: nextEntrustments,
         });
         // 月结后复用堂主任命入口，以相同规则更新双向岗位与锁定状态。
         for (const hall of state.buildings) {
@@ -5146,7 +5242,7 @@ export const useGameStore = create<GameState>()(
               templateId: `choice:${choiceEvent.id}`,
               date,
               targetIds: [],
-              choices: (choiceEvent.choices ?? []).map((o: any, i: number) => ({ id: String(i), label: o.label ?? `选项${i + 1}` })),
+              choices: (choiceEvent.choices ?? []).map((o, i) => ({ id: String(i), label: o.label ?? `选项${i + 1}` })),
             });
           }
           const nextEvents = ledgerEvents.length > 0
@@ -5352,10 +5448,10 @@ export const useGameStore = create<GameState>()(
         if (r.spiritStones) descs.push(`灵石+${r.spiritStones}`);
         if (r.reputation) descs.push(`声望+${r.reputation}`);
         if (r.contribution) descs.push(`全体弟子贡献+${r.contribution}`);
-        (r.pills || []).forEach(p => { pillInventory = addToInventory(pillInventory as any, p.type, p.qty) as any; });
-        (r.artifacts || []).forEach(a => { artifactInventory = addToInventory(artifactInventory as any, a.type, a.qty) as any; });
-        (r.talismans || []).forEach(t => { talismanInventory = addToInventory(talismanInventory as any, t.type, t.qty) as any; });
-        (r.beasts || []).forEach(b => { beastInventory = addToInventory(beastInventory as any, b.type, b.qty) as any; });
+        (r.pills || []).forEach(p => { pillInventory = addToInventory(pillInventory, p.type, p.qty); });
+        (r.artifacts || []).forEach(a => { artifactInventory = addToInventory(artifactInventory, a.type, a.qty); });
+        (r.talismans || []).forEach(t => { talismanInventory = addToInventory(talismanInventory, t.type, t.qty); });
+        (r.beasts || []).forEach(b => { beastInventory = addToInventory(beastInventory, b.type, b.qty); });
         (r.specialMaterials || []).forEach(m => {
           specialMaterials[m.name] = (specialMaterials[m.name] || 0) + m.amount;
           descs.push(`${m.name}+${m.amount}`);
@@ -5406,70 +5502,35 @@ export const useGameStore = create<GameState>()(
       },
       
       assignDiscipleToBuilding: (discipleId: string, buildingId: string | null) => {
+        // 单次分配的准入 / 容量 / 换房语义统一在 domain/discipleAllocation，批量与一键补位共用同一份规则。
         set(state => {
-          // 居所类建筑：分配语义是「换房」，不是「上岗」
-          const RESIDENCE_TYPES_SET = new Set(['outer_residence', 'inner_residence', 'core_residence', 'cave_mansion']);
-          const targetBuilding = buildingId ? state.buildings.find(b => b.id === buildingId) : undefined;
-          const targetIsResidence = !!targetBuilding && RESIDENCE_TYPES_SET.has(targetBuilding.type);
-
-          // 如果是分配到新建筑，检查准入条件
-          if (buildingId) {
-            const building = targetBuilding;
-            const disciple = state.disciples.find(d => d.id === discipleId);
-
-            if (building && disciple) {
-              // 检查准入条件
-              if (building.minDiscipleStatus) {
-                const statusOrder: DiscipleStatus[] = ['mortal', 'servant', 'outer', 'inner', 'core', 'elder'];
-                const buildingMinIndex = statusOrder.indexOf(building.minDiscipleStatus);
-                const discipleIndex = statusOrder.indexOf(disciple.status as DiscipleStatus);
-
-                if (discipleIndex < buildingMinIndex) {
-                  return state; // 不允许分配，弟子身份太低
-                }
-              }
-
-              // 检查容量：已经住在里面的人重复点分配，不该被判「已满」
-              if (!building.assignedDisciples.includes(discipleId) && building.assignedDisciples.length >= building.discipleCapacity) {
-                return state; // 不允许分配，建筑已满
-              }
-            }
-          }
-
-          // 换房 vs 上岗：
-          //  - 目标是居所时，只清掉其他居所里的登记，绝不动工作岗位（否则玩家点一下「分配」就白丢一份差事）；
-          //  - 目标是工作堂（或清空）时，清掉所有工作堂登记，保留居所不变。
-          const newBuildings = state.buildings.map(b => {
-            const isResidence = RESIDENCE_TYPES_SET.has(b.type);
-            if (targetIsResidence) {
-              if (!isResidence || b.id === buildingId) return b;
-              return { ...b, assignedDisciples: b.assignedDisciples.filter(id => id !== discipleId) };
-            }
-            if (isResidence) return b;
-            return { ...b, assignedDisciples: b.assignedDisciples.filter(id => id !== discipleId) };
-          });
-
-          // 居所分配不覆盖 assignedBuilding（那是「在哪干活」的字段）
-          const newDisciples = state.disciples.map(d =>
-            d.id === discipleId
-              ? { ...d, assignedBuilding: targetIsResidence ? d.assignedBuilding : (buildingId || null) }
-              : d
-          );
-
-          if (buildingId) {
-            const buildingIndex = newBuildings.findIndex(b => b.id === buildingId);
-            if (buildingIndex >= 0) {
-              const current = newBuildings[buildingIndex].assignedDisciples;
-              newBuildings[buildingIndex] = {
-                ...newBuildings[buildingIndex],
-                // 同建筑重复分配时不得重复登记：否则会凭空占用床位、把居所挤成超编
-                assignedDisciples: current.includes(discipleId) ? current : [...current, discipleId],
-              };
-            }
-          }
-
-          return { buildings: newBuildings, disciples: newDisciples };
+          const res = applyDiscipleAssignment(state.disciples, state.buildings, discipleId, buildingId ?? '');
+          if (!res.changed) return state;
+          return { disciples: res.disciples, buildings: res.buildings };
         });
+      },
+
+      batchAssignDisciples: (discipleIds: string[], buildingId: string | null) => {
+        const state = get();
+        if (discipleIds.length === 0) return { ok: false, assigned: 0, skipped: 0, reason: '尚未选择弟子' };
+        const res = batchAssignPure(state.disciples, state.buildings, discipleIds, buildingId ?? '');
+        if (res.assigned > 0) set({ disciples: res.disciples, buildings: res.buildings });
+        const reason = res.assigned > 0
+          ? `已为 ${res.assigned} 名弟子${buildingId ? '安排岗位' : '撤回岗位'}${res.skipped.length ? `，${res.skipped.length} 人未变动（${res.skipped[0].reason}）` : ''}`
+          : `没有可处理的弟子（${res.skipped[0]?.reason ?? '无可变动'}）`;
+        return { ok: res.assigned > 0, assigned: res.assigned, skipped: res.skipped.length, reason };
+      },
+
+      fillVacantPosts: () => {
+        const state = get();
+        const res = fillVacantPostsPure(state.disciples, state.buildings);
+        const assigned = res.assignments.length;
+        if (assigned > 0) set({ disciples: res.disciples, buildings: res.buildings });
+        const vacant = countVacantWorkPosts(res.buildings);
+        const reason = assigned > 0
+          ? `一键补位：${assigned} 名弟子已到岗（${res.assignments.slice(0, 3).map(a => `${a.discipleName}→${a.buildingName}`).join('、')}${assigned > 3 ? ' 等' : ''}）`
+          : vacant === 0 ? '当前没有空缺岗位' : '没有可补位的闲置弟子（在岗者已不动）';
+        return { ok: assigned > 0, assigned, reason };
       },
 
       assignLabor: (buildingId: string, delta: number) => {
@@ -5576,7 +5637,7 @@ export const useGameStore = create<GameState>()(
           // 3. 更新目标建筑的 manager 与 锁定标记，并把 manager 加入 assignedDisciples（未满）
           newBuildings = newBuildings.map(b => {
             if (b.id !== buildingId) return b;
-            const next: any = {
+            const next: Building = {
               ...b,
               managerId: discipleId,
               managerLocked: discipleId !== null, // 玩家指派 = 锁定
@@ -5909,7 +5970,7 @@ export const useGameStore = create<GameState>()(
           minDiscipleStatus: config.minDiscipleStatus,
           monthlyContributionCost: config.monthlyContributionCost,
           unlockRequirement: config.unlockRequirement,
-          productionTargets: getDefaultProductionTargets(input.blueprintId as BuildingType, get()),
+          productionTargets: getDefaultProductionTargets(input.blueprintId as BuildingType),
         };
 
         // 设施容量与建筑容量必须同源：居所容量按等级表计算，不能沿用蓝图初值。
@@ -6466,6 +6527,105 @@ export const useGameStore = create<GameState>()(
         });
         return { ok: true, reason: note };
       },
+      matchmakeDisciples: (aId, bId) => {
+        const state = get();
+        const now = { year: state.year, month: state.month };
+        const a = state.disciples.find(d => d.id === aId);
+        const b = state.disciples.find(d => d.id === bId);
+        const check = matchmakeEligibility(a, b, now, state.relationCooldowns);
+        if (!check.ok || !a || !b) return { ok: false, reason: check.reason ?? '两人无缘' };
+        if (state.spiritStones < MATCHMAKE_COST) {
+          return { ok: false, reason: `灵石不足：撮合谢媒礼需 ${MATCHMAKE_COST} 灵石` };
+        }
+        const success = Math.random() * 100 < check.chance;
+        const applied = applyMatchmake(state.disciples, aId, bId, success, now);
+        const key = matchmakePairKey(aId, bId);
+        const cooldowns = success
+          ? (state.relationCooldowns ?? {})
+          : { ...(state.relationCooldowns ?? {}), [key]: now };
+        const note = success
+          ? `撮合良缘·${a.name}与${b.name}：谢媒礼 ${MATCHMAKE_COST} 灵石（喜结道侣）`
+          : `撮合良缘·${a.name}与${b.name}：谢媒礼 ${MATCHMAKE_COST} 灵石（缘分未到，先结好友）`;
+        const history: SectHistoryEntry | null = success ? {
+          id: `matchmake-${key}-${now.year}-${now.month}`,
+          date: now,
+          type: 'relation_action',
+          title: `撮合良缘·${a.name}与${b.name}结为道侣`,
+          description: `掌门出面撮合，${a.name}与${b.name}喜结道侣。谢媒礼 ${MATCHMAKE_COST} 灵石，二人满意而归。`,
+        } : null;
+        set({
+          disciples: applied.disciples,
+          spiritStones: state.spiritStones - MATCHMAKE_COST,
+          relationCooldowns: cooldowns,
+          ...(history ? { sectHistory: [history, ...state.sectHistory].slice(0, 200) } : {}),
+          pendingLedgerNotes: [...(state.pendingLedgerNotes ?? []), note],
+          notifications: [
+            createNotification(success ? 'success' : 'info', success ? '喜结道侣' : '撮合未成',
+              success
+                ? `掌门出面撮合，${a.name}与${b.name}结为道侣（成功率 ${check.chance}%，谢媒礼 ${MATCHMAKE_COST} 灵石）。`
+                : `${a.name}与${b.name}相谈甚欢却未及谈婚论嫁，先结为好友（成功率 ${check.chance}%）；${MATCHMAKE_COOLDOWN_MONTHS} 个月后可再撮合。`,
+              now),
+            ...state.notifications,
+          ].slice(0, 50),
+        });
+        return {
+          ok: true,
+          success,
+          chance: check.chance,
+          reason: success ? `${a.name}与${b.name}喜结道侣` : `${a.name}与${b.name}缘分未到，先结为好友`,
+        };
+      },
+      mediateRivals: (aId, bId) => {
+        const state = get();
+        const now = { year: state.year, month: state.month };
+        const a = state.disciples.find(d => d.id === aId);
+        const b = state.disciples.find(d => d.id === bId);
+        const check = mediateEligibility(a, b);
+        if (!check.ok || !a || !b) return { ok: false, reason: check.reason ?? '两人并无宿怨' };
+        if (state.spiritStones < MEDIATION_COST) {
+          return { ok: false, reason: `灵石不足：置办和头酒席需 ${MEDIATION_COST} 灵石` };
+        }
+        const applied = applyMediation(state.disciples, aId, bId, now);
+        const history: SectHistoryEntry = {
+          id: `mediate-${aId}-${bId}-${now.year}-${now.month}`,
+          date: now,
+          type: 'relation_action',
+          title: `调解宿怨·${a.name}与${b.name}握手言和`,
+          description: `掌门设和头酒席（${MEDIATION_COST} 灵石）亲自调停，${a.name}与${b.name}宿怨冰释，结为好友。`,
+        };
+        set({
+          disciples: applied.disciples,
+          spiritStones: state.spiritStones - MEDIATION_COST,
+          karma: Math.max(-100, Math.min(100, state.karma + 2)),
+          sectHistory: [history, ...state.sectHistory].slice(0, 200),
+          pendingLedgerNotes: [...(state.pendingLedgerNotes ?? []), `调解宿怨·${a.name}与${b.name}：和头酒席 ${MEDIATION_COST} 灵石（宿怨冰释）`],
+          notifications: [createNotification('success', '调解宿怨', `${a.name}与${b.name}在掌门调停下握手言和，同门情谊更胜从前。`, now), ...state.notifications].slice(0, 50),
+        });
+        return { ok: true, reason: `${a.name}与${b.name}握手言和` };
+      },
+      entrustDisciple: (holderId, targetId) => {
+        const state = get();
+        const holder = state.disciples.find(d => d.id === holderId);
+        const target = state.disciples.find(d => d.id === targetId);
+        const check = entrustEligibility(holder, target, state.entrustments);
+        if (!check.ok || !holder || !target) return { ok: false, reason: check.reason ?? '无法托付' };
+        const now = { year: state.year, month: state.month };
+        const entrustment = createEntrustment(holder, target, now);
+        const history: SectHistoryEntry = {
+          id: `entrust-${entrustment.id}`,
+          date: now,
+          type: 'relation_action',
+          title: `托付·照拂：${holder.name}受托照拂${target.name}`,
+          description: `掌门将${target.name}托付给${holder.name}照拂 ${ENTRUST_DURATION_MONTHS} 个月：${target.name}修炼得同门前辈提点，二人情谊渐深。`,
+        };
+        set({
+          entrustments: [...activeEntrustments(state.entrustments), entrustment],
+          sectHistory: [history, ...state.sectHistory].slice(0, 200),
+          pendingLedgerNotes: [...(state.pendingLedgerNotes ?? []), `托付·照拂：${holder.name}受托照拂${target.name}（为期 ${ENTRUST_DURATION_MONTHS} 个月）`],
+          notifications: [createNotification('info', '托付·照拂', `${holder.name}受托照拂${target.name} ${ENTRUST_DURATION_MONTHS} 个月，期满同门情谊更进一层。`, now), ...state.notifications].slice(0, 50),
+        });
+        return { ok: true, reason: `${holder.name}受托照拂${target.name}` };
+      },
       dismissReformCandidate: id => {
         useReformStore.getState().returnCandidate(id);
         set(state => ({ recruitCandidates: state.recruitCandidates.filter(entry => entry.id !== id) }));
@@ -6759,7 +6919,7 @@ export const useGameStore = create<GameState>()(
         const requiredRealm = tierRealmMap[book.tier];
         if (!requiredRealm) return false;
         const discipleRealmIndex = RealmOrder.indexOf(disciple.realm);
-        const requiredRealmIndex = RealmOrder.indexOf(requiredRealm as any);
+        const requiredRealmIndex = (RealmOrder as readonly string[]).indexOf(requiredRealm);
         if (discipleRealmIndex < requiredRealmIndex) return false;
         
         // 灵根检查
@@ -6799,7 +6959,7 @@ export const useGameStore = create<GameState>()(
         const newBalance = disciple.contributionPoints - cost;
         const updatedDisciples = state.disciples.map(d => {
           if (d.id !== discipleId) return d;
-          let changed: any = {
+          const changed: Disciple = {
             ...d,
             contributionPoints: newBalance,
             learningBook: {
@@ -7282,7 +7442,7 @@ export const useGameStore = create<GameState>()(
       
       promoteSect: (): boolean => {
         const state = get();
-        const { canPromote, nextLevel, reasons } = state.canPromoteSect();
+        const { canPromote, nextLevel } = state.canPromoteSect();
         
         if (!canPromote || !nextLevel) return false;
         
@@ -7400,7 +7560,7 @@ export const useGameStore = create<GameState>()(
         if (disciple.status !== 'elder') return { success: false, reason: '仅长老可卸任' };
 
         // 从管理建筑移除
-        let newBuildings = state.buildings.map(b => ({
+        const newBuildings = state.buildings.map(b => ({
           ...b,
           managerId: b.managerId === discipleId ? null : b.managerId,
         }));
@@ -7605,7 +7765,7 @@ export const useGameStore = create<GameState>()(
         });
         return result;
       },
-      setSectDiplomaticStatus: (_sectId, _status) => {
+      setSectDiplomaticStatus: () => {
         const state = get();
         const notif = createNotification('info', '外交入口已统一', '旧宗门外交已停用，请在“宗务·区域”中管理外部势力与契约。', { year: state.year, month: state.month });
         set({ notifications: [notif, ...state.notifications].slice(0, 50) });
@@ -7877,7 +8037,7 @@ export const useGameStore = create<GameState>()(
       saveToSlot: (slotIndex: number) => {
         const state = get();
         const reformSnapshot = useReformStore.getState().exportSnapshot();
-        const snapshot = { ...(state as any), saveFormatVersion: CURRENT_SAVE_FORMAT_VERSION, reformSnapshot };
+        const snapshot = { ...state, saveFormatVersion: CURRENT_SAVE_FORMAT_VERSION, reformSnapshot };
         useReformStore.getState().syncSlotSnapshot(slotIndex, reformSnapshot);
         const clockSnapshot = useClockStore.getState().getSnapshot();
         saveToSlotUtil(slotIndex, snapshot, undefined, clockSnapshot);
@@ -8323,19 +8483,17 @@ export const useGameStore = create<GameState>()(
         // 丹药类不进装备槽，直接给弟子加 buff（恢复/增寿等简单实现：加满意度+小额突破加成）
         const newBalance = disciple.contributionPoints - contributionCost;
         set(state => {
-          const newInv = (state[invKey!] as any[]).map(i =>
-            i.type === itemType ? { ...i, quantity: Math.max(0, i.quantity - 1) } : i
-          );
           const nextDisciples = state.disciples.map(d => {
             if (d.id !== discipleId) return d;
-            let patch: any = {
+            const patch: Partial<Disciple> = {
               contributionPoints: newBalance,
               // 兑换物品奖励小幅满意度（物品到手本身就是一种激励）
               satisfaction: Math.min(100, d.satisfaction + 2),
             };
-            if (slot) {
-              patch[`equipped${slot.charAt(0).toUpperCase() + slot.slice(1)}`] = itemType;
-            } else {
+            if (slot === 'artifact') patch.equippedArtifact = itemType as ArtifactType;
+            else if (slot === 'talisman') patch.equippedTalisman = itemType as TalismanType;
+            else if (slot === 'beast') patch.equippedBeast = itemType as BeastType;
+            else {
               // 丹药类：复用唯一服用算法（含首次延寿幂等）
               Object.assign(patch, computePillConsumptionPatch(d, itemType as PillType));
             }
@@ -8352,10 +8510,10 @@ export const useGameStore = create<GameState>()(
             description: `兑换物品「${displayItemName(kind, item.type)}」，扣除 ${contributionCost} 贡献`,
           };
           return {
-            [invKey!]: newInv,
+            ...adjustInventoryInState(state, invKey!, itemType, -1),
             disciples: nextDisciples,
             contributionLogs: [logEntry, ...state.contributionLogs].slice(0, 5000),
-          } as any;
+          };
         });
         const st = get();
         const notif = createNotification(
@@ -8392,23 +8550,21 @@ export const useGameStore = create<GameState>()(
         else if (kind === 'beast') slot = 'beast';
 
         set(state => {
-          const newInv = (state[invKey!] as any[]).map(i =>
-            i.type === itemType ? { ...i, quantity: Math.max(0, i.quantity - 1) } : i
-          );
           const nextDisciples = state.disciples.map(d => {
             if (d.id !== discipleId) return d;
-            let patch: any = {
+            const patch: Partial<Disciple> = {
               satisfaction: Math.min(100, d.satisfaction + gain),
             };
-            if (slot) {
-              patch[`equipped${slot.charAt(0).toUpperCase() + slot.slice(1)}`] = itemType;
-            } else {
+            if (slot === 'artifact') patch.equippedArtifact = itemType as ArtifactType;
+            else if (slot === 'talisman') patch.equippedTalisman = itemType as TalismanType;
+            else if (slot === 'beast') patch.equippedBeast = itemType as BeastType;
+            else {
               // 丹药类：复用唯一服用算法（含首次延寿幂等）
               Object.assign(patch, computePillConsumptionPatch(d, itemType as PillType));
             }
             return { ...d, ...patch };
           });
-          return { [invKey!]: newInv, disciples: nextDisciples } as any;
+          return { ...adjustInventoryInState(state, invKey!, itemType, -1), disciples: nextDisciples };
         });
         const st = get();
         const notif = createNotification(
@@ -8446,13 +8602,13 @@ export const useGameStore = create<GameState>()(
           if (oldEquipped) {
             if (slot === 'artifact') {
               const ex = newArtifactInv.find(a => a.type === oldEquipped);
-              if (ex) ex.quantity += 1; else newArtifactInv.push({ type: oldEquipped as any, quantity: 1 });
+              if (ex) ex.quantity += 1; else newArtifactInv.push({ type: oldEquipped as ArtifactType, quantity: 1 });
             } else if (slot === 'talisman') {
               const ex = newTalismanInv.find(t => t.type === oldEquipped);
-              if (ex) ex.quantity += 1; else newTalismanInv.push({ type: oldEquipped as any, quantity: 1 });
+              if (ex) ex.quantity += 1; else newTalismanInv.push({ type: oldEquipped as TalismanType, quantity: 1 });
             } else {
               const ex = newBeastInv.find(b => b.type === oldEquipped);
-              if (ex) ex.quantity += 1; else newBeastInv.push({ type: oldEquipped as any, quantity: 1 });
+              if (ex) ex.quantity += 1; else newBeastInv.push({ type: oldEquipped as BeastType, quantity: 1 });
             }
           }
 
@@ -8487,9 +8643,9 @@ export const useGameStore = create<GameState>()(
               d.id === discipleId
                 ? {
                     ...d,
-                    equippedArtifact: slot === 'artifact' ? type as any : d.equippedArtifact,
-                    equippedTalisman: slot === 'talisman' ? type as any : d.equippedTalisman,
-                    equippedBeast: slot === 'beast' ? type as any : d.equippedBeast,
+                    equippedArtifact: slot === 'artifact' ? type as ArtifactType : d.equippedArtifact,
+                    equippedTalisman: slot === 'talisman' ? type as TalismanType : d.equippedTalisman,
+                    equippedBeast: slot === 'beast' ? type as BeastType : d.equippedBeast,
                     ...(lifespanDelta !== 0 ? { maxAge: d.maxAge + lifespanDelta } : {}),
                   }
                 : d
@@ -8505,18 +8661,18 @@ export const useGameStore = create<GameState>()(
           const oldEquipped = disciple[slot === 'artifact' ? 'equippedArtifact' : slot === 'talisman' ? 'equippedTalisman' : 'equippedBeast'];
           if (!oldEquipped) return state;
 
-          let newArtifactInv = state.artifactInventory.map(a => ({ ...a }));
-          let newTalismanInv = state.talismanInventory.map(t => ({ ...t }));
-          let newBeastInv = state.beastInventory.map(b => ({ ...b }));
+          const newArtifactInv = state.artifactInventory.map(a => ({ ...a }));
+          const newTalismanInv = state.talismanInventory.map(t => ({ ...t }));
+          const newBeastInv = state.beastInventory.map(b => ({ ...b }));
           if (slot === 'artifact') {
             const ex = newArtifactInv.find(a => a.type === oldEquipped);
-            if (ex) ex.quantity += 1; else newArtifactInv.push({ type: oldEquipped as any, quantity: 1 });
+            if (ex) ex.quantity += 1; else newArtifactInv.push({ type: oldEquipped as ArtifactType, quantity: 1 });
           } else if (slot === 'talisman') {
             const ex = newTalismanInv.find(t => t.type === oldEquipped);
-            if (ex) ex.quantity += 1; else newTalismanInv.push({ type: oldEquipped as any, quantity: 1 });
+            if (ex) ex.quantity += 1; else newTalismanInv.push({ type: oldEquipped as TalismanType, quantity: 1 });
           } else {
             const ex = newBeastInv.find(b => b.type === oldEquipped);
-            if (ex) ex.quantity += 1; else newBeastInv.push({ type: oldEquipped as any, quantity: 1 });
+            if (ex) ex.quantity += 1; else newBeastInv.push({ type: oldEquipped as BeastType, quantity: 1 });
           }
 
           // 灵兽寿命加成：卸下时扣除
@@ -8560,9 +8716,6 @@ export const useGameStore = create<GameState>()(
         if (!item || item.quantity < quantity) return { ok: false, reason: '物品库存不足' };
 
         set(state => {
-          const newInv = (state[invKey!] as any[]).map(i =>
-            i.type === itemType ? { ...i, quantity: Math.max(0, i.quantity - quantity) } : i
-          );
           const nextDisciples = state.disciples.map(d => {
             if (d.id !== discipleId) return d;
             const bp = d.backpack ? [...d.backpack] : [];
@@ -8574,7 +8727,7 @@ export const useGameStore = create<GameState>()(
             }
             return { ...d, backpack: bp };
           });
-          return { [invKey!]: newInv, disciples: nextDisciples } as any;
+          return { ...adjustInventoryInState(state, invKey!, itemType, -quantity), disciples: nextDisciples };
         });
         return { ok: true };
       },
@@ -8603,7 +8756,6 @@ export const useGameStore = create<GameState>()(
           if (!invKey) return { ok: false, reason: '未知物品类型' };
 
           set(state => {
-            const newInv = addItem(state[invKey!] as any[], itemType as any);
             const nextDisciples = state.disciples.map(d => {
               if (d.id !== discipleId) return d;
               const bp = (d.backpack || []).map(b => {
@@ -8614,12 +8766,12 @@ export const useGameStore = create<GameState>()(
               }).filter(b => b.quantity > 0);
               return { ...d, backpack: bp };
             });
-            return { [invKey!]: newInv, disciples: nextDisciples } as any;
+            return { ...adjustInventoryInState(state, invKey!, itemType, quantity), disciples: nextDisciples };
           });
         } else {
           // 原材料：返回到对应基础/特殊材料库存
           set(state => {
-            const patch: any = {};
+            const patch: Partial<GameState> = {};
             if (isHerb) patch.herbInventory = state.herbInventory + quantity;
             else if (isIron) patch.ironInventory = state.ironInventory + quantity;
             else if (isPaper) patch.paperInventory = state.paperInventory + quantity;
@@ -8662,13 +8814,14 @@ export const useGameStore = create<GameState>()(
 
         set(state => {
           const newBalance = (disciple.contributionPoints || 0) - contributionCost;
-          const patch: any = { contributionPoints: newBalance };
+          const disciplePatch: Partial<Disciple> = { contributionPoints: newBalance };
+          const statePatch: Partial<GameState> = {};
 
           // 扣减原材料库存
-          if (isHerb) patch.herbInventory = Math.max(0, state.herbInventory - quantity);
-          else if (isIron) patch.ironInventory = Math.max(0, state.ironInventory - quantity);
-          else if (isPaper) patch.paperInventory = Math.max(0, state.paperInventory - quantity);
-          else patch.specialMaterials = { ...state.specialMaterials, [materialName]: Math.max(0, (state.specialMaterials[materialName] ?? 0) - quantity) };
+          if (isHerb) statePatch.herbInventory = Math.max(0, state.herbInventory - quantity);
+          else if (isIron) statePatch.ironInventory = Math.max(0, state.ironInventory - quantity);
+          else if (isPaper) statePatch.paperInventory = Math.max(0, state.paperInventory - quantity);
+          else statePatch.specialMaterials = { ...state.specialMaterials, [materialName]: Math.max(0, (state.specialMaterials[materialName] ?? 0) - quantity) };
 
           // 添加到弟子背包：用 kind='artifact' 存为特殊背包项目以复用现有 backpack 展示
           const nextDisciples = state.disciples.map(d => {
@@ -8680,7 +8833,7 @@ export const useGameStore = create<GameState>()(
             } else {
               bp.push({ kind: 'artifact', itemType: `material:${materialName}`, quantity });
             }
-            return { ...d, ...patch, backpack: bp };
+            return { ...d, ...disciplePatch, backpack: bp };
           });
 
           // 贡献流水
@@ -8693,7 +8846,7 @@ export const useGameStore = create<GameState>()(
             balance: newBalance,
             description: `兑换原材料「${materialName}」×${quantity}，扣除 ${contributionCost} 贡献`,
           };
-          return { ...patch, disciples: nextDisciples, contributionLogs: [logEntry, ...state.contributionLogs].slice(0, 5000) };
+          return { ...statePatch, disciples: nextDisciples, contributionLogs: [logEntry, ...state.contributionLogs].slice(0, 5000) };
         });
         const st = get();
         const notif = createNotification(
@@ -8837,7 +8990,7 @@ export const useGameStore = create<GameState>()(
         const st = get();
         const d = st.disciples.find(x => x.id === discipleId);
         if (!d) return { ok: false, reason: '弟子不存在' };
-        const { canPromote, nextStatus, minContribution } = st.canPromoteDisciple(discipleId);
+        const { canPromote, nextStatus } = st.canPromoteDisciple(discipleId);
         if (!canPromote || !nextStatus) {
           const info = st.canPromoteDisciple(discipleId);
           return { ok: false, reason: info.reason || '晋升条件未满足' };

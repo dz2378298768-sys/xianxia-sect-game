@@ -5,9 +5,26 @@
  * 在非 Android 环境（如浏览器开发模式）下自动降级为模拟/空实现，不阻塞游戏流程。
  */
 
-const isNativePlatform = (): boolean => {
-  return typeof window !== 'undefined' && !!(window as any).Capacitor?.isNativePlatform?.();
-};
+interface TapLeaderboardPlugin {
+  open(options: { leaderboardId: string }): Promise<LeaderboardResult>;
+  putScore(options: { leaderboardId: string; score: number }): Promise<LeaderboardResult>;
+  getRankings(options: { leaderboardId: string }): Promise<LeaderboardResult>;
+}
+
+interface CapacitorGlobal {
+  isNativePlatform?: () => boolean;
+  Plugins: { TapLeaderboard: TapLeaderboardPlugin };
+}
+
+const getCapacitor = (): CapacitorGlobal | undefined =>
+  typeof window !== 'undefined'
+    ? (window as Window & { Capacitor?: CapacitorGlobal }).Capacitor
+    : undefined;
+
+const errorText = (error: unknown, fallback: string): string =>
+  error instanceof Error && error.message ? error.message : fallback;
+
+const isNativePlatform = (): boolean => !!getCapacitor()?.isNativePlatform?.();
 
 /** TapTap 排行榜 ID */
 export const LEADERBOARD_IDS = {
@@ -35,12 +52,13 @@ export async function openLeaderboard(leaderboardId: string): Promise<Leaderboar
     return { success: false, error: '仅支持 Android 原生环境' };
   }
   try {
-    const Capacitor = (window as any).Capacitor;
+    const Capacitor = getCapacitor();
+    if (!Capacitor) throw new Error('原生环境不可用');
     const result = await Capacitor.Plugins.TapLeaderboard.open({ leaderboardId });
     return result as LeaderboardResult;
-  } catch (e: any) {
+  } catch (e) {
     console.error('[TapLeaderboard] open 异常:', e);
-    return { success: false, error: e?.message || '打开排行榜异常' };
+    return { success: false, error: errorText(e, '打开排行榜异常') };
   }
 }
 
@@ -55,12 +73,13 @@ export async function putScore(leaderboardId: string, score: number): Promise<Le
     return { success: false, error: '仅支持 Android 原生环境' };
   }
   try {
-    const Capacitor = (window as any).Capacitor;
+    const Capacitor = getCapacitor();
+    if (!Capacitor) throw new Error('原生环境不可用');
     const result = await Capacitor.Plugins.TapLeaderboard.putScore({ leaderboardId, score });
     return result as LeaderboardResult;
-  } catch (e: any) {
+  } catch (e) {
     console.error('[TapLeaderboard] putScore 异常:', e);
-    return { success: false, error: e?.message || '提交成绩异常' };
+    return { success: false, error: errorText(e, '提交成绩异常') };
   }
 }
 
@@ -73,12 +92,13 @@ export async function getRankings(leaderboardId: string): Promise<LeaderboardRes
     return { success: false, error: '仅支持 Android 原生环境' };
   }
   try {
-    const Capacitor = (window as any).Capacitor;
+    const Capacitor = getCapacitor();
+    if (!Capacitor) throw new Error('原生环境不可用');
     const result = await Capacitor.Plugins.TapLeaderboard.getRankings({ leaderboardId });
     return result as LeaderboardResult;
-  } catch (e: any) {
+  } catch (e) {
     console.error('[TapLeaderboard] getRankings 异常:', e);
-    return { success: false, error: e?.message || '获取排行榜异常' };
+    return { success: false, error: errorText(e, '获取排行榜异常') };
   }
 }
 

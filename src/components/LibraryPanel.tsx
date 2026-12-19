@@ -14,7 +14,6 @@ import {
   ScrollText, X, Wand2, Feather
 } from 'lucide-react';
 import { getMaxDeduceTier } from '@/utils/gameLogic';
-import { useDevice } from '@/hooks/useDevice';
 import { cn } from '@/lib/utils';
 import { canLearnBook as checkRootMatch, getBookPrice } from '@/utils/bookGenerator';
 import { SectIcon } from '@/components/icons/SectIcons';
@@ -82,7 +81,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({ buildingId }) => {
   const {
     disciples, buildings, learnBook, forgetBook, getDiscipleById,
     libraryBooks, libraryCosts, buyRandomBook, setLibraryCost, spiritStones,
-    startDeducingBook, cancelDeducingBook, setDiscipleAutoDeduce,
+    setDiscipleAutoDeduce,
   } = useGameStore();
 
   const [selectedTier, setSelectedTier] = useState<BookTier>('qi');
@@ -368,7 +367,7 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({ buildingId }) => {
           return (
             <button
               key={tier}
-              onClick={() => { unlocked && setSelectedTier(tier); setPage(0); }}
+              onClick={() => { if (!unlocked) return; setSelectedTier(tier); setPage(0); }}
               disabled={!unlocked}
               className={cn(
                 'relative rounded-lg border p-3 text-center transition-all overflow-hidden',
@@ -601,9 +600,8 @@ const DeduceSection: React.FC<{
   disciple: Disciple;
   buildingLevel: number;
   unlockedTier: BookTier;
-}> = ({ disciple, buildingLevel, unlockedTier }) => {
+}> = ({ disciple, buildingLevel }) => {
   const { startDeducingBook, cancelDeducingBook } = useGameStore();
-  const { isMobile } = useDevice();
   const [type, setType] = useState<BookType>('technique');
   const [toast, setToast] = useState<string>('');
 

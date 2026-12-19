@@ -32,7 +32,7 @@ export const TopBar: React.FC = () => {
   const laborOverviewFn = useReformStore(s => s.laborOverview);
   const laborPreview = React.useMemo(
     () => laborOverviewFn(buildings),
-    [laborOverviewFn, buildings, population],
+    [laborOverviewFn, buildings],
   );
   const ordinaryPopulation = population.reduce((sum, group) => sum + populationTotal(group), 0);
   const totalPopulation = ordinaryPopulation + disciples.length;

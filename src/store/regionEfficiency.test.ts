@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import type { Building } from '@/types/building';
 import { useGameStore } from './gameStore';
 import { seedInitialSettlement, createEmptySectSpace } from './spaceBridge';
 import {
@@ -63,7 +64,7 @@ describe('落位区域效率加成（北岭 +8% / 东市坊 +4% / 后山药圃 +
     const disconnected = { ...space, roads: space.roads.filter(r => r.id !== 'initial-ridge-lane') };
     const modifiers = calculateIntegratedModifiers({
       space: disconnected,
-      buildings: [{ id: 'material_workshop_5', type: 'material_workshop', level: 1, status: 'active' } as any],
+      buildings: [{ id: 'material_workshop_5', type: 'material_workshop', level: 1, status: 'active' } as unknown as Building],
       population: 10,
     });
     const mul = buildingOutputMultiplier(

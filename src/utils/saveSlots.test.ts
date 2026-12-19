@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
+  type GameStateLike,
   extractSlotMeta,
   getSlots,
   saveToSlot,
@@ -23,7 +24,7 @@ function createMemoryStorage(): Storage {
 }
 
 // 构造一个最小可用的 game state 快照
-function makeState(overrides: Record<string, any> = {}): any {
+function makeState(overrides: Partial<GameStateLike> = {}): GameStateLike {
   return {
     year: 3,
     month: 5,

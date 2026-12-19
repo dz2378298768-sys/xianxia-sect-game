@@ -5,7 +5,7 @@ import { useGameStore } from '@/store/gameStore';
 import { calculateSectCombatPower, calculateBuildingMaintenance, calculateBuildingOutput } from '@/utils/gameLogic';
 import { calculateIntegratedModifiers, buildingOutputMultiplier } from '@/domain/integratedModifiers';
 import {
-  SectLevelNames, SectLevelDescriptions, SectLevelOrder,
+  SectLevelNames, SectLevelDescriptions,
   SectLevelRequirementsMap,
 } from '@/types/game';
 import { SectIcon } from '@/components/icons/SectIcons';
@@ -55,7 +55,6 @@ export const SectInfoDrawer: React.FC = () => {
   if (!sectInfoOpen) return null;
 
   const { canPromote, nextLevel } = canPromoteSect();
-  const currentLevelIndex = SectLevelOrder.indexOf(sectLevel);
   const tradition = nextLevel ? getTraditionRequirement(nextLevel, useGameStore.getState()) : null;
   const nextLevelReq = nextLevel ? SectLevelRequirementsMap[nextLevel] : null;
 

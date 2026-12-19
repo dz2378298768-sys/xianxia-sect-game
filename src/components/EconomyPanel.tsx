@@ -28,13 +28,12 @@ export const EconomyPanel: React.FC = () => {
   } = useGameStore();
   const [ceremonyMsg, setCeremonyMsg] = React.useState('');
   const [auctionMsg, setAuctionMsg] = React.useState('');
-  const population = useReformStore(s => s.population);
   const currentEconomy = useReformStore(s => s.lastEconomy);
   // selector 内调用会返回新对象，导致 Zustand 无限重渲染；改为订阅稳定状态后再计算。
   const laborOverviewFn = useReformStore(s => s.laborOverview);
   const laborOverview = React.useMemo(
     () => laborOverviewFn(buildings),
-    [laborOverviewFn, buildings, population],
+    [laborOverviewFn, buildings],
   );
   const effectiveFarmWorkers = Math.min(laborOverview.farming, laborOverview.farmSlots);
 
@@ -312,7 +311,7 @@ export const EconomyPanel: React.FC = () => {
           const innerH = H - padT - padB;
 
           const allVals = data.map(d => d.spiritStones);
-          let minV = Math.min(...allVals, 0);
+          const minV = Math.min(...allVals, 0);
           let maxV = Math.max(...allVals, 1);
           if (maxV === minV) maxV = minV + 1;
           const yOf = (v: number) => padT + innerH - ((v - minV) / (maxV - minV)) * innerH;
@@ -383,7 +382,7 @@ export const EconomyPanel: React.FC = () => {
           const innerH = H - padT - padB;
 
           const allVals = data.map((_, i) => netOf(i));
-          let minV = Math.min(...allVals, 0);
+          const minV = Math.min(...allVals, 0);
           let maxV = Math.max(...allVals, 1);
           if (maxV === minV) maxV = minV + 1;
           const yOf = (v: number) => padT + innerH - ((v - minV) / (maxV - minV)) * innerH;

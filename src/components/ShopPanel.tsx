@@ -43,9 +43,9 @@ export const ShopPanel: React.FC = () => {
   };
 
   const isRecipeUnlocked = (cat: ShopCategory, recipeId: string): boolean => {
-    if (cat === 'pill_recipe') return unlockedPillRecipes.includes(recipeId as any);
-    if (cat === 'artifact_recipe') return unlockedArtifactRecipes.includes(recipeId as any);
-    if (cat === 'talisman_recipe') return unlockedTalismanRecipes.includes(recipeId as any);
+    if (cat === 'pill_recipe') return (unlockedPillRecipes as readonly string[]).includes(recipeId);
+    if (cat === 'artifact_recipe') return (unlockedArtifactRecipes as readonly string[]).includes(recipeId);
+    if (cat === 'talisman_recipe') return (unlockedTalismanRecipes as readonly string[]).includes(recipeId);
     return false;
   };
 

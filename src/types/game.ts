@@ -339,7 +339,8 @@ export type SectHistoryType =
   | 'building_event'    // 建筑随机事件
   | 'disciple_choice'   // 分支选择事件
   | 'ceremony'          // 山门大典
-  | 'region_develop';   // 区域兴修
+  | 'region_develop'    // 区域兴修
+  | 'relation_action';  // 人情往来（撮合 / 调解 / 托付）
 
 /** 建筑随机事件定义 */
 export interface BuildingEvent {

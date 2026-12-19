@@ -14,7 +14,7 @@ import { appointPosition, endPosition } from '@/domain/reform/positions';
 import { createStandardFacilities, facilitiesFromBuildings } from '@/domain/reform/facilities';
 import { settleEconomyMonth, normalizeEconomySettlement, type EconomySettlement } from '@/domain/reform/economy';
 import { settlePopulationMonth } from '@/domain/reform/settlement';
-import { defaultFacilityIdForJob, groupLaborSlotsForBuilding, movePopulationJob, jobWorkers } from '@/domain/reform/laborRules';
+import { defaultFacilityIdForJob, movePopulationJob } from '@/domain/reform/laborRules';
 import { appointMentor, clearMentor, setCharacterAttention } from '@/domain/reform/mentorship';
 
 interface ReformState {
@@ -330,7 +330,7 @@ export const useReformStore = create<ReformState>()(persist((set, get) => ({
     }, 0);
     const effectiveByType = (type: string, jobType: string) => {
       const buildingsOfType = activeBuildings.filter(building => building.type === type);
-      return buildingsOfType.reduce((sum, building, index) => {
+      return buildingsOfType.reduce((sum, building) => {
         const assigned = groups.filter(group => {
           if (group.assignedJobType !== jobType) return false;
           const requested = group.assignedFacilityId ?? defaultFacilityIdForJob(jobType);

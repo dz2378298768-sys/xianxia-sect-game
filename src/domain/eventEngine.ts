@@ -8,6 +8,9 @@ import type { SectLevel } from '@/types/game';
 import { RealmOrder } from '@/types/disciple';
 import type { Disciple } from '@/types/disciple';
 import type { OtherSect } from '@/types/game';
+import type { PillType } from '@/types/pill';
+import type { ArtifactType } from '@/types/artifact';
+import type { TalismanType } from '@/types/talisman';
 import { hasAlliance, hasVassal, liveTreatyCount } from '@/domain/diplomacyFacts';
 
 type Rng = () => number;
@@ -157,16 +160,16 @@ export function createPendingEvent(
   };
 }
 
-function addInv<T extends string>(inv: { type: T; quantity: number }[], type: T, qty: number): { type: T; quantity: number }[] {
+function addInv<T extends string>(inv: { type: T; quantity: number }[], type: string, qty: number): { type: T; quantity: number }[] {
   if (qty <= 0) return inv;
   const existing = inv.find(i => i.type === type);
   if (existing) {
     return inv.map(i => (i.type === type ? { ...i, quantity: i.quantity + qty } : i));
   }
-  return [...inv, { type, quantity: qty }];
+  return [...inv, { type: type as T, quantity: qty }];
 }
 
-function removeInv<T extends string>(inv: { type: T; quantity: number }[], type: T, qty: number): { type: T; quantity: number }[] {
+function removeInv<T extends string>(inv: { type: T; quantity: number }[], type: string, qty: number): { type: T; quantity: number }[] {
   const existing = inv.find(i => i.type === type);
   if (!existing) return inv;
   const left = existing.quantity - qty;
@@ -195,7 +198,7 @@ export function applyEventEffects(
   const specialMaterials: Record<string, number> = { ...state.specialMaterials };
   let disciples = state.disciples.map(d => ({ ...d, hiddenTalents: { ...d.hiddenTalents } }));
   let buildings = state.buildings.map(b => ({ ...b, assignedDisciples: [...b.assignedDisciples] }));
-  let otherSects: OtherSect[] = state.otherSects.map(s => ({ ...s }));
+  const otherSects: OtherSect[] = state.otherSects.map(s => ({ ...s }));
   let pillInventory = state.pillInventory.map(p => ({ ...p }));
   let artifactInventory = state.artifactInventory.map(a => ({ ...a }));
   let talismanInventory = state.talismanInventory.map(t => ({ ...t }));
@@ -211,7 +214,7 @@ export function applyEventEffects(
   const cost = getChoiceCost(choice, state.sectLevel);
   spiritStones -= cost.spiritStones;
   if (cost.pill) {
-    pillInventory = removeInv(pillInventory as any, cost.pill, 1) as any;
+    pillInventory = removeInv(pillInventory, cost.pill, 1);
   }
 
   // 抽取分支
@@ -277,35 +280,36 @@ export function applyEventEffects(
         : d));
     }
 
-    if (effect.addPill) pillInventory = addInv(pillInventory as any, effect.addPill.type, effect.addPill.qty) as any;
-    if (effect.addArtifact) artifactInventory = addInv(artifactInventory as any, effect.addArtifact.type, effect.addArtifact.qty) as any;
-    if (effect.addTalisman) talismanInventory = addInv(talismanInventory as any, effect.addTalisman.type, effect.addTalisman.qty) as any;
-    if (effect.addBeast) beastInventory = addInv(beastInventory as any, effect.addBeast.type, effect.addBeast.qty) as any;
+    if (effect.addPill) pillInventory = addInv(pillInventory, effect.addPill.type, effect.addPill.qty);
+    if (effect.addArtifact) artifactInventory = addInv(artifactInventory, effect.addArtifact.type, effect.addArtifact.qty);
+    if (effect.addTalisman) talismanInventory = addInv(talismanInventory, effect.addTalisman.type, effect.addTalisman.qty);
+    if (effect.addBeast) beastInventory = addInv(beastInventory, effect.addBeast.type, effect.addBeast.qty);
 
     if (effect.loseRandomPill && effect.loseRandomPill > 0) {
       let left = effect.loseRandomPill;
       while (left > 0 && pillInventory.length > 0) {
         const idx = Math.floor(rng() * pillInventory.length) % pillInventory.length;
         const p = pillInventory[idx];
-        pillInventory = removeInv(pillInventory as any, p.type, 1) as any;
+        pillInventory = removeInv(pillInventory, p.type, 1);
         left -= 1;
       }
     }
     if (effect.gainRandomPill && effect.gainRandomPill > 0) {
       const source = pillInventory.length > 0
         ? pillInventory
-        : state.unlockedPillRecipes.map(t => ({ type: t, quantity: 1 }));
+        : state.unlockedPillRecipes.map(t => ({ type: t as string, quantity: 1 }));
       for (let i = 0; i < effect.gainRandomPill; i++) {
         const pick = pickOne(source, rng);
-        if (pick) pillInventory = addInv(pillInventory as any, pick.type, 1) as any;
+        if (pick) pillInventory = addInv(pillInventory, pick.type, 1);
       }
     }
 
     if (effect.unlockRecipe) {
       const { kind, type } = effect.unlockRecipe;
-      if (kind === 'pill' && !unlockedPillRecipes.includes(type as any)) unlockedPillRecipes.push(type as any);
-      if (kind === 'artifact' && !unlockedArtifactRecipes.includes(type as any)) unlockedArtifactRecipes.push(type as any);
-      if (kind === 'talisman' && !unlockedTalismanRecipes.includes(type as any)) unlockedTalismanRecipes.push(type as any);
+      const isUnlocked = (list: readonly string[]) => list.includes(type);
+      if (kind === 'pill' && !isUnlocked(unlockedPillRecipes)) unlockedPillRecipes.push(type as PillType);
+      if (kind === 'artifact' && !isUnlocked(unlockedArtifactRecipes)) unlockedArtifactRecipes.push(type as ArtifactType);
+      if (kind === 'talisman' && !isUnlocked(unlockedTalismanRecipes)) unlockedTalismanRecipes.push(type as TalismanType);
     }
 
     if (effect.removeDisciple && targetId) {

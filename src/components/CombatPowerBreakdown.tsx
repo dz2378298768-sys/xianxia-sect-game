@@ -1,6 +1,6 @@
 import React from 'react';
 import type { CombatPowerBreakdown } from '@/types/combat';
-import { Sword, Shield, Zap, BookOpen, Swords, Activity, Star } from 'lucide-react';
+import { Shield, BookOpen, Swords, Activity, Star } from 'lucide-react';
 
 /**
  * 战力构成明细条状图（纯 CSS 柱状条）

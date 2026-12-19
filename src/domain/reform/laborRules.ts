@@ -131,12 +131,10 @@ export function movePopulationJob(
     assignedFacilityId: targetJobType && targetJobType !== 'unassigned' ? facilityId ?? defaultFacilityIdForJob(targetJobType) : undefined,
   };
 
-  let remaining = count;
   const nextGroups = groups.map(group => {
     if (group.id !== sourceGroupId) return group;
     const next = structuredClone(group);
-    const originalTotal = populationTotal(next);
-    const originalAge = { ...next.ageBands };
+      const originalAge = { ...next.ageBands };
     const originalRealm = { ...next.realmBands };
     // 把最适合工作的成员依次迁移：成年、青年、晚年；未成年不进入劳动岗位。
     const ageTakes = { child: 0, youth: 0, adult: 0, elder: 0 };

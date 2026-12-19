@@ -10,7 +10,6 @@ import { calculateDiscipleCombatPower, calculateBuildingOutput } from '@/utils/g
 export const EldersPanel: React.FC = () => {
   const { disciples, buildings, challengeCaveMansion, resignElder } = useGameStore();
   const [showVacantModal, setShowVacantModal] = useState(false);
-  const [showChallengeModal, setShowChallengeModal] = useState(false);
   const [confirmResignId, setConfirmResignId] = useState<string | null>(null);
   
   const elders = disciples.filter(d => d.status === 'elder');
@@ -24,7 +23,6 @@ export const EldersPanel: React.FC = () => {
     b.discipleCapacity > 0 &&
     !RESIDENCE_TYPES.includes(b.type)
   );
-  const assignedBuildings = buildings.filter(b => b.status === 'active' && b.managerId);
   
   return (
     <div className="panel-sheet">

@@ -302,7 +302,6 @@ function caveMansion(g: THREE.Group) {
   rock1.scale.set(1.05, 1, .95);
   const rock2 = mesh(g, new THREE.DodecahedronGeometry(.42, 0), 0x8b9384, -.48, .3, .16);
   rock2.scale.set(1, 1.1, .9);
-  const rock3 = mesh(g, new THREE.DodecahedronGeometry(.36, 0), 0x747c70, .48, .26, .1);
   // 洞口石框与木门
   box(g, 0x161412, .4, .5, .08, 0, .32, .52);
   box(g, C.woodDark, .32, .42, .05, 0, .3, .56);

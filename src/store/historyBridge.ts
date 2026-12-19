@@ -45,6 +45,7 @@ const SECT_HISTORY_KIND: Record<string, HistoryNodeKind> = {
   disciple_choice: 'milestone',
   ceremony: 'milestone',
   region_develop: 'milestone',
+  relation_action: 'milestone',
 };
 
 export interface HistoryFactsInput {

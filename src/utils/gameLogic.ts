@@ -2,28 +2,27 @@ import type { Disciple, HiddenTalents, Realm, DiscipleStatus, PromotionRules, Re
 import type { SectSchool } from '@/types/game';
 import { SCHOOL_TALENT_TREES, SectLevelOrder, ReputationGrowthConfig } from '@/types/game';
 import type { CombatPowerBreakdown, SectCombatSummary } from '@/types/combat';
-import { RealmOrder, RealmStageOrder, DiscipleStatusNames, BreakthroughData, RealmNames, PersonalityNames, PersonalityDescriptions, PERSONALITY_CULTIVATION_MULT, PERSONALITY_SATISFACTION_MOD, PERSONALITY_DEFECTION_MULT, PERSONALITY_FRIEND_MULT, BackgroundStoryNames, BackgroundStoryDescriptions, BACKGROUND_EFFECTS, AMBITION_EFFECTS } from '@/types/disciple';
+import { RealmOrder, RealmStageOrder, DiscipleStatusNames, BreakthroughData, RealmNames, PERSONALITY_CULTIVATION_MULT, PERSONALITY_DEFECTION_MULT, PERSONALITY_FRIEND_MULT, BACKGROUND_EFFECTS, AMBITION_EFFECTS } from '@/types/disciple';
 import type { Ambition } from '@/types/disciple';
 import type { Building, BuildingType } from '@/types/building';
 import { RESIDENCE_TYPES_WITH_CAVE } from '@/types/building';
-import { BUILDING_CONFIGS, INITIAL_BUILDING_TYPES, getRootBoneEffectiveness, BookTierNames, BOOK_TIER_BONUSES } from '@/data/buildings';
+import { BUILDING_CONFIGS, INITIAL_BUILDING_TYPES, getRootBoneEffectiveness, BOOK_TIER_BONUSES } from '@/data/buildings';
 import { laborCapacityOf } from '@/domain/laborPool';
 import type { BookConfig, BookTier, BookType, BookAttribute } from '@/data/buildings';
 import { getRandomConstitution, CONSTITUTIONS } from '@/data/constitutions';
 import { generateId, generateDiscipleName, generateChildName, randomInt, randomFloat, clamp } from '@/utils/random';
-import { generateTalentDisplay, calculateLifespan, calculateCultivationSpeed, generateSpiritRoots, calculateSpiritRootBonus } from '@/utils/calculations';
+import { generateTalentDisplay, calculateLifespan, generateSpiritRoots } from '@/utils/calculations';
 import { canLearnBook, generateRandomBook } from '@/utils/bookGenerator';
 import type { MonthlyReport, GameDate, Notification, SectHistoryEntry, SectHistoryType, BuildingEvent, ChoiceEvent, ChainEvent, PendingChainEvent, CalamityEvent, SectLevel, Trial, SectActiveEffect } from '@/types/game';
 import { computeBuildingOutput, computeMaintenance, recomputeCultivationSpeed, computeMonthlyContribution, MAINTENANCE_MONTHLY_SCALE } from '@/domain/balance';
 import { ARTIFACT_CONFIGS } from '@/data/artifacts';
 import { TALISMAN_CONFIGS } from '@/data/talismans';
 import { BEAST_CONFIGS } from '@/data/beasts';
-import { PILL_CONFIGS } from '@/data/pills';
 import type { PillInventory, PillType } from '@/types/pill';
 import type { ArtifactInventory, ArtifactType } from '@/types/artifact';
 import type { TalismanInventory, TalismanType } from '@/types/talisman';
 import type { BeastInventory, BeastType } from '@/types/beast';
-import { SPECIAL_MATERIALS, BASIC_MATERIALS } from '@/data/specialMaterials';
+import { SPECIAL_MATERIALS } from '@/data/specialMaterials';
 import { getDiscipleSpecialty, specialtyMatchesBuilding } from '@/domain/specialty';
 import { deriveIdentityFromStatus } from '@/domain/identityAuthority';
 
@@ -412,7 +411,7 @@ export function monthlyReassign(
   buildings: Building[],
 ): { disciples: Disciple[]; buildings: Building[] } {
   let currentBuildings = buildings.map(b => ({ ...b, assignedDisciples: [...b.assignedDisciples] }));
-  let currentDisciples = disciples.map(d => ({ ...d }));
+  const currentDisciples = disciples.map(d => ({ ...d }));
 
   // 存量自愈：历史 bug（如「复活满员关闭居所」）会让居所超编，或让同一弟子在同一建筑里重复登记。
   // 每月同步时先按容量裁剪：保留先登记者，多出来的床位下一轮由 autoAssignResidence 重新争抢，
@@ -1263,7 +1262,7 @@ export function getRealmBreakthroughRequired(realm: Realm): number {
 }
 
 // 当前境界阶段突破所需修为：将整境界总需求均分为三格
-export function getStageBreakthroughRequired(realm: Realm, stage: RealmStage): number {
+export function getStageBreakthroughRequired(realm: Realm, _stage: RealmStage): number {
   return Math.ceil(REALM_BREAKTHROUGH_REQUIRED[realm] / 3);
 }
 
@@ -2113,7 +2112,7 @@ export function pickDiscipleStrongestAttribute(disciple: Disciple): BookAttribut
   if (!best || !best.type) return 'universal';
   // SpiritRootType 比 BookAttribute 多 light/dark，这里做兜底
   const attrSet: readonly BookAttribute[] = ['gold', 'wood', 'water', 'fire', 'earth', 'thunder', 'wind', 'ice', 'universal'] as const;
-  return (attrSet.includes(best.type as any) ? best.type : 'universal') as BookAttribute;
+  return (attrSet as readonly string[]).includes(best.type) ? (best.type as BookAttribute) : 'universal';
 }
 
 /**
@@ -2885,17 +2884,6 @@ export function calculateShopPrice(
  * 宗门气运系统
  */
 
-/** 气运变化事件配置 */
-const FORTUNE_EVENTS: { id: string; delta: number; condition: string }[] = [
-  { id: 'fortune_good_deed', delta: 5, condition: '行善' },
-  { id: 'fortune_evil_deed', delta: -5, condition: '作恶' },
-  { id: 'fortune_tournament_win', delta: 10, condition: '大比夺冠' },
-  { id: 'fortune_disciple_defect', delta: -8, condition: '弟子叛逃' },
-  { id: 'fortune_disciple_death', delta: -3, condition: '弟子寿终' },
-  { id: 'fortune_building_upgrade', delta: 2, condition: '建筑升级' },
-  { id: 'fortune_sect_promote', delta: 15, condition: '宗门晋升' },
-];
-
 /**
  * 更新宗门气运
  */
@@ -3073,18 +3061,22 @@ export function processDiscipleDepartures(
   const totalDisciples = inputDisciples.length;
 
   // 先做第一轮筛选：同时更新 lowSatisfactionMonths
+  type TaggedDeparture = Disciple & {
+    __departureReason?: 'death' | 'defect';
+    __defectTakeout?: number;
+  };
   const living: Disciple[] = [];
   for (let i = 0; i < totalDisciples; i++) {
     // ⚠️ 不突变原输入弟子——统一浅拷贝，只把"存活下来的"浅拷贝推到 living
     const d0 = inputDisciples[i];
-    const d: Disciple = { ...d0, backpack: d0.backpack ? [...d0.backpack] : d0.backpack };
+    const d: TaggedDeparture = { ...d0, backpack: d0.backpack ? [...d0.backpack] : d0.backpack };
 
     // 1) 寿命判定：age 按年存储（每月 + 1/12），≥maxAge 即寿终
     if (d.age >= d.maxAge) {
       result.deadCount += 1;
       // 继承人稍后在第二轮处理
-      (d as any).__departureReason = 'death';
-      result.survivors.push(d as any);
+      d.__departureReason = 'death';
+      result.survivors.push(d);
       continue;
     }
 
@@ -3106,9 +3098,9 @@ export function processDiscipleDepartures(
       const income = STATUS_MONTHLY_INCOME_LS[d.status as DiscipleStatus] ?? 5;
       const takeout = Math.max(1, income) * randomInt(1, 3);
       result.stoneLossFromDefection += takeout;
-      (d as any).__departureReason = 'defect';
-      (d as any).__defectTakeout = takeout;
-      result.survivors.push(d as any);
+      d.__departureReason = 'defect';
+      d.__defectTakeout = takeout;
+      result.survivors.push(d);
       continue;
     }
 
@@ -3125,8 +3117,9 @@ export function processDiscipleDepartures(
     __departureReason: 'death' | 'defect';
     __defectTakeout?: number;
   }> = [];
-  for (const s of result.survivors as any) {
-    if (s.__departureReason) departures.push(s); else trueSurvivors.push(s);
+  for (const s of result.survivors as TaggedDeparture[]) {
+    if (s.__departureReason) departures.push(s as Disciple & { __departureReason: 'death' | 'defect'; __defectTakeout?: number });
+    else trueSurvivors.push(s);
   }
   // living 里全是未 departure 的，合并进 trueSurvivors（trueSurvivors 此时应是空）
   if (trueSurvivors.length > 0) {
@@ -3284,18 +3277,18 @@ export function mergeDepartureInventories(
   }
   for (const [k, v] of Object.entries(report.artifacts)) {
     if (!v) continue;
-    const row = target.artifactInventory.find(p => p.type === k as any);
-    if (row) row.quantity += v; else target.artifactInventory.push({ type: k as any, quantity: v });
+    const row = target.artifactInventory.find(p => p.type === (k as ArtifactType));
+    if (row) row.quantity += v; else target.artifactInventory.push({ type: k as ArtifactType, quantity: v });
   }
   for (const [k, v] of Object.entries(report.talismans)) {
     if (!v) continue;
-    const row = target.talismanInventory.find(p => p.type === k as any);
-    if (row) row.quantity += v; else target.talismanInventory.push({ type: k as any, quantity: v });
+    const row = target.talismanInventory.find(p => p.type === (k as TalismanType));
+    if (row) row.quantity += v; else target.talismanInventory.push({ type: k as TalismanType, quantity: v });
   }
   for (const [k, v] of Object.entries(report.beasts)) {
     if (!v) continue;
-    const row = target.beastInventory.find(p => p.type === k as any);
-    if (row) row.quantity += v; else target.beastInventory.push({ type: k as any, quantity: v });
+    const row = target.beastInventory.find(p => p.type === (k as BeastType));
+    if (row) row.quantity += v; else target.beastInventory.push({ type: k as BeastType, quantity: v });
   }
   for (const [k, v] of Object.entries(report.specialMaterials)) {
     if (!v) continue;

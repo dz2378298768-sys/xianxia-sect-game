@@ -5,14 +5,11 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { SimpleAvatar, DiscipleAvatar } from '@/components/ui/Avatar';
-import { BuildingTypeNames } from '@/types/building';
 import { DiscipleStatusNames, RealmOrder, getRealmDisplay } from '@/types/disciple';
 import type { DiscipleStatus } from '@/types/disciple';
 import { calculateDiscipleCombatPower } from '@/utils/gameLogic';
-import { 
-  Users, Building2, Sparkles, TrendingUp, 
-  Star, UserPlus, Shuffle, Crown, X, Check, Shield
-} from 'lucide-react';
+import { countVacantWorkPosts, RESIDENCE_TYPES_SET } from '@/domain/discipleAllocation';
+import { Users, Building2, Shuffle, Crown, X, Check, Shield } from 'lucide-react';
 
 type ViewMode = 'disciples' | 'buildings';
 
@@ -56,13 +53,19 @@ function getTalentLevel(value: number): { level: string; color: string } {
 export const AllocationPanel: React.FC = () => {
   const { 
     disciples, buildings, 
-    assignDiscipleToBuilding, setBuildingManager
+    assignDiscipleToBuilding, setBuildingManager,
+    batchAssignDisciples, fillVacantPosts,
   } = useGameStore();
   
   const [viewMode, setViewMode] = useState<ViewMode>('buildings');
   const [selectedDisciple, setSelectedDisciple] = useState<string | null>(null);
   const [selectedBuildingForAssign, setSelectedBuildingForAssign] = useState<string | null>(null);
   const [selectedBuildingForManager, setSelectedBuildingForManager] = useState<string | null>(null);
+  // 批量分配 / 一键补位
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [batchTarget, setBatchTarget] = useState('');
+  const [batchMsg, setBatchMsg] = useState<{ tone: 'ok' | 'warn'; text: string } | null>(null);
+  const [autoMsg, setAutoMsg] = useState<{ tone: 'ok' | 'warn'; text: string } | null>(null);
   
   const activeBuildings = useMemo(() => 
     buildings.filter(b => b.status === 'active'), 
@@ -72,26 +75,56 @@ export const AllocationPanel: React.FC = () => {
     disciples.filter(d => d.assignedBuilding), 
   [disciples]);
   
-  const unassignedDisciples = useMemo(() => 
-    disciples.filter(d => !d.assignedBuilding && d.status !== 'servant'), 
-  [disciples]);
-  
+  const vacantPosts = useMemo(() => countVacantWorkPosts(buildings), [buildings]);
   const eligibleManagers = useMemo(() => {
     const goldenIndex = RealmOrder.indexOf('golden');
     return disciples.filter(d => RealmOrder.indexOf(d.realm) >= goldenIndex);
   }, [disciples]);
+  const batchWorkBuildings = useMemo(() =>
+    activeBuildings.filter(b =>
+      b.discipleCapacity > 0
+      && b.type !== 'secret_library'
+      && !RESIDENCE_TYPES_SET.has(b.type),
+    ),
+  [activeBuildings]);
+  
+  const toggleSelect = (id: string) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+    setBatchMsg(null);
+  };
   
   const handleAutoAssign = () => {
-    const unassigned = disciples.filter(d => 
-      !d.assignedBuilding && d.status !== 'servant'
-    );
-    
-    unassigned.forEach(disciple => {
-      const { buildingId } = autoAssignBuilding(disciple, buildings);
-      if (buildingId) {
-        assignDiscipleToBuilding(disciple.id, buildingId);
-      }
-    });
+    const res = fillVacantPosts();
+    setAutoMsg({ tone: res.ok ? 'ok' : 'warn', text: res.reason });
+  };
+  
+  const handleBatchAssign = () => {
+    if (selectedIds.size === 0) {
+      setBatchMsg({ tone: 'warn', text: '尚未选择弟子' });
+      return;
+    }
+    if (!batchTarget) {
+      setBatchMsg({ tone: 'warn', text: '请先选择目标堂口' });
+      return;
+    }
+    const res = batchAssignDisciples([...selectedIds], batchTarget);
+    setBatchMsg({ tone: res.ok ? 'ok' : 'warn', text: res.reason });
+    if (res.ok) setSelectedIds(new Set());
+  };
+  
+  const handleBatchWithdraw = () => {
+    if (selectedIds.size === 0) {
+      setBatchMsg({ tone: 'warn', text: '尚未选择弟子' });
+      return;
+    }
+    const res = batchAssignDisciples([...selectedIds], null);
+    setBatchMsg({ tone: res.ok ? 'ok' : 'warn', text: res.reason });
+    if (res.ok) setSelectedIds(new Set());
   };
   
   const handleAssign = (discipleId: string, buildingId: string) => {
@@ -112,18 +145,27 @@ export const AllocationPanel: React.FC = () => {
     <div className="panel-sheet">
       <div className="flex items-center justify-between flex-wrap gap-2">
         <p className="text-[11px] text-[var(--ink-400)]">
-          已分配 {assignedDisciples.length} / 共 {disciples.length} 名弟子
+          已分配 {assignedDisciples.length} / 共 {disciples.length} 名弟子 · 工作空岗 {vacantPosts}
         </p>
         <Button 
           variant="gold" 
           size="sm"
           onClick={handleAutoAssign}
-          disabled={unassignedDisciples.length === 0}
+          disabled={vacantPosts === 0}
         >
           <Shuffle size={16} className="mr-1" />
-          自动分配 ({unassignedDisciples.length})
+          一键补位 ({vacantPosts})
         </Button>
       </div>
+      {autoMsg && (
+        <div className={`rounded-lg border px-2.5 py-1.5 text-[11px] ${
+          autoMsg.tone === 'ok'
+            ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200'
+            : 'border-amber-400/30 bg-amber-400/10 text-amber-200'
+        }`}>
+          {autoMsg.text}
+        </div>
+      )}
       
       <div className="flex gap-1.5">
         <button
@@ -149,6 +191,52 @@ export const AllocationPanel: React.FC = () => {
           按弟子查看
         </button>
       </div>
+      
+      {viewMode === 'disciples' && (
+        <div className="space-y-2 rounded-lg border border-sect-gold/15 bg-black/20 p-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] text-[var(--ink-300)]">
+              已选 <b className="text-[var(--gold-200)]">{selectedIds.size}</b> 人
+            </span>
+            <select
+              aria-label="批量分配目标堂口"
+              value={batchTarget}
+              onChange={e => { setBatchTarget(e.target.value); setBatchMsg(null); }}
+              className="h-8 min-w-0 flex-1 rounded border border-sect-gold/30 bg-[rgba(242,232,206,0.85)] px-1.5 text-[11px] text-sect-jade"
+            >
+              <option value="">— 选择目标堂口 —</option>
+              {batchWorkBuildings.map(b => (
+                <option key={b.id} value={b.id}>
+                  {b.name}（{b.assignedDisciples.length}/{b.discipleCapacity}）
+                </option>
+              ))}
+            </select>
+            <Button size="sm" variant="gold" disabled={selectedIds.size === 0} onClick={handleBatchAssign}>
+              批量分配
+            </Button>
+            <Button size="sm" variant="outline" disabled={selectedIds.size === 0} onClick={handleBatchWithdraw}>
+              批量撤回岗位
+            </Button>
+            {selectedIds.size > 0 && (
+              <button
+                type="button"
+                className="text-[11px] text-[var(--ink-300)] underline"
+                onClick={() => { setSelectedIds(new Set()); setBatchMsg(null); }}
+              >
+                清空选择
+              </button>
+            )}
+          </div>
+          <div className="text-[10px] text-[var(--ink-400)]">
+            在下方弟子卡左上角勾选多人，可一次分配到同一堂口或批量撤回岗位；居所不会被批量改动。
+          </div>
+          {batchMsg && (
+            <div className={`text-[11px] ${batchMsg.tone === 'ok' ? 'text-emerald-300' : 'text-amber-300'}`}>
+              {batchMsg.text}
+            </div>
+          )}
+        </div>
+      )}
       
       {viewMode === 'buildings' ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -258,10 +346,18 @@ export const AllocationPanel: React.FC = () => {
             return (
               <Card 
                 key={disciple.id} 
-                className="hover:border-sect-gold/40 transition-colors cursor-pointer"
+                className={`hover:border-sect-gold/40 transition-colors cursor-pointer ${selectedIds.has(disciple.id) ? 'ring-1 ring-sect-gold/50' : ''}`}
                 onClick={() => setSelectedDisciple(disciple.id)}
               >
                 <div className="flex items-start gap-3">
+                  <input
+                    type="checkbox"
+                    aria-label={`选择${disciple.name}`}
+                    checked={selectedIds.has(disciple.id)}
+                    onChange={() => toggleSelect(disciple.id)}
+                    onClick={e => e.stopPropagation()}
+                    className="mt-1 h-4 w-4 shrink-0 cursor-pointer accent-[var(--gold-200)]"
+                  />
                   <SimpleAvatar seed={disciple.avatarSeed} size={40} status={disciple.status} realm={disciple.realm} name={disciple.name} />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
@@ -633,57 +729,3 @@ export const AllocationPanel: React.FC = () => {
     </div>
   );
 };
-
-// 自动分配逻辑（与 gameLogic.ts 中的保持一致）
-function autoAssignBuilding(disciple: any, buildings: any[]): { buildingId: string | null; newBuildings: any[] } {
-  const availableBuildings = buildings.filter(b => 
-    b.status === 'active' && 
-    b.discipleCapacity > 0 &&
-    b.assignedDisciples.length < b.discipleCapacity
-  );
-  
-  if (availableBuildings.length === 0) {
-    return { buildingId: null, newBuildings: buildings };
-  }
-  
-  const { rootBone, spiritRhythm, daoFate } = disciple.hiddenTalents;
-  
-  const buildingScores = availableBuildings.map(building => {
-    let score = 30;
-    
-    switch (building.type) {
-      case 'servant_hall':
-        score = spiritRhythm * 0.8 + 20;
-        break;
-      case 'pill_hall':
-        score = spiritRhythm * 1.5;
-        break;
-      case 'forge_hall':
-        score = spiritRhythm * 1.0 + rootBone * 0.6;
-        break;
-      case 'talisman_hall':
-        score = spiritRhythm * 0.8 + daoFate * 0.7;
-        break;
-      case 'secret_library':
-        score = (rootBone + spiritRhythm + daoFate) / 3 * 0.8 + 25;
-        break;
-      case 'array_hall':
-        score = rootBone * 0.6 + spiritRhythm * 0.4 + 15;
-        break;
-      case 'spirit_beast_garden':
-        score = daoFate * 1.0 + rootBone * 0.3;
-        break;
-      case 'mountain_gate':
-        score = daoFate * 0.5 + 10;
-        break;
-      case 'lecture_hall':
-        score = spiritRhythm * 0.6 + rootBone * 0.4 + 15;
-        break;
-    }
-    
-    return { building, score };
-  });
-  
-  buildingScores.sort((a, b) => b.score - a.score);
-  return { buildingId: buildingScores[0]?.building.id || null, newBuildings: buildings };
-}

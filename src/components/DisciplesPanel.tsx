@@ -12,7 +12,7 @@ import {
   AmbitionNames, AmbitionDescriptions, AMBITION_EFFECTS,
   PersonalityNames, BackgroundStoryNames, BACKGROUND_EFFECTS,
 } from '@/types/disciple';
-import type { Realm, DiscipleBackpackItem, Ambition, Personality } from '@/types/disciple';
+import type { Realm, Disciple, DiscipleBackpackItem, Ambition, Personality } from '@/types/disciple';
 import { SectIdentityNames } from '@/types/disciple';
 import { resolveIdentity, deriveIdentityFromStatus } from '@/domain/identityAuthority';
 import { BuildingTypeNames } from '@/types/building';
@@ -26,10 +26,10 @@ import type { PillType } from '@/types/pill';
 import { PILL_CONFIGS } from '@/data/pills';
 import { recruitHallFundCost, recruitHallLevel } from '@/domain/specialBuildings';
 import {
-  User, Heart, Sparkles, BookOpen, Calendar, Star,
+  User, Heart, Sparkles, BookOpen, Star,
   UserPlus, X, Building2, Sword, Shield,
   Zap, Target, Activity, Smile, Frown, Wind, Swords, Flame, ChevronUp, LogOut,
-  History, ArrowDownUp, Backpack,
+  History, Backpack,
   Compass, Hammer, ScrollText, Users, Gift, Trophy, Package, Hand, Circle, ClipboardList,
 } from 'lucide-react';
 import { characterCultivationMultiplier, calculateDiscipleCombatPower, calculateDiscipleCombatPowerBreakdown, getStageBreakthroughRequired, calculateRecruitCost, getRecruitRefreshCost, ADULT_AGE, getBreakthroughSuccessRate, calculateDiscipleWelfareCost } from '@/utils/gameLogic';
@@ -39,6 +39,10 @@ import { SectIcon } from '@/components/icons/SectIcons';
 import { getRootBoneEffectiveness, BookTierNames, BookAttributeNames, BookTypeNames } from '@/data/buildings';
 import { applySatisfactionPenalty } from '@/domain/balance';
 import { getEffectiveWishStoneCost } from '@/utils/wishes';
+import {
+  MATCHMAKE_COST, MEDIATION_COST, ENTRUST_DURATION_MONTHS,
+  matchmakeEligibility, entrustEligibility, activeEntrustments,
+} from '@/domain/discipleRelations';
 import { getDiscipleSpecialty, SpecialtyNames, SpecialtyDescriptions, SPECIALTY_BUILDINGS } from '@/domain/specialty';
 import { Section, StatCell, DetailBar, DetailRow, DetailChip } from '@/components/DiscipleDetailSections';
 import { cn } from '@/lib/utils';
@@ -167,7 +171,7 @@ const EquipmentSlotRow: React.FC<{
 // 综合考虑：灵根最高品质 / 四大天赋平均 / 单项极值 三者加权
 export type TalentTier = 'fodder' | 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'mythic';
 
-export function evaluateDiscipleTalentTier(t: {
+function evaluateDiscipleTalentTier(t: {
   rootBone: number; spiritRhythm: number; constitution: number; daoFate: number;
   spiritRoots?: { quality: number }[] | null;
 }): { tier: TalentTier; score: number } {
@@ -190,7 +194,7 @@ export function evaluateDiscipleTalentTier(t: {
   return { tier, score };
 }
 
-export function getTalentTierLabel(tier: TalentTier): string {
+function getTalentTierLabel(tier: TalentTier): string {
   switch (tier) {
     case 'mythic': return '仙苗';
     case 'legendary': return '绝世';
@@ -203,7 +207,7 @@ export function getTalentTierLabel(tier: TalentTier): string {
 }
 
 // 候选卡边框 + 标签样式：不同天赋等级不同颜色
-export function getTalentCardClasses(tier: TalentTier): {
+function getTalentCardClasses(tier: TalentTier): {
   cardBorder: string; cardRing: string; tag: string;
 } {
   switch (tier) {
@@ -254,13 +258,13 @@ export function getTalentCardClasses(tier: TalentTier): {
 }
 
 /** 计算有效修炼速度（含 buff/功法加成 + 满意度惩罚，与实际月度增长一致） */
-function getEffectiveCultivationSpeed(disciple: any): { base: number; effective: number; totalBonus: number; satMultiplier: number } {
+function getEffectiveCultivationSpeed(disciple: Disciple): { base: number; effective: number; totalBonus: number; satMultiplier: number } {
   const base = disciple.cultivationSpeed;
   const rootBoneEff = getRootBoneEffectiveness(disciple.hiddenTalents?.rootBone ?? 50);
   // buff 加成（居所/讲经堂等）
   const buffSum = (disciple.buffs ?? [])
-    .filter((b: any) => b.type === 'cultivation')
-    .reduce((sum: number, b: any) => sum + b.value, 0);
+    .filter(b => b.type === 'cultivation')
+    .reduce((sum, b) => sum + b.value, 0);
   // 功法加成
   let techniqueBonus = 0;
   if (disciple.learnedTechnique) {
@@ -269,7 +273,7 @@ function getEffectiveCultivationSpeed(disciple: any): { base: number; effective:
   }
   // 旧秘籍系统的修炼加成（与月度结算一致，也受根骨发挥比例约束）
   const secretBonus = (disciple.learnedSecrets ?? [])
-    .reduce((sum: number, s: any) => sum + (s.cultivationBonus || 0), 0);
+    .reduce((sum, s) => sum + (s.cultivationBonus || 0), 0);
   const totalBonus = (buffSum + techniqueBonus + secretBonus) * rootBoneEff;
   const clampedBonus = Math.max(-50, Math.min(250, totalBonus));
   const satMultiplier = applySatisfactionPenalty(base, disciple.satisfaction) / base;
@@ -292,7 +296,7 @@ const BREAKTHROUGH_PILL_MAP: Record<string, PillType> = {
 export const DisciplesPanel: React.FC = () => {
   const {
     disciples, recruitDisciple, recruitCandidates,
-    recruitConfirmDisciple, clearRecruitCandidates, spiritStones, getBuildingById,
+    recruitConfirmDisciple, spiritStones, getBuildingById,
     sectLevel,
     followedDiscipleIds, toggleFollowDisciple, canPromoteDisciple, promoteDisciple, kickDisciple,
     appointDiscipleIdentity,
@@ -301,7 +305,8 @@ export const DisciplesPanel: React.FC = () => {
     artifactInventory, talismanInventory, beastInventory, pillInventory,
     encourageDaoPartners, toggleEncourageDaoPartners,
     wishes, acceptWish, rejectWish,
-    year, distributeWelfare, welfareLastUsed,
+    year, month, distributeWelfare, welfareLastUsed,
+    matchmakeDisciples, mediateRivals, entrustDisciple, entrustments, relationCooldowns,
   } = useGameStore();
   const { selectedDiscipleId, setSelectedDiscipleId } = useUIStore();
   const [statusFilter, setStatusFilter] = useState<DiscipleStatus | 'all'>('all');
@@ -317,6 +322,9 @@ export const DisciplesPanel: React.FC = () => {
   const [showWelfare, setShowWelfare] = useState(false);
   const [giveKind, setGiveKind] = useState<'pill' | 'artifact' | 'talisman' | 'beast'>('pill');
   const [wishMsg, setWishMsg] = useState<string | null>(null);
+  // 掌门牵线：选中的同门与最近一次操作反馈
+  const [relationTargetId, setRelationTargetId] = useState('');
+  const [relationMsg, setRelationMsg] = useState<{ tone: 'ok' | 'warn'; text: string } | null>(null);
   // 批量操作
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [batchMode, setBatchMode] = useState(false);
@@ -327,6 +335,8 @@ export const DisciplesPanel: React.FC = () => {
     setDetailTab('overview');
     setShowContributionLog(false);
     setKickConfirm(false);
+    setRelationTargetId('');
+    setRelationMsg(null);
   }, [selectedDiscipleId]);
 
   // 左侧等级分布导航：按 status 分组
@@ -1709,6 +1719,139 @@ export const DisciplesPanel: React.FC = () => {
                                 第 {selectedDisciple.generation ?? 2} 代嫡传
                               </span>
                             </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* 掌门牵线：撮合良缘 / 调解宿怨 / 托付照拂 */}
+                      <div className="mt-2 space-y-2 rounded-lg border border-sect-gold/15 bg-black/20 p-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-medium text-sect-gold/80">掌门牵线</span>
+                          <span className="text-[9px] text-sect-jade/45">
+                            撮合 {MATCHMAKE_COST} · 调解 {MEDIATION_COST} 灵石
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className="w-8 shrink-0 text-[10px] text-sect-jade/45">宿怨</span>
+                          {selectedDisciple.rival ? (() => {
+                            const rivalDisciple = disciples.find(d => d.name === selectedDisciple.rival);
+                            return (
+                              <>
+                                <Badge variant="pill" size="sm">{selectedDisciple.rival}</Badge>
+                                {rivalDisciple ? (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={spiritStones < MEDIATION_COST}
+                                    onClick={() => {
+                                      const res = mediateRivals(selectedDisciple.id, rivalDisciple.id);
+                                      setRelationMsg({ tone: res.ok ? 'ok' : 'warn', text: res.reason });
+                                    }}
+                                  >
+                                    出面调解
+                                  </Button>
+                                ) : (
+                                  <span className="text-[10px] italic text-sect-jade/40">对方已不在宗门</span>
+                                )}
+                              </>
+                            );
+                          })() : (
+                            <span className="text-[10px] italic text-sect-jade/40">并无宿怨</span>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <select
+                            aria-label="选择同门"
+                            value={relationTargetId}
+                            onChange={e => { setRelationTargetId(e.target.value); setRelationMsg(null); }}
+                            className="h-8 min-w-0 flex-1 rounded border border-sect-gold/30 bg-[rgba(242,232,206,0.85)] px-1.5 text-[11px] text-sect-jade"
+                          >
+                            <option value="">— 选择一位同门 —</option>
+                            {disciples
+                              .filter(d => d.id !== selectedDisciple.id)
+                              .map(d => (
+                                <option key={d.id} value={d.id}>
+                                  {d.name}（{DiscipleStatusNames[d.status]} · {getRealmDisplay(d)}）
+                                </option>
+                              ))}
+                          </select>
+                        </div>
+
+                        {(() => {
+                          const target = disciples.find(d => d.id === relationTargetId);
+                          if (!target) {
+                            return (
+                              <div className="text-[10px] italic text-sect-jade/40">
+                                选择同门后，可为其撮合良缘或托付照拂。
+                              </div>
+                            );
+                          }
+                          const date = { year, month };
+                          const matchCheck = matchmakeEligibility(selectedDisciple, target, date, relationCooldowns ?? {});
+                          const entrustCheck = entrustEligibility(selectedDisciple, target, entrustments ?? []);
+                          return (
+                            <div className="space-y-1.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={!matchCheck.ok || spiritStones < MATCHMAKE_COST}
+                                  onClick={() => {
+                                    const res = matchmakeDisciples(selectedDisciple.id, target.id);
+                                    setRelationMsg({
+                                      tone: res.ok && res.success ? 'ok' : 'warn',
+                                      text: res.ok ? `${res.reason}（成功率 ${res.chance}%）` : res.reason,
+                                    });
+                                  }}
+                                >
+                                  撮合良缘
+                                </Button>
+                                <span className="text-[10px] text-sect-jade/55">
+                                  {matchCheck.ok
+                                    ? `成功率 ${matchCheck.chance}%（谢媒礼 ${MATCHMAKE_COST} 灵石）`
+                                    : matchCheck.reason}
+                                </span>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={!entrustCheck.ok}
+                                  onClick={() => {
+                                    const res = entrustDisciple(selectedDisciple.id, target.id);
+                                    setRelationMsg({ tone: res.ok ? 'ok' : 'warn', text: res.reason });
+                                  }}
+                                >
+                                  托付照拂
+                                </Button>
+                                <span className="text-[10px] text-sect-jade/55">
+                                  {entrustCheck.ok
+                                    ? `${target.name}修炼 +15%，为期 ${ENTRUST_DURATION_MONTHS} 个月`
+                                    : entrustCheck.reason}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })()}
+
+                        {activeEntrustments(entrustments)
+                          .filter(e => e.holderId === selectedDisciple.id || e.targetId === selectedDisciple.id)
+                          .map(e => (
+                            <div key={e.id} className="flex items-center justify-between gap-2 rounded bg-black/25 px-2 py-1 text-[10px] text-sect-jade/75">
+                              <span>
+                                {e.holderId === selectedDisciple.id
+                                  ? `照拂 ${e.targetName}`
+                                  : `受 ${e.holderName} 照拂`}
+                              </span>
+                              <span className="shrink-0 text-sect-gold/70">余 {e.monthsLeft} 个月</span>
+                            </div>
+                          ))}
+
+                        {relationMsg && (
+                          <div className={cn('text-[10px]', relationMsg.tone === 'ok' ? 'text-emerald-300' : 'text-amber-300')}>
+                            {relationMsg.text}
                           </div>
                         )}
                       </div>

@@ -16,7 +16,7 @@ type SystemVariant = 'inline' | 'rail';
 export const SystemMenu: React.FC<{ variant?: SystemVariant }> = ({ variant = 'inline' }) => {
   const {
     setReturnToMenuConfirm, saveToSlot, redeemCodeUsed,
-    useRedeemCode, grantAdReward, adRewardTotal,
+    useRedeemCode: redeemCode, grantAdReward, adRewardTotal,
   } = useGameStore();
   const { setShowOpeningGuide } = useUIStore();
 
@@ -147,7 +147,7 @@ export const SystemMenu: React.FC<{ variant?: SystemVariant }> = ({ variant = 'i
             )}
             <div className="flex gap-2">
               <button className="btn-ink flex-1 text-xs" onClick={() => {
-                const result = useRedeemCode(redeemInput);
+                const result = redeemCode(redeemInput);
                 setRedeemResult({ ok: result.ok, msg: result.reason || (result.ok ? '兑换成功' : '兑换失败') });
                 setRedeemInput('');
               }}>兑换</button>

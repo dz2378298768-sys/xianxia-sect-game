@@ -1,4 +1,4 @@
-import type { BuildingConfig, BuildingType, BuildingCategory } from '@/types/building';
+import type { BuildingConfig, BuildingType } from '@/types/building';
 
 export interface BuildingDiscipleEffect {
   type: 'contribution' | 'cultivation' | 'defense' | 'morale' | 'none';

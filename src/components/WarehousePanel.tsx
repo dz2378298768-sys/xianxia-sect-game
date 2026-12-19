@@ -12,7 +12,6 @@ import type { TalismanType } from '@/types/talisman';
 import type { BeastType } from '@/types/beast';
 import type { IconName } from '@/components/icons/SectIcons';
 import { SectIcon } from '@/components/icons/SectIcons';
-import type { Disciple } from '@/types/disciple';
 import { getRealmDisplay, RealmNames, RealmOrder, DiscipleStatusNames } from '@/types/disciple';
 import type { Realm, DiscipleStatus } from '@/types/disciple';
 import type { AutoTradeRule } from '@/types/game';
@@ -145,6 +144,7 @@ interface ItemData {
  * 服用丹药后的结果文案（纯函数，便于测试）。
  * 延寿类丹药每人只生效一次：已服过要如实说"已达上限"，不能再说"生效"。
  */
+// eslint-disable-next-line react-refresh/only-export-components
 export function describePillConsumption(
   discipleName: string,
   pillName: string,
@@ -251,7 +251,7 @@ export const WarehousePanel: React.FC = () => {
           sellPrice: shop?.sellPrice,
           recipeShopItemId: recipeShopId,
           recipePrice: recipeShop?.price,
-          recipeUnlocked: unlockedPillRecipes.includes(p.type as any),
+          recipeUnlocked: (unlockedPillRecipes as readonly string[]).includes(p.type),
         };
       });
     }
@@ -275,7 +275,7 @@ export const WarehousePanel: React.FC = () => {
           sellPrice: shop?.sellPrice,
           recipeShopItemId: recipeShopId,
           recipePrice: recipeShop?.price,
-          recipeUnlocked: unlockedArtifactRecipes.includes(a.type as any),
+          recipeUnlocked: (unlockedArtifactRecipes as readonly string[]).includes(a.type),
         };
       });
     }
@@ -299,7 +299,7 @@ export const WarehousePanel: React.FC = () => {
           sellPrice: shop?.sellPrice,
           recipeShopItemId: recipeShopId,
           recipePrice: recipeShop?.price,
-          recipeUnlocked: unlockedTalismanRecipes.includes(t.type as any),
+          recipeUnlocked: (unlockedTalismanRecipes as readonly string[]).includes(t.type),
         };
       });
     }
@@ -377,6 +377,8 @@ export const WarehousePanel: React.FC = () => {
       });
     }
     return matItems;
+    // 派生列表由当前库存与配方解锁状态驱动；辅助函数为组件内纯函数，无需列入依赖。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, pillInventory, artifactInventory, talismanInventory, beastInventory, herbInventory, ironInventory, paperInventory, specialMaterials]);
 
   const theme = TAB_THEME[activeTab];

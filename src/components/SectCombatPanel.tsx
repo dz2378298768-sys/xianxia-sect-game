@@ -3,7 +3,7 @@ import { useGameStore } from '@/store/gameStore';
 import { Card } from '@/components/ui/Card';
 import { computeSectCombatSummary, getSchoolTalentBonuses } from '@/utils/gameLogic';
 import { DiscipleStatusNames, RealmNames } from '@/types/disciple';
-import { Sword, Shield, Star, Users, Building2, Trophy } from 'lucide-react';
+import { Sword, Star, Users, Trophy } from 'lucide-react';
 
 const statusText = (s: string): string => DiscipleStatusNames[s as keyof typeof DiscipleStatusNames] ?? s;
 const realmText = (r: string): string => RealmNames[r as keyof typeof RealmNames] ?? r;

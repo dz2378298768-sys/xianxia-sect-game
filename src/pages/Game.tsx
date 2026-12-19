@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState } from 'react';
 import { useGameStore } from '@/store/gameStore';
 import { useUIStore } from '@/store/uiStore';
 import { MountainScene } from '@/components/MountainScene';
@@ -40,7 +40,7 @@ import { DesktopRightRail } from '@/components/DesktopRightRail';
 import { SectIcon } from '@/components/icons/SectIcons';
 import type { IconName } from '@/components/icons/SectIcons';
 import { AnimatedNumber } from '@/components/AnimatedNumber';
-import { playClick, playConfirm, playCancel, playNotify, playLevelUp, playError } from '@/utils/sound';
+import { playClick, playCancel } from '@/utils/sound';
 import { playBGM, hasBGMStarted } from '@/utils/audio';
 import { getSectDuties } from '@/domain/sectDuties';
 import { availableRefugeRegions } from '@/domain/regionGraph';
@@ -362,8 +362,8 @@ const PortraitQuickItem: React.FC<{ icon: IconName; label: string; onClick: () =
 );
 
 const GameLayout: React.FC = () => {
-  const { buildings, gameStarted, showMainMenu, startGame, newGame, reportView, loadFromSlot, unsupportedSaveNotice, acknowledgeUnsupportedSave } = useGameStore();
-  const { activePanel, setActivePanel, selectedBuildingId, setSelectedBuildingId, requestView } = useUIStore();
+  const { buildings, gameStarted, showMainMenu, newGame, reportView, loadFromSlot, unsupportedSaveNotice, acknowledgeUnsupportedSave } = useGameStore();
+  const { activePanel, setActivePanel, setSelectedBuildingId, requestView } = useUIStore();
   const device = useDevice();
   const isCompact = device.isCompact;
   const isPortrait = device.isPortrait;

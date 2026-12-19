@@ -4,10 +4,21 @@ import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
-import { ProgressBar } from '@/components/ui/ProgressBar';
 import { ScrollText, Settings, Check, Users, UserPlus } from 'lucide-react';
 import { RealmNames, RealmOrder, getRealmDisplay } from '@/types/disciple';
 import type { Realm } from '@/types/disciple';
+
+/** 晋升规则条目的统一编辑视图（各条目字段互有增减，读取时按可选字段处理） */
+type RuleDraft = {
+  minContribution?: number;
+  minRootBone?: number;
+  enableExceptional?: boolean;
+  exceptionalThreshold?: number;
+  minRealm?: Realm;
+  minSpiritRhythm?: number;
+  minConstitution?: number;
+  minDaoFate?: number;
+};
 
 /** 统一的滑条组件 */
 const SliderField: React.FC<{
@@ -88,7 +99,7 @@ export const RulesPanel: React.FC = () => {
   });
 
   const handleEdit = (rule: RuleType) => {
-    const current = promotionRules[rule] as any;
+    const current: RuleDraft = promotionRules[rule];
     if (rule === 'recruitment') {
       setEditForm({
         minContribution: 0,
@@ -167,7 +178,7 @@ export const RulesPanel: React.FC = () => {
   };
   
   const renderRuleCard = (ruleType: RuleType) => {
-    const rule = promotionRules[ruleType] as any;
+    const rule: RuleDraft = promotionRules[ruleType];
     const label = RuleLabels[ruleType];
     
     // 招收规则特殊渲染

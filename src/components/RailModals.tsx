@@ -10,33 +10,18 @@ import type { Disciple } from '@/types/disciple';
 import type { Notification, ReportKind } from '@/types/game';
 import { ReportKindNames } from '@/types/game';
 import { GAME_EVENT_MAP } from '@/data/events';
-import { TASKS } from '@/data/tasks';
-import { canClaimTask } from '@/domain/taskEngine';
-import type { TaskStateView } from '@/types/task';
 
 export type RailModal = 'tasks' | 'events' | 'reports' | 'followed' | null;
 
 /** 快捷入口共用的弹窗集合：左侧状态栏与竖屏首页都用它 */
 export const RailModals: React.FC<{ open: RailModal; onClose: () => void }> = ({ open, onClose }) => {
   const {
-    disciples, buildings, reputation, spiritStones, sectLevel, otherSects, worldState, beastInventory, gameWon,
-    taskCounters, monthlyTaskCounters, claimedTasks, monthlyTaskIds,
-    pendingEvents, openEvent,
+    disciples,
     monthlyReport, quarterlyReport, annualReport, unreadReports, openReport,
     notifications, markNotificationRead,
     followedDiscipleIds, toggleFollowDisciple,
   } = useGameStore();
   const { setSelectedDiscipleId, requestView } = useUIStore();
-
-  const view: TaskStateView = {
-    sectLevel, reputation, spiritStones, disciples, buildings, otherSects, treaties: worldState?.treaties ?? [], beastInventory, gameWon,
-    taskCounters, monthlyTaskCounters, claimedTasks, monthlyTaskIds,
-  };
-  const claimableCount = useMemo(
-    () => TASKS.filter(t => (t.type !== 'monthly' || monthlyTaskIds.includes(t.id)) && canClaimTask(t, view).ok).length,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sectLevel, reputation, spiritStones, disciples, buildings, otherSects, worldState, beastInventory, gameWon, taskCounters, monthlyTaskCounters, claimedTasks, monthlyTaskIds],
-  );
 
   const sectEvents = useMemo(() => {
     const PREFIXES = [

@@ -110,8 +110,6 @@ export function settleEconomyMonth(input: {
   const materialsAfterMaintenance = Math.max(0, input.stock.materials - materialsConsumed);
   const resourceKeys = ['herbs', 'iron', 'paper'] as const;
   const resourceDeltas: Record<(typeof resourceKeys)[number], number> = { herbs: 0, iron: 0, paper: 0 };
-  let materialsProduced = 0;
-  const materialsBeforeProduction = materialsAfterMaintenance;
   let materialsAvailable = materialsAfterMaintenance;
   for (const assignment of assignments) {
     const facility = input.facilities.find(entry => entry.id === assignment.facilityId);
@@ -120,12 +118,10 @@ export function settleEconomyMonth(input: {
     const inputRatio = requestedIron > 0 ? Math.min(1, materialsAvailable / requestedIron) : 1;
     const ironUsed = requestedIron * inputRatio;
     materialsAvailable = Math.max(0, materialsAvailable - ironUsed);
-    materialsProduced += ironUsed;
     for (const resource of resourceKeys) {
       resourceDeltas[resource] += assignment.assigned * (facility.laborOutput?.[resource] ?? 0) * inputRatio;
     }
   }
-  const materialsUsed = materialsBeforeProduction - materialsAvailable;
   const herbsProduced = resourceDeltas.herbs;
   const ironProduced = resourceDeltas.iron;
   const paperProduced = resourceDeltas.paper;

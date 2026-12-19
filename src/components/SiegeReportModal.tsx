@@ -1,6 +1,6 @@
 import React from 'react';
 import { useUIStore } from '@/store/uiStore';
-import { Sword, Shield } from 'lucide-react';
+import { Sword } from 'lucide-react';
 import { useModalPause } from '@/hooks/useModalPause';
 
 /**

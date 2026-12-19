@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { createEmptyCandidateRoster } from './candidates';
 import { createStandardFacilities } from './facilities';
 import { settleEconomyMonth } from './economy';
 import { createCharacter } from './characters';

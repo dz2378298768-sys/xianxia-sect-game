@@ -6,14 +6,14 @@ import type {
   FrequencyTournamentConfig, TournamentConfig, TournamentDivision, TournamentOpponent,
   TournamentMatch, TournamentResult, TournamentReward, TournamentFrequency,
 } from '@/types/tournament';
-import { TournamentRewardTypeNames, TournamentFrequencyIntervals, TournamentFrequencyMonths } from '@/types/tournament';
+import { TournamentFrequencyIntervals, TournamentFrequencyMonths } from '@/types/tournament';
 import type { PillType } from '@/types/pill';
 import { PillTypeNames } from '@/types/pill';
 import type { TalismanType } from '@/types/talisman';
 import { TalismanTypeNames } from '@/types/talisman';
 import type { ArtifactType } from '@/types/artifact';
 import { ArtifactTypeNames } from '@/types/artifact';
-import { randomInt, pickRandom, weightedRandom } from './random';
+import { randomInt, pickRandom } from './random';
 import { calculateDiscipleCombatPower, ADULT_AGE } from './gameLogic';
 
 // 弟子名字片段

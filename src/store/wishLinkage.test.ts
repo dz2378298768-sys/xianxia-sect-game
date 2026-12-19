@@ -3,7 +3,7 @@ import { useGameStore } from './gameStore';
 import type { Disciple } from '@/types/disciple';
 import type { Wish } from '@/types/wish';
 
-function makeDisciple(overrides: Record<string, any> = {}): Disciple {
+function makeDisciple(overrides: Partial<Disciple> = {}): Disciple {
   return {
     id: 'd1',
     name: '甲',

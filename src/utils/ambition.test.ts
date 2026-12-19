@@ -6,7 +6,7 @@ import {
 import type { Disciple } from '@/types/disciple';
 import type { GameDate } from '@/types/game';
 
-function makeDisciple(overrides: Record<string, any> = {}): Disciple {
+function makeDisciple(overrides: Partial<Disciple> = {}): Disciple {
   return {
     id: 'd1',
     name: '甲',

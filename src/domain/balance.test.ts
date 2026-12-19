@@ -1,10 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { computeBuildingOutput, computeMaintenance, recomputeCultivationSpeed, applySatisfactionPenalty, recomputeLifespan, computeMonthlyContribution } from './balance';
+import type { BuildingOutputInput } from './balance';
 import { getRealmBreakthroughRequired } from '@/utils/gameLogic';
 import type { Disciple, Realm } from '@/types/disciple';
 
-// 构造测试弟子的工厂：默认灵韵 50（中等天赋）
-function makeDisciple(overrides: Record<string, any> = {}): Disciple {
+// 构造测试弟子的工厂：默认灵韵 50（中等天赋）；hiddenTalents 支持只传部分字段并自动补齐其余天赋
+type DiscipleOverrides = Omit<Partial<Disciple>, 'hiddenTalents'> & { hiddenTalents?: Partial<Disciple['hiddenTalents']> };
+function makeDisciple(overrides: DiscipleOverrides = {}): Disciple {
   return {
     id: 'd1',
     name: '甲',
@@ -15,7 +17,6 @@ function makeDisciple(overrides: Record<string, any> = {}): Disciple {
     age: 20,
     lifespan: 100,
     spiritRoots: [],
-    hiddenTalents: { rootBone: 50, spiritRhythm: 50, daoFate: 50, constitution: 50, spiritRoots: [] },
     cultivationSpeed: 100,
     satisfaction: 100,
     contributionPoints: 0,
@@ -27,6 +28,7 @@ function makeDisciple(overrides: Record<string, any> = {}): Disciple {
     buffs: [],
     constitutionId: 'normal_1',
     ...overrides,
+    hiddenTalents: { rootBone: 50, spiritRhythm: 50, daoFate: 50, constitution: 50, spiritRoots: [], ...overrides.hiddenTalents },
   } as unknown as Disciple;
 }
 
@@ -41,7 +43,7 @@ function talents(rootBone: number, spiritRhythm: number, daoFate: number) {
 }
 
 // 构造建筑输入
-function buildingInput(overrides: Record<string, any> = {}) {
+function buildingInput(overrides: Partial<BuildingOutputInput> = {}): BuildingOutputInput {
   return {
     id: 'b1',
     type: 'servant_hall',
@@ -325,7 +327,7 @@ describe('recomputeLifespan — 突破后寿命随境界重算', () => {
 
 describe('computeMonthlyContribution — 所有生产建筑给正贡献，杜绝进入反扣', () => {
   // outer 弟子在任意生产堂口都应比闲逛(无建筑)赚得多，杜绝"进入反扣"。
-  function workIn(type: string | null, overrides: Record<string, any> = {}) {
+  function workIn(type: string | null, overrides: Partial<Disciple> = {}) {
     return computeMonthlyContribution(
       makeDisciple({ status: 'outer', ...overrides }),
       type ? { type, status: 'active' } : null,

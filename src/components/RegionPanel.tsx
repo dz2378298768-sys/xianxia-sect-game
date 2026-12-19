@@ -118,8 +118,8 @@ const RegionsView: React.FC<{ world: WorldState }> = ({ world }) => {
   const exploration = selected ? EXPLORATION_REGIONS.find(region => region.id === selected.id) : undefined;
   const explorationUnlocked = !!exploration && (unlockedExplorationRegions.includes(exploration.id) || exploration.initiallyUnlocked);
   const linked = selected ? mapRegions.filter(region => selected.connectedRegionIds.includes(region.id)) : [];
-  const linkedSpaces = lore?.sectRegion ? space.regions.filter(region => region.id === lore.sectRegion) : [];
-  const placed = useMemo(() => linkedSpaces.flatMap(region => space.placements.filter(p => p.plotIds.some(id => space.plots.find(plot => plot.id === id)?.regionId === region.id))), [space.placements, space.plots, lore?.sectRegion]);
+  const linkedSpaces = useMemo(() => lore?.sectRegion ? space.regions.filter(region => region.id === lore.sectRegion) : [], [lore?.sectRegion, space.regions]);
+  const placed = useMemo(() => linkedSpaces.flatMap(region => space.placements.filter(p => p.plotIds.some(id => space.plots.find(plot => plot.id === id)?.regionId === region.id))), [linkedSpaces, space.placements, space.plots]);
   const powers = selected ? world.powers.filter(power => power.regionIds.includes(selected.id)) : [];
   const regionGoalViews = selected
     ? activeGoalsInRegion(world, selected.id)
@@ -310,7 +310,6 @@ const RouteView: React.FC<{ world: WorldState }> = ({ world }) => {
   const [feedback, setFeedback] = useState('');
   const canTravel = from !== to && connected(world, from, to);
   const routeName = (id: string) => world.regions.find(region => region.id === id)?.name ?? '未知区域';
-  const resourceName = RESOURCE_LABEL[resourceId] ?? resourceId;
 
   return (
     <div className="p-3 space-y-3">

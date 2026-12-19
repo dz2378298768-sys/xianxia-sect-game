@@ -135,7 +135,7 @@ function resourcePreference(style: GovernanceStyle): GovernanceOutcome['resource
   return preferences[style];
 }
 
-export function evaluateLeadershipRisk(character: Character, currentYear: number): LeadershipRisk {
+export function evaluateLeadershipRisk(character: Character, _currentYear: number): LeadershipRisk {
   const expectedRetirementAge = character.realm === 'mortal' ? 70 : character.realm === 'qi' ? 100 : character.realm === 'foundation' ? 180 : 300;
   // 防御旧档里未取整的浮点年龄，保证预警文案是整数年
   const yearsToRetirementRisk = Math.round(expectedRetirementAge - character.age);
@@ -212,14 +212,6 @@ export function confirmLeadershipTransition(input: {
     supportAfter: Math.max(0, Math.min(100, input.previousSupport + (successor.attributes.prestige - 50) * 0.2)),
   }];
   return { ...next, leadership: { ...next.leadership, transitions } };
-}
-
-function inferGovernanceStyle(character: Character): GovernanceStyle {
-  if (character.attributes.teaching >= 70) return 'teacher';
-  if (character.attributes.management >= 70) return 'pragmatic';
-  if (character.attributes.ambition >= 75) return 'expansionist';
-  if (character.attributes.cultivation >= 80) return 'adventurous';
-  return 'conservative';
 }
 
 /**

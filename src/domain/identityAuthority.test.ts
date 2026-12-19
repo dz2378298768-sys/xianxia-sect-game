@@ -108,7 +108,7 @@ describe('身份权威层：派生与兼容', () => {
   });
 
   it('非法身份值一律回退到 status 派生', () => {
-    const bad = makeDisciple({ status: 'core', identity: 'corrupted' as any });
+    const bad = makeDisciple({ status: 'core', identity: 'corrupted' as unknown as Disciple['identity'] });
     expect(resolveIdentity(bad)).toBe('core');
     expect(normalizeDiscipleIdentity(bad).identity).toBe('core');
   });

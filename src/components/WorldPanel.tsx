@@ -1,5 +1,4 @@
 import React, { useState, useMemo } from 'react';
-import { useUIStore } from '@/store/uiStore';
 import { useGameStore } from '@/store/gameStore';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
@@ -9,6 +8,7 @@ import {
   TrialTypeNames, TrialTypeIcons, TrialDifficultyNames,
 } from '@/types/game';
 import type { Trial, TrialDifficulty } from '@/types/game';
+import type { IconName } from '@/components/icons/SectIcons';
 import type { Disciple } from '@/types/disciple';
 
 function getRealmColor(realm: string): string {
@@ -22,7 +22,7 @@ function getRealmColor(realm: string): string {
   };
   return colors[realm] || 'text-[var(--ink-300)]';
 }
-import { assistantRiskMultiplier, ADULT_AGE, calculateDiscipleCombatPower, calculateSectCombatPower, estimateTrialSuccessRate } from '@/utils/gameLogic';
+import { assistantRiskMultiplier, ADULT_AGE, calculateDiscipleCombatPower, estimateTrialSuccessRate } from '@/utils/gameLogic';
 import { observatoryRiskMultiplier } from '@/domain/specialBuildings';
 import { getRealmDisplay, DiscipleStatusNames } from '@/types/disciple';
 import { EXPLORATION_REGIONS } from '@/data/exploration';
@@ -62,7 +62,7 @@ const TrialCard: React.FC<{ trial: Trial }> = ({ trial }) => {
     <div className={`trial-card trial-card--${trial.difficulty} trial-card--${trial.status}`}>
       <div className="trial-card-header">
         <div className="flex items-center gap-1.5">
-          <SectIcon name={TrialTypeIcons[trial.type] as any} size={14} strokeWidth={1.8} className="text-[var(--gold-300)]" />
+          <SectIcon name={TrialTypeIcons[trial.type] as IconName} size={14} strokeWidth={1.8} className="text-[var(--gold-300)]" />
           <span className="font-display text-sm text-[var(--gold-200)]">{trial.name}</span>
         </div>
         <span className={`text-[9px] px-1.5 py-0.5 rounded border ${DIFF_STYLE[trial.difficulty]}`}>
@@ -468,7 +468,7 @@ type WorldTab = 'trials' | 'exploration';
 
 export const WorldPanel: React.FC = () => {
   const store = useGameStore();
-  const { trials, disciples, buildings, autoTrialEnabled, toggleAutoTrial, refreshTrials } = store;
+  const { trials, disciples, autoTrialEnabled, toggleAutoTrial, refreshTrials } = store;
   const [activeTab, setActiveTab] = useState<WorldTab>('trials');
   const [showHistory, setShowHistory] = useState(false);
   // 四方分区的「世界」页：只保留试炼与探索；外交契约统一在「区域」页。

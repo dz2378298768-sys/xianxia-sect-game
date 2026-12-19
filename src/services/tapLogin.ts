@@ -6,14 +6,39 @@
  */
 
 // 在 Capacitor 环境中，插件通过 window.Capacitor 或 @capacitor/core 访问
-// 但由于项目未安装 @capacitor/core 的 type 声明，使用运行时判断
-const isCapacitorEnv = (): boolean => {
-  return typeof window !== 'undefined' && !!(window as any).Capacitor?.isNativePlatform?.();
-};
+// 项目未安装 @capacitor/core 的类型声明，这里按实际用到的插件方法声明最小接口。
+export interface ComplianceResult {
+  code: number;
+  name: string;
+  allowed: boolean;
+  ageRange: number;
+}
 
-const isNativePlatform = (): boolean => {
-  return typeof window !== 'undefined' && !!(window as any).Capacitor?.isNativePlatform?.();
-};
+interface TapLoginPlugin {
+  login(): Promise<LoginResult>;
+  getCurrentAccount(): Promise<AccountStatus>;
+  logout(): Promise<{ success: boolean; error?: string }>;
+  getAgeRange(): Promise<{ ageRange: number; ready: boolean; lastCode: number }>;
+  startupCompliance(options: { openId: string }): Promise<{ success: boolean; error?: string }>;
+  exitCompliance(): Promise<void>;
+  addListener(event: string, cb: (result: ComplianceResult) => void): Promise<{ remove?: () => void }>;
+  getDiag(): Promise<{ lines?: string[] }>;
+  probeCompliance(): Promise<void>;
+}
+
+interface CapacitorGlobal {
+  isNativePlatform?: () => boolean;
+  Plugins: { TapLogin: TapLoginPlugin };
+}
+
+const getCapacitor = (): CapacitorGlobal | undefined =>
+  typeof window !== 'undefined'
+    ? (window as Window & { Capacitor?: CapacitorGlobal }).Capacitor
+    : undefined;
+
+const errorText = (error: unknown, fallback: string): string =>
+  error instanceof Error && error.message ? error.message : fallback;
+const isNativePlatform = (): boolean => !!getCapacitor()?.isNativePlatform?.();
 
 export interface TapAccount {
   openid: string;
@@ -48,12 +73,13 @@ export async function login(): Promise<LoginResult> {
     return { success: false, error: '仅支持 Android 原生环境' };
   }
   try {
-    const Capacitor = (window as any).Capacitor;
+    const Capacitor = getCapacitor();
+    if (!Capacitor) throw new Error('原生环境不可用');
     const result = await Capacitor.Plugins.TapLogin.login();
     return result as LoginResult;
-  } catch (e: any) {
+  } catch (e) {
     console.error('[TapLogin] login 异常:', e);
-    return { success: false, error: e?.message || '登录异常' };
+    return { success: false, error: errorText(e, '登录异常') };
   }
 }
 
@@ -65,10 +91,11 @@ export async function getCurrentAccount(): Promise<AccountStatus> {
     return { hasAccount: false };
   }
   try {
-    const Capacitor = (window as any).Capacitor;
+    const Capacitor = getCapacitor();
+    if (!Capacitor) throw new Error('原生环境不可用');
     const result = await Capacitor.Plugins.TapLogin.getCurrentAccount();
     return result as AccountStatus;
-  } catch (e: any) {
+  } catch (e) {
     console.error('[TapLogin] getCurrentAccount 异常:', e);
     return { hasAccount: false };
   }
@@ -82,23 +109,17 @@ export async function logout(): Promise<{ success: boolean; error?: string }> {
     return { success: false, error: '仅支持 Android 原生环境' };
   }
   try {
-    const Capacitor = (window as any).Capacitor;
+    const Capacitor = getCapacitor();
+    if (!Capacitor) throw new Error('原生环境不可用');
     const result = await Capacitor.Plugins.TapLogin.logout();
     return result as { success: boolean; error?: string };
-  } catch (e: any) {
+  } catch (e) {
     console.error('[TapLogin] logout 异常:', e);
-    return { success: false, error: e?.message || '登出异常' };
+    return { success: false, error: errorText(e, '登出异常') };
   }
 }
 
 // ===== 合规认证（实名 / 防沉迷 / 年龄段） =====================================
-
-export interface ComplianceResult {
-  code: number;
-  name: string;
-  allowed: boolean;
-  ageRange: number;
-}
 
 const COMPLIANCE_MESSAGE: Record<number, string> = {
   1030: '当前时段不可游玩（未成年人保护）',
@@ -118,9 +139,10 @@ export async function getAgeRange(): Promise<{ ageRange: number; ready: boolean;
     return { ageRange: -1, ready: false, lastCode: 0 };
   }
   try {
-    const Capacitor = (window as any).Capacitor;
+    const Capacitor = getCapacitor();
+    if (!Capacitor) throw new Error('原生环境不可用');
     return await Capacitor.Plugins.TapLogin.getAgeRange();
-  } catch (e: any) {
+  } catch (e) {
     console.error('[TapLogin] getAgeRange 异常:', e);
     return { ageRange: -1, ready: false, lastCode: 0 };
   }
@@ -132,11 +154,12 @@ export async function startupCompliance(openId: string): Promise<{ success: bool
     return { success: false, error: '仅支持 Android 原生环境' };
   }
   try {
-    const Capacitor = (window as any).Capacitor;
+    const Capacitor = getCapacitor();
+    if (!Capacitor) throw new Error('原生环境不可用');
     return await Capacitor.Plugins.TapLogin.startupCompliance({ openId });
-  } catch (e: any) {
+  } catch (e) {
     console.error('[TapLogin] startupCompliance 异常:', e);
-    return { success: false, error: e?.message || '发起认证失败' };
+    return { success: false, error: errorText(e, '发起认证失败') };
   }
 }
 
@@ -144,9 +167,10 @@ export async function startupCompliance(openId: string): Promise<{ success: bool
 export async function exitCompliance(): Promise<void> {
   if (!isNativePlatform()) return;
   try {
-    const Capacitor = (window as any).Capacitor;
+    const Capacitor = getCapacitor();
+    if (!Capacitor) throw new Error('原生环境不可用');
     await Capacitor.Plugins.TapLogin.exitCompliance();
-  } catch (e: any) {
+  } catch (e) {
     console.error('[TapLogin] exitCompliance 异常:', e);
   }
 }
@@ -157,10 +181,11 @@ export async function onComplianceResult(
 ): Promise<() => void> {
   if (!isNativePlatform()) return () => {};
   try {
-    const Capacitor = (window as any).Capacitor;
+    const Capacitor = getCapacitor();
+    if (!Capacitor) throw new Error('原生环境不可用');
     const handle = await Capacitor.Plugins.TapLogin.addListener('complianceResult', cb);
     return () => handle?.remove?.();
-  } catch (e: any) {
+  } catch (e) {
     console.error('[TapLogin] addListener 异常:', e);
     return () => {};
   }
@@ -170,10 +195,11 @@ export async function onComplianceResult(
 export async function getDiag(): Promise<string[]> {
   if (!isNativePlatform()) return [];
   try {
-    const Capacitor = (window as any).Capacitor;
+    const Capacitor = getCapacitor();
+    if (!Capacitor) throw new Error('原生环境不可用');
     const r = await Capacitor.Plugins.TapLogin.getDiag();
     return (r?.lines || []) as string[];
-  } catch (e: any) {
+  } catch {
     return [];
   }
 }
@@ -182,9 +208,10 @@ export async function getDiag(): Promise<string[]> {
 export async function probeCompliance(): Promise<void> {
   if (!isNativePlatform()) return;
   try {
-    const Capacitor = (window as any).Capacitor;
+    const Capacitor = getCapacitor();
+    if (!Capacitor) throw new Error('原生环境不可用');
     await Capacitor.Plugins.TapLogin.probeCompliance();
-  } catch (e: any) {
+  } catch (e) {
     console.error('[TapLogin] probeCompliance 异常:', e);
   }
 }

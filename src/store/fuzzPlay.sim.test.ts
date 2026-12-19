@@ -37,8 +37,28 @@ const pick = <T,>(rng: Rng, list: readonly T[]): T | undefined =>
 
 interface Stats { [action: string]: number }
 
+interface LooseDisciple {
+  id?: unknown;
+  name?: unknown;
+  age?: unknown;
+  satisfaction?: unknown;
+  status?: unknown;
+  realm?: unknown;
+  learnedBattles?: unknown;
+  assignedBuilding?: unknown;
+}
+
+interface LooseBuilding {
+  id?: unknown;
+  name?: unknown;
+  level?: unknown;
+  type?: unknown;
+  discipleCapacity?: unknown;
+  assignedDisciples?: unknown;
+}
+
 function healthIssues(): string[] {
-  const s = useGameStore.getState() as unknown as Record<string, any>;
+  const s = useGameStore.getState() as unknown as Record<string, unknown>;
   const issues: string[] = [];
   const num = (label: string, v: unknown) => {
     if (typeof v !== 'number' || !Number.isFinite(v)) issues.push(`${label}=${String(v)}`);
@@ -55,7 +75,7 @@ function healthIssues(): string[] {
     if (typeof s[key] === 'number' && s[key] < 0) issues.push(`${key}<0:${s[key]}`);
   }
 
-  const disciples: any[] = Array.isArray(s.disciples) ? s.disciples : [];
+  const disciples: LooseDisciple[] = Array.isArray(s.disciples) ? (s.disciples as LooseDisciple[]) : [];
   if (!Array.isArray(s.disciples)) issues.push('disciples 非数组');
   const ids = new Set<string>();
   for (const d of disciples) {
@@ -69,29 +89,30 @@ function healthIssues(): string[] {
     if (typeof d.satisfaction === 'number' && (d.satisfaction < 0 || d.satisfaction > 100)) {
       issues.push(`satisfaction 越界(${d.name})=${d.satisfaction}`);
     }
-    if (!STATUSES.includes(d.status)) issues.push(`非法 status=${d.status}`);
-    if (!REALMS.includes(d.realm)) issues.push(`非法 realm=${d.realm}`);
+    if (!(STATUSES as readonly string[]).includes(d.status as string)) issues.push(`非法 status=${String(d.status)}`);
+    if (!(REALMS as readonly string[]).includes(d.realm as string)) issues.push(`非法 realm=${String(d.realm)}`);
     if (Array.isArray(d.learnedBattles) && d.learnedBattles.length > 2) {
       issues.push(`${d.name} 战技超出 2 本=${d.learnedBattles.length}`);
     }
   }
 
-  const buildings: any[] = Array.isArray(s.buildings) ? s.buildings : [];
+  const buildings: LooseBuilding[] = Array.isArray(s.buildings) ? (s.buildings as LooseBuilding[]) : [];
   const workOwner = new Map<string, string>();
   const homeOwner = new Map<string, string>();
   for (const b of buildings) {
     if (!b || typeof b.id !== 'string') { issues.push('建筑缺 id'); continue; }
     num(`level(${b.name})`, b.level);
     if (typeof b.level === 'number' && b.level < 1) issues.push(`level<1(${b.name})`);
-    const assigned: string[] = Array.isArray(b.assignedDisciples) ? b.assignedDisciples : [];
+    const assigned: string[] = Array.isArray(b.assignedDisciples) ? (b.assignedDisciples as string[]) : [];
     if (!Array.isArray(b.assignedDisciples)) issues.push(`assignedDisciples 非数组(${b.name})`);
     if (new Set(assigned).size !== assigned.length) {
       issues.push(`${b.name} 存在重复登记（${assigned.length} 条 / ${new Set(assigned).size} 人）`);
     }
-    if (assigned.length > b.discipleCapacity) {
+    if (typeof b.discipleCapacity === 'number' && assigned.length > b.discipleCapacity) {
       issues.push(`${b.name} 超编 ${assigned.length}/${b.discipleCapacity}`);
     }
-    const owner = RESIDENCE.has(b.type) ? homeOwner : workOwner;
+    const isResidence = typeof b.type === 'string' && RESIDENCE.has(b.type);
+    const owner = isResidence ? homeOwner : workOwner;
     for (const id of assigned) {
       if (!ids.has(id)) issues.push(`${b.name} 挂了不存在的弟子 ${id}`);
       if (owner.has(id) && owner.get(id) !== b.id) {
@@ -100,7 +121,7 @@ function healthIssues(): string[] {
       owner.set(id, b.id);
       const d = disciples.find(x => x.id === id);
       // 弟子身上的 assignedBuilding 必须与建筑侧一致（双向一致）
-      if (d && d.assignedBuilding && d.assignedBuilding !== b.id && !RESIDENCE.has(b.type)) {
+      if (d && d.assignedBuilding && d.assignedBuilding !== b.id && !isResidence) {
         issues.push(`${d.name} 双向不一致：自身=${d.assignedBuilding} 建筑=${b.id}`);
       }
     }

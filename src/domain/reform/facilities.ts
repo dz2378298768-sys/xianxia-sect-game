@@ -109,6 +109,7 @@ export function mapLegacyBuildingCategory(type: BuildingType | Facility['type'])
     case 'farm':
     case 'mine':
     // 第二步：药园承接基础生产
+    // falls through
     case 'herb_garden':
       return 'basic_production';
     case 'pill_hall':
@@ -117,11 +118,13 @@ export function mapLegacyBuildingCategory(type: BuildingType | Facility['type'])
     case 'workshop':
     case 'hall':
     // 第二步：灵材作坊属专业生产
+    // falls through
     case 'material_workshop':
       return 'specialized_production';
     // 第二步：后勤署属组织中枢
     case 'logistics_hall':
     // 第三阶段：观星台 / 招贤馆属组织中枢
+    // falls through
     case 'observatory':
     case 'recruit_hall':
       return 'organization_hub';
@@ -253,8 +256,8 @@ export function createStandardFacilities(): Facility[] {
 export function facilitiesFromBuildings(buildings: { id: string; type: string; level?: number; discipleCapacity?: number; laborSlots?: number; status?: string; baseMaintenanceCost?: number }[]): Facility[] {
   const defaults = createStandardFacilities();
   const facilities = defaults.filter(facility => facility.id === 'residence:main');
-  const activeFarmSlots = buildings.filter(building => building.type === 'spirit_farm' && building.status === 'active').reduce((sum, building) => sum + STARTING_FARM_LABOR_SLOTS, 0);
-  const activeServantSlots = buildings.filter(building => building.type === 'servant_hall' && building.status === 'active').reduce((sum, building) => sum + STARTING_SERVANT_LABOR_SLOTS, 0);
+  const activeFarmSlots = buildings.filter(building => building.type === 'spirit_farm' && building.status === 'active').reduce((sum, _building) => sum + STARTING_FARM_LABOR_SLOTS, 0);
+  const activeServantSlots = buildings.filter(building => building.type === 'servant_hall' && building.status === 'active').reduce((sum, _building) => sum + STARTING_SERVANT_LABOR_SLOTS, 0);
   const farm = { ...defaults[1], capacity: activeFarmSlots, jobSlots: [{ ...defaults[1].jobSlots[0], capacity: activeFarmSlots }] };
   const servant = { ...defaults[2], capacity: activeServantSlots, jobSlots: [{ ...defaults[2].jobSlots[0], capacity: activeServantSlots }] };
   if (activeFarmSlots > 0) facilities.push(farm);

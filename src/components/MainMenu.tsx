@@ -137,7 +137,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onStartNew, onContinue }) =>
 
   useEffect(() => {
     refreshSlots();
-    const native = typeof window !== 'undefined' && !!(window as any).Capacitor?.isNativePlatform?.();
+    const native = typeof window !== 'undefined' && !!(window as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
     // 网页/开发环境不拦登录；APK 内强制「登录 + 实名」后才能进游戏
     if (!native) {
       setAuthState('ready');
@@ -151,6 +151,8 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onStartNew, onContinue }) =>
         setAuthState('needLogin');
       }
     });
+    // 仅在挂载时检查一次登录与合规状态；beginCompliance 为组件内闭包，不随依赖重跑。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // 合规认证结果：通过才放行，受限时给出明确提示（实名窗口由 SDK 自行弹出）

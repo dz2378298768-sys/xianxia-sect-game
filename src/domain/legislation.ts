@@ -6,7 +6,6 @@ import type {
   Proposal,
   TemporaryAuthorization,
   VoteRecord,
-  GovernancePolicyId,
   GovernancePolicies,
 } from '@/types/politics';
 

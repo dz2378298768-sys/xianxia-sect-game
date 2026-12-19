@@ -12,6 +12,7 @@ export type PlaceKind =
   | 'sectRighteous' | 'sectDemonic' | 'sectNeutral';
 
 /** 世界区域 → 插图种类 */
+// eslint-disable-next-line react-refresh/only-export-components
 export const REGION_PLACE_KIND: Record<string, PlaceKind> = {
   home: 'gate',
   outer: 'village',
@@ -26,6 +27,7 @@ export const REGION_PLACE_KIND: Record<string, PlaceKind> = {
 };
 
 /** 宗门阵营 → 建筑风格（正道青瓦重檐、魔道血色危楼、中立蓝灰水榭） */
+// eslint-disable-next-line react-refresh/only-export-components
 export function sectPlaceKind(alignment: 'righteous' | 'demonic' | 'neutral'): PlaceKind {
   if (alignment === 'righteous') return 'sectRighteous';
   if (alignment === 'demonic') return 'sectDemonic';

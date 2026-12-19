@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Building } from '@/types/building';
 import { calculateIntegratedModifiers, buildingIntegratedOutputMultiplier, logisticsMaintenanceDiscount } from './integratedModifiers';
 import { createEmptySectSpace, tryPlaceFacility } from '@/store/spaceBridge';
 import type { SectSpaceState } from '@/types/space';
@@ -34,14 +35,14 @@ describe('后勤署维护折扣', () => {
   it('后勤署通过建筑事实进入维护乘数，无后勤署建筑时乘数不变', () => {
     const base = calculateIntegratedModifiers({
       space: createEmptySectSpace(), factionState: emptyFactions, population: 12,
-      buildings: [{ id: 'b1', type: 'servant_hall', level: 1, status: 'active' } as any],
+      buildings: [{ id: 'b1', type: 'servant_hall', level: 1, status: 'active' } as unknown as Building],
     });
     expect(base.maintenanceMultiplier).toBe(1);
     const withHall = calculateIntegratedModifiers({
       space: createEmptySectSpace(), factionState: emptyFactions, population: 12,
       buildings: [
-        { id: 'b1', type: 'servant_hall', level: 1, status: 'active' } as any,
-        { id: 'b2', type: 'logistics_hall', level: 1, status: 'active' } as any,
+        { id: 'b1', type: 'servant_hall', level: 1, status: 'active' } as unknown as Building,
+        { id: 'b2', type: 'logistics_hall', level: 1, status: 'active' } as unknown as Building,
       ],
     });
     expect(withHall.maintenanceMultiplier).toBeCloseTo(0.96);

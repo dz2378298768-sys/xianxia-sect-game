@@ -14,7 +14,7 @@ import { populationTotal } from '@/domain/reform/population';
  */
 export const HomeCommandDeck: React.FC = () => {
   const {
-    disciples, buildings, spiritStones, reputation, spiritStoneHistory,
+    disciples, buildings, spiritStones, spiritStoneHistory,
     pendingEncounters, canPromoteSect,
   } = useGameStore();
   const requestView = useUIStore(s => s.requestView);
@@ -24,7 +24,7 @@ export const HomeCommandDeck: React.FC = () => {
   const laborOverviewFn = useReformStore(s => s.laborOverview);
   const labor = React.useMemo(
     () => laborOverviewFn(buildings),
-    [laborOverviewFn, buildings, population],
+    [laborOverviewFn, buildings],
   );
   const ordinaryPopulation = population.reduce((sum, group) => sum + populationTotal(group), 0);
   const totalPopulation = ordinaryPopulation + disciples.length;

@@ -4,7 +4,7 @@ import { useReformStore } from './reformStore';
 import { GAME_EVENT_MAP } from '@/data/events';
 import { WORLD_TICKS_PER_MONTH } from './clockStore';
 import { normalizeWorldState } from './worldBridge';
-import { nextRegionDevCost, regionDevLevel } from '@/domain/regionDevelopment';
+import { nextRegionDevCost } from '@/domain/regionDevelopment';
 
 /**
  * 长局验收：1200 游戏月（百年）× 3 固定种子 × 两条路线。

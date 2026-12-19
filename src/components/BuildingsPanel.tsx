@@ -1,16 +1,14 @@
 import React, { useState, useMemo } from 'react';
 import { useGameStore } from '@/store/gameStore';
 import { useUIStore } from '@/store/uiStore';
-import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
-import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Modal } from '@/components/ui/Modal';
 import {
   Building2, Users, ArrowUp, ArrowDown, Power, PowerOff,
-  Lock, Gem, Star, DoorOpen, Heart, Sparkles,
+  Lock, Gem, Star, Heart, Sparkles,
   TrendingUp, Plus, Shield, BookOpen, FlaskConical,
-  Hammer, Scroll, Zap, TreePine, Crown, Info, X, Swords
+  Hammer, Scroll, Zap, TreePine, Crown, X, Swords
 } from 'lucide-react';
 import { Tooltip } from '@/components/ui/Tooltip';
 import { LibraryPanel } from '@/components/LibraryPanel';
@@ -19,13 +17,16 @@ import { calculateBuildingMaintenance, calculateBuildingOutput, getResidenceUpgr
 import { calculateIntegratedModifiers, buildingOutputMultiplier } from '@/domain/integratedModifiers';
 import { buildRequirementReason } from '@/domain/buildRequirements';
 import { RealmOrder, DiscipleStatusNames, getRealmDisplay } from '@/types/disciple';
+import type { DiscipleStatus } from '@/types/disciple';
 import { BuildingType, RESIDENCE_TYPES, RESIDENCE_TYPES_WITH_CAVE, isResidenceType, MAX_PRODUCTION_SLOTS, getAvailableSlots } from '@/types/building';
-import type { BuildingUpgradeCost, BuildingConfig } from '@/types/building';
+import type { BuildingUpgradeCost, BuildingConfig, Building, ProductionTarget } from '@/types/building';
 import { BUILDING_CONFIGS } from '@/data/buildings';
 import { PillTypeNames } from '@/types/pill';
+import type { PillType } from '@/types/pill';
 import { ArtifactTypeNames } from '@/types/artifact';
+import type { ArtifactType } from '@/types/artifact';
 import { TalismanTypeNames } from '@/types/talisman';
-import { SectLevelNames } from '@/types/game';
+import type { TalismanType } from '@/types/talisman';
 import { SectIcon } from '@/components/icons/SectIcons';
 import { SimpleAvatar } from '@/components/ui/Avatar';
 import { getBuildingImage } from '@/data/buildingImages';
@@ -85,15 +86,6 @@ const DiscipleStatusDisplayNames: Record<string, string> = {
   core: '核心',
   elder: '长老',
 };
-
-function getCategoryIcon(category: string) {
-  switch (category) {
-    case 'production': return <Hammer size={20} />;
-    case 'service': return <BookOpen size={20} />;
-    case 'special': return <Crown size={20} />;
-    default: return <Building2 size={20} />;
-  }
-}
 
 function getCategoryName(category: string) {
   switch (category) {
@@ -184,7 +176,7 @@ export function BuildingCodexPanel() {
  * 玩家可为每个建筑手动调整"每名弟子每月额外获得贡献"和"每名弟子每月消耗贡献"
  */
 interface ContributionSettingsEditorProps {
-  building: any;
+  building: Building;
   onChange: (settings: { monthlyGainPerDisciple?: number; monthlyCostPerDisciple?: number }) => void;
   onReset: () => void;
 }
@@ -278,11 +270,11 @@ const ContributionSettingsEditor: React.FC<ContributionSettingsEditorProps> = ({
  * - 已设置槽位可清除；未解锁槽位显示锁标
  */
 interface ProductionTargetSelectorProps {
-  building: any;
+  building: Building;
   unlockedPillRecipes: string[];
   unlockedArtifactRecipes: string[];
   unlockedTalismanRecipes: string[];
-  onSet: (slotIndex: number, target: any) => void;
+  onSet: (slotIndex: number, target: ProductionTarget) => void;
   onClear: (slotIndex: number) => void;
 }
 const ProductionTargetSelector: React.FC<ProductionTargetSelectorProps> = ({
@@ -302,16 +294,16 @@ const ProductionTargetSelector: React.FC<ProductionTargetSelectorProps> = ({
     : isTalisman ? unlockedTalismanRecipes
     : [];
 
-  const getName = (t: string) =>
-    isPill ? (PillTypeNames as any)[t]
-    : isArtifact ? (ArtifactTypeNames as any)[t]
-    : isTalisman ? (TalismanTypeNames as any)[t]
+  const getName = (t: string): string =>
+    isPill ? (PillTypeNames as Record<string, string>)[t]
+    : isArtifact ? (ArtifactTypeNames as Record<string, string>)[t]
+    : isTalisman ? (TalismanTypeNames as Record<string, string>)[t]
     : t;
 
-  const makeTarget = (t: string) =>
-    isPill ? { pillType: t as any }
-    : isArtifact ? { artifactType: t as any }
-    : isTalisman ? { talismanType: t as any }
+  const makeTarget = (t: string): ProductionTarget =>
+    isPill ? { pillType: t as PillType }
+    : isArtifact ? { artifactType: t as ArtifactType }
+    : isTalisman ? { talismanType: t as TalismanType }
     : {};
 
   const getSlotLabel = (idx: number): string => {
@@ -404,7 +396,7 @@ const ProductionTargetSelector: React.FC<ProductionTargetSelectorProps> = ({
                       {recipes.map(t => {
                         const name = getName(t);
                         // 同一槽位不允许重复选择已在其他槽位选中的目标
-                        const usedElsewhere = slots.some((s: any, i: number) =>
+                        const usedElsewhere = slots.some((s, i) =>
                           i !== idx && (s.pillType === t || s.artifactType === t || s.talismanType === t)
                         );
                         const current = filled && (
@@ -457,7 +449,7 @@ export const BuildingsPanel: React.FC = () => {
     sectSpace, factionState, politicalState,
   } = useGameStore();
   const { selectedBuildingId, setSelectedBuildingId, requestView } = useUIStore();
-  const [buildError, setBuildError] = useState<string | null>(null);
+  const [, setBuildError] = useState<string | null>(null);
   const [craftFeedback, setCraftFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [showVacant, setShowVacant] = useState(false);
   const [showManagerPicker, setShowManagerPicker] = useState(false);
@@ -498,7 +490,7 @@ export const BuildingsPanel: React.FC = () => {
 
   // 与 store.upgradeBuilding 的资源校验完全对齐：
   // 灵石 + 声望 两类资源同时校验，避免按钮可点但点击静默失败。
-  const getUpgradeBlockReason = (building: any): string | null => {
+  const getUpgradeBlockReason = (building: Building): string | null => {
     if (building.level >= building.maxLevel) return '已满级';
     // 通天塔为结局建筑，不可升级
     if (building.type === 'skyscraper_tower') return '通天塔不可升级';
@@ -524,9 +516,9 @@ export const BuildingsPanel: React.FC = () => {
     return null;
   };
 
-  const canUpgrade = (building: any) => getUpgradeBlockReason(building) === null;
+  const canUpgrade = (building: Building) => getUpgradeBlockReason(building) === null;
 
-  const getUpgradeCost = (building: any): BuildingUpgradeCost | null => {
+  const getUpgradeCost = (building: Building): BuildingUpgradeCost | null => {
     if (building.level >= building.maxLevel) return null;
     const isCave = building.type === 'cave_mansion';
     const isResidence = RESIDENCE_TYPES.includes(building.type);
@@ -1353,8 +1345,6 @@ export const BuildingsPanel: React.FC = () => {
                   const detailUpgradeCost = getUpgradeCost(selectedBuilding);
                   const detailCanUpgrade = canUpgrade(selectedBuilding);
                   const detailBlockReason = getUpgradeBlockReason(selectedBuilding);
-                  const atMaxLevel = !isResidenceBuilding(selectedBuilding.type) &&
-                    selectedBuilding.level >= selectedBuilding.maxLevel;
                   return detailUpgradeCost && selectedBuilding.level < selectedBuilding.maxLevel ? (
                     <div className="rounded-lg border border-sect-gold/25 bg-gradient-to-br from-sect-gold/8 to-sect-gold/2 p-2.5">
                       <div className="flex items-center justify-between mb-2">
@@ -1631,7 +1621,7 @@ export const BuildingsPanel: React.FC = () => {
 
                   {/* 简易分配器：直接从符合条件的空闲弟子中挑一个加入 */}
                   {showAssignPicker && !isResidenceType(selectedBuilding.type) && selectedBuilding.type !== 'cave_mansion' && (() => {
-                    const statusOrder: any[] = ['mortal', 'servant', 'outer', 'inner', 'core', 'elder'];
+                    const statusOrder: DiscipleStatus[] = ['mortal', 'servant', 'outer', 'inner', 'core', 'elder'];
                     const minIdx = selectedBuilding.minDiscipleStatus ? statusOrder.indexOf(selectedBuilding.minDiscipleStatus) : 0;
                     // 找所有 1) 符合身份准入 2) 未在此工作 3) 非长老的弟子（长老不参与生产分配，除非是讲经堂/藏经阁——允许所有）
                     const isSpecial = selectedBuilding.type === 'lecture_hall' || selectedBuilding.type === 'secret_library';

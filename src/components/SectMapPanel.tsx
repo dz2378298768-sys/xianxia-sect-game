@@ -399,9 +399,6 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
   const disciples = useGameStore(s => s.disciples);
   const buildings = useGameStore(s => s.buildings);
   const fallenDisciples = useGameStore(s => s.fallenDisciples);
-  const activeEffects = useGameStore(s => s.activeEffects);
-  const factionState = useGameStore(s => s.factionState);
-  const politicalState = useGameStore(s => s.politicalState);
   const [regionId, setRegionId] = useState(space.regions[0]?.id ?? 'valley');
   const [view, setView] = useState<View>('map');
   const [selected, setSelected] = useState<string[]>([]);

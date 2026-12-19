@@ -8,12 +8,12 @@ import {
   calculateDiscipleCombatPowerBreakdown,
 } from '@/utils/gameLogic';
 import type { Disciple } from '@/types/disciple';
-import type { Building } from '@/types/building';
+import type { Building, BuildingType } from '@/types/building';
 
 // 同一套天赋：背景为炼器世家时专精为器道，凡人出身时专精为斗法
 const TALENTS = { rootBone: 60, spiritRhythm: 40, constitution: 50, daoFate: 45, spiritRoots: [] };
 
-function makeDisciple(overrides: Record<string, any> = {}): Disciple {
+function makeDisciple(overrides: Partial<Disciple> = {}): Disciple {
   return {
     id: 'd1',
     name: '甲',
@@ -51,7 +51,7 @@ const forger = makeDisciple({ id: 'forge', name: '器修', background: 'artifact
 // 与器修天赋完全一致，但无炼器背景 → 斗法专精
 const fighter = makeDisciple({ id: 'fight', name: '斗修' });
 
-function makeHall(type: string, overrides: Record<string, any> = {}): Building {
+function makeHall(type: BuildingType, overrides: Partial<Building> = {}): Building {
   return {
     id: `h-${type}`,
     type,

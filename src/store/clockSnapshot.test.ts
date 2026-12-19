@@ -21,7 +21,7 @@ function makeStorage(): Storage {
   };
 }
 
-const makeState = (): any => ({
+const makeState = (): Parameters<typeof saveToSlot>[1] => ({
   year: 1, month: 12, sectName: '测试宗', sectLevel: 'founding',
   reputation: 0, spiritStones: 100, disciples: [], buildings: [],
 });
