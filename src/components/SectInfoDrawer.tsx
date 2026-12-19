@@ -2,7 +2,8 @@ import { getTraditionRequirement } from '@/domain/sectContinuity';
 import React from 'react';
 import { useUIStore } from '@/store/uiStore';
 import { useGameStore } from '@/store/gameStore';
-import { calculateSectCombatPower, calculateBuildingMaintenance, calculateBuildingOutput, getBuildingEffectMultiplier } from '@/utils/gameLogic';
+import { calculateSectCombatPower, calculateBuildingMaintenance, calculateBuildingOutput } from '@/utils/gameLogic';
+import { calculateIntegratedModifiers, buildingOutputMultiplier } from '@/domain/integratedModifiers';
 import {
   SectLevelNames, SectLevelDescriptions, SectLevelOrder,
   SectLevelRequirementsMap,
@@ -47,6 +48,7 @@ export const SectInfoDrawer: React.FC = () => {
   const {
     year, month, sectLevel, reputation, spiritStones, karma,
     disciples, buildings, activeEffects,
+    sectSpace, factionState, politicalState,
     canPromoteSect, promoteSect,
   } = useGameStore();
 
@@ -71,10 +73,21 @@ export const SectInfoDrawer: React.FC = () => {
     return sum + calculateBuildingMaintenance(b);
   }, 0);
 
+  const modifiers = calculateIntegratedModifiers({
+    space: sectSpace,
+    buildings,
+    factionState,
+    policies: politicalState?.governancePolicies,
+    population: disciples.filter(d => d.status !== 'mortal').length,
+  });
   const totalOutput = buildings.reduce((sum, b) => {
     if (b.status !== 'active') return sum;
     const assigned = disciples.filter(d => b.assignedDisciples.includes(d.id));
-    return sum + Math.floor(calculateBuildingOutput(b, assigned).spiritStones * getBuildingEffectMultiplier(activeEffects, b.type));
+    // 与月末结算同一修正链：变故/天灾、治理法案、设施等级、运输与区域效率
+    const effectMul = buildingOutputMultiplier(b, {
+      activeEffects, space: sectSpace, integratedModifiers: modifiers,
+    });
+    return sum + Math.floor(calculateBuildingOutput(b, assigned).spiritStones * effectMul);
   }, 0);
 
   const netIncome = totalOutput - totalMaintenance;

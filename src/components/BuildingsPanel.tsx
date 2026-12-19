@@ -15,7 +15,8 @@ import {
 import { Tooltip } from '@/components/ui/Tooltip';
 import { LibraryPanel } from '@/components/LibraryPanel';
 import { BuildingEconomyCard } from '@/components/BuildingEconomyCard';
-import { calculateBuildingMaintenance, calculateBuildingOutput, getResidenceUpgradeCost, getCaveMansionUpgradeCost, calculateDiscipleCombatPower, SKYSCRAPER_TOWER_COMBAT_POWER, getBuildingEffectMultiplier, scaleBuildingOutput } from '@/utils/gameLogic';
+import { calculateBuildingMaintenance, calculateBuildingOutput, getResidenceUpgradeCost, getCaveMansionUpgradeCost, calculateDiscipleCombatPower, SKYSCRAPER_TOWER_COMBAT_POWER, scaleBuildingOutput } from '@/utils/gameLogic';
+import { calculateIntegratedModifiers, buildingOutputMultiplier } from '@/domain/integratedModifiers';
 import { RealmOrder, DiscipleStatusNames, getRealmDisplay } from '@/types/disciple';
 import { BuildingType, RESIDENCE_TYPES, RESIDENCE_TYPES_WITH_CAVE, isResidenceType, MAX_PRODUCTION_SLOTS, getAvailableSlots } from '@/types/building';
 import type { BuildingUpgradeCost } from '@/types/building';
@@ -394,6 +395,7 @@ export const BuildingsPanel: React.FC = () => {
     buyCaveMansion, challengeCaveMansion, challengeSkyscraperTower,
     assignDiscipleToBuilding,
     fallenDisciples, enshrineDisciple, unenshrineDisciple, activeEffects,
+    sectSpace, factionState, politicalState,
   } = useGameStore();
   const { selectedBuildingId, setSelectedBuildingId, requestView } = useUIStore();
   const [buildError, setBuildError] = useState<string | null>(null);
@@ -497,8 +499,18 @@ export const BuildingsPanel: React.FC = () => {
   const assignedDisciples = selectedBuilding 
     ? disciples.filter(d => selectedBuilding.assignedDisciples.includes(d.id))
     : [];
+  // 与月末结算同一修正链：变故/天灾、治理法案、设施等级、运输与落位区域效率
+  const integratedModifiers = calculateIntegratedModifiers({
+    space: sectSpace,
+    buildings,
+    factionState,
+    policies: politicalState?.governancePolicies,
+    population: disciples.filter(d => d.status !== 'mortal').length,
+  });
   const effectMultiplier = selectedBuilding
-    ? getBuildingEffectMultiplier(activeEffects, selectedBuilding.type)
+    ? buildingOutputMultiplier(selectedBuilding, {
+        activeEffects, space: sectSpace, integratedModifiers,
+      })
     : 1;
   const output = selectedBuilding
     ? scaleBuildingOutput(calculateBuildingOutput(selectedBuilding, assignedDisciples), effectMultiplier)

@@ -2,7 +2,9 @@ import type { BuildingType } from '@/types/building';
 import type { SectSpaceState } from '@/types/space';
 import type { FactionState } from '@/types/faction';
 import type { GovernancePolicies } from '@/types/politics';
-import { blueprintById } from './spacePlanning';
+import type { SectActiveEffect } from '@/types/game';
+import { getBuildingEffectMultiplier } from '@/utils/gameLogic';
+import { blueprintById, facilityRegionEfficiencyMultiplier, facilityTransportMultiplier } from './spacePlanning';
 import { sectHousingCapacity, sectJobSlots, type SectBuildingLike } from './capacity';
 
 /**
@@ -148,4 +150,31 @@ export function buildingIntegratedOutputMultiplier(
     ? 1 + Math.min(0.2, (matchedLevel - 1) * 0.05)
     : 1;
   return Math.max(1, Math.min(1.25, facilityBonus));
+}
+
+/**
+ * 建筑产出的统一修正链：变故/天灾 × 治理法案 × 设施等级 × 运输 × 区域效率。
+ * 月结与各面板（概览/经济/建筑详情/宗门总览/领地总览）共用这一个入口，
+ * 避免再出现"界面写着 +8%、结算却不认"的两套口径。
+ *
+ * 放在 integratedModifiers 而非 gameLogic：gameLogic 与 balance 已互相引用，
+ * 若让 gameLogic 反向引用 spacePlanning，会在模块初始化阶段打断 MAINTENANCE_COST_TABLE 的就绪顺序。
+ */
+export function buildingOutputMultiplier(
+  building: Pick<{ id: string; type: BuildingType }, 'id' | 'type'>,
+  options: {
+    activeEffects?: SectActiveEffect[];
+    space?: SectSpaceState;
+    integratedModifiers?: IntegratedModifiers;
+    /** 是否计入区域效率加成（默认计入） */
+    includeRegionBonus?: boolean;
+  } = {},
+): number {
+  const { activeEffects, space, integratedModifiers, includeRegionBonus = true } = options;
+  return getBuildingEffectMultiplier(activeEffects, building.type)
+    * (integratedModifiers?.outputMultiplier ?? 1)
+    * (integratedModifiers?.defenseMultiplier ?? 1)
+    * (integratedModifiers ? buildingIntegratedOutputMultiplier(integratedModifiers, building.type) : 1)
+    * (space ? facilityTransportMultiplier(space, building.id) : 1)
+    * (space && includeRegionBonus ? facilityRegionEfficiencyMultiplier(space, building.id) : 1);
 }

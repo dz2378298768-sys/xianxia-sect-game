@@ -64,7 +64,6 @@ import {
   calculateMonthlyDeductionProgress,
   getMaxDeduceTier,
   calculateMonthlyReputationGrowth,
-  getBuildingEffectMultiplier,
   getCultivationEffectBonus,
   EFFECT_CULTIVATION_BONUS_ALL,
   EFFECT_CULTIVATION_BONUS_INNER,
@@ -111,7 +110,7 @@ import {
   summarizeContributionMonth,
 } from './settlementBridge';
 import { createEventLedger } from '@/domain/monthlyEvents';
-import { calculateIntegratedModifiers, buildingIntegratedOutputMultiplier } from '@/domain/integratedModifiers';
+import { calculateIntegratedModifiers, buildingOutputMultiplier } from '@/domain/integratedModifiers';
 import type { EnqueueEventInput } from '@/domain/monthlyEvents';
 import type { DecorationType, SectSpaceState } from '@/types/space';
 import type { ProductionOrder } from '@/types/productionOrder';
@@ -1799,12 +1798,13 @@ export const useGameStore = create<GameState>()(
 
           const assignedDisciples = disciples.filter(d => building.assignedDisciples.includes(d.id));
           const output = calculateBuildingOutput(building, assignedDisciples);
-          // 建筑变故 / 天灾与新系统治理/空间修正相乘，最终只由该主路径写入库存。
-          const effectMul = getBuildingEffectMultiplier(activeEffectsAtStart, building.type)
-            * integratedModifiers.outputMultiplier
-            * integratedModifiers.defenseMultiplier
-            * buildingIntegratedOutputMultiplier(integratedModifiers, building.type)
-            * facilityTransportMultiplier(state.sectSpace ?? createEmptySectSpace(), building.id);
+          // 变故 / 天灾、治理法案、设施等级、运输与落位区域效率统一由同一修正链相乘（与各面板展示同源），
+          // 最终只由该主路径写入库存。
+          const effectMul = buildingOutputMultiplier(building, {
+            activeEffects: activeEffectsAtStart,
+            space: state.sectSpace ?? createEmptySectSpace(),
+            integratedModifiers,
+          });
 
           // 宗门流派/天赋树产出加成（各类型独立计算）
           const ssMul = 1 + (schoolBonuses.spiritStoneOutputBonus || 0) / 100;
@@ -3207,12 +3207,6 @@ export const useGameStore = create<GameState>()(
           reputation = repCap;
         }
         
-        if (spiritStones < 0) {
-          newNotifications.push(
-            createNotification('warning', '灵石告急', '宗门灵石已出现赤字，请尽快调整开支！', currentDate)
-          );
-        }
-        
         // 日期推进与正邪度年度回归属于宗门自身规则，必须每月执行。
         // 此前这段被误包进停用旧外交的 if(false) 块，导致月结不再推进日期。
         let karmaYearlyRecover = 0;
@@ -4208,7 +4202,7 @@ export const useGameStore = create<GameState>()(
         const netIncome = totalSpiritStoneIncome - totalMaintenance;
         // 历史图记录「实际余额变化」：包含试炼奖励、外交、事件、破产罚没等一次性收支
         const actualStoneDelta = finalSpiritStones - state.spiritStones;
-        const newSpiritStoneHistory = [
+        let newSpiritStoneHistory = [
           ...state.spiritStoneHistory,
           { year, month, spiritStones: finalSpiritStones, netIncome: actualStoneDelta },
         ].slice(-24);
@@ -4216,7 +4210,7 @@ export const useGameStore = create<GameState>()(
         // ===== 月末判定：灭亡检查 =====
         // 关系网 / 建筑变故 / 分支抉择已改由世界事件节拍随时触发（见 tickWorldEvents），
         // 月末只保留依赖结算结果的灭亡判定
-        const monthsNeg = netIncome < 0 ? state.monthsConsecutiveNegative + 1 : 0;
+        let monthsNeg = netIncome < 0 ? state.monthsConsecutiveNegative + 1 : 0;
         const collapseResult = checkSectCollapse(
           finalSpiritStones, activeDisciples, finalReputation, monthsNeg, state.sectLevel,
         );
@@ -4706,6 +4700,50 @@ export const useGameStore = create<GameState>()(
           accHerbs += econResourceDelta.herbs;
           accIron += econResourceDelta.iron;
           accPaper += econResourceDelta.paper;
+        }
+
+        // 月结完整口径（含杂役堂劳务与普通成员工钱）后的统一收支反馈：
+        // ① 过去只在余额跌穿 0 时提示，开局"每月净亏但余额还够"的阶段完全静默，
+        //    现在把结构性月亏讲清楚：亏多少、余额能撑几个月、开销大头、几座堂口无人驻守；
+        // ② 劳务收支晚于历史记录才回填，会让顶栏「月净」与真实余额对不上，这里用同一份
+        //    月报明细与最终余额校正历史末条和连续赤字月数。
+        const monthIncomeTotal = spiritStoneIncome.reduce((sum, entry) => sum + entry.amount, 0);
+        const monthExpenseTotal = spiritStoneExpense.reduce((sum, entry) => sum + entry.amount, 0);
+        const monthNet = monthIncomeTotal - monthExpenseTotal;
+        if (newSpiritStoneHistory.length > 0) {
+          newSpiritStoneHistory[newSpiritStoneHistory.length - 1] = {
+            year,
+            month,
+            spiritStones: finalSpiritStones,
+            netIncome: finalSpiritStones - state.spiritStones,
+          };
+        }
+        monthsNeg = monthNet < 0 ? (state.monthsConsecutiveNegative || 0) + 1 : 0;
+        const unstaffedHallCount = buildings.filter(b =>
+          b.status === 'active'
+          && b.discipleCapacity > 0
+          && b.assignedDisciples.length === 0
+          && !['outer_residence', 'inner_residence', 'core_residence', 'cave_mansion'].includes(b.type),
+        ).length;
+        const topExpenses = [...spiritStoneExpense]
+          .sort((a, b) => b.amount - a.amount)
+          .slice(0, 2)
+          .map(entry => `${entry.source} ${entry.amount}`)
+          .join('、');
+        if (finalSpiritStones < 0) {
+          newNotifications.push(createNotification(
+            'warning', '灵石告急',
+            `本月净亏 ${Math.round(Math.abs(monthNet))} 灵石（收入 ${Math.round(monthIncomeTotal)}，支出 ${Math.round(monthExpenseTotal)}），余额 ${Math.floor(finalSpiritStones)} 已现赤字${topExpenses ? `；开销大头：${topExpenses}` : ''}${unstaffedHallCount > 0 ? `。仍有 ${unstaffedHallCount} 座堂口无人驻守，可派弟子入驻或停用闲置建筑` : ''}。`,
+            currentDate,
+          ));
+        } else if (monthNet < 0 && (monthsNeg === 1 || monthsNeg % 3 === 0)) {
+          // 连续亏空时首月提示，之后每 3 个月提醒一次，避免刷屏
+          const runway = Math.floor(finalSpiritStones / -monthNet);
+          newNotifications.push(createNotification(
+            'warning', '入不敷出',
+            `本月净亏 ${Math.round(-monthNet)} 灵石（收入 ${Math.round(monthIncomeTotal)}，支出 ${Math.round(monthExpenseTotal)}），余额 ${Math.floor(finalSpiritStones)}，按此速度约可支撑 ${runway} 个月${topExpenses ? `；开销大头：${topExpenses}` : ''}${unstaffedHallCount > 0 ? `。当前有 ${unstaffedHallCount} 座堂口无人驻守（月产为 0，仍计维护费），可在堂口详情里派驻弟子，或到「领地」停用闲置建筑` : ''}。`,
+            currentDate,
+          ));
         }
 
         // specs/07 §3 / specs/11 §3：把当月供养结算回填进月报，让玩家在报告里

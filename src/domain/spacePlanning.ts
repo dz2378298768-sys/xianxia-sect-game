@@ -584,6 +584,24 @@ export function facilityTransportMultiplier(space: SectSpaceState, facilityId: s
   return isFacilityRoadConnected(space, facilityId) ? 1 : 0.5;
 }
 
+/** 设施所在区域的产出效率加成（百分比，如北岭 8 表示 +8%）。未落位或区域未知时返回 0。 */
+export function facilityRegionEfficiencyBonus(space: SectSpaceState, facilityId: string): number {
+  const placement = space.placements.find(entry => entry.facilityId === facilityId);
+  if (!placement) return 0;
+  const plot = space.plots.find(entry => placement.plotIds.includes(entry.id));
+  const region = space.regions.find(entry => entry.id === plot?.regionId);
+  return region ? Math.max(0, region.efficiencyBonus ?? 0) : 0;
+}
+
+/**
+ * 设施所在区域的产出效率倍率（1 + 加成/100）。
+ * 与运输系数同属"空间落位"事实：北岭灵脉 +8%、东市坊 +4%、后山药圃 +10%，山谷为 1。
+ * 月结与各面板展示共用这一个入口，避免再出现"界面写着 +8%、结算却不认"。
+ */
+export function facilityRegionEfficiencyMultiplier(space: SectSpaceState, facilityId: string): number {
+  return 1 + facilityRegionEfficiencyBonus(space, facilityId) / 100;
+}
+
 /** 山门/驿道接驳的"入口地块"（UI 高亮与提示用）：本区有山门取山门四邻地块，否则取靠近山谷的整条边缘。 */
 export function transportEntrances(space: SectSpaceState, regionId?: string): string[] {
   const gate = space.placements.find(p => p.blueprintId === 'mountain_gate');

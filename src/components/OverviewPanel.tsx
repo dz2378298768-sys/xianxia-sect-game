@@ -1,7 +1,8 @@
 import { getTraditionRequirement } from '@/domain/sectContinuity';
 import React from 'react';
 import { useGameStore } from '@/store/gameStore';
-import { calculateSectCombatPower, calculateDiscipleCombatPower, calculateBuildingMaintenance, calculateBuildingOutput, getSchoolTalentBonuses, calculateMonthlyReputationGrowth, getBuildingEffectMultiplier } from '@/utils/gameLogic';
+import { calculateSectCombatPower, calculateDiscipleCombatPower, calculateBuildingMaintenance, calculateBuildingOutput, getSchoolTalentBonuses, calculateMonthlyReputationGrowth } from '@/utils/gameLogic';
+import { calculateIntegratedModifiers, buildingOutputMultiplier } from '@/domain/integratedModifiers';
 import {
   SectLevelNames, SectLevelDescriptions, SectLevelReputationCap,
   SectLevelRequirementsMap, SectSchoolNames, SectSchoolDescriptions,
@@ -35,6 +36,7 @@ export const OverviewPanel: React.FC = () => {
     sectFortune, activeCalamity, calamityWarnings, activeEffects,
     priceMultipliers,
     expansionCount,
+    sectSpace, factionState, politicalState,
   } = useGameStore();
 
   const { canPromote, nextLevel } = canPromoteSect();
@@ -81,10 +83,20 @@ export const OverviewPanel: React.FC = () => {
   // 建筑灵石产出 × 流派加成，再乘宗门扩张加成（每扩张一次 +5%）
   const ssMul = 1 + (schoolBonuses.spiritStoneOutputBonus || 0) / 100;
   const expansionMul = 1 + expansionCount * 0.05;
+  const modifiers = calculateIntegratedModifiers({
+    space: sectSpace,
+    buildings,
+    factionState,
+    policies: politicalState?.governancePolicies,
+    population: disciples.filter(d => d.status !== 'mortal').length,
+  });
   const buildingIncome = buildings.reduce((sum, b) => {
     if (b.status !== 'active') return sum;
     const assigned = disciples.filter(d => b.assignedDisciples.includes(d.id));
-    const effectMul = getBuildingEffectMultiplier(activeEffects, b.type);
+    // 与月末结算同一修正链：变故/天灾、治理法案、设施等级、运输与区域效率
+    const effectMul = buildingOutputMultiplier(b, {
+      activeEffects, space: sectSpace, integratedModifiers: modifiers,
+    });
     return sum + Math.floor(calculateBuildingOutput(b, assigned).spiritStones * ssMul * effectMul);
   }, 0);
 

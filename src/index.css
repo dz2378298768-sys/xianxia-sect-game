@@ -10103,3 +10103,9 @@ button:disabled.is-pressing,
   .game-layout-desktop .sect-map-workspace.is-embedded .settlement-canvas { min-height: 220px; }
   .game-layout-desktop .sect-map-workspace.is-embedded .settlement-management { min-height: 0; }
 }
+
+/* 月净为负时的醒目反馈：首页 HUD 月净胶囊转红描边，竖屏统计与兜底同样标红 */
+.home-hud-chip.is-deficit { border-color: rgba(232, 133, 122, 0.6); background: rgba(42, 16, 14, 0.78); }
+.home-hud-chip.is-deficit svg { color: #e8857a; }
+.home-hud-value.is-danger { color: #e8857a; }
+.portrait-stat-value.is-danger { color: #e8857a; }

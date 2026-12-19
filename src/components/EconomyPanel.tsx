@@ -6,9 +6,9 @@ import {
   TrendingUp, TrendingDown, Gem,
   AlertTriangle, Wallet, PiggyBank
 } from 'lucide-react';
-import { calculateBuildingMaintenance, calculateBuildingOutput, getSchoolTalentBonuses, getBuildingEffectMultiplier } from '@/utils/gameLogic';
+import { calculateBuildingMaintenance, calculateBuildingOutput, getSchoolTalentBonuses } from '@/utils/gameLogic';
 import { computeDiscipleStipend } from '@/domain/balance';
-import { calculateIntegratedModifiers, buildingIntegratedOutputMultiplier } from '@/domain/integratedModifiers';
+import { calculateIntegratedModifiers, buildingOutputMultiplier } from '@/domain/integratedModifiers';
 import { SectIcon } from '@/components/icons/SectIcons';
 import { useDevice } from '@/hooks/useDevice';
 import { useReformStore } from '@/store/reformStore';
@@ -58,9 +58,12 @@ export const EconomyPanel: React.FC = () => {
     const assignedDisciples = disciples.filter(d => building.assignedDisciples.includes(d.id));
     const output = calculateBuildingOutput(building, assignedDisciples);
     const maintenance = Math.ceil(calculateBuildingMaintenance(building) * modifiers.maintenanceMultiplier);
-    // 与月末结算同一口径：变故/天灾倍率 + 设施等级倍率
-    const effectMul = getBuildingEffectMultiplier(activeEffects, building.type)
-      * buildingIntegratedOutputMultiplier(modifiers, building.type);
+    // 与月末结算共用统一修正链：变故/天灾 × 治理法案 × 设施等级 × 运输 × 落位区域效率
+    const effectMul = buildingOutputMultiplier(building, {
+      activeEffects,
+      space: sectSpace,
+      integratedModifiers: modifiers,
+    });
 
     if (output.spiritStones > 0) {
       const amount = Math.floor(output.spiritStones * ssMul * effectMul);
@@ -111,6 +114,15 @@ export const EconomyPanel: React.FC = () => {
   }
   const totalMaintenance = buildingAndLaborMaintenance + discipleStipend;
   const projectedNetIncome = totalSpiritStoneIncomeFinal - totalMaintenance;
+  // 入不敷出预警：无人驻守的堂口不产出却仍计维护费，是开局与中期亏空最常见的原因
+  const unstaffedBuildings = activeBuildings.filter(b =>
+    b.discipleCapacity > 0
+    && b.assignedDisciples.length === 0
+    && !['outer_residence', 'inner_residence', 'core_residence', 'cave_mansion'].includes(b.type),
+  );
+  const deficitRunway = projectedNetIncome < 0 && spiritStones >= 0
+    ? Math.floor(spiritStones / -projectedNetIncome)
+    : 0;
 
   const servantCount = disciples.filter(d => d.status === 'servant').length;
   const netIncome = totalSpiritStoneIncomeFinal - totalMaintenance;
@@ -142,6 +154,25 @@ export const EconomyPanel: React.FC = () => {
         </Card>
       )}
       
+      {projectedNetIncome < 0 && bankruptcyLevel === 0 && (
+        <Card className="card-pad border-amber-500/30 bg-amber-500/5">
+          <div className="flex items-start gap-3 text-amber-300">
+            <AlertTriangle size={20} className="shrink-0 mt-0.5" />
+            <div className="min-w-0">
+              <div className="font-display text-sm">入不敷出 · 预计每月净亏 {Math.abs(projectedNetIncome)} 灵石</div>
+              <div className="mt-1 text-xs text-amber-200/80 leading-relaxed">
+                预计月收入 {totalSpiritStoneIncomeFinal}、月支出 {totalMaintenance}。按当前余额 {Math.floor(spiritStones)} 估算，约可支撑 {deficitRunway} 个月{deficitRunway <= 6 ? '，请尽快开源节流。' : '。'}
+                {unstaffedBuildings.length > 0 && (
+                  <span className="block mt-1">
+                    有 {unstaffedBuildings.length} 座堂口无人驻守（{unstaffedBuildings.slice(0, 3).map(b => b.name).join('、')}{unstaffedBuildings.length > 3 ? ' 等' : ''}）：月产为 0，却仍计维护费。可在堂口详情里派驻弟子，或到「领地」停用闲置建筑。
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        </Card>
+      )}
+
       {activeEffects.length > 0 && (
         <Card className="card-pad border-amber-500/30 bg-amber-500/5">
           <div className="flex items-start gap-3 text-amber-300">
@@ -165,7 +196,7 @@ export const EconomyPanel: React.FC = () => {
       )}
 
       <Card>
-        <div className="grid grid-cols-3 divide-x divide-[rgba(212,168,87,0.12)]">
+        <div className="grid grid-cols-2 divide-y divide-[rgba(212,168,87,0.12)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
           <div className="flex items-center gap-3 px-3 first:pl-0">
             <div className="p-2 rounded-lg bg-purple-500/15">
               <Gem className="text-sect-spirit" size={22} />
@@ -198,6 +229,18 @@ export const EconomyPanel: React.FC = () => {
               <div className="text-sect-jade/60 text-xs">预计月支出</div>
               <div className="font-display text-xl text-red-400">
                 -{totalMaintenance}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 px-3">
+            <div className={`p-2 rounded-lg ${projectedNetIncome < 0 ? 'bg-red-500/15' : 'bg-amber-500/15'}`}>
+              <PiggyBank className={projectedNetIncome < 0 ? 'text-red-400' : 'text-amber-300'} size={22} />
+            </div>
+            <div>
+              <div className="text-sect-jade/60 text-xs">预计月净</div>
+              <div className={`font-display text-xl ${projectedNetIncome < 0 ? 'text-red-400' : 'text-green-400'}`}>
+                {projectedNetIncome >= 0 ? '+' : ''}{projectedNetIncome}
               </div>
             </div>
           </div>

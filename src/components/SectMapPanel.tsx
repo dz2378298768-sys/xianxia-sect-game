@@ -3,8 +3,9 @@ import { useGameStore } from '@/store/gameStore';
 import { useUIStore } from '@/store/uiStore';
 import { playClick } from '@/utils/sound';
 import { FACILITY_BLUEPRINTS, blueprintById, previewPlacement, recommendPlots, spaceTagText, UNIQUE_FACILITY_TYPES,
-  facilityTransportMultiplier, transportEntrances, validateRoad, REGION_GRID, ROAD_SUBDIV, parseRoadCell, decoratedPlotIds,
+  facilityTransportMultiplier, facilityRegionEfficiencyBonus, transportEntrances, validateRoad, REGION_GRID, ROAD_SUBDIV, parseRoadCell, decoratedPlotIds,
   roadsInRegion, roadPlanningSeed } from '@/domain/spacePlanning';
+import { calculateIntegratedModifiers, buildingOutputMultiplier } from '@/domain/integratedModifiers';
 import { DECORATION_DEFS, decorationAtCell, decorationById, decorationsOf, decorationsOnPlot } from '@/domain/decorations';
 import { BUILDING_CONFIGS } from '@/data/buildings';
 import { SectLevelNames, SectLevelOrder } from '@/types/game';
@@ -12,7 +13,7 @@ import type { Building, BuildingType } from '@/types/building';
 import type { DecorationType, SectSpaceState } from '@/types/space';
 import { buildCapacityReport } from '@/domain/capacity';
 import { buildRequirementReason } from '@/domain/buildRequirements';
-import { calculateBuildingOutput, calculateBuildingMaintenance } from '@/utils/gameLogic';
+import { calculateBuildingOutput, calculateBuildingMaintenance, scaleBuildingOutput } from '@/utils/gameLogic';
 import type { SectPlot } from '@/types/space';
 import { getEnshrinementBonus, getSpiritMeritTier } from '@/domain/enshrinement';
 import type { SpiritProjection } from './SectThreeScene';
@@ -64,17 +65,31 @@ function BuildingOutput() {
   const buildings = useGameStore(s => s.buildings);
   const disciples = useGameStore(s => s.disciples);
   const space = useGameStore(s => s.sectSpace);
+  const activeEffects = useGameStore(s => s.activeEffects);
+  const factionState = useGameStore(s => s.factionState);
+  const politicalState = useGameStore(s => s.politicalState);
+  const modifiers = calculateIntegratedModifiers({
+    space, buildings, factionState,
+    policies: politicalState?.governancePolicies,
+    population: disciples.filter(d => d.status !== 'mortal').length,
+  });
   return <>
-    <p>按当前在岗弟子估算基础月产。运输、治理和事件修正在月结时计入。</p>
+    <p>按当前在岗弟子与落位区域估算月产（已计入运输、区域效率与治理修正；变故与天灾在月结时额外生效）。</p>
     {!buildings.length && <p>尚无建筑</p>}
     {buildings.map(b => {
       const crew = disciples.filter(d => b.assignedDisciples.includes(d.id));
-      const output = Object.entries(calculateBuildingOutput(b, crew)).filter(([k, v]) => resources[k] && v).map(([k,v]) => `${resources[k]} +${v}`).join('、');
+      const mul = b.status === 'active'
+        ? buildingOutputMultiplier(b, { activeEffects, space, integratedModifiers: modifiers })
+        : 1;
+      const output = Object.entries(scaleBuildingOutput(calculateBuildingOutput(b, crew), mul))
+        .filter(([k, v]) => resources[k] && v)
+        .map(([k, v]) => `${resources[k]} +${v}`).join('、');
       const placed = space.placements.some(p => p.facilityId === b.id);
+      const regionBonus = placed ? facilityRegionEfficiencyBonus(space, b.id) : 0;
       return <article key={b.id}>
         <b>{b.name} · {b.level} 级</b>
         <p>{b.status === 'active' ? `在岗 ${crew.length}/${b.discipleCapacity} · ${output || '无资源产出'}` : '已停运'}</p>
-        <small>维护 {calculateBuildingMaintenance(b)} 灵石/月 · {placed ? `运输 ${facilityTransportMultiplier(space, b.id) * 100}%` : '尚未落位'}</small>
+        <small>维护 {calculateBuildingMaintenance(b)} 灵石/月 · {placed ? `运输 ${facilityTransportMultiplier(space, b.id) * 100}%` : '尚未落位'}{regionBonus > 0 ? ` · 区域 +${regionBonus}%` : ''}</small>
       </article>;
     })}
   </>;
@@ -210,6 +225,7 @@ function FacilityPlacer({ plots, selected, select, complete, blueprintId, change
   const options = useMemo(() => recommendPlots({ ...space, plots }, blueprint.id, 3), [space, plots, blueprint.id]);
   // 推荐为空时区分"地形不符"与"真的没空地"，别让玩家以为地图满了。
   const missingTags = blueprint.requiredTags.filter(tag => !plots.some(p => p.tags.includes(tag)));
+  const regionBonus = space.regions.find(r => r.id === plots[0]?.regionId)?.efficiencyBonus ?? 0;
   const emptyHint = missingTags.length
     ? `本区地形不符（需 ${spaceTagText(missingTags)}），请切换区域选址`
     : '本区无符合条件的连片空地，可切换区域、调整道路或拆除装饰';
@@ -228,7 +244,7 @@ function FacilityPlacer({ plots, selected, select, complete, blueprintId, change
     <article>
       <b>建造 {cost} 灵石 · 库存 {Math.floor(funds)}</b>
       <p>每月维护 {preview.maintenance} 灵石 · {preview.housing ? `可住 ${preview.housing} 人` : `岗位 ${preview.laborSlots} 个`}</p>
-      {blueprint.outputNote && <p>基础月产 · {blueprint.outputNote}</p>}
+      {blueprint.outputNote && <p>基础月产 · {blueprint.outputNote}{regionBonus > 0 ? `（落位本区再 +${regionBonus}%）` : ''}</p>}
       <p>需 {spaceTagText(blueprint.requiredTags) || '任意地形'} · 已选 {selected.length} / {blueprint.plotCount} 格</p>
       <p className={reason || !preview.ok ? 'sect-warning' : ''} role="status">{reason || (!selected.length ? '点击地图空地，或采用下方推荐位置' : preview.reason)}</p>
       <div className="sect-actions">
@@ -254,6 +270,9 @@ export function SectHomeMap() {
   const disciples = useGameStore(s => s.disciples);
   const buildings = useGameStore(s => s.buildings);
   const fallenDisciples = useGameStore(s => s.fallenDisciples);
+  const activeEffects = useGameStore(s => s.activeEffects);
+  const factionState = useGameStore(s => s.factionState);
+  const politicalState = useGameStore(s => s.politicalState);
   const [regionId, setRegionId] = useState(space.regions[0]?.id ?? 'valley');
   const [selected, setSelected] = useState<string[]>([]);
   const region = space.regions.find(r => r.id === regionId);
@@ -283,11 +302,20 @@ export function SectHomeMap() {
   const config = facility ? BUILDING_CONFIGS[facility.blueprintId as BuildingType] : undefined;
   const focusDecor = focus ? decorationsOnPlot(space, focus.id) : [];
   const crew = building ? disciples.filter(d => building.assignedDisciples.includes(d.id)) : [];
+  const homeModifiers = calculateIntegratedModifiers({
+    space, buildings, factionState,
+    policies: politicalState?.governancePolicies,
+    population: disciples.filter(d => d.status !== 'mortal').length,
+  });
+  const outputMul = building && building.status === 'active'
+    ? buildingOutputMultiplier(building, { activeEffects, space, integratedModifiers: homeModifiers })
+    : 1;
   const output = building && building.status === 'active'
-    ? Object.entries(calculateBuildingOutput(building, crew))
+    ? Object.entries(scaleBuildingOutput(calculateBuildingOutput(building, crew), outputMul))
       .filter(([k, v]) => resources[k] && v)
       .map(([k, v]) => `${resources[k]} +${v}`).join('、')
     : '';
+  const focusRegionBonus = facility ? facilityRegionEfficiencyBonus(space, facility.facilityId) : 0;
   const inspect = (id: string) => {
     if (parseRoadCell(id)) return;
     const plot = plots.find(p => p.id === id);
@@ -331,6 +359,7 @@ export function SectHomeMap() {
             <div className="sect-home-card-tags">
               <span className={facility.operational ? 'is-ok' : 'is-off'}>{facility.operational ? '运转中' : '已停用'}</span>
               <span className={transportOk ? 'is-ok' : 'is-warn'}>{transportOk ? '已通路 · 运输 100%' : '未通路 · 运输 50%'}</span>
+              {focusRegionBonus > 0 && <span className="is-ok">区域产出 +{focusRegionBonus}%</span>}
             </div>
             <p className="sect-home-card-desc">{config.description}</p>
             <dl className="sect-home-card-facts">
@@ -370,6 +399,9 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
   const disciples = useGameStore(s => s.disciples);
   const buildings = useGameStore(s => s.buildings);
   const fallenDisciples = useGameStore(s => s.fallenDisciples);
+  const activeEffects = useGameStore(s => s.activeEffects);
+  const factionState = useGameStore(s => s.factionState);
+  const politicalState = useGameStore(s => s.politicalState);
   const [regionId, setRegionId] = useState(space.regions[0]?.id ?? 'valley');
   const [view, setView] = useState<View>('map');
   const [selected, setSelected] = useState<string[]>([]);
@@ -554,7 +586,10 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
           {focusDecor.length > 0 && <p>点缀：{focusDecor.map(d => decorationById(d.type)?.name ?? d.type).join('、')}</p>}
           {facility && <>
             <p>{BUILDING_CONFIGS[facility.blueprintId as BuildingType]?.description}</p>
-            <p>{facility.level} 级 · {facility.operational ? '运转中' : '已停用'} · 运输 {facilityTransportMultiplier(space, facility.facilityId) * 100}%</p>
+            {(() => {
+              const regionBonus = facilityRegionEfficiencyBonus(space, facility.facilityId);
+              return <p>{facility.level} 级 · {facility.operational ? '运转中' : '已停用'} · 运输 {facilityTransportMultiplier(space, facility.facilityId) * 100}%{regionBonus > 0 ? ` · 区域产出 +${regionBonus}%` : ''}</p>;
+            })()}
             <div className="sect-actions">
               <button type="button" onClick={() => { const ui = useUIStore.getState(); ui.setSelectedBuildingId(facility.facilityId); ui.requestView({ panel: 'territory', tab: 'buildings' }); }}>查看设施</button>
               <button type="button" onClick={() => useGameStore.getState().toggleSectFacility(facility.facilityId)}>{facility.operational ? '停用' : '启用'}</button>

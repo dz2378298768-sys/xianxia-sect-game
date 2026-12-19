@@ -161,10 +161,10 @@ const HomeHud: React.FC = () => {
           <span className="home-hud-label">建筑</span>
           <b className="home-hud-value">{activeBuildings}/{buildings.length}</b>
         </button>
-        <button className="home-hud-chip" onClick={() => { playClick(); requestView({ panel: 'sect', tab: 'economy' }); }} title="查看经济">
+        <button className={`home-hud-chip${lastNet !== null && lastNet < 0 ? ' is-deficit' : ''}`} onClick={() => { playClick(); requestView({ panel: 'sect', tab: 'economy' }); }} title={lastNet !== null && lastNet < 0 ? `上月净亏 ${Math.abs(Math.round(lastNet))} 灵石，点击查看经济明细` : '查看经济'}>
           <SectIcon name={lastNet !== null && lastNet < 0 ? 'trendDown' : 'trendUp'} size={13} strokeWidth={1.8} />
           <span className="home-hud-label">月净</span>
-          <b className="home-hud-value">
+          <b className={`home-hud-value${lastNet !== null && lastNet < 0 ? ' is-danger' : ''}`}>
             {lastNet === null ? '—' : (
               <AnimatedNumber value={lastNet} format={v => `${v >= 0 ? '+' : ''}${Math.round(v)}`} />
             )}
@@ -258,7 +258,7 @@ const PortraitHome: React.FC = () => {
         </div>
         <div className="portrait-stat">
           <span className="portrait-stat-label">月净</span>
-          <b className="portrait-stat-value">
+          <b className={`portrait-stat-value${lastNetIncome !== null && lastNetIncome < 0 ? ' is-danger' : ''}`}>
             {lastNetIncome === null ? '—' : (
               <AnimatedNumber
                 value={lastNetIncome}
