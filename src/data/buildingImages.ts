@@ -19,6 +19,12 @@ const RAW_BUILDING_IMAGE_MAP: Record<string, string> = {
   skyscraper_tower: '/buildings/skyscraper-tower.jpg',
   training_ground: '/buildings/training-ground.jpg',
   enshrinement_hall: '/buildings/enshrinement-hall.jpg',
+  // 开局四类基建 + 灵矿：补齐配图，避免沙盘/清单里光秃秃
+  spirit_farm: '/buildings/spirit-farm.jpg',
+  spirit_mine: '/buildings/spirit-mine.jpg',
+  herb_garden: '/buildings/herb-garden.jpg',
+  material_workshop: '/buildings/material-workshop.jpg',
+  logistics_hall: '/buildings/logistics-hall.jpg',
 };
 
 export const BUILDING_IMAGE_MAP: Record<string, string> = Object.fromEntries(

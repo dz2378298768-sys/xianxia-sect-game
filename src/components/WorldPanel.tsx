@@ -25,6 +25,7 @@ function getRealmColor(realm: string): string {
 import { assistantRiskMultiplier, ADULT_AGE, calculateDiscipleCombatPower, calculateSectCombatPower, estimateTrialSuccessRate } from '@/utils/gameLogic';
 import { getRealmDisplay, DiscipleStatusNames } from '@/types/disciple';
 import { EXPLORATION_REGIONS } from '@/data/exploration';
+import { groupTrialHistory } from '@/domain/trialHistory';
 import { Compass, Lock, Map } from 'lucide-react';
 
 // 难度样式
@@ -466,6 +467,7 @@ export const WorldPanel: React.FC = () => {
   const store = useGameStore();
   const { trials, disciples, buildings, autoTrialEnabled, toggleAutoTrial, refreshTrials } = store;
   const [activeTab, setActiveTab] = useState<WorldTab>('trials');
+  const [showHistory, setShowHistory] = useState(false);
   // 四方分区的「世界」页：只保留试炼与探索；外交契约统一在「区域」页。
   // 试炼统计（排除探索类型试炼，探索有独立页签）
   const isNormalTrial = (t: Trial) => !t.type.startsWith('explore_');
@@ -473,6 +475,9 @@ export const WorldPanel: React.FC = () => {
   const inProgressTrials = trials.filter(t => t.status === 'in_progress' && isNormalTrial(t));
   const completedTrials = trials.filter(t => t.status === 'completed' && isNormalTrial(t));
   const failedTrials = trials.filter(t => t.status === 'failed' && isNormalTrial(t));
+  // 历年刷新会积累大量同名试炼，直接平铺会重复堆满界面。
+  // 按「名称+难度」归并为一条历史记录，默认折叠，展开才看明细。
+  const historyGroups = groupTrialHistory([...completedTrials, ...failedTrials]);
 
   return (
     <div className="panel-sheet">
@@ -579,16 +584,54 @@ export const WorldPanel: React.FC = () => {
               {autoTrialEnabled && <span className="text-[var(--jade-light)]">已开启自动试炼：每月自动派遣空闲弟子执行可完成的试炼。</span>}
             </p>
 
-            {trials.length === 0 ? (
+            {availableTrials.length + inProgressTrials.length === 0 && historyGroups.length === 0 ? (
               <div className="text-center py-8 text-sect-jade/40 text-sm">
                 眼下没有合适的试炼。点击「刷新试炼」重新寻访，或等待来年刷新。
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {/* 优先显示可接取和进行中，再显示已完成/失败 */}
-                {[...availableTrials, ...inProgressTrials, ...completedTrials, ...failedTrials].map(trial => (
-                  <TrialCard key={trial.id} trial={trial} />
-                ))}
+              <div className="space-y-4">
+                {/* 可接取 / 进行中：一张一张展示，玩家要操作 */}
+                {(availableTrials.length > 0 || inProgressTrials.length > 0) && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {[...availableTrials, ...inProgressTrials].map(trial => (
+                      <TrialCard key={trial.id} trial={trial} />
+                    ))}
+                  </div>
+                )}
+                {/* 历史记录：同名归并 + 默认折叠，不再逐年重复堆满屏幕 */}
+                {historyGroups.length > 0 && (
+                  <div className="border-t border-[var(--ink-400)]/20 pt-3">
+                    <button
+                      onClick={() => setShowHistory(v => !v)}
+                      className="w-full flex items-center justify-between px-3 py-2 rounded-lg border border-[var(--ink-400)]/25 text-[11px] text-[var(--ink-300)] hover:border-[var(--gold-300)]/40 hover:text-[var(--gold-300)] transition-all"
+                    >
+                      <span>
+                        历史记录 · {historyGroups.length} 类试炼（累计 {completedTrials.length + failedTrials.length} 次）
+                      </span>
+                      <span>{showHistory ? '收起 ▲' : '展开 ▼'}</span>
+                    </button>
+                    {showHistory && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 mt-2">
+                        {historyGroups.map(g => {
+                          const key = `${g.name}|${g.difficulty}`;
+                          return (
+                            <div key={key} className="flex items-center justify-between gap-2 rounded-lg border border-[var(--ink-400)]/15 bg-[rgba(30,40,60,0.35)] px-3 py-2">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="font-display text-[11px] text-[var(--gold-200)] truncate">{g.name}</span>
+                                <span className={`text-[9px] px-1.5 py-0.5 rounded border shrink-0 ${DIFF_STYLE[g.difficulty]}`}>
+                                  {TrialDifficultyNames[g.difficulty]}
+                                </span>
+                              </div>
+                              <span className="text-[10px] text-[var(--ink-400)] shrink-0">
+                                成 {g.completed} · 败 {g.failed}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </Card>
