@@ -10212,3 +10212,45 @@ button:disabled.is-pressing,
 .game-layout-desktop .building-avatar-name { color: #3A3328 !important; }
 .game-layout-desktop .building-avatar-purpose { color: #5F5343 !important; }
 .game-layout-desktop .building-avatar-level { color: #F2E8CE !important; } /* 黑底角标保留浅字 */
+
+/* ============================================================
+   建筑图鉴：全部蓝图一览（含未解锁），暖纸深墨配色
+   ============================================================ */
+.building-codex { margin-top: 14px; border-top: 1px solid rgba(90, 74, 54, 0.25); padding-top: 12px; }
+.building-codex-toggle {
+  width: 100%; display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; padding: 8px 10px; cursor: pointer;
+  border: 1px solid rgba(90, 74, 54, 0.35); border-radius: 8px;
+  background: rgba(120, 96, 66, 0.08); color: #3A3328;
+}
+.building-codex-toggle:hover { background: rgba(120, 96, 66, 0.16); }
+.building-codex-badge {
+  padding: 1px 7px; border-radius: 10px; font-size: 10px;
+  background: rgba(168, 59, 43, 0.14); color: #8A3022; border: 1px solid rgba(168, 59, 43, 0.3);
+}
+.building-codex-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px; margin-top: 10px;
+}
+.building-codex-item {
+  display: flex; gap: 10px; padding: 10px; border-radius: 8px;
+  border: 1px solid rgba(90, 74, 54, 0.3); background: rgba(255, 250, 235, 0.5);
+}
+.building-codex-item.is-locked { opacity: 0.78; border-style: dashed; }
+.building-codex-item.is-built { border-color: rgba(74, 122, 107, 0.5); }
+.building-codex-thumb {
+  width: 52px; height: 52px; flex: 0 0 52px; border-radius: 8px; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(90, 74, 54, 0.12); color: #6B5A42;
+}
+.building-codex-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.building-codex-item.is-locked .building-codex-thumb img { filter: grayscale(0.7) brightness(0.8); }
+.building-codex-info { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.building-codex-info > b { color: #3A3328; font-size: 13px; font-weight: 700; }
+.building-codex-cat { color: #6B5A42; font-size: 10px; }
+.building-codex-desc { color: #5F5343; font-size: 11px; line-height: 1.45; }
+.building-codex-status { color: #6B5A42; font-size: 11px; font-weight: 600; }
+.building-codex-status.is-locked { color: #8A3022; }
+.building-codex-status.is-built { color: #315340; }
+/* 深色主题下反向适配 */
+.game-layout-desktop .building-codex-toggle { color: #3A3328; }

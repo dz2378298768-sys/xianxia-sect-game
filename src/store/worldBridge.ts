@@ -10,6 +10,7 @@ import {
 } from '@/domain/externalForces';
 import { connected, setControl } from '@/domain/regionGraph';
 import { fulfillTreaty } from '@/domain/treatySystem';
+import { resourceLabel } from '@/domain/monthlySettlement';
 import { recordIntel } from '@/domain/intelligence';
 
 /**
@@ -154,7 +155,10 @@ export function advanceWorldMonth(input: WorldMonthlyInput): WorldMonthlyResult 
   const nextTreaties: typeof treaties = [];
   for (const treaty of treaties) {
     const powerId = treaty.parties[1];
-    const relation = world.powers.find(p => p.id === powerId)?.relation ?? 0;
+    const power = world.powers.find(p => p.id === powerId);
+    const relation = power?.relation ?? 0;
+    // 契约在账本里用水墨可读名（势力名），不再暴露内部 treaty.id
+    const treatyName = `${power?.name ?? '某势力'}契约`;
     const fulfillment = fulfillTreaty(treaty, input.date, relation);
     for (const effect of fulfillment.effects) {
       if (effect.resourceId) {
@@ -163,19 +167,19 @@ export function advanceWorldMonth(input: WorldMonthlyInput): WorldMonthlyResult 
         // amount 记为 0：真实资源变化已写入库存并由「前后事实差额」条目体现，
         // 这里只解释来源，否则账本会把同一笔钱算两次。金额写进 reason 供玩家核对。
         const amountText = `${effect.amount > 0 ? '+' : ''}${effect.amount}`;
-        drafts.push({ category: 'diplomacy', subjectId: powerId, resourceId: effect.resourceId, amount: 0, reason: `契约「${treaty.id}」${effect.resourceId} ${amountText}：${fulfillment.note}`, source: 'contract' });
+        drafts.push({ category: 'diplomacy', subjectId: powerId, resourceId: effect.resourceId, amount: 0, reason: `「${treatyName}」${resourceLabel(effect.resourceId)} ${amountText}：${fulfillment.note}`, source: 'contract' });
       }
       if (effect.security !== undefined) {
-        drafts.push({ category: 'diplomacy', subjectId: powerId, amount: 0, reason: `契约「${treaty.id}」安全感 ${effect.security > 0 ? '+' : ''}${effect.security}：${fulfillment.note}`, source: 'contract' });
+        drafts.push({ category: 'diplomacy', subjectId: powerId, amount: 0, reason: `「${treatyName}」安全感 ${effect.security > 0 ? '+' : ''}${effect.security}：${fulfillment.note}`, source: 'contract' });
       }
       if (effect.exploration !== undefined) {
-        drafts.push({ category: 'diplomacy', subjectId: powerId, amount: 0, reason: `契约「${treaty.id}」探索效率 ${effect.exploration > 0 ? '+' : ''}${effect.exploration}：${fulfillment.note}`, source: 'contract' });
+        drafts.push({ category: 'diplomacy', subjectId: powerId, amount: 0, reason: `「${treatyName}」探索效率 ${effect.exploration > 0 ? '+' : ''}${effect.exploration}：${fulfillment.note}`, source: 'contract' });
       }
     }
     if (fulfillment.effects.length === 0) {
-      drafts.push({ category: 'diplomacy', subjectId: powerId, amount: 0, reason: `契约「${treaty.id}」${fulfillment.note}`, source: 'contract' });
+      drafts.push({ category: 'diplomacy', subjectId: powerId, amount: 0, reason: `「${treatyName}」${fulfillment.note}`, source: 'contract' });
     }
-    if (fulfillment.state === 'strained') warnings.push(`契约「${treaty.id}」因关系恶化减半履行`);
+    if (fulfillment.state === 'strained') warnings.push(`「${treatyName}」因关系恶化减半履行`);
     // 把履约状态写回契约本身：到期 → expired，破裂 → breached，正常履约累计月数。
     // 否则过期的同盟会一直算「有效」，任务与成就被永久满足，UI 也一直显示有效。
     const fulfilledMonths = fulfillment.state === 'valid' || fulfillment.state === 'strained'

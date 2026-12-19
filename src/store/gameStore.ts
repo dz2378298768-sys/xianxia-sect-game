@@ -14,9 +14,13 @@ import { BUILDING_CONFIGS, BookTierNames } from '@/data/buildings';
 import type { BookConfig, BookTier, BookType } from '@/data/buildings';
 import { generateInitialLibraryBooks, generateRandomBook, getBookPrice, canLearnBook } from '@/utils/bookGenerator';
 import type { DiscipleStatus } from '@/types/disciple';
+import { PillTypeNames } from '@/types/pill';
 import type { PillInventory, PillType } from '@/types/pill';
+import { ArtifactTypeNames } from '@/types/artifact';
 import type { ArtifactInventory, ArtifactType } from '@/types/artifact';
+import { TalismanTypeNames } from '@/types/talisman';
 import type { TalismanInventory, TalismanType } from '@/types/talisman';
+import { BeastTypeNames } from '@/types/beast';
 import type { BeastInventory } from '@/types/beast';
 import type { BeastType } from '@/types/beast';
 import type { SectLevel, MonthlyReport, Notification, OtherSect, DiplomaticStatus, SectAlignment } from '@/types/game';
@@ -514,6 +518,15 @@ interface GameState {
   // 大额支出
   expandSect: () => { ok: boolean; cost?: number; newCapacity?: number; reason?: string };
   distributeWelfare: (generosityLevel: number) => { ok: boolean; cost?: number; satisfactionGain?: number; reason?: string };
+}
+
+// 物品内部 id → 玩家可读中文名（兑换/赠礼流水与通知用，杜绝英文 id 外露）
+function displayItemName(kind: 'pill' | 'artifact' | 'talisman' | 'beast', type: string): string {
+  const name = kind === 'pill' ? (PillTypeNames as Record<string, string>)[type]
+    : kind === 'artifact' ? (ArtifactTypeNames as Record<string, string>)[type]
+    : kind === 'talisman' ? (TalismanTypeNames as Record<string, string>)[type]
+    : (BeastTypeNames as Record<string, string>)[type];
+  return name ?? '物品';
 }
 
 // 库存累加辅助：找到同类型则 +1，否则新增条目
@@ -8024,7 +8037,7 @@ export const useGameStore = create<GameState>()(
             type: 'deduct',
             amount: -contributionCost,
             balance: newBalance,
-            description: `兑换物品「${item.type}」，扣除 ${contributionCost} 贡献`,
+            description: `兑换物品「${displayItemName(kind, item.type)}」，扣除 ${contributionCost} 贡献`,
           };
           return {
             [invKey!]: newInv,
@@ -8036,7 +8049,7 @@ export const useGameStore = create<GameState>()(
         const notif = createNotification(
           'info',
           '弟子兑换成功',
-          `${disciple.name} 花费 ${contributionCost} 贡献兑换了一件「${item.type}」`,
+          `${disciple.name} 花费 ${contributionCost} 贡献兑换了一件「${displayItemName(kind, item.type)}」`,
           { year: st.year, month: st.month }
         );
         set(state => ({ notifications: [notif, ...state.notifications].slice(0, 50) }));
@@ -8089,7 +8102,7 @@ export const useGameStore = create<GameState>()(
         const notif = createNotification(
           'success',
           '已赠送弟子',
-          `将「${item.type}」赠给 ${disciple.name}，满意度 +${gain}`,
+          `将「${displayItemName(kind, item.type)}」赠给 ${disciple.name}，满意度 +${gain}`,
           { year: st.year, month: st.month }
         );
         set(state => ({ notifications: [...state.notifications, notif] }));

@@ -1,5 +1,12 @@
 import type { Building, BuildingType } from '@/types/building';
-import { SectLevelOrder } from '@/types/game';
+import { BUILDING_CONFIGS } from '@/data/buildings';
+import { SectLevelNames, SectLevelOrder } from '@/types/game';
+
+/** 内部 id → 玩家可读的中文名；未知 id 兜底，绝不把英文枚举泄漏到界面。 */
+const buildingDisplayName = (type: BuildingType): string =>
+  BUILDING_CONFIGS[type]?.name ?? '该建筑';
+const levelDisplayName = (level: string): string =>
+  SectLevelNames[level as keyof typeof SectLevelNames] ?? '更高宗门等级';
 
 /**
  * 建造前置条件（单一实现）。
@@ -29,7 +36,7 @@ export function buildRequirementReason(
   if (config.sectLevel) {
     const required = SectLevelOrder.indexOf(config.sectLevel as never);
     const current = SectLevelOrder.indexOf(input.sectLevel as never);
-    if (current < required) return `需宗门等级达到「${config.sectLevel}」`;
+    if (current < required) return `需宗门等级达到「${levelDisplayName(config.sectLevel)}」`;
   }
   if (config.reputation && input.reputation < config.reputation) {
     return `需声望 ${config.reputation}（当前 ${Math.floor(input.reputation)}）`;
@@ -37,7 +44,7 @@ export function buildRequirementReason(
   for (const req of config.buildings ?? []) {
     const existing = input.buildings.find(b => b.type === req.type);
     if (!existing || existing.level < req.level) {
-      return `需先将「${req.type}」升至 ${req.level} 级`;
+      return `需先将「${buildingDisplayName(req.type)}」升至 ${req.level} 级`;
     }
   }
   return null;
