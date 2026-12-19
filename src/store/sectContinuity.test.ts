@@ -186,7 +186,7 @@ it('山门失守后可携一名传人重建，旧地/产业丢失且库存仅保
   expect(rebuilt.disciples).toHaveLength(1);
 });
 
-it('敌对势力经真实月结夺取山门，传人迁址后可再经营十年', () => {
+it('敌对势力经真实月结夺取山门，传人迁址后可再经营百年', () => {
   const game = useGameStore;
   const roll = vi.spyOn(Math, 'random').mockReturnValue(0.9);
   try {
@@ -214,7 +214,7 @@ it('敌对势力经真实月结夺取山门，传人迁址后可再经营十年'
     expect(start).toMatchObject({ sectCollapsed: false, worldState: { sectRegionId: 'vein', sectExiled: false } });
     expect(start.disciples).toHaveLength(1);
     expect(start.disciples[0]).toMatchObject({ id: heir.id, identity: 'master' });
-    for (let n = 1; n <= 120; n++) {
+    for (let n = 1; n <= 1200; n++) {
       game.getState().nextMonth();
       const after = game.getState();
       expect(after.year * 12 + after.month).toBe(start.year * 12 + start.month + n);
@@ -225,7 +225,16 @@ it('敌对势力经真实月结夺取山门，传人迁址后可再经营十年'
         expect(stock).toBeGreaterThanOrEqual(0);
       }
     }
-    expect(game.getState().worldState.regions.find(region => region.id === 'home')?.controlledBy).toBe('martial');
+    const final = game.getState();
+    expect(final.spiritStones).toBeGreaterThan(0);
+    expect(final.disciples.length).toBeGreaterThan(0);
+    const annualReviews = final.historyState.periods.filter(period => period.kind === 'annual' && period.worldReview);
+    expect(annualReviews.at(-1)?.worldReview).toMatchObject({
+      seat: '青冥灵脉谷',
+      powers: expect.arrayContaining([expect.objectContaining({ id: 'martial', holdings: expect.arrayContaining(['宗门山门']) })]),
+    });
+    expect(new Set(annualReviews.map(period => period.year)).size).toBe(annualReviews.length);
+    expect(final.worldState.regions.find(region => region.id === 'home')?.controlledBy).toBe('martial');
     expect(game.getState().sectHistory.some(entry => entry.title === '流亡传人重立山门')).toBe(true);
   } finally { roll.mockRestore(); }
 });

@@ -1,3 +1,4 @@
+import type { WorldYearReview } from '@/domain/worldYearReview';
 import type { GameDate } from '@/domain/reform/types';
 
 /** 历史节点类型：覆盖角色、政治、契约、探索、灾难与里程碑。 */
@@ -42,6 +43,8 @@ export interface PeriodHistory {
   factRefs: string[];
   /** 经营风格标签，用于生成不同摘要。 */
   styleTags: string[];
+  /** 年末事实快照；旧档无此字段，不反推历史。 */
+  worldReview?: WorldYearReview;
 }
 
 /** 历史结局摘要：不把胜利绑定为唯一结局。 */

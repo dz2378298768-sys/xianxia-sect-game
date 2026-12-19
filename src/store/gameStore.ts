@@ -1,6 +1,7 @@
 import { getTraditionRequirement, restoreAscension } from '@/domain/sectContinuity';
 import { normalizeDiscipleIdentities, syncIdentitiesWithStatus, appointGuest, appointMaster, revokeSpecialIdentity, resolveIdentity } from '@/domain/identityAuthority';
 import { create } from 'zustand';
+import { captureWorldYear } from '@/domain/worldYearReview';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { useUIStore } from '@/store/uiStore';
 import { useReformStore, candidateAge, validReformSnapshot } from '@/store/reformStore';
@@ -5096,6 +5097,13 @@ export const useGameStore = create<GameState>()(
             },
           };
           nextHistoryState = closePeriod(nextHistoryState, summaryInput);
+          const worldReview = captureWorldYear(nextWorldState);
+          nextHistoryState = {
+            ...nextHistoryState,
+            periods: nextHistoryState.periods.map(period => period.kind === 'annual' && period.year === currentDate.year && !period.worldReview
+              ? { ...period, worldReview }
+              : period),
+          };
           if (currentDate.year % 10 === 0) {
             nextHistoryState = closePeriod(nextHistoryState, {
               ...summaryInput,

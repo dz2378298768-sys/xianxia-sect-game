@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { describePowerChange } from '@/domain/worldYearReview';
 import { useGameStore } from '@/store/gameStore';
 import { playClick } from '@/utils/sound';
 import { characterChronicle, majorEvents } from '@/domain/historySimulation';
@@ -119,6 +120,16 @@ const PeriodsView: React.FC = () => {
             <span className="text-[10px] text-stone-500">{p.kind === 'annual' ? '年度' : '十年'}</span>
           </div>
           <div className="text-[11px] text-stone-300">{p.summary}</div>
+          {p.worldReview && <details className="mt-2 rounded border border-stone-600 px-2 py-1.5 text-xs text-stone-300">
+            <summary className="cursor-pointer text-amber-200">天下兴衰</summary>
+            <p className="my-1">年末山门：{p.worldReview.seat} · 有效盟约 {p.worldReview.treaties} · 通行商路 {p.worldReview.routes}</p>
+            <ul className="space-y-1">
+              {p.worldReview.powers.map(power => <li key={power.id}>
+                <b>{power.name}</b> · {power.holdings.length ? power.holdings.join('、') : '未实控地区'}
+                <div className="text-stone-400">{describePowerChange(power, periods.find(previous => previous.kind === 'annual' && previous.year === p.year - 1)?.worldReview?.powers.find(item => item.id === power.id))}</div>
+              </li>)}
+            </ul>
+          </details>}
           <div className="text-[10px] text-stone-500">风格：{p.styleTags.join('、')}</div>
           <button
             className="text-[10px] text-sky-400/80 underline"
