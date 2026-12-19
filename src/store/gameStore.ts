@@ -73,7 +73,7 @@ import {
   EFFECT_CULTIVATION_BONUS_INNER,
 } from '@/utils/gameLogic';
 import { randomInt, generateId } from '@/utils/random';
-import { recomputeCultivationSpeed, applySatisfactionPenalty, recomputeLifespan, computeMonthlyContribution, MAINTENANCE_MONTHLY_SCALE, computeDiscipleStipend } from '@/domain/balance';
+import { recomputeCultivationSpeed, applySatisfactionPenalty, recomputeLifespan, computeMonthlyContribution, MAINTENANCE_MONTHLY_SCALE, computeDiscipleStipend, computeGovernanceIncome, openingSubsidyAmount, OPENING_SUBSIDY_TOTAL } from '@/domain/balance';
 import { PERSONALITY_SATISFACTION_MOD } from '@/types/disciple';
 import { applyBackground, assistantRiskMultiplier } from '@/utils/gameLogic';
 import { supplyQuote, generateOtherSects, refreshSectRelations, generateTrials } from '@/utils/worldGenerator';
@@ -3130,10 +3130,7 @@ export const useGameStore = create<GameState>()(
         // 高阶弟子不是只会领俸禄：核心弟子承担生产管理，长老承担传承、治理与对外议事，
         // 月度治理收益回到宗门现金流。这样晋升带来的维护费必须由真实职责与收益共同支撑，
         // 避免长局中“弟子越成长、宗门越亏”的单向经济断层。
-        const governanceIncome =
-          finalDisciples.filter(d => d.status === 'inner').length * 6
-          + finalDisciples.filter(d => d.status === 'core').length * 12
-          + finalDisciples.filter(d => d.status === 'elder').length * 30;
+        const governanceIncome = computeGovernanceIncome(finalDisciples);
         if (governanceIncome > 0) {
           spiritStoneIncome.push({ source: '传承与治理收益', amount: governanceIncome });
         }
@@ -3207,6 +3204,40 @@ export const useGameStore = create<GameState>()(
           if (entry.source === '附庸上贡' || entry.source === '契约履约') return entry;
           return { ...entry, amount: Math.floor(entry.amount * expansionMultiplier) };
         });
+
+        // 开山贺仪（开局经济缓冲）：新宗开山第一年，前 6 月每月 50、后 6 月每月 25 灵石，
+        // 第 13 月起停止。放在扩张乘区之后入账，不吃建筑产出加成，只作为独立收入行进入月报与月净。
+        // 此前开局首月固定净亏 -45.8 灵石，新手还没学会调班就先被赤字劝退。
+        const openingSubsidy = openingSubsidyAmount(year, month);
+        if (openingSubsidy > 0) {
+          spiritStoneIncome.push({ source: '开山贺仪', amount: openingSubsidy });
+          if (month === 1) {
+            newNotifications.push(createNotification(
+              'info', '开山贺仪',
+              `新宗开山，四方道友送来贺仪：开山第一年按月拨付——前 6 个月每月 50 灵石，后 6 个月每月 25 灵石（共 ${OPENING_SUBSIDY_TOTAL} 灵石），第 13 个月起礼成停止。趁这一年把杂役堂与产业跑顺，别把贺仪当长久收入。`,
+              currentDate,
+            ));
+          } else if (month === 6) {
+            newNotifications.push(createNotification(
+              'info', '开山贺仪减半',
+              '开山贺仪已发满前 6 个月：自下月起由每月 50 灵石减为 25 灵石，再发 6 个月即止。可在「人口治理」给杂役堂增派劳力，或到「领地」新建、升级堂口补上收入缺口。',
+              currentDate,
+            ));
+          } else if (month === 11) {
+            newNotifications.push(createNotification(
+              'warning', '开山贺仪将尽',
+              '下个月是开山贺仪的最后一期（25 灵石），第 13 个月起不再拨付。请核对经济面板的预计月净，提前补足收入。',
+              currentDate,
+            ));
+          } else if (month === 12) {
+            newNotifications.push(createNotification(
+              'info', '开山贺仪礼成',
+              `一年的开山贺仪（共 ${OPENING_SUBSIDY_TOTAL} 灵石）已发完，此后月净全看本宗产业。到「经济」面板核对预计月净，亏空时优先给杂役堂派人或砍掉闲置堂口。`,
+              currentDate,
+            ));
+          }
+        }
+
         // 以明细求和作为总收入，保证月报「收入合计」与逐项明细完全一致
         totalSpiritStoneIncome = spiritStoneIncome.reduce((sum, e) => sum + e.amount, 0);
         totalHerbIncome = Math.floor(totalHerbIncome * expansionMultiplier);

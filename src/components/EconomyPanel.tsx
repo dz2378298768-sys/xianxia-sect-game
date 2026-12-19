@@ -7,7 +7,7 @@ import {
   AlertTriangle, Wallet, PiggyBank
 } from 'lucide-react';
 import { calculateBuildingMaintenance, calculateBuildingOutput, getSchoolTalentBonuses } from '@/utils/gameLogic';
-import { computeDiscipleStipend } from '@/domain/balance';
+import { computeDiscipleStipend, computeGovernanceIncome, openingSubsidyAmount, openingSubsidyMonthsLeft, OPENING_SUBSIDY_TOTAL } from '@/domain/balance';
 import { calculateIntegratedModifiers, buildingOutputMultiplier } from '@/domain/integratedModifiers';
 import { SectIcon } from '@/components/icons/SectIcons';
 import { useDevice } from '@/hooks/useDevice';
@@ -21,6 +21,7 @@ export const EconomyPanel: React.FC = () => {
     herbInventory, foodInventory, ironInventory, paperInventory, spiritStoneHistory,
     sectSchool, unlockedTalents, expansionCount, activeEffects,
     expandSect, buyFood, sectSpace, factionState, productionOrders, acceptProductionOrder, cancelProductionOrder,
+    year, month,
   } = useGameStore();
   const population = useReformStore(s => s.population);
   const currentEconomy = useReformStore(s => s.lastEconomy);
@@ -98,7 +99,17 @@ export const EconomyPanel: React.FC = () => {
   const ordinaryWages = Math.round(effectiveServantWorkers * STARTING_ORDINARY_WAGE_PER_WORKER * 10) / 10;
   if (populationLaborIncome > 0) incomeDetails.push({ name: '杂役堂劳务', spiritStones: populationLaborIncome });
   if (ordinaryWages > 0) expenseDetails.push({ name: '普通成员工钱', amount: ordinaryWages });
-  const totalSpiritStoneIncome = buildingIncome + expansionBonus + populationLaborIncome;
+
+  // 高阶弟子治理收益：与月结同口径（月结在扩张乘区内结算，这里同样乘 expansionMul）
+  const governanceIncome = Math.floor(computeGovernanceIncome(disciples) * expansionMul);
+  if (governanceIncome > 0) incomeDetails.push({ name: '传承与治理收益', spiritStones: governanceIncome });
+
+  // 开山贺仪：与月结同口径的独立收入行（不吃扩张乘区），预计月净必须把它算进去
+  const openingSubsidy = openingSubsidyAmount(year, month);
+  const openingSubsidyLeft = openingSubsidyMonthsLeft(year, month);
+  if (openingSubsidy > 0) incomeDetails.push({ name: '开山贺仪', spiritStones: openingSubsidy });
+
+  const totalSpiritStoneIncome = buildingIncome + expansionBonus + populationLaborIncome + governanceIncome + openingSubsidy;
 
   // 灵田/灵矿已是正式建筑，产出统一在 activeBuildings 循环里计算，这里不再二次叠加空间产出。
   const totalSpiritStoneIncomeFinal = Math.max(0, totalSpiritStoneIncome);
@@ -154,6 +165,23 @@ export const EconomyPanel: React.FC = () => {
         </Card>
       )}
       
+      {openingSubsidy > 0 && (
+        <Card className="card-pad border-amber-400/25 bg-amber-400/5">
+          <div className="flex items-start gap-3 text-amber-200/90">
+            <Gem size={20} className="shrink-0 mt-0.5 text-[var(--gold-300)]" />
+            <div className="min-w-0">
+              <div className="font-display text-sm text-[var(--gold-200)]">
+                开山贺仪 · 开山期还剩 {openingSubsidyLeft} 个月
+              </div>
+              <div className="mt-1 text-xs leading-relaxed">
+                四方道友为贺新宗开山送来一年贺仪：前 6 个月每月 50 灵石，后 6 个月每月 25 灵石，第 13 个月起礼成停止（一年共 {OPENING_SUBSIDY_TOTAL} 灵石）。
+                本月计入 <b className="text-[var(--gold-200)]">+{openingSubsidy}</b> 灵石，已算进下方的预计月收入与预计月净——趁这一年把产业跑顺，别把贺仪当长久收入。
+              </div>
+            </div>
+          </div>
+        </Card>
+      )}
+
       {projectedNetIncome < 0 && bankruptcyLevel === 0 && (
         <Card className="card-pad border-amber-500/30 bg-amber-500/5">
           <div className="flex items-start gap-3 text-amber-300">
@@ -242,6 +270,11 @@ export const EconomyPanel: React.FC = () => {
               <div className={`font-display text-xl ${projectedNetIncome < 0 ? 'text-red-400' : 'text-green-400'}`}>
                 {projectedNetIncome >= 0 ? '+' : ''}{projectedNetIncome}
               </div>
+              {openingSubsidy > 0 && (
+                <div className="text-[10px] text-[var(--gold-200)] leading-tight">
+                  含开山贺仪 +{openingSubsidy}（剩 {openingSubsidyLeft} 月）
+                </div>
+              )}
             </div>
           </div>
         </div>

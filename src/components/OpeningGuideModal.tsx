@@ -48,7 +48,7 @@ export const OpeningGuideModal: React.FC = () => {
     // 第 1 步：目标与核心循环
     <div className="space-y-3">
       <p className="text-[12.5px] text-[var(--ink-200)] leading-relaxed">
-        你接手的是一座只有山门、没有弟子的破落小宗。
+        你接手的是一座初立的小宗：山门刚成，百余名弟子与杂役在册，百业待兴。
         在宗务查看下次晋升条件，<b className="text-[var(--gold-200)]">把宗门一路晋升成仙门大宗</b>——弟子可以飞升离宗，宗门由后辈继续经营。
       </p>
 
@@ -156,7 +156,8 @@ export const OpeningGuideModal: React.FC = () => {
       </div>
 
       <p className="guide-tip">
-        开局别急着铺满弟子：先让一座堂口跑出正收益，再拿利润去招人。正邪度也别乱掉——
+        开山第一年有<b className="text-[var(--gold-200)]">「开山贺仪」</b>兜底：前 6 个月每月 +50 灵石、后 6 个月每月 +25 灵石，第 13 个月起停止。
+        别把贺仪当长久收入——先在「人口治理」给杂役堂多派劳力，再让堂口跑出正收益、拿利润去招人。正邪度也别乱掉——
         屠戮、辱他宗会招来正道联军，每年只自然回升 1 点。
       </p>
     </div>,

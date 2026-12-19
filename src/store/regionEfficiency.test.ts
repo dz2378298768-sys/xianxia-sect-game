@@ -75,8 +75,10 @@ describe('落位区域效率加成（北岭 +8% / 东市坊 +4% / 后山药圃 +
 });
 
 describe('灵石亏空反馈（完整月结口径）', () => {
-  it('开局首月即提示「入不敷出」，含净亏、余额可撑月数、开销大头与无人驻守堂口', () => {
+  it('无开山贺仪的月份月结亏空即提示「入不敷出」，含净亏、余额可撑月数、开销大头与无人驻守堂口', () => {
     useGameStore.getState().newGame('反馈测试宗');
+    // 开山第一年有「开山贺仪」把首月拉平（见 openingSubsidy.test.ts）；这里把日期拨到次年同月验证亏空反馈链路
+    useGameStore.setState({ year: 2, month: 1 });
     const startStones = useGameStore.getState().spiritStones;
     useGameStore.getState().nextMonth();
     const after = useGameStore.getState();
@@ -98,8 +100,9 @@ describe('灵石亏空反馈（完整月结口径）', () => {
     expect(after.monthsConsecutiveNegative).toBe(1);
   });
 
-  it('连续亏空首月提醒、第二月不重复刷屏、第三月再次提醒', () => {
+  it('无贺仪后连续亏空首月提醒、第二月不重复刷屏、第三月再次提醒', () => {
     useGameStore.getState().newGame('节流测试宗');
+    useGameStore.setState({ year: 2, month: 1 });
     const countDeficit = () => useGameStore.getState().notifications.filter(n => n.title === '入不敷出').length;
     useGameStore.getState().nextMonth();
     expect(countDeficit()).toBe(1);

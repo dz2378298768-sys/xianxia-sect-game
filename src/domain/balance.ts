@@ -258,6 +258,53 @@ export function computeDiscipleStipend(disciples: Disciple[]): number {
   return Math.round(raw * MAINTENANCE_MONTHLY_SCALE);
 }
 
+/**
+ * 高阶弟子承担治理职责带来的月度收益（内门 6 / 核心 12 / 长老 30 灵石）。
+ * 月结与面板预估共用此口径，避免晋升后「实际收入」与「预计月净」对不上。
+ */
+export function computeGovernanceIncome(disciples: Pick<Disciple, 'status'>[]): number {
+  return disciples.reduce((sum, d) => {
+    if (d.status === 'inner') return sum + 6;
+    if (d.status === 'core') return sum + 12;
+    if (d.status === 'elder') return sum + 30;
+    return sum;
+  }, 0);
+}
+
+const OPENING_SUBSIDY_HALF_AMOUNT = 50;
+const OPENING_SUBSIDY_LATE_AMOUNT = 25;
+const OPENING_SUBSIDY_FIRST_HALF_END = 6;
+/** 开山贺仪发放总月数：开山第一年（12 个月） */
+export const OPENING_SUBSIDY_MONTHS = 12;
+/** 开山贺仪一年总额：6×50 + 6×25 = 450（用于引导与说明文案） */
+export const OPENING_SUBSIDY_TOTAL = OPENING_SUBSIDY_FIRST_HALF_END * OPENING_SUBSIDY_HALF_AMOUNT
+  + (OPENING_SUBSIDY_MONTHS - OPENING_SUBSIDY_FIRST_HALF_END) * OPENING_SUBSIDY_LATE_AMOUNT;
+
+/**
+ * 开山贺仪（开局经济缓冲）：
+ * 新宗开山第一年，四方道友按月送来贺礼，帮新掌门渡过草创期——
+ * 第 1~6 月每月 50 灵石，第 7~12 月每月 25 灵石，第 13 个月起礼成停止。
+ * 独立于建筑产出乘区（不吃扩张/变故/政策加成），只进月报收入行与月净。
+ */
+export function openingSubsidyAmount(year: number, month: number): number {
+  if (year !== 1) return 0;
+  if (month < 1 || month > OPENING_SUBSIDY_MONTHS) return 0;
+  if (month <= OPENING_SUBSIDY_FIRST_HALF_END) return OPENING_SUBSIDY_HALF_AMOUNT;
+  return OPENING_SUBSIDY_LATE_AMOUNT;
+}
+
+/** 开山期还剩几个月（含本月）；开山期已结束返回 0。 */
+export function openingSubsidyMonthsLeft(year: number, month: number): number {
+  const elapsed = (year - 1) * 12 + month;
+  return Math.max(0, OPENING_SUBSIDY_MONTHS - elapsed + 1);
+}
+
+/** 开山贺仪阶段：'full' 全额期（前 6 月）/ 'half' 半额期（后 6 月）/ 'ended' 已结束。 */
+export function openingSubsidyPhase(year: number, month: number): 'full' | 'half' | 'ended' {
+  if (openingSubsidyAmount(year, month) <= 0) return 'ended';
+  return month <= OPENING_SUBSIDY_FIRST_HALF_END ? 'full' : 'half';
+}
+
 // 各境界基础修炼速度（修为/月）—— 按普通天赋（根骨50/三灵根60品质/凡人体质）设计：
 //   凡人 6 月/阶段，炼气 6 月/阶段，筑基 12 月/阶段，金丹 18 月/阶段，元婴 24 月/阶段
 // 索引对应 RealmOrder: 0=mortal, 1=qi, 2=foundation, 3=golden, 4=nascent, 5=spirit
