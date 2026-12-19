@@ -10198,7 +10198,7 @@ button:disabled.is-pressing,
 
 /* ============================================================
    建筑作用四宫格：暖纸上的清晰边框与可读正文（UI 反馈修复）
-   原 border-*/20 与浅彩标题在米黄底上几乎无边框、看不清；
+   原浅彩透明边框（/20）与浅彩标题在米黄底上几乎无边框、看不清；
    这里固定深墨边框 + 深彩标题 + 全墨正文，两档主题都可读。
    ============================================================ */
 .economy-subcard { border-width: 1.5px !important; }
@@ -10252,5 +10252,18 @@ button:disabled.is-pressing,
 .building-codex-status { color: #6B5A42; font-size: 11px; font-weight: 600; }
 .building-codex-status.is-locked { color: #8A3022; }
 .building-codex-status.is-built { color: #315340; }
+/* 建筑图鉴指路牌（建筑清单底部）：醒目金边卡，点击直跳独立图鉴 tab */
+.building-codex-entry {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin-top: 14px; padding: 10px 12px; cursor: default;
+  border: 1px solid rgba(120, 96, 66, 0.45); border-radius: 8px;
+  background: rgba(120, 96, 66, 0.1); color: #3A3328;
+}
+.building-codex-entry .font-display { font-size: 13px; font-weight: 700; color: #3A3328; }
+/* 独立「建筑图鉴」tab：网格铺满面板，顶部说明留白 */
+.panel-sheet > .building-codex-grid { margin-top: 10px; }
+
 /* 深色主题下反向适配 */
 .game-layout-desktop .building-codex-toggle { color: #3A3328; }
+.game-layout-desktop .building-codex-entry,
+.game-layout-desktop .building-codex-entry .font-display { color: #3A3328; }

@@ -4,7 +4,7 @@ import { useUIStore } from '@/store/uiStore';
 import { playClick } from '@/utils/sound';
 import { FACILITY_BLUEPRINTS, blueprintById, previewPlacement, recommendPlots, spaceTagText, UNIQUE_FACILITY_TYPES,
   facilityTransportMultiplier, facilityRegionEfficiencyBonus, transportEntrances, validateRoad, REGION_GRID, ROAD_SUBDIV, parseRoadCell, decoratedPlotIds,
-  roadsInRegion, roadPlanningSeed } from '@/domain/spacePlanning';
+  roadsInRegion, roadPlanningSeed, roadDisplayName, facilitiesBesideRoad } from '@/domain/spacePlanning';
 import { calculateIntegratedModifiers, buildingOutputMultiplier } from '@/domain/integratedModifiers';
 import { DECORATION_DEFS, decorationAtCell, decorationById, decorationsOf, decorationsOnPlot } from '@/domain/decorations';
 import { BUILDING_CONFIGS } from '@/data/buildings';
@@ -23,11 +23,6 @@ const views = { map: '总览', place: '建造', roads: '道路', decor: '装饰'
 type View = keyof typeof views;
 const categories: Record<string, string> = { organization_hub: '中枢', residence_cultivation: '居修', basic_production: '生产', specialized_production: '工坊', defense_public: '守山' };
 const coord = (plot: SectPlot) => `${plot.x + 1},${plot.y + 1}`;
-/** 道路小格坐标：按细分网格（每格 3×3）显示，如 5,2 */
-const roadCoord = (id: string) => {
-  const cell = parseRoadCell(id);
-  return cell ? `${cell.sx + 1},${cell.sy + 1}` : id;
-};
 const resources: Record<string, string> = { spiritStones: '灵石', herbs: '灵草', iron: '玄铁', paper: '灵纸', reputation: '声望', pills: '丹药', artifacts: '法器', talismans: '符箓', beasts: '灵兽' };
 
 /** 唯一设施（山门/藏经阁/通天塔）与洞府全宗只可建一座：已有建筑即视为不可再建。 */
@@ -166,11 +161,16 @@ function RoadPlanner({ plots, selected, select, complete, entrances }: PlanProps
         <button type="button" onClick={() => select([])}>清空选择</button>
       </div>
     </article>
-    {roads.map((road, index) => <article key={road.id}>
-      <b>路段 {index + 1} · {road.plotIds.length} 小格</b>
-      <p>{road.plotIds.map(roadCoord).join('　')}</p>
-      <button type="button" onClick={() => { if (confirm(`拆除路段 ${index + 1} 的全部 ${road.plotIds.length} 小格？沿线设施可能断路。`)) complete(remove(road.id).reason); }}>拆除此段</button>
-    </article>)}
+    {roads.map((road) => {
+      const name = roadDisplayName(space, road.id, roads);
+      const beside = facilitiesBesideRoad(space, road.id);
+      const warn = beside.length ? `拆除后「${beside.join('、')}」可能断路` : '此段未贴着任何堂口门口';
+      return <article key={road.id}>
+        <b>{name} · {road.plotIds.length} 格石板</b>
+        <p>{beside.length ? `接通：${beside.join('、')}` : '尚未接通任何设施'}</p>
+        <button type="button" onClick={() => { if (confirm(`拆除「${name}」？共 ${road.plotIds.length} 格，${warn}。`)) complete(remove(road.id).reason); }}>拆除此段</button>
+      </article>;
+    })}
   </>;
 }
 

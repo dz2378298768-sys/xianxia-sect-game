@@ -122,6 +122,64 @@ function getBuildingIcon(type: string) {
 }
 
 /**
+ * 建筑图鉴：全部蓝图一览（含未解锁）。
+ * 独立作为「领地 → 建筑图鉴」一级 tab，玩家不必再翻建筑清单底部找折叠区。
+ */
+export function BuildingCodexPanel() {
+  const buildings = useGameStore(s => s.buildings);
+  const sectLevel = useGameStore(s => s.sectLevel);
+  const reputation = useGameStore(s => s.reputation);
+
+  const codex = useMemo(() => (Object.values(BUILDING_CONFIGS) as BuildingConfig[])
+    .map(config => {
+      const built = buildings.find(b => b.type === config.type);
+      const lockReason = buildRequirementReason(config.unlockRequirement, { sectLevel, reputation, buildings });
+      return { config, built, lockReason };
+    })
+    .sort((a, b) => {
+      const rank = (x: typeof a) => x.built ? 0 : x.lockReason ? 2 : 1;
+      return rank(a) - rank(b) || a.config.category.localeCompare(b.config.category) || a.config.name.localeCompare(b.config.name, 'zh');
+    }), [buildings, sectLevel, reputation]);
+  const lockedCount = codex.filter(x => !x.built && x.lockReason).length;
+
+  return (
+    <div className="panel-sheet">
+      <p className="text-[11px] text-[var(--ink-400)]">
+        全部 {codex.length} 种建筑 · 已建 {buildings.length} 座 · 未解锁 {lockedCount} 种（灰色虚线框）
+      </p>
+      <div className="building-codex-grid">
+        {codex.map(({ config, built, lockReason }) => {
+          const img = getBuildingImage(config.type);
+          const statusText = built
+            ? `已建 · ${built.level} 级${built.status === 'locked' ? ' · 停运' : ''}`
+            : lockReason
+              ? `未解锁 · ${lockReason}`
+              : '可建造';
+          return (
+            <div
+              key={config.type}
+              className={`building-codex-item ${!built && lockReason ? 'is-locked' : ''} ${built ? 'is-built' : ''}`}
+            >
+              <div className="building-codex-thumb">
+                {img ? <img src={img} alt="" /> : <span>{getBuildingIcon(config.type)}</span>}
+              </div>
+              <div className="building-codex-info">
+                <b>{config.name}</b>
+                <span className="building-codex-cat">{getCategoryName(config.category)}</span>
+                <p className="building-codex-desc">{config.description}</p>
+                <span className={`building-codex-status ${!built && lockReason ? 'is-locked' : built ? 'is-built' : ''}`}>
+                  {statusText}
+                </span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/**
  * 贡献度设置编辑器：
  * 玩家可为每个建筑手动调整"每名弟子每月额外获得贡献"和"每名弟子每月消耗贡献"
  */
@@ -402,7 +460,6 @@ export const BuildingsPanel: React.FC = () => {
   const [buildError, setBuildError] = useState<string | null>(null);
   const [craftFeedback, setCraftFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [showVacant, setShowVacant] = useState(false);
-  const [showBlueprintCodex, setShowBlueprintCodex] = useState(false);
   const [showManagerPicker, setShowManagerPicker] = useState(false);
   const [showBeastCapturePicker, setShowBeastCapturePicker] = useState(false);
   const [showChallengePicker, setShowChallengePicker] = useState(false);
@@ -502,23 +559,10 @@ export const BuildingsPanel: React.FC = () => {
     ? disciples.filter(d => selectedBuilding.assignedDisciples.includes(d.id))
     : [];
 
-  // 建筑图鉴：列出全部蓝图，已建的显示等级，未建的显示中文解锁条件。
-  // 玩家不必再钻进「建造」下拉才能逐个猜哪些没解锁、要什么条件。
-  const builtTypes = new Set(buildings.map(b => b.type));
-  const blueprintCodex = useMemo(() => (Object.values(BUILDING_CONFIGS) as BuildingConfig[])
-    .map(config => {
-      const built = buildings.find(b => b.type === config.type);
-      const lockReason = buildRequirementReason(config.unlockRequirement, {
-        sectLevel, reputation, buildings,
-      });
-      return { config, built, lockReason };
-    })
-    .sort((a, b) => {
-      // 已建优先、可建次之、未解锁殿后，同类按分类与名称
-      const rank = (x: typeof a) => x.built ? 0 : x.lockReason ? 2 : 1;
-      return rank(a) - rank(b) || a.config.category.localeCompare(b.config.category) || a.config.name.localeCompare(b.config.name, 'zh');
-    }), [buildings, sectLevel, reputation]);
-  const lockedCount = blueprintCodex.filter(x => !x.built && x.lockReason).length;
+  // 建筑图鉴已独立为「领地 → 建筑图鉴」tab；这里只统计未解锁数量给指路牌看。
+  const lockedCount = useMemo(() => (Object.values(BUILDING_CONFIGS) as BuildingConfig[])
+    .filter(config => !buildings.some(b => b.type === config.type) && buildRequirementReason(config.unlockRequirement, { sectLevel, reputation, buildings }))
+    .length, [buildings, sectLevel, reputation]);
   // 与月末结算同一修正链：变故/天灾、治理法案、设施等级、运输与落位区域效率
   const integratedModifiers = calculateIntegratedModifiers({
     space: sectSpace,
@@ -678,54 +722,16 @@ export const BuildingsPanel: React.FC = () => {
         })}
       </div>
 
-      {/* 建筑图鉴：全部蓝图一览，未解锁建筑也能查看作用与解锁条件 */}
-      <div className="building-codex">
-        <button
-          type="button"
-          className="building-codex-toggle"
-          onClick={() => setShowBlueprintCodex(!showBlueprintCodex)}
-        >
-          <span className="flex items-center gap-2">
-            <BookOpen size={16} />
-            <span className="font-display">建筑图鉴 · 共 {blueprintCodex.length} 种</span>
-            {lockedCount > 0 && <span className="building-codex-badge">{lockedCount} 种未解锁</span>}
-          </span>
-          <span className="text-xs">{showBlueprintCodex ? '收起 ▲' : '展开查看 ▼'}</span>
-        </button>
-        {showBlueprintCodex && (
-          <div className="building-codex-grid">
-            {blueprintCodex.map(({ config, built, lockReason }) => {
-              const img = getBuildingImage(config.type);
-              const statusText = built
-                ? `已建 · ${built.level} 级${built.status === 'locked' ? ' · 停运' : ''}`
-                : lockReason
-                  ? `未解锁 · ${lockReason}`
-                  : '可建造';
-              return (
-                <div
-                  key={config.type}
-                  className={`building-codex-item ${!built && lockReason ? 'is-locked' : ''} ${built ? 'is-built' : ''}`}
-                >
-                  <div className="building-codex-thumb">
-                    {img ? (
-                      <img src={img} alt="" />
-                    ) : (
-                      <span>{getBuildingIcon(config.type)}</span>
-                    )}
-                  </div>
-                  <div className="building-codex-info">
-                    <b>{config.name}</b>
-                    <span className="building-codex-cat">{getCategoryName(config.category)}</span>
-                    <p className="building-codex-desc">{config.description}</p>
-                    <span className={`building-codex-status ${!built && lockReason ? 'is-locked' : built ? 'is-built' : ''}`}>
-                      {statusText}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+      {/* 建筑图鉴指路牌：完整图鉴已独立为「领地 → 建筑图鉴」tab */}
+      <div className="building-codex-entry">
+        <span className="flex items-center gap-2">
+          <BookOpen size={16} />
+          <span className="font-display">建筑图鉴</span>
+          {lockedCount > 0 && <span className="building-codex-badge">{lockedCount} 种未解锁</span>}
+        </span>
+        <Button variant="gold" size="sm" onClick={() => requestView({ panel: 'territory', tab: 'codex' })}>
+          查看全部蓝图 →
+        </Button>
       </div>
 
       <Modal

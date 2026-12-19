@@ -8,7 +8,7 @@ import { RailModals, type RailModal } from '@/components/RailModals';
 import { BottomNav } from '@/components/BottomNav';
 import { MainMenu } from '@/components/MainMenu';
 import { MonthlyReportModal } from '@/components/MonthlyReportModal';
-import { BuildingsPanel } from '@/components/BuildingsPanel';
+import { BuildingsPanel, BuildingCodexPanel } from '@/components/BuildingsPanel';
 import { DisciplesPanel } from '@/components/DisciplesPanel';
 import { WarehousePanel } from '@/components/WarehousePanel';
 import { OverviewPanel } from '@/components/OverviewPanel';
@@ -100,6 +100,7 @@ const TerritoryPanel: React.FC = () => (
   <ScenePanel panel="territory" tabs={[
     { key: 'space', label: '宗门地图', node: <SectMapPanel embedded /> },
     { key: 'buildings', label: '建筑清单', node: <BuildingsPanel /> },
+    { key: 'codex', label: '建筑图鉴', node: <BuildingCodexPanel /> },
     { key: 'allocation', label: '弟子分配', node: <AllocationPanel /> },
   ]} />
 );

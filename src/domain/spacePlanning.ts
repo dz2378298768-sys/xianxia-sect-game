@@ -677,6 +677,35 @@ export function isFacilityRoadConnected(space: SectSpaceState, facilityId: strin
   return target.some(key => visited.has(key));
 }
 
+/**
+ * 路段的玩家可读名称：开局四段用既定名字（中轴神道/西巷/…），玩家自铺的按本区出现顺序叫「新筑路段 N」。
+ * 道路面板只展示这个名字，不再把 valley:r11,12 之类的内部小格坐标倒给玩家。
+ */
+export function roadDisplayName(space: SectSpaceState, roadId: string, regionRoads?: RoadSegment[]): string {
+  const initial = INITIAL_ROADS.find(road => road.id === roadId);
+  if (initial) return initial.name;
+  const siblings = regionRoads ?? space.roads;
+  const index = siblings.findIndex(road => road.id === roadId);
+  return `新筑路段 ${index + 1}`;
+}
+
+/**
+ * 一段路紧邻（贴着门口）的设施名：把该路段的小格与每座设施占地外沿求交集。
+ * 用于「拆除此段」时提示会牵连哪些堂口，替代无意义的坐标串。
+ */
+export function facilitiesBesideRoad(space: SectSpaceState, roadId: string): string[] {
+  const road = space.roads.find(entry => entry.id === roadId);
+  if (!road) return [];
+  const cells = new Set(road.plotIds);
+  const names: string[] = [];
+  for (const placement of space.placements) {
+    if (perimeterRoadCells(space, placement.plotIds).some(id => cells.has(id))) {
+      names.push(blueprintById(placement.blueprintId)?.name ?? '未名设施');
+    }
+  }
+  return [...new Set(names)];
+}
+
 function adjacentPlotIds(space: SectSpaceState, plotId: string): string[] {
   const plot = space.plots.find(entry => entry.id === plotId);
   if (!plot) return [];
