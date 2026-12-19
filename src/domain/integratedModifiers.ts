@@ -4,7 +4,7 @@ import type { FactionState } from '@/types/faction';
 import type { GovernancePolicies } from '@/types/politics';
 import type { SectActiveEffect } from '@/types/game';
 import { getBuildingEffectMultiplier } from '@/utils/gameLogic';
-import { blueprintById, facilityRegionEfficiencyMultiplier, facilityTransportMultiplier } from './spacePlanning';
+import { blueprintById, createInitialSpace, facilityRegionEfficiencyMultiplier, facilityTransportMultiplier } from './spacePlanning';
 import { sectHousingCapacity, sectJobSlots, type SectBuildingLike } from './capacity';
 
 /**
@@ -18,7 +18,8 @@ import { sectHousingCapacity, sectJobSlots, type SectBuildingLike } from './capa
  */
 
 export interface IntegratedModifierInput {
-  space: SectSpaceState;
+  /** 空间状态。缺字段的旧档 / 异常状态下允许为空，内部按空宗门空间兜底，避免渲染期抛错导致整页黑屏。 */
+  space?: SectSpaceState;
   /** 建筑事实。传入时容量/等级一律以建筑为准，空间设施只作占位解释。 */
   buildings?: SectBuildingLike[];
   factionState?: FactionState;
@@ -43,7 +44,8 @@ export interface IntegratedModifiers {
 }
 
 export function calculateIntegratedModifiers(input: IntegratedModifierInput): IntegratedModifiers {
-  const placements = input.space.placements.filter(p => p.operational);
+  const space = input.space ?? createInitialSpace();
+  const placements = space.placements.filter(p => p.operational);
   const laborDemand = input.buildings
     ? sectJobSlots(input.buildings)
     : placements.reduce((sum, placement) => {

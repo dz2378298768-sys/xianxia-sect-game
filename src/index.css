@@ -10109,3 +10109,54 @@ button:disabled.is-pressing,
 .home-hud-chip.is-deficit svg { color: #e8857a; }
 .home-hud-value.is-danger { color: #e8857a; }
 .portrait-stat-value.is-danger { color: #e8857a; }
+
+/* 顶层渲染兜底：渲染异常时不再全黑，给出可读错误与重新载入入口 */
+.error-boundary-root {
+  position: fixed; inset: 0; z-index: 9999;
+  display: flex; align-items: center; justify-content: center;
+  padding: 24px; box-sizing: border-box;
+  background: radial-gradient(circle at 50% 30%, #1b2620 0%, #0d1310 70%);
+  color: #e8dcc0; font-family: var(--font-sans, system-ui, sans-serif);
+}
+.error-boundary-card {
+  width: min(560px, 100%); padding: 28px 30px; box-sizing: border-box;
+  background: rgba(23, 31, 26, 0.96);
+  border: 1px solid rgba(200, 170, 105, 0.35);
+  border-radius: 12px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+  text-align: center;
+}
+.error-boundary-mark {
+  width: 48px; height: 48px; margin: 0 auto 14px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; background: rgba(200, 170, 105, 0.12);
+  border: 1px solid rgba(200, 170, 105, 0.5);
+  color: #d8b96f; font-size: 26px; font-weight: 700;
+}
+.error-boundary-card h1 {
+  margin: 0 0 10px; font-size: 20px; font-weight: 600;
+  color: #e6c880; letter-spacing: 0.05em;
+}
+.error-boundary-lead {
+  margin: 0 0 16px; font-size: 13px; line-height: 1.7; color: #b9c6b6;
+}
+.error-boundary-detail {
+  margin: 0 0 18px; padding: 12px 14px; box-sizing: border-box;
+  background: rgba(0, 0, 0, 0.3); border: 1px solid rgba(232, 133, 122, 0.3);
+  border-radius: 8px; color: #e8857a; font-size: 12px; line-height: 1.6;
+  text-align: left; white-space: pre-wrap; word-break: break-word;
+  max-height: 140px; overflow: auto;
+}
+.error-boundary-btn {
+  padding: 10px 26px; border-radius: 8px; cursor: pointer;
+  background: #c8aa69; color: #1c241f; border: 1px solid #c8aa69;
+  font-size: 14px; font-weight: 700;
+}
+.error-boundary-btn:hover { background: #dfc282; }
+.error-boundary-btn:focus-visible { outline: 3px solid #bd8136; outline-offset: 2px; }
+.error-boundary-stack {
+  margin: 18px 0 0; padding: 12px; box-sizing: border-box;
+  background: rgba(0, 0, 0, 0.35); border-radius: 8px;
+  color: #8fa594; font-size: 10px; line-height: 1.5;
+  text-align: left; white-space: pre-wrap; word-break: break-word;
+  max-height: 180px; overflow: auto;
+}
