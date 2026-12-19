@@ -3,6 +3,9 @@ import { useGameStore } from '@/store/gameStore';
 import { playClick } from '@/utils/sound';
 import { connected, resourceYield } from '@/domain/regionGraph';
 import { proposalCatalog, expiringSoon } from '@/domain/treatySystem';
+import { activeGoalsInRegion, powerGoalView } from '@/domain/powerGoals';
+import type { PowerGoalView } from '@/domain/powerGoals';
+import { MAX_REGION_DEV_LEVEL, nextRegionDevCost, regionDevEffectText, regionDevLevel, regionProject } from '@/domain/regionDevelopment';
 import { intelText } from '@/domain/intelligence';
 import { RESOURCE_LABELS as RESOURCE_LABEL } from '@/domain/monthlySettlement';
 import { regionTagsText } from '@/domain/regionTags';
@@ -82,6 +85,10 @@ const RegionsView: React.FC<{ world: WorldState }> = ({ world }) => {
   const otherSects = useGameStore(s => s.otherSects);
   const [selectedId, setSelectedId] = useState(world.sectRegionId ?? 'home');
   const [sectId, setSectId] = useState<string | null>(null);
+  const spiritStones = useGameStore(s => s.spiritStones);
+  const investDev = useGameStore(s => s.investRegionDevelopment);
+  const [devFeedback, setDevFeedback] = useState('');
+  useEffect(() => { setDevFeedback(''); }, [selectedId]);
   // 其他宗门按里数升序落座：里数越小离山门越近，地图上的远近即数据里的远近
   const seated = useMemo(() => assignSectSeats(otherSects), [otherSects]);
   const seatBySectId = useMemo(() => new Map(seated.map(item => [item.sect.id, item.seat])), [seated]);
@@ -114,6 +121,11 @@ const RegionsView: React.FC<{ world: WorldState }> = ({ world }) => {
   const linkedSpaces = lore?.sectRegion ? space.regions.filter(region => region.id === lore.sectRegion) : [];
   const placed = useMemo(() => linkedSpaces.flatMap(region => space.placements.filter(p => p.plotIds.some(id => space.plots.find(plot => plot.id === id)?.regionId === region.id))), [space.placements, space.plots, lore?.sectRegion]);
   const powers = selected ? world.powers.filter(power => power.regionIds.includes(selected.id)) : [];
+  const regionGoalViews = selected
+    ? activeGoalsInRegion(world, selected.id)
+      .map(def => powerGoalView(world, def.powerId))
+      .filter((view): view is PowerGoalView => !!view)
+    : [];
   const tradeRoutes = selected ? world.tradeRoutes.filter(route => route.fromRegionId === selected.id || route.toRegionId === selected.id) : [];
   // 当前选中的落位：选了宗门就指向它的席位，否则指向所选重地
   const targetId = sect ? sectSeat?.id ?? null : selectedId;
@@ -180,6 +192,8 @@ const RegionsView: React.FC<{ world: WorldState }> = ({ world }) => {
           <span className="world-place-name">{region.name}</span>
           <span className="world-place-note">{note}</span>
           {world.tradeRoutes.some(trade => (trade.fromRegionId === region.id || trade.toRegionId === region.id) && trade.status === 'active') && <i className="world-node-trade" title="有运行中的商路">商</i>}
+          {activeGoalsInRegion(world, region.id).length > 0 && <i className="world-node-goal" title="此地有势力正在推进长期目标（详见地点档案与「势力」页）">愿</i>}
+          {regionDevLevel(world, region.id) > 0 && <i className="world-node-dev" title={`已兴修 ${regionDevLevel(world, region.id)} 级：危险度下降，经此商路月运量提升`}>修{regionDevLevel(world, region.id)}</i>}
         </button>;
       })}
       {seated.map(({ sect: otherSect, seat }) => {
@@ -230,6 +244,41 @@ const RegionsView: React.FC<{ world: WorldState }> = ({ world }) => {
         <div><small>{exploration ? '探索风险' : '相连山河'}</small><b>{exploration ? `风险 ${(exploration.riskRate * 100).toFixed(0)}% · 遭遇率 ${(exploration.encounterChance * 100).toFixed(0)}%` : linked.map(region => region.name).join(' · ') || '孤悬一隅'}</b></div>
         <div><small>此地势力</small><b>{powers.map(power => `${power.name}（${power.relation >= 10 ? '缓和' : power.relation <= -30 ? '敌对' : '戒备'}）`).join(' · ') || '尚无势力驻足'}</b></div>
       </div>
+      {regionGoalViews.length > 0 && <div className="world-dossier-goals">
+        <b>此地诉求</b>
+        {regionGoalViews.map(view => {
+          const powerName = world.powers.find(power => power.id === view.def.powerId)?.name ?? '';
+          return <span key={view.def.id}>{powerName}「{view.def.title}」：{view.def.demand}{view.currentStage ? `（${view.current}/${view.need}）` : ''}</span>;
+        })}
+      </div>}
+      {(() => {
+        const project = regionProject(selected.id);
+        if (!project) return null;
+        const level = regionDevLevel(world, selected.id);
+        const cost = nextRegionDevCost(world, selected.id);
+        const affordable = cost !== null && spiritStones >= cost;
+        return <div className="world-dev-block">
+          <div className="world-dev-head">
+            <b>兴修 · {project.name}</b>
+            <span>等级 {level}/{MAX_REGION_DEV_LEVEL}</span>
+          </div>
+          <p className="world-dev-theme">{project.theme}</p>
+          <div className="world-dev-effect">{regionDevEffectText(project, level)}</div>
+          <div className="world-dev-meter" aria-hidden="true">{[1, 2, 3].map(n => <i key={n} className={n <= level ? 'is-on' : ''} />)}</div>
+          {cost !== null ? (
+            <>
+              <button
+                type="button"
+                className="world-dev-btn"
+                disabled={!affordable}
+                onClick={() => { playClick(); const r = investDev(selected.id); setDevFeedback(r.reason); }}
+              >拨款兴修（{cost} 灵石）→ {level + 1} 级</button>
+              {!affordable && <div className="world-dev-hint">灵石不足（需 {cost} 灵石，现有 {Math.floor(spiritStones)}）</div>}
+            </>
+          ) : <div className="world-dev-done">已至满级，名产已入账</div>}
+          {devFeedback && <div role="status" className="world-dev-feedback">{devFeedback}</div>}
+        </div>;
+      })()}
       {selected.id === 'home'
         ? <div className="world-dossier-route"><b>本宗山门所在</b><span>九州古道皆由此发端，出门即入云岫山麓。</span></div>
         : route ? <RouteStrip route={route} title="自宗门山门前往" /> : null}
@@ -328,6 +377,28 @@ const PowersView: React.FC<{ world: WorldState }> = ({ world }) => (
             ? <div className="text-[10px] text-sky-400/80">情报：{intelText(knownIntel)}</div>
             : <div className="text-[10px] text-stone-600">尚无该势力情报</div>}
           {power.lastActionBasis && <div className="text-[10px] text-stone-500">依据：{power.lastActionBasis}</div>}
+          {(() => {
+            const goal = powerGoalView(world, power.id);
+            if (!goal) return null;
+            return <div className={`power-goal ${goal.status === 'completed' ? 'is-completed' : goal.status === 'failed' ? 'is-failed' : ''}`}>
+              <div className="power-goal-head">
+                <b>长期目标 · {goal.def.title}</b>
+                <span className="power-goal-status">{goal.status === 'completed' ? '已达成' : goal.status === 'failed' ? '已破裂' : `进行中 ${goal.stage}/${goal.def.stages.length}`}</span>
+              </div>
+              <p className="power-goal-premise">{goal.def.premise}</p>
+              {goal.currentStage && <>
+                <div className="power-goal-bar" role="progressbar" aria-label={`${goal.def.title}进度`} aria-valuenow={goal.current} aria-valuemin={0} aria-valuemax={goal.need}>
+                  <i style={{ width: `${goal.percent}%` }} />
+                </div>
+                <div className="power-goal-next">{goal.currentStage.label}（{goal.current}/{goal.need}）</div>
+              </>}
+              <div className="power-goal-reward">
+                {goal.status === 'completed' ? `已获回礼：${goal.def.reward.text}`
+                  : goal.status === 'failed' ? `破裂：${goal.def.failure.text}`
+                    : `功成回礼：${goal.def.reward.text} · 破裂条件：${goal.def.failure.text}`}
+              </div>
+            </div>;
+          })()}
         </div>
       );
     })}

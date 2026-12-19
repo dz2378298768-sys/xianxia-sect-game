@@ -38,15 +38,18 @@ export const SpecialtyDescriptions: Record<Specialty, string> = {
 /** 专精适配的堂口：弟子在这些堂口能发挥专长 */
 export const SPECIALTY_BUILDINGS: Record<Specialty, BuildingType[]> = {
   // 第二步：药园承接灵草生产，丹道弟子在此同样发挥专长
-  alchemy: ['pill_hall', 'herb_garden'],
+  // 第三阶段：百草庐熬药护脉，同属丹道专精
+  alchemy: ['pill_hall', 'herb_garden', 'herb_cottage'],
   // 器道对应炼器堂（forge_hall 产法器）；符堂（talisman_hall）产符箓，另属符道
   // 第二步：灵材作坊产玄铁，器道弟子适配
   forging: ['forge_hall', 'material_workshop'],
-  formation: ['array_hall'],
+  // 第三阶段：观星台推演天机，阵道弟子适配
+  formation: ['array_hall', 'observatory'],
   beast: ['spirit_beast_garden'],
   combat: ['mountain_gate'],
   // 第二步：后勤署承接公共后勤，庶务弟子适配
-  stewardship: ['servant_hall', 'lecture_hall', 'logistics_hall'],
+  // 第三阶段：招贤馆接待四方，同属庶务专精
+  stewardship: ['servant_hall', 'lecture_hall', 'logistics_hall', 'recruit_hall'],
 };
 
 /** 专精是否匹配某一堂口 */

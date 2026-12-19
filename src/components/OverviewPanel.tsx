@@ -24,6 +24,8 @@ const HISTORY_TYPE_STYLES: Record<SectHistoryEntry['type'], { icon: string; colo
   disciple_defect: { icon: '⚠', color: 'text-orange-500' },
   building_event: { icon: '◇', color: 'text-cyan-400' },
   disciple_choice: { icon: '◆', color: 'text-amber-300' },
+  ceremony: { icon: '典', color: 'text-amber-300' },
+  region_develop: { icon: '修', color: 'text-green-400' },
 };
 
 export const OverviewPanel: React.FC = () => {

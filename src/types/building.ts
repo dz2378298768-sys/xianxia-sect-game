@@ -20,7 +20,11 @@ export type BuildingType =
   // 第二步：五类职能新建筑，承接杂役堂拆分出的专业职能
   | 'herb_garden'        // 药园：基础生产，灵草专产
   | 'material_workshop'  // 灵材作坊：专业生产，玄铁+灵纸
-  | 'logistics_hall';    // 后勤署：组织中枢，公共后勤/维护折扣
+  | 'logistics_hall'     // 后勤署：组织中枢，公共后勤/维护折扣
+  // 第三阶段：三座机制型建筑，各改写一条既有规则
+  | 'observatory'        // 观星台：探索风险递减 / 天灾预警提前 / 月度推演情报
+  | 'herb_cottage'       // 百草庐：月耗灵草，突破失败代价递减
+  | 'recruit_hall';      // 招贤馆：访才上限 / 悬赏招贤 / 派系冲突递减
 
 // 居所类建筑判定集合（单一来源，消除散落字面量）
 // 不含 cave_mansion：用于"按居所升级公式计算"的场景（洞府 maxLevel=1，不走该分支）
@@ -55,6 +59,9 @@ export const BuildingTypeNames: Record<BuildingType, string> = {
   herb_garden: '药园',
   material_workshop: '灵材作坊',
   logistics_hall: '后勤署',
+  observatory: '观星台',
+  herb_cottage: '百草庐',
+  recruit_hall: '招贤馆',
 };
 
 export type BuildingStatus = 'locked' | 'active' | 'closed';

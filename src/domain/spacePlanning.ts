@@ -129,6 +129,10 @@ const FACILITY_LAYOUT: Record<BuildingType, {
   herb_garden: { plotCount: 2, requiredTags: ['soil'], category: 'basic_production' },
   material_workshop: { plotCount: 2, requiredTags: ['ore'], category: 'specialized_production' },
   logistics_hall: { plotCount: 1, requiredTags: [], category: 'organization_hub' },
+  // 第三阶段：机制型建筑（观星台占 1 格、百草庐占 2 格需沃土、招贤馆占 1 格）
+  observatory: { plotCount: 1, requiredTags: ['spirit'], category: 'organization_hub' },
+  herb_cottage: { plotCount: 2, requiredTags: ['soil'], category: 'specialized_production' },
+  recruit_hall: { plotCount: 1, requiredTags: [], category: 'organization_hub' },
 };
 
 /**
@@ -150,7 +154,7 @@ function describeOutput(output: Record<string, number | undefined>): string | un
 }
 
 /** 建筑类型唯一性：生产/居住设施可重复建造，组织核心保持唯一。 */
-export const UNIQUE_FACILITY_TYPES: ReadonlySet<BuildingType> = new Set(['mountain_gate', 'secret_library', 'skyscraper_tower']);
+export const UNIQUE_FACILITY_TYPES: ReadonlySet<BuildingType> = new Set(['mountain_gate', 'secret_library', 'skyscraper_tower', 'observatory', 'herb_cottage', 'recruit_hall']);
 
 export const FACILITY_BLUEPRINTS: FacilityBlueprint[] = (Object.keys(BUILDING_CONFIGS) as BuildingType[]).map(id => {
   const config = BUILDING_CONFIGS[id];

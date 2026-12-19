@@ -337,7 +337,9 @@ export type SectHistoryType =
   | 'disciple_death'    // 弟子寿终正寝
   | 'disciple_defect'   // 弟子叛逃
   | 'building_event'    // 建筑随机事件
-  | 'disciple_choice';  // 分支选择事件
+  | 'disciple_choice'   // 分支选择事件
+  | 'ceremony'          // 山门大典
+  | 'region_develop';   // 区域兴修
 
 /** 建筑随机事件定义 */
 export interface BuildingEvent {

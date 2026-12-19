@@ -10267,3 +10267,64 @@ button:disabled.is-pressing,
 .game-layout-desktop .building-codex-toggle { color: #3A3328; }
 .game-layout-desktop .building-codex-entry,
 .game-layout-desktop .building-codex-entry .font-display { color: #3A3328; }
+
+/* ===== 势力长期目标（第二优先·第 1 步）：节点「愿」标记 + 档案诉求 + 势力页目标卡 ===== */
+.world-node-goal {
+  position: absolute; z-index: 2; left: calc(50% - 36px); top: -4px; display: grid; place-items: center;
+  width: 19px; height: 19px; color: #fdf6e3; font: normal 10px 'Noto Serif SC', serif;
+  background: #4f6684; border-radius: 50%; box-shadow: 0 1px 3px rgba(40, 26, 10, .35); pointer-events: none;
+}
+.world-node-dev {
+  position: absolute; z-index: 2; right: -16px; bottom: -3px; display: grid; place-items: center;
+  height: 17px; padding: 0 4px; color: #fdf6e3; font: 600 9.5px/1 'Noto Serif SC', serif;
+  background: #4f6b3c; border-radius: 8px; box-shadow: 0 1px 2px rgba(40, 26, 10, .3); pointer-events: none; white-space: nowrap;
+}
+.world-dossier-goals {
+  display: flex; flex-wrap: wrap; gap: 3px 14px; align-items: baseline; margin-top: 8px; padding: 7px 10px;
+  border: 1px dashed rgba(91, 72, 45, .42); background: rgba(250, 243, 226, .62); color: #3d3426; font: 11px/1.55 'Noto Serif SC', serif;
+}
+.world-dossier-goals b { color: #7a3a26; margin-right: 2px; }
+.world-dossier-goals span { flex: 1 1 100%; }
+.power-goal {
+  margin-top: 8px; padding: 8px 10px; border-radius: 6px; border: 1px solid rgba(120, 96, 66, .42);
+  border-left: 3px solid #9a6a2c; background: rgba(250, 243, 226, .95); color: #3a3328;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.power-goal.is-completed { border-left-color: #3f7a52; }
+.power-goal.is-failed { border-left-color: #963d2e; background: rgba(246, 228, 220, .95); }
+.power-goal-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.power-goal-head b { font: 600 12.5px 'Noto Serif SC', serif; color: #2f281d; }
+.power-goal-status { font: 600 10.5px 'Noto Serif SC', serif; color: #7a4b1e; white-space: nowrap; }
+.power-goal.is-completed .power-goal-status { color: #2f6a45; }
+.power-goal.is-failed .power-goal-status { color: #8a3022; }
+.power-goal-premise { margin: 0; font-size: 11px; line-height: 1.5; color: #5b4d3a; }
+.power-goal-bar { height: 7px; border-radius: 4px; background: rgba(90, 74, 54, .18); overflow: hidden; }
+.power-goal-bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #b8873c, #8a5a2a); transition: width .25s ease; }
+.power-goal.is-completed .power-goal-bar i { background: #4f8a63; }
+.power-goal-next { font-size: 11px; font-weight: 600; color: #2f281d; }
+.power-goal-reward { font-size: 10.5px; color: #6a5a44; line-height: 1.45; }
+/* ===== 区域兴修（第二优先·第 2 步）：地点档案兴修卡 ===== */
+.world-dev-block {
+  display: flex; flex-direction: column; gap: 4px; margin-top: 8px; padding: 8px 10px;
+  border: 1px solid rgba(91, 72, 45, .35); border-left: 3px solid #4f6b3c; background: rgba(250, 243, 226, .8);
+  color: #3a3328; font: 11px/1.5 'Noto Serif SC', serif;
+}
+.world-dev-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.world-dev-head b { font: 600 12.5px 'Noto Serif SC', serif; color: #2f281d; }
+.world-dev-head span { font: 600 10.5px 'Noto Serif SC', serif; color: #3f5a30; white-space: nowrap; }
+.world-dev-theme { margin: 0; color: #5b4d3a; }
+.world-dev-effect { color: #4a3f2e; }
+.world-dev-meter { display: flex; gap: 4px; }
+.world-dev-meter i { flex: 1 1 0; height: 6px; border-radius: 3px; background: rgba(90, 74, 54, .18); }
+.world-dev-meter i.is-on { background: linear-gradient(90deg, #6f9a52, #4f6b3c); }
+.world-dev-btn {
+  align-self: flex-start; margin-top: 2px; padding: 4px 10px; cursor: pointer;
+  border: 1px solid rgba(63, 90, 48, .6); border-radius: 5px; background: #4f6b3c; color: #fdf6e3;
+  font: 600 11.5px 'Noto Serif SC', serif; transition: background .15s ease, transform .1s ease;
+}
+.world-dev-btn:hover:not(:disabled) { background: #3f5a30; }
+.world-dev-btn:active:not(:disabled) { transform: scale(.97); }
+.world-dev-btn:disabled { opacity: .45; cursor: not-allowed; }
+.world-dev-hint { color: #8a3022; font-size: 10.5px; }
+.world-dev-done { color: #3f5a30; font-weight: 600; font-size: 11px; }
+.world-dev-feedback { color: #2f5a24; font-weight: 600; font-size: 11px; }

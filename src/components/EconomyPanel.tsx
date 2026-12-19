@@ -13,6 +13,8 @@ import { SectIcon } from '@/components/icons/SectIcons';
 import { useDevice } from '@/hooks/useDevice';
 import { useReformStore } from '@/store/reformStore';
 import { STARTING_FOOD_PER_FARMER, STARTING_ORDINARY_WAGE_PER_WORKER, STARTING_SERVANT_INCOME_PER_WORKER } from '@/domain/reform/laborRules';
+import { CEREMONY_COOLDOWN_MONTHS, CEREMONY_TIERS, checkCeremony } from '@/domain/grandCeremony';
+import { AUCTION_BID_TIERS, auctionBidAmount, auctionQuarterKey, auctionQuarterLabel, createAuctionOffer } from '@/domain/auction';
 
 export const EconomyPanel: React.FC = () => {
   const { isMobile, isCompact, isPortrait } = useDevice();
@@ -22,7 +24,10 @@ export const EconomyPanel: React.FC = () => {
     sectSchool, unlockedTalents, expansionCount, activeEffects,
     expandSect, buyFood, sectSpace, factionState, productionOrders, acceptProductionOrder, cancelProductionOrder,
     year, month,
+    lastCeremony, holdCeremony, auctionRecords, placeAuctionBid,
   } = useGameStore();
+  const [ceremonyMsg, setCeremonyMsg] = React.useState('');
+  const [auctionMsg, setAuctionMsg] = React.useState('');
   const population = useReformStore(s => s.population);
   const currentEconomy = useReformStore(s => s.lastEconomy);
   // selector 内调用会返回新对象，导致 Zustand 无限重渲染；改为订阅稳定状态后再计算。
@@ -482,6 +487,85 @@ export const EconomyPanel: React.FC = () => {
             扩张宗门
           </button>
         </div>
+      </Card>
+
+      {/* 山门大典：中期的声望与人心出口（每 12 个月一次，三档规格） */}
+      <Card title="山门大典">
+        <div className="space-y-2">
+          <div className="text-[11px] leading-relaxed text-[var(--ink-400)]">
+            花灵石办一场典礼：涨声望、安人心，偶尔还有回礼。同一宗门 {CEREMONY_COOLDOWN_MONTHS} 个月只能办一次。
+          </div>
+          {CEREMONY_TIERS.map(tier => {
+            const check = checkCeremony(lastCeremony, { year, month }, spiritStones, tier.id);
+            return (
+              <div key={tier.id} className="flex items-center justify-between gap-3 rounded-lg border border-[rgba(212,168,87,0.14)] bg-black/10 p-2.5">
+                <div className="min-w-0">
+                  <div className="text-[13px] text-[var(--ink-100)]">{tier.name} <span className="text-[var(--gold-200)]">· {tier.cost} 灵石</span></div>
+                  <div className="text-[11px] text-[var(--ink-400)]">声望 +{tier.reputation} · 全体弟子满意度 +{tier.satisfaction}</div>
+                  <div className="text-[10.5px] text-[var(--ink-500)]">{tier.giftHint}</div>
+                  {!check.ok && check.reason && <div className="text-[10.5px] text-amber-300/80">{check.reason}</div>}
+                </div>
+                <button
+                  type="button"
+                  className="btn-ink shrink-0 px-3 text-xs disabled:opacity-40"
+                  disabled={!check.ok}
+                  onClick={() => { setCeremonyMsg(holdCeremony(tier.id).reason); }}
+                >举办</button>
+              </div>
+            );
+          })}
+          {ceremonyMsg && <div role="status" className="text-[11.5px] text-[var(--gold-200)]">{ceremonyMsg}</div>}
+        </div>
+      </Card>
+
+      {/* 万宝拍卖会：每季一件拍品，三档出价，流拍不扣灵石 */}
+      <Card title="万宝拍卖会">
+        {(() => {
+          const date = { year, month };
+          const lot = createAuctionOffer(date);
+          const key = auctionQuarterKey(date);
+          const record = auctionRecords?.[key];
+          return (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[13px] text-[var(--ink-100)]">本季拍品 · {lot.name}</div>
+                <Badge variant="gold">{auctionQuarterLabel(date)}</Badge>
+              </div>
+              <div className="text-[11px] text-[var(--ink-400)]">{lot.description}</div>
+              <div className="text-[11px] text-[var(--ink-300)]">
+                起拍价 <b className="text-[var(--gold-200)]">{lot.basePrice}</b> 灵石 · 可得：{lot.rewardText} · 风声：{lot.rivalHint}
+              </div>
+              {record ? (
+                <div className={`rounded-lg border p-2.5 text-[11.5px] ${record.win ? 'border-emerald-500/30 bg-emerald-500/5 text-emerald-300' : 'border-[rgba(212,168,87,0.18)] bg-black/10 text-[var(--ink-300)]'}`}>
+                  {record.win
+                    ? `本季已落槌：以 ${record.paid} 灵石拍下「${record.lotName}」（${record.rewardText}）。下季再来。`
+                    : `本季「${record.lotName}」流拍，分文未出。下季再来。`}
+                </div>
+              ) : (
+                <>
+                  <div className="flex flex-wrap gap-1.5">
+                    {AUCTION_BID_TIERS.map(tier => {
+                      const bid = auctionBidAmount(lot, tier.id);
+                      const affordable = spiritStones >= bid;
+                      return (
+                        <button
+                          key={tier.id}
+                          type="button"
+                          className="btn-secondary !px-2.5 !py-1.5 text-[11px] disabled:opacity-40"
+                          disabled={!affordable}
+                          title={`${tier.hint}${affordable ? '' : '（灵石不足）'}`}
+                          onClick={() => { const r = placeAuctionBid(tier.id); setAuctionMsg(r.reason); }}
+                        >{tier.label} · {bid} 灵石</button>
+                      );
+                    })}
+                  </div>
+                  <div className="text-[10.5px] text-[var(--ink-500)]">保守按起拍价举牌，跟价 +30%，志在必得 +75%；价高者得，流拍不扣灵石。每季只能落槌一次。</div>
+                </>
+              )}
+              {auctionMsg && <div role="status" className="text-[11.5px] text-[var(--gold-200)]">{auctionMsg}</div>}
+            </div>
+          );
+        })()}
       </Card>
 
       <Card title="山门委托">

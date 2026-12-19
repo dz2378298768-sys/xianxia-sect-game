@@ -512,6 +512,82 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
       value: '灵石6/月（Lv1满员）',
     },
   },
+  // ===== 第三阶段：三座机制型建筑（观星台 / 百草庐 / 招贤馆）=====
+  observatory: {
+    type: 'observatory',
+    name: '观星台',
+    maxLevel: 3,
+    baseOutput: { reputation: 1 },
+    baseMaintenanceCost: 30,
+    buildCost: { spiritStones: 1500 },
+    upgradeCosts: [
+      { spiritStones: 2000 },
+      { spiritStones: 4000 },
+    ],
+    discipleCapacity: 6,
+    category: 'service',
+    primaryOutput: 'reputation',
+    minDiscipleStatus: 'outer',
+    unlockRequirement: {
+      sectLevel: 'known',
+      buildings: [{ type: 'secret_library', level: 1 }],
+    },
+    description: '观星测运的高台。建筑：每月固定+1声望，维护约10灵石起；机制：探索与试炼风险每级 -10%（Lv3 -30%）；天灾预警提前 1 个月；每月推演天机，把情报最低的一条升一档（未知→传闻→观测→已证实）。',
+    discipleEffect: {
+      type: 'none',
+      description: '夜观星象，推演情报/预警天灾',
+      value: '探索风险 -10%~-30%；预警 +1 月',
+    },
+  },
+  herb_cottage: {
+    type: 'herb_cottage',
+    name: '百草庐',
+    maxLevel: 3,
+    baseOutput: { herbs: 2 },
+    baseMaintenanceCost: 20,
+    buildCost: { spiritStones: 1200 },
+    upgradeCosts: [
+      { spiritStones: 1600 },
+      { spiritStones: 3200 },
+    ],
+    discipleCapacity: 6,
+    category: 'service',
+    primaryOutput: 'herbs',
+    minDiscipleStatus: 'servant',
+    unlockRequirement: { buildings: [{ type: 'herb_garden', level: 2 }] },
+    description: '以灵草温养弟子经脉的药庐。建筑：每月自种灵草+2，维护约7灵石起；机制：每月从库存耗灵草 2/4/6 熬药，突破失败代价（根基伤/寿元/气血）每级 -10%（Lv3 -30%）；缺草时药效减半。',
+    discipleEffect: {
+      type: 'none',
+      description: '熬药护脉，减轻突破失败反噬',
+      value: '失败代价 -10%~-30%（缺草半效）',
+    },
+  },
+  recruit_hall: {
+    type: 'recruit_hall',
+    name: '招贤馆',
+    maxLevel: 3,
+    baseOutput: { reputation: 1 },
+    baseMaintenanceCost: 25,
+    buildCost: { spiritStones: 1500 },
+    upgradeCosts: [
+      { spiritStones: 1800 },
+      { spiritStones: 3600 },
+    ],
+    discipleCapacity: 6,
+    category: 'service',
+    primaryOutput: 'reputation',
+    minDiscipleStatus: 'outer',
+    unlockRequirement: {
+      sectLevel: 'known',
+      buildings: [{ type: 'lecture_hall', level: 2 }],
+    },
+    description: '张榜纳贤、接待四方来访的馆舍。建筑：每月固定+1声望，维护约8灵石起；机制：访才候选上限 +1/+2/+3；派系冲突概率每级 -10%；每年可花 200/400/800 灵石「悬赏招贤」一次，保底一名高天赋候选（最高项天赋≥82/86/90）。',
+    discipleEffect: {
+      type: 'none',
+      description: '接待来访、张榜悬赏',
+      value: '访才 +1~+3；冲突概率 -10%~-30%',
+    },
+  },
 };
 
 /**

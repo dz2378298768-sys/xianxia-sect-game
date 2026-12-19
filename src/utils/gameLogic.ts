@@ -653,6 +653,10 @@ export const MAINTENANCE_COST_TABLE: Record<string, number[]> = {
   herb_garden: [12, 28, 56, 100, 160],
   material_workshop: [16, 36, 76, 136, 216],
   logistics_hall: [10, 24, 52, 92, 144],
+  // 第三阶段：三座机制型建筑（3 级封顶）
+  observatory: [30, 60, 110],
+  herb_cottage: [20, 40, 75],
+  recruit_hall: [25, 50, 95],
 };
 
 export function getMaintenanceCostByLevel(type: string, level: number): number {

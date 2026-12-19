@@ -84,9 +84,9 @@ describe('开局宗门格局：中轴对称、开局即通路的 8×8 沙盘', (
     expect(occupied.some(p => p.roadId)).toBe(false);
     expect(free.filter(p => p.regionId === 'valley')).toHaveLength(32);
     expect(free.filter(p => p.regionId === 'north_ridge')).toHaveLength(56);
-    // 空地仍够把剩余 12 种设施（19 格）各建一遍，还余 69 格给分院、装饰与后续扩建
+    // 空地仍够把剩余 15 种设施（观星台1 + 百草庐2 + 招贤馆1，共 23 格）各建一遍，还余 65 格给分院、装饰与后续扩建
     const needForEveryFacilityOnce = FACILITY_BLUEPRINTS.reduce((sum, b) => sum + b.plotCount, 0);
-    expect(needForEveryFacilityOnce).toBe(35);
+    expect(needForEveryFacilityOnce).toBe(39);
     expect(free.length - (needForEveryFacilityOnce - 16)).toBeGreaterThanOrEqual(65);
   });
 

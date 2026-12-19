@@ -35,7 +35,9 @@ interface ReformState {
   hydrateFromGame: (input: { year: number; month: number; spiritStones: number; disciples: Disciple[] }) => void;
   /** 玩家下达治理方针 → 掌门按自身风格执行（可能偏离）→ 结果进入后续筛选与月报。 */
   issueGovernanceDirective: (priority: CommandPriority, date: GameDate) => GovernanceOutcome | null;
-  discoverRecruits: (date: GameDate) => Candidate[];
+  discoverRecruits: (date: GameDate, maxCandidates?: number) => Candidate[];
+  /** 登记一名额外候选（如招贤馆悬赏所得）进入候选名册，供后续具名入册。 */
+  registerCandidate: (candidate: Candidate) => void;
   inspectCandidates: (date: GameDate) => void;
   focusCandidate: (candidateId: string) => void;
   returnCandidate: (candidateId: string) => void;
@@ -167,13 +169,20 @@ export const useReformStore = create<ReformState>()(persist((set, get) => ({
     });
   },
 
-  discoverRecruits: date => {
+  discoverRecruits: (date, maxCandidates = 4) => {
     const current = get();
-    const result = generateAnnualCandidates({ date, groups: current.population, roster: current.roster, seed: current.randomSeed, maxCandidates: 4, recruitment: true });
+    const result = generateAnnualCandidates({ date, groups: current.population, roster: current.roster, seed: current.randomSeed, maxCandidates, recruitment: true });
     for (const candidate of result.candidates) candidate.displayName = generateDiscipleName();
     set({ roster: result.roster, randomSeed: result.seed });
     return result.candidates;
   },
+
+  registerCandidate: candidate => set(state => ({
+    roster: {
+      ...state.roster,
+      candidates: { ...state.roster.candidates, [candidate.id]: candidate },
+    },
+  })),
 
   inspectCandidates: date => {
     const current = get();

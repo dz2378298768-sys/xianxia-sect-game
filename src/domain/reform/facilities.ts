@@ -121,7 +121,13 @@ export function mapLegacyBuildingCategory(type: BuildingType | Facility['type'])
       return 'specialized_production';
     // 第二步：后勤署属组织中枢
     case 'logistics_hall':
+    // 第三阶段：观星台 / 招贤馆属组织中枢
+    case 'observatory':
+    case 'recruit_hall':
       return 'organization_hub';
+    // 第三阶段：百草庐属专业生产（药圃）
+    case 'herb_cottage':
+      return 'specialized_production';
     case 'array_hall':
       return 'defense_public';
     default:

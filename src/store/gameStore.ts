@@ -151,6 +151,24 @@ import {
   activeDecree,
 } from '@/domain/legislation';
 import { generateChainEvents, processPendingChainEvents, generatePriceFluctuations, calculateExpansionCost, calculateDiscipleWelfareCost, checkCalamityTrigger, generateCalamity, getSchoolTalentBonuses } from '@/utils/gameLogic';
+import { CEREMONY_COOLDOWN_MONTHS, CEREMONY_TIERS, ceremonyTier, checkCeremony, rollCeremonyGift } from '@/domain/grandCeremony';
+import { AUCTION_BID_TIERS, auctionQuarterKey, auctionQuarterLabel, createAuctionOffer, resolveAuctionBid } from '@/domain/auction';
+import { MAX_REGION_DEV_LEVEL, investRegionDevelopment as investRegionPure, nextRegionDevCost, regionDevLevel, regionProject } from '@/domain/regionDevelopment';
+import {
+  advanceObservatoryIntel,
+  applyHerbCottageToBreakthrough,
+  consumeHerbCottageHerbs,
+  enhanceFundedCandidate,
+  observatoryLevel,
+  observatoryRiskMultiplier,
+  observatoryWarningMonths,
+  recruitHallCandidateCap,
+  recruitHallConflictMultiplier,
+  recruitHallFundCost,
+  recruitHallLevel,
+} from '@/domain/specialBuildings';
+import { populationTotal } from '@/domain/reform/population';
+import type { AgeBand, RealmBand } from '@/domain/reform/types';
 import { SCHOOL_TALENT_TREES } from '@/types/game';
 import type { WorldState } from '@/types/region';
 import type { Treaty, TreatyProposal } from '@/types/treaty';
@@ -287,6 +305,21 @@ interface GameState {
   sectCollapsed: boolean;                // 本局是否进入终结/流亡决策
   sectCollapseReason: string;            // 灭亡或失地原因
   rebuildSect: (heirId: string, refugeRegionId?: string) => { ok: boolean; reason: string };
+  /** 上次举办山门大典的年月（12 个月冷却）。 */
+  lastCeremony?: { year: number; month: number } | null;
+  /** 拍卖会落槌记录：季度键（如 3-Q2）→ 本季结果。 */
+  auctionRecords?: Record<string, { quarterKey: string; lotName: string; tierId: string; win: boolean; paid: number; rewardText: string }>;
+  /** 非月结动作（大典、拍卖、兴修）的账本说明，下月月结写入账本后清空。 */
+  pendingLedgerNotes?: string[];
+  /** 山门大典：花灵石换声望、全体满意度与概率回礼；12 个月一次。 */
+  holdCeremony: (tierId: string) => { ok: boolean; reason: string };
+  /** 万宝拍卖会：按本季拍品出价（保守 / 跟价 / 志在必得），每季一次。 */
+  placeAuctionBid: (tierId: string) => { ok: boolean; win?: boolean; paid?: number; reason: string };
+  /** 区域兴修：拨款开发某一处重地（0→3 级），降低危险度并提升经此区商路月运量。 */
+  investRegionDevelopment: (regionId: string) => { ok: boolean; reason: string; level?: number };
+  /** 招贤馆「悬赏招贤」：每年一次，花灵石保底一名高天赋候选（候选直接进入本月招募名册）。 */
+  lastFundedRecruitYear?: number | null;
+  fundRecruitment: () => { ok: boolean; reason: string };
   // 经济系统
   priceMultipliers: Record<string, number>; // 商店物品价格倍率（0.8 ~ 1.2）
   // 宗门传承系统
@@ -859,6 +892,12 @@ const createInitialState = () => {
     welfareLastUsed: 0,
     recruitCandidates: [],
     autoTrade: {},
+    // 第二优先·第 2 步：中期灵石出口（大典 / 拍卖 / 区域兴修）
+    lastCeremony: null,
+    auctionRecords: {},
+    pendingLedgerNotes: [],
+    // 第二优先·第 3 步：招贤馆年度悬赏
+    lastFundedRecruitYear: null,
   };
 };
 
@@ -1525,7 +1564,7 @@ export const useGameStore = create<GameState>()(
           requiredPower: region.minPower,
           durationMonths: region.baseDurationMonths,
           rewards: gatherHerbs ? { herbs: 24, combatExperience: 1, description: '灵草 +24，可供丹房炼丹' } : baseRewards,
-          riskRate: region.riskRate * assistantRiskMultiplier(assistant, gatherHerbs),
+          riskRate: region.riskRate * assistantRiskMultiplier(assistant, gatherHerbs) * observatoryRiskMultiplier(state.buildings),
           injuryRate: region.riskRate * 0.5,
           status: 'in_progress',
           assignedDiscipleId: discipleId,
@@ -2750,7 +2789,12 @@ export const useGameStore = create<GameState>()(
             const pillBreakBonus = pillCfg?.breakthroughBonus ?? 0;
             const pillLifespan = pillCfg?.lifespanBonus ?? 0;
 
-            const result = attemptBreakthrough(d2, hasPill, pillBreakBonus);
+            // 百草庐：足额供草时减轻突破失败代价（根基伤/寿元/气血），缺草半效
+            const result = applyHerbCottageToBreakthrough(
+              attemptBreakthrough(d2, hasPill, pillBreakBonus),
+              currentBuildings,
+              state.herbInventory,
+            );
 
             breakthroughEvents.push({
               discipleId: d2.id,
@@ -3188,15 +3232,49 @@ export const useGameStore = create<GameState>()(
           sectStrength: calculateSectCombatPower(finalDisciples, currentBuildings).totalPower,
         });
         const worldSpiritDelta = worldResult.resourceDelta.spiritStones;
-        if (worldSpiritDelta > 0) {
-          spiritStoneIncome.push({ source: '契约履约', amount: worldSpiritDelta });
-        } else if (worldSpiritDelta < 0) {
-          spiritStoneExpense.push({ source: '契约履约', amount: -worldSpiritDelta });
-          spiritStones += worldSpiritDelta;
+        // 观星台月度推演：把情报等级最低的一条升一档（写入世界状态；升至“已证实”时提示）
+        let observatoryWorld: typeof worldResult.world | null = null;
+        let observatoryIntelNote: string | null = null;
+        if (observatoryLevel(currentBuildings) > 0) {
+          const intelResult = advanceObservatoryIntel(worldResult.world, currentDate);
+          if (intelResult.upgrade) {
+            observatoryWorld = intelResult.world;
+            observatoryIntelNote = intelResult.upgrade.text;
+            if (intelResult.upgrade.to === 'verified') {
+              newNotifications.push(createNotification('success', '观星台·情报证实', intelResult.upgrade.text, currentDate));
+            }
+          }
+        }
+        const goalStoneReward = worldResult.goalEvents.reduce((sum, event) => sum + (event.resource?.spiritStones ?? 0), 0);
+        const contractSpiritDelta = worldSpiritDelta - goalStoneReward;
+        if (contractSpiritDelta > 0) {
+          spiritStoneIncome.push({ source: '契约履约', amount: contractSpiritDelta });
+        } else if (contractSpiritDelta < 0) {
+          spiritStoneExpense.push({ source: '契约履约', amount: -contractSpiritDelta });
+          spiritStones += contractSpiritDelta;
+        }
+        if (goalStoneReward > 0) {
+          spiritStoneIncome.push({ source: '势力馈赠', amount: goalStoneReward });
         }
         accHerbs += worldResult.resourceDelta.herbs;
         accIron += worldResult.resourceDelta.iron;
         accPaper += worldResult.resourceDelta.paper;
+        // 势力长期目标：阶段推进 / 达成 / 破裂 → 通知 + 宗门历史（奖励资源已计入上面的 resourceDelta）
+        for (const goalEvent of worldResult.goalEvents) {
+          newNotifications.push(createNotification(
+            goalEvent.kind === 'completed' ? 'success' : goalEvent.kind === 'failed' ? 'warning' : 'info',
+            `势力目标·${goalEvent.goalTitle}`,
+            goalEvent.text,
+            currentDate,
+          ));
+          pendingSectHistory.push({
+            id: `power-goal-${goalEvent.goalId}-${goalEvent.kind}-${goalEvent.stage}-${currentDate.year}-${currentDate.month}`,
+            date: currentDate,
+            type: 'sect_promote',
+            title: `${goalEvent.goalTitle}·${goalEvent.kind === 'completed' ? '功成' : goalEvent.kind === 'failed' ? '破裂' : `第${goalEvent.stage}阶段`}`,
+            description: goalEvent.text,
+          });
+        }
 
         // 宗门扩张加成：每扩张一次 +5% 全局产出（附庸上贡与契约履约不享受该加成）
         const expansionMultiplier = 1 + state.expansionCount * 0.05;
@@ -4053,7 +4131,7 @@ export const useGameStore = create<GameState>()(
             requiredPower: region.minPower,
             durationMonths: region.baseDurationMonths,
             rewards: baseRewardsForAuto,
-            riskRate: region.riskRate,
+            riskRate: region.riskRate * observatoryRiskMultiplier(currentBuildings),
             injuryRate: region.riskRate * 0.5,
             status: 'in_progress',
             assignedDiscipleId: autoDisciple.id,
@@ -4377,10 +4455,15 @@ export const useGameStore = create<GameState>()(
         if (calamityTriggered && !state.activeCalamity) {
           const calamity = generateCalamity(newSectFortune, Math.random);
           if (calamity.warningMonths > 0) {
-            // 触发预警
-            newCalamityWarnings = [{ ...calamity, warningStartYear: year, warningStartMonth: month }];
+            // 触发预警；观星台在此时提前 1 个月观测到征兆
+            const warnMonths = observatoryWarningMonths(calamity.warningMonths, currentBuildings);
+            newCalamityWarnings = [{ ...calamity, warningMonths: warnMonths, warningStartYear: year, warningStartMonth: month }];
             newNotifications.push(createNotification(
-              'warning', `【天灾预警】${calamity.warningTitle}`, calamity.warningDescription, { year, month },
+              'warning', `【天灾预警】${calamity.warningTitle}`,
+              warnMonths > calamity.warningMonths
+                ? `${calamity.warningDescription}（观星台提前一月观测到征兆）`
+                : calamity.warningDescription,
+              { year, month },
             ));
           } else {
             // 直接触发天灾
@@ -4522,6 +4605,10 @@ export const useGameStore = create<GameState>()(
           levy.offers,
         );
 
+        // 百草庐月度熬药：从当月可入库灵草里扣 2/4/6（不足按可用扣并标记缺草）
+        const herbCottageMonth = consumeHerbCottageHerbs(currentBuildings, Math.max(0, accHerbs));
+        accHerbs = herbCottageMonth.stock;
+
         // 批次 B：空间设施只提供容量/停摆解释，产出由 buildings 月度结算唯一计算（避免双份产出）。
         const spaceState = state.sectSpace ?? createEmptySectSpace();
         const spaceSettlement = spaceToLedgerDrafts({
@@ -4584,7 +4671,19 @@ export const useGameStore = create<GameState>()(
         }
         // 批次 D：区域/外部势力月推进已在构造结算后事实前完成（契约收益已落库）。
         extraDrafts.push(...worldResult.drafts);
-        const nextWorldState = worldResult.world;
+        // 百草庐月度熬药（库存已在 accHerbs 里实扣，这里补可解释条目）
+        if (herbCottageMonth.note) {
+          extraDrafts.push({ category: 'facility', subjectId: 'herb_cottage', resourceId: 'herbs', amount: 0, reason: herbCottageMonth.note, source: 'rule' });
+        }
+        // 观星台月度推演（已写入世界状态情报）
+        if (observatoryIntelNote) {
+          extraDrafts.push({ category: 'diplomacy', subjectId: 'observatory', amount: 0, reason: `观星台·${observatoryIntelNote}`, source: 'rule' });
+        }
+        // 非月结动作（山门大典 / 拍卖会 / 区域兴修）留下的说明：金额已在动作发生时结清，这里只入解释条目。
+        for (const note of state.pendingLedgerNotes ?? []) {
+          extraDrafts.push({ category: 'event', amount: 0, reason: note, source: 'manual' });
+        }
+        const nextWorldState = observatoryWorld ?? worldResult.world;
         // 本月贡献流水：从贡献日志中筛出结算月前一个月度窗口的条目。
         const monthContributionLogs = pendingContributionLogs;
         const waitingPromotion = finalDisciples.filter(d =>
@@ -4625,6 +4724,7 @@ export const useGameStore = create<GameState>()(
           leaderAffinity,
           factionState: state.factionState ?? createEmptyFactionState(),
           political: nextPoliticalBase,
+          conflictDampen: recruitHallConflictMultiplier(currentBuildings),
         });
         const priorGovernancePolicies = monthGovernancePolicies;
         const currentGovernancePolicies = politicalResult.political.governancePolicies ?? priorGovernancePolicies;
@@ -4875,6 +4975,8 @@ export const useGameStore = create<GameState>()(
           worldState: nextWorldState,
           historyState: nextHistoryState,
           eventChains: historyAdvance.chains,
+          // 上月的非月结动作说明已写入账本，清空待入账队列
+          pendingLedgerNotes: [],
         });
         // 月结后复用堂主任命入口，以相同规则更新双向岗位与锁定状态。
         for (const hall of state.buildings) {
@@ -6185,6 +6287,185 @@ export const useGameStore = create<GameState>()(
         set({ worldState: nextWorld, spiritStones: state.spiritStones - cost });
         return { ok: true, reason: '情报已核实' };
       },
+      holdCeremony: tierId => {
+        const state = get();
+        const now = { year: state.year, month: state.month };
+        const tier = ceremonyTier(tierId);
+        const check = checkCeremony(state.lastCeremony, now, state.spiritStones, tierId);
+        if (!tier || !check.ok) return { ok: false, reason: check.reason ?? '当前无法举办大典' };
+        const gift = rollCeremonyGift(tier.id, Math.random());
+        const repCap = SectLevelReputationCap[state.sectLevel];
+        const nextRep = repCap === null ? state.reputation + tier.reputation : Math.min(repCap, state.reputation + tier.reputation);
+        const repGain = Math.max(0, nextRep - state.reputation);
+        const nextDisciples = state.disciples.map(d => ({
+          ...d, satisfaction: Math.max(0, Math.min(100, (d.satisfaction ?? 0) + tier.satisfaction)),
+        }));
+        const giftText = gift ? `另有回礼：${gift.text}。` : '四方来客如云，礼成而散。';
+        const history = {
+          id: `ceremony-${now.year}-${now.month}-${tier.id}`,
+          date: now,
+          type: 'ceremony' as const,
+          title: `山门大典·${tier.name}`,
+          description: `宗门斥 ${tier.cost} 灵石举办${tier.name}：声望 +${repGain}，全体弟子满意度 +${tier.satisfaction}。${giftText}`,
+        };
+        set({
+          spiritStones: state.spiritStones - tier.cost + (gift?.spiritStones ?? 0),
+          herbInventory: state.herbInventory + (gift?.herbs ?? 0),
+          ironInventory: state.ironInventory + (gift?.iron ?? 0),
+          paperInventory: state.paperInventory + (gift?.paper ?? 0),
+          reputation: nextRep,
+          disciples: nextDisciples,
+          lastCeremony: now,
+          sectHistory: [history, ...state.sectHistory].slice(0, 200),
+          pendingLedgerNotes: [...(state.pendingLedgerNotes ?? []), `山门大典·${tier.name}：斥 ${tier.cost} 灵石（声望 +${repGain}、满意度 +${tier.satisfaction}）`],
+          notifications: [createNotification('success', `山门大典·${tier.name}`, `${tier.name}礼成：斥 ${tier.cost} 灵石，声望 +${repGain}，全体弟子满意度 +${tier.satisfaction}。${giftText}下次大典需 ${CEREMONY_COOLDOWN_MONTHS} 个月后。`, now), ...state.notifications].slice(0, 50),
+        });
+        return { ok: true, reason: `大典礼成：声望 +${repGain}，满意度 +${tier.satisfaction}${gift ? `，${gift.text}` : ''}` };
+      },
+      placeAuctionBid: tierId => {
+        const state = get();
+        const now = { year: state.year, month: state.month };
+        const lot = createAuctionOffer(now);
+        const key = auctionQuarterKey(now);
+        const existing = state.auctionRecords?.[key];
+        if (existing) return { ok: false, reason: `本季拍卖已落槌（${existing.lotName}），下季再来` };
+        if (!AUCTION_BID_TIERS.some(tier => tier.id === tierId)) return { ok: false, reason: '未知的出价档位' };
+        const result = resolveAuctionBid(lot, tierId as (typeof AUCTION_BID_TIERS)[number]['id']);
+        if (result.win && state.spiritStones < result.bid) return { ok: false, reason: `灵石不足（出价 ${result.bid} 灵石）` };
+        const record = {
+          quarterKey: key, lotName: lot.name, tierId,
+          win: result.win, paid: result.win ? result.bid : 0, rewardText: lot.rewardText,
+        };
+        const records = { ...(state.auctionRecords ?? {}), [key]: record };
+        // 只保留最近 8 季记录，避免存档无限膨胀
+        const trimmed = Object.fromEntries(Object.entries(records).slice(-8));
+        if (!result.win) {
+          set({
+            auctionRecords: trimmed,
+            notifications: [createNotification('info', '万宝拍卖会·流拍', `本季「${lot.name}」：${result.text}`, now), ...state.notifications].slice(0, 50),
+          });
+          return { ok: true, win: false, paid: 0, reason: result.text };
+        }
+        const reward = lot.reward;
+        const repCap = SectLevelReputationCap[state.sectLevel];
+        const nextRep = repCap === null ? state.reputation + (reward.reputation ?? 0) : Math.min(repCap, state.reputation + (reward.reputation ?? 0));
+        set({
+          spiritStones: state.spiritStones - result.bid + (reward.spiritStones ?? 0),
+          herbInventory: state.herbInventory + (reward.herbs ?? 0),
+          ironInventory: state.ironInventory + (reward.iron ?? 0),
+          paperInventory: state.paperInventory + (reward.paper ?? 0),
+          foodInventory: state.foodInventory + (reward.food ?? 0),
+          reputation: nextRep,
+          specialMaterials: reward.specialMaterial
+            ? { ...state.specialMaterials, [reward.specialMaterial.name]: (state.specialMaterials[reward.specialMaterial.name] ?? 0) + reward.specialMaterial.amount }
+            : state.specialMaterials,
+          auctionRecords: trimmed,
+          notifications: [createNotification('success', '万宝拍卖会·成交', `${result.text} 拍品已列入库房；本季拍卖落槌，下季再来。`, now), ...state.notifications].slice(0, 50),
+          pendingLedgerNotes: [...(state.pendingLedgerNotes ?? []), `万宝拍卖会：以 ${result.bid} 灵石拍下「${lot.name}」（${lot.rewardText}）`],
+        });
+        return { ok: true, win: true, paid: result.bid, reason: result.text };
+      },
+      investRegionDevelopment: regionId => {
+        const state = get();
+        const world = normalizeWorldState(state.worldState);
+        const project = regionProject(regionId);
+        if (!project) return { ok: false, reason: '此地无可兴修项目' };
+        const cost = nextRegionDevCost(world, regionId);
+        if (cost === null) return { ok: false, reason: `${project.name}已至满级` };
+        if (state.spiritStones < cost) return { ok: false, reason: `灵石不足（兴修需 ${cost} 灵石）` };
+        const result = investRegionPure(world, regionId);
+        if (!result.ok) return { ok: false, reason: result.reason ?? '无法兴修' };
+        const gift = result.gift ?? {};
+        const now = { year: state.year, month: state.month };
+        const history = {
+          id: `region-dev-${regionId}-${result.level}-${now.year}-${now.month}`,
+          date: now,
+          type: 'region_develop' as const,
+          title: `兴修·${project.name}至 ${result.level} 级`,
+          description: result.text,
+        };
+        set({
+          worldState: result.world,
+          spiritStones: state.spiritStones - cost + (gift.spiritStones ?? 0),
+          herbInventory: state.herbInventory + (gift.herbs ?? 0),
+          ironInventory: state.ironInventory + (gift.iron ?? 0),
+          paperInventory: state.paperInventory + (gift.paper ?? 0),
+          sectHistory: [history, ...state.sectHistory].slice(0, 200),
+          pendingLedgerNotes: [...(state.pendingLedgerNotes ?? []), `区域兴修·${project.name}：拨款 ${cost} 灵石（升至 ${result.level} 级）`],
+          notifications: [createNotification('success', `区域兴修·${project.name}`, `${result.text}。经此区起止的商路月运量随兴修等级提升（每级 +10%）。`, now), ...state.notifications].slice(0, 50),
+        });
+        return { ok: true, reason: result.text, level: result.level };
+      },
+      fundRecruitment: () => {
+        const state = get();
+        const level = recruitHallLevel(state.buildings);
+        if (level <= 0) return { ok: false, reason: '尚未建成招贤馆，无法悬赏招贤' };
+        if ((state.lastFundedRecruitYear ?? 0) === state.year) {
+          return { ok: false, reason: '今年已张榜悬赏一次，明年再议' };
+        }
+        const cost = recruitHallFundCost(state.buildings);
+        if (state.spiritStones < cost) {
+          return { ok: false, reason: `灵石不足：悬赏招贤需要 ${cost} 灵石` };
+        }
+        const date = { year: state.year, month: state.month };
+        // 悬赏保底：先按常规生成一名弟子，再把最高一项天赋抬到招贤馆保底线（82/86/90）
+        const boosted = enhanceFundedCandidate(createInitialDisciple('servant', 'qi', state.sectLevel), state.buildings);
+        const topTalent = Math.max(
+          boosted.hiddenTalents.rootBone,
+          boosted.hiddenTalents.spiritRhythm,
+          boosted.hiddenTalents.constitution,
+          boosted.hiddenTalents.daoFate,
+        );
+        const funded: Disciple = {
+          ...boosted,
+          id: `recruit:funded:${state.year}:${state.month}:${state.recruitCandidates.length}`,
+          assignedBuilding: null,
+          contributionPoints: 0,
+          joinDate: date,
+        };
+        // 在改革层候选名册登记一名同源候选：招收时走同一套“具名入册”路径（扣人口、建角色）。
+        const reform = useReformStore.getState();
+        let sourceGroup = reform.population.find(g => (g.realmBands?.qi ?? 0) > 0 && (g.ageBands?.adult ?? 0) > 0);
+        let ageBand: AgeBand = 'adult';
+        let realmBand: RealmBand = 'qi';
+        if (!sourceGroup) {
+          sourceGroup = [...reform.population].sort((a, b) => populationTotal(b) - populationTotal(a))[0];
+          if (sourceGroup) {
+            ageBand = (Object.entries(sourceGroup.ageBands).find(([, n]) => n > 0)?.[0] ?? 'adult') as AgeBand;
+            realmBand = (Object.entries(sourceGroup.realmBands).find(([, n]) => n > 0)?.[0] ?? 'qi') as RealmBand;
+          }
+        }
+        if (sourceGroup) {
+          reform.registerCandidate({
+            id: funded.id,
+            displayName: funded.name,
+            sourceGroupId: sourceGroup.id,
+            ageBand,
+            realmBand,
+            discoveredAt: date,
+            observationUntilYear: date.year + 1,
+            status: 'observing',
+            discoverySource: 'steward_recommendation',
+            knownTags: [{ key: 'steward_recommendation', label: '张榜悬赏', confidence: 'observed', source: '悬赏招贤' }],
+            estimatedCeiling: 'foundation',
+            potentialRange: { min: 60, max: 95 },
+            discoveryReason: '招贤馆张榜悬赏，四方贤才慕名而来，经管事举荐入册。',
+            hiddenPotential: { cultivationCeiling: 'foundation', breakthroughBias: 0.35, hiddenTraits: ['悬赏保底'] },
+          });
+        }
+        const note = `悬赏招贤：张榜耗灵石 ${cost}，招得贤才 ${funded.name}（最高天赋 ${topTalent}）`;
+        set({
+          spiritStones: state.spiritStones - cost,
+          recruitCandidates: [...state.recruitCandidates, funded],
+          lastFundedRecruitYear: state.year,
+          pendingLedgerNotes: [...(state.pendingLedgerNotes ?? []), note],
+          notifications: [
+            createNotification('success', '悬赏招贤', note, date),
+            ...state.notifications,
+          ].slice(0, 50),
+        });
+        return { ok: true, reason: note };
+      },
       dismissReformCandidate: id => {
         useReformStore.getState().returnCandidate(id);
         set(state => ({ recruitCandidates: state.recruitCandidates.filter(entry => entry.id !== id) }));
@@ -6269,7 +6550,7 @@ export const useGameStore = create<GameState>()(
         reform.hydrateFromGame(state);
         state.clearRecruitCandidates();
         const date = { year: state.year, month: state.month };
-        const discovered = reform.discoverRecruits(date);
+        const discovered = reform.discoverRecruits(date, recruitHallCandidateCap(4, state.buildings));
         const rule = state.promotionRules.recruitment;
         const candidates = discovered.map(candidate => {
           const realm = candidate.realmBand === 'goldenPlus' ? 'golden' : candidate.realmBand;

@@ -23,6 +23,7 @@ function getRealmColor(realm: string): string {
   return colors[realm] || 'text-[var(--ink-300)]';
 }
 import { assistantRiskMultiplier, ADULT_AGE, calculateDiscipleCombatPower, calculateSectCombatPower, estimateTrialSuccessRate } from '@/utils/gameLogic';
+import { observatoryRiskMultiplier } from '@/domain/specialBuildings';
 import { getRealmDisplay, DiscipleStatusNames } from '@/types/disciple';
 import { EXPLORATION_REGIONS } from '@/data/exploration';
 import { groupTrialHistory } from '@/domain/trialHistory';
@@ -211,6 +212,8 @@ const ExplorationSection: React.FC<ExplorationSectionProps> = ({
 
   // 探索区域配置
   const regions = EXPLORATION_REGIONS;
+  // 观星台：探索风险乘区（无观星台时为 1）
+  const obsRisk = observatoryRiskMultiplier(useGameStore(s => s.buildings));
 
   // 进行中的探索试炼
   const activeExplorations = trials.filter(
@@ -363,7 +366,7 @@ const ExplorationSection: React.FC<ExplorationSectionProps> = ({
                       <option value="">队长独行</option>
                       {availableDisciples.filter(d => d.id !== selectedByRegion.outer).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
                     </select></label>
-                    <p>{captain ? `预计失败率：独行 ${(100 * Math.max(0.02, region.riskRate / Math.max(0.5, calculateDiscipleCombatPower(captain) / Math.max(1, region.minPower)))).toFixed(1)}%，当前编队 ${(100 * Math.max(0.02, region.riskRate * assistantRiskMultiplier(availableDisciples.find(d => d.id === assistantId), gatherHerbs) / Math.max(0.5, calculateDiscipleCombatPower(captain) / Math.max(1, region.minPower)))).toFixed(1)}%。` : '选择队长后可比较失败率。'}携伴另需5灵石，成功后随行者得1点实战经验。战斗专精擅护队，丹道专精擅采药，实战经验可进一步降险。</p>
+                    <p>{captain ? `预计失败率：独行 ${(100 * Math.max(0.02, region.riskRate * obsRisk / Math.max(0.5, calculateDiscipleCombatPower(captain) / Math.max(1, region.minPower)))).toFixed(1)}%，当前编队 ${(100 * Math.max(0.02, region.riskRate * obsRisk * assistantRiskMultiplier(availableDisciples.find(d => d.id === assistantId), gatherHerbs) / Math.max(0.5, calculateDiscipleCombatPower(captain) / Math.max(1, region.minPower)))).toFixed(1)}%。` : '选择队长后可比较失败率。'}携伴另需5灵石，成功后随行者得1点实战经验。战斗专精擅护队，丹道专精擅采药，实战经验可进一步降险。{obsRisk < 1 ? `观星台已为探索降险 ${Math.round((1 - obsRisk) * 100)}%。` : ''}</p>
                   </div>}
                   {/* 选中弟子显示 */}
                   <button

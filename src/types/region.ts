@@ -68,6 +68,18 @@ export interface ExternalAction {
   clue: string;
 }
 
+/** 势力长期目标的进度状态：进行中 / 已达成 / 已破裂。 */
+export type PowerGoalStatus = 'active' | 'completed' | 'failed';
+
+/** 一家势力长期目标的存档进度（阶段锁存，达成或破裂后不再回退）。 */
+export interface PowerGoalProgress {
+  id: string;
+  /** 已达成的阶段数 0..3。 */
+  stage: number;
+  status: PowerGoalStatus;
+  updatedAt?: GameDate;
+}
+
 /** 区域与外部势力的存档状态。 */
 export interface WorldState {
   /** 当前宗门在世界地图上的根基是否失守；失守时需由玩家决定续局或道统断绝。 */
@@ -83,6 +95,10 @@ export interface WorldState {
   relationLog: { id: string; date: GameDate; powerId: string; delta: number; reason: string }[];
   /** 玩家经营的跨区域商路；路线收益在月结中体现。 */
   tradeRoutes: TradeRoute[];
+  /** 六家势力的长期目标进度（月度评估、阶段锁存）；旧档缺省时按未开始处理。 */
+  powerGoals?: PowerGoalProgress[];
+  /** 区域兴修等级（regionId → 0~3）；旧档缺省时按 0 处理。 */
+  regionDevelopments?: Record<string, number>;
 }
 
 export interface TradeRoute {
@@ -99,7 +115,20 @@ export interface TradeRoute {
 }
 
 export function createEmptyWorld(): WorldState {
-  return { regions: [], powers: [], treaties: [], intel: [], actions: [], relationLog: [], tradeRoutes: [] };
+  return { regions: [], powers: [], treaties: [], intel: [], actions: [], relationLog: [], tradeRoutes: [], powerGoals: [], regionDevelopments: {} };
+}
+
+/** 规整区域兴修等级表：只保留合法区域、等级取整并限制在 0~3。 */
+export function normalizeRegionDevelopments(value: unknown, regions: RegionNode[]): Record<string, number> {
+  if (!value || typeof value !== 'object') return {};
+  const valid = new Set(regions.map(region => region.id));
+  const out: Record<string, number> = {};
+  for (const [regionId, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (!valid.has(regionId)) continue;
+    const level = Math.max(0, Math.min(3, Math.floor(Number(raw) || 0)));
+    if (level > 0) out[regionId] = level;
+  }
+  return out;
 }
 
 /** 读档兜底：字段缺失或损坏时返回结构完整的世界状态。 */
@@ -107,6 +136,13 @@ export function normalizeWorld(value: unknown): WorldState {
   const w = (value && typeof value === 'object' ? value : {}) as Partial<WorldState>;
   const regions = Array.isArray(w.regions) ? w.regions.filter(isRegionLike) : [];
   const powers = Array.isArray(w.powers) ? w.powers.filter(isPowerLike) : [];
+  const powerGoals = Array.isArray(w.powerGoals)
+    ? w.powerGoals.filter(isGoalProgressLike).map(p => ({
+        ...p,
+        stage: Math.max(0, Math.min(3, Math.floor(Number(p.stage) || 0))),
+        status: (p.status === 'completed' || p.status === 'failed' ? p.status : 'active') as PowerGoalStatus,
+      }))
+    : [];
   return {
     sectExiled: w.sectExiled === true,
     sectRegionId: regions.some(region => region.id === w.sectRegionId) ? w.sectRegionId : undefined,
@@ -117,7 +153,15 @@ export function normalizeWorld(value: unknown): WorldState {
     actions: Array.isArray(w.actions) ? w.actions : [],
     relationLog: Array.isArray(w.relationLog) ? w.relationLog : [],
     tradeRoutes: Array.isArray(w.tradeRoutes) ? w.tradeRoutes.filter(isTradeRouteLike) : [],
+    powerGoals,
+    regionDevelopments: normalizeRegionDevelopments(w.regionDevelopments, regions.length ? regions : defaultRegions()),
   };
+}
+
+function isGoalProgressLike(p: unknown): p is PowerGoalProgress {
+  if (!p || typeof p !== 'object') return false;
+  const x = p as Partial<PowerGoalProgress>;
+  return typeof x.id === 'string' && typeof x.stage === 'number' && typeof x.status === 'string';
 }
 
 function isRegionLike(r: unknown): r is RegionNode {

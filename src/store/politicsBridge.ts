@@ -7,6 +7,7 @@ import {
   computeFactionInfluence,
 } from '@/domain/factionPolitics';
 import { generatePoliticalIncidents, incidentToLedgerEvent } from '@/domain/politicalIncidents';
+import { dampenPoliticalIncidents } from '@/domain/specialBuildings';
 import { evaluateSuccessionSupport } from '@/domain/succession';
 import {
   createEmptyPoliticalState, normalizePoliticalState, expireAuthorizations,
@@ -105,6 +106,8 @@ export interface PoliticalMonthInput {
   political: PoliticalState;
   /** 成员贡献，键为 characterId。 */
   contributionByCharacter?: Record<string, number>;
+  /** 招贤馆压制派系冲突的概率乘区（0~1；未建时缺省为 1，不影响既有行为）。 */
+  conflictDampen?: number;
 }
 
 export interface PoliticalMonthResult {
@@ -157,9 +160,11 @@ export function advancePoliticalMonth(input: PoliticalMonthInput): PoliticalMont
   const seenCauses = input.factionState.incidents.map(i => i.cause);
   const hasMaster = !!(organization.leadership?.currentMasterCharacterId
     && organization.characters[organization.leadership.currentMasterCharacterId]);
-  const incidents = generatePoliticalIncidents({
+  const rawIncidents = generatePoliticalIncidents({
     state: organization, factions: updatedFactions, standings, date, seenCauses, hasMaster,
   });
+  // 招贤馆广开言路、及早化解：按确定性乘区筛掉一部分冲突，未建时乘区为 1 原样保留。
+  const incidents = dampenPoliticalIncidents(rawIncidents, input.conflictDampen ?? 1);
   const mergedIncidents = [...input.factionState.incidents, ...incidents].slice(-50);
   const ledgerEvents: EnqueueEventInput[] = incidents.map(i => {
     const ev = incidentToLedgerEvent(i);

@@ -25,6 +25,10 @@ const RAW_BUILDING_IMAGE_MAP: Record<string, string> = {
   herb_garden: '/buildings/herb-garden.jpg',
   material_workshop: '/buildings/material-workshop.jpg',
   logistics_hall: '/buildings/logistics-hall.jpg',
+  // 第三阶段：三座机制型建筑（观星台 / 百草庐 / 招贤馆）
+  observatory: '/buildings/observatory.jpg',
+  herb_cottage: '/buildings/herb-cottage.jpg',
+  recruit_hall: '/buildings/recruit-hall.jpg',
 };
 
 export const BUILDING_IMAGE_MAP: Record<string, string> = Object.fromEntries(

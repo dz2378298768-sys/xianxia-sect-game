@@ -12,6 +12,8 @@ import { connected, setControl } from '@/domain/regionGraph';
 import { fulfillTreaty } from '@/domain/treatySystem';
 import { resourceLabel } from '@/domain/monthlySettlement';
 import { recordIntel } from '@/domain/intelligence';
+import { evaluatePowerGoals, type PowerGoalEvent } from '@/domain/powerGoals';
+import { routeVolumeMultiplier } from '@/domain/regionDevelopment';
 
 /**
  * 区域与外部势力桥接（批次 D）：把领域层结果转成可持久化状态与账本草稿。
@@ -54,6 +56,8 @@ export interface WorldMonthlyResult {
    * 否则会出现「账本记了收支、库存没变」的口径分裂。
    */
   resourceDelta: Record<'spiritStones' | 'herbs' | 'iron' | 'paper', number>;
+  /** 本月势力长期目标的阶段推进 / 达成 / 破裂事件（供通知、宗门历史使用）。 */
+  goalEvents: PowerGoalEvent[];
 }
 
 /** 稳定伪随机：由年月+势力序号派生 0-1，避免依赖 Math.random。 */
@@ -141,7 +145,8 @@ export function advanceWorldMonth(input: WorldMonthlyInput): WorldMonthlyResult 
       warnings.push(`商路中断：${from?.name ?? route.fromRegionId}—${to?.name ?? route.toRegionId}（${reason}）`);
       return { ...route, status: 'disrupted' as const, disruptedReason: reason };
     }
-    const amount = Math.max(1, Math.floor(route.monthlyAmount));
+    // 区域兴修：起止任一方兴修每级 +10% 月运量，让地图上的投入真实落到商路收益里。
+    const amount = Math.max(1, Math.floor(route.monthlyAmount * routeVolumeMultiplier(world, route.fromRegionId, route.toRegionId)));
     routeDeltas[route.resourceId] += amount;
     drafts.push({ category: 'diplomacy', subjectId: route.partnerPowerId ?? 'sect', resourceId: route.resourceId, amount, reason: `商路运抵：${from.name} → ${to.name}`, source: 'trade' });
     return route;
@@ -195,7 +200,21 @@ export function advanceWorldMonth(input: WorldMonthlyInput): WorldMonthlyResult 
     world = { ...world, treaties: nextTreaties };
   }
 
-  return { world, drafts, warnings, resourceDelta };
+  // 势力长期目标：按更新后的世界事实评估阶段推进 / 达成 / 破裂。
+  // 奖励资源并入 resourceDelta（由调用方写回库存并进入月报收入），关系变化直接落在 world。
+  const goalResult = evaluatePowerGoals(world, input.date);
+  world = goalResult.world;
+  for (const key of Object.keys(resourceDelta) as (keyof typeof resourceDelta)[]) {
+    resourceDelta[key] += goalResult.resourceDelta[key];
+  }
+  for (const event of goalResult.events) {
+    drafts.push({
+      category: 'diplomacy', subjectId: event.powerId, amount: 0,
+      reason: `势力目标·${event.goalTitle}：${event.text}`, source: 'event',
+    });
+  }
+
+  return { world, drafts, warnings, resourceDelta, goalEvents: goalResult.events };
 }
 
 /** 用规整后的契约覆盖世界状态。 */

@@ -598,6 +598,96 @@ function genericHall(g: THREE.Group, w: number, color: number) {
   gableRoof(g, color, w - .2, 1.4, .94, .36);
 }
 
+/* ───────────────────────── 机制型建筑（观星台 / 百草庐 / 招贤馆）───────────────────────── */
+
+/** 观星台：青石高台四角立星灯，中央浑天仪三层铜环托一颗灵光星核 */
+function observatory(g: THREE.Group) {
+  box(g, C.stone, 1.72, .12, 1.72, 0, .06, 0);
+  box(g, C.stoneLight, 1.34, .12, 1.34, 0, .17, 0);
+  steps(g, .9, .78, .12, 2);
+  // 四象星灯
+  for (const [x, z] of [[-.56, -.52], [.56, -.52], [-.56, .52], [.56, .52]] as const) {
+    cyl(g, C.teal, .065, .09, .78, x, .62, z, 8);
+    cyl(g, C.gold, .09, .09, .04, x, 1.02, z, 8);
+    glowBall(g, C.glowCyan, .055, x, 1.08, z);
+  }
+  // 浑天仪底座与轴
+  cyl(g, C.bronze, .28, .4, .18, 0, .32, 0, 12);
+  cyl(g, C.gold, .05, .075, .5, 0, .66, 0, 8);
+  // 三层铜环：子午环 / 赤道环 / 黄道环
+  const meridian = mesh(g, new THREE.TorusGeometry(.46, .034, 8, 30), C.gold, 0, 1.2, 0);
+  meridian.rotation.x = Math.PI / 2.6;
+  const equator = mesh(g, new THREE.TorusGeometry(.38, .03, 8, 26), C.bronze, 0, 1.2, 0);
+  equator.rotation.x = 0.35;
+  equator.rotation.y = Math.PI / 2.2;
+  const ecliptic = mesh(g, new THREE.TorusGeometry(.3, .026, 8, 22), C.teal, 0, 1.2, 0);
+  ecliptic.rotation.x = Math.PI / 2;
+  // 星核
+  glowBall(g, C.glowCyan, .11, 0, 1.24, 0);
+  glowBall(g, C.glowWarm, .04, .38, 1.52, .1);
+}
+
+/** 百草庐：茅屋一间，右侧晾药架、檐下药罐、门前药圃三垄 */
+function herbCottage(g: THREE.Group, w: number) {
+  plinth(g, w);
+  steps(g, 1.1, .78, .08, 2);
+  // 茅屋主体（居中偏左后）
+  box(g, C.cream, 1.86, .78, 1.0, -.42, .47, -.14);
+  for (const x of [-1.26, -.42, .42]) box(g, C.woodDark, .1, .8, .1, x, .48, .37);
+  box(g, C.woodDark, .46, .56, .06, -.42, .42, .4);
+  box(g, C.gold, .5, .05, .07, -.42, .68, .41);
+  gableRoof(g, C.thatch, 2.24, 1.46, .9, .46, -.42, C.woodLight);
+  // 右侧晾药架：双排木杆 + 摊开的药匾
+  for (const x of [1.02, 1.62]) {
+    cyl(g, C.woodDark, .04, .05, 1.02, x, .55, -.32, 6);
+    cyl(g, C.woodDark, .04, .05, 1.02, x, .54, .32, 6);
+  }
+  box(g, C.woodLight, .74, .05, .08, 1.32, .96, -.32);
+  box(g, C.woodLight, .74, .05, .08, 1.32, .96, .32);
+  for (const [x, z, c] of [[1.14, -.18, C.ochre], [1.32, -.18, C.jade], [1.5, -.18, C.ochre], [1.22, .18, C.jade], [1.44, .18, C.ochre]] as const) {
+    cyl(g, C.brown, .085, .095, .09, x, .87, z, 7);
+    glowBall(g, c === C.jade ? C.glowGreen : C.glowWarm, .035, x, .93, z);
+  }
+  // 檐下药罐
+  cyl(g, C.bronze, .13, .16, .3, .42, .23, .58, 9);
+  glowBall(g, C.glowGreen, .05, .42, .44, .58);
+  // 门前药圃三垄
+  for (const x of [.44, .78, 1.12]) {
+    box(g, C.brown, .28, .07, .34, x, .1, .78);
+    for (const dz of [-.09, .09]) cyl(g, C.jade, .05, .07, .16, x, .21, .78 + dz, 6);
+  }
+  // 葫芦挂饰
+  cyl(g, C.ochre, .07, .09, .07, 0, .22, .86, 8);
+  glowBall(g, C.glowWarm, .055, 0, .32, .86);
+}
+
+/** 招贤馆：门前立榜文木牌，两侧招贤幡高挑，檐下悬灯、门前设案几 */
+function recruitHall(g: THREE.Group) {
+  plinth(g, 1.8);
+  steps(g, 1.2, .8, .08, 2);
+  box(g, C.plaster, 1.34, .82, .96, 0, .49, -.12);
+  for (const x of [-.6, -.2, .2, .6]) pillar(g, C.red, x, .34, .82, .08, .09);
+  // 榜文木牌
+  box(g, C.woodDark, .58, .56, .05, 0, .46, .4);
+  box(g, C.paper, .5, .46, .02, 0, .46, .43);
+  for (let i = 0; i < 3; i++) box(g, C.woodLight, .3 - i * .06, .025, .01, 0, .62 - i * .12, .45);
+  box(g, C.red, .1, .1, .02, 0, .68, .45);
+  hipRoof(g, C.teal, 1.56, 1.24, .92, .32);
+  // 招贤幡与檐灯
+  for (const x of [-.72, .72]) {
+    cyl(g, C.woodDark, .03, .035, 1.5, x, .8, .4, 6);
+    box(g, C.cloth, .16, .44, .03, x, 1.22, .45);
+    box(g, C.gold, .18, .04, .04, x, 1.46, .45);
+    glowBall(g, C.glowWarm, .06, x, 1.6, .4);
+  }
+  // 门前案几与卷轴
+  box(g, C.wood, .52, .06, .22, 0, .4, .68);
+  box(g, C.woodDark, .06, .36, .06, -.2, .22, .68);
+  box(g, C.woodDark, .06, .36, .06, .2, .22, .68);
+  cyl(g, C.paper, .045, .045, .26, -.08, .47, .68, 8);
+  cyl(g, C.red, .045, .045, .05, .08, .45, .68, 8);
+}
+
 export function buildFacilityModel(p: FacilityPlacement, kit: FacilityKit): THREE.Group {
   const g = new THREE.Group();
   const w = kit.long ? 3.65 : 1.8;
@@ -623,6 +713,9 @@ export function buildFacilityModel(p: FacilityPlacement, kit: FacilityKit): THRE
     case 'spirit_beast_garden': spiritBeastGarden(g, w); break;
     case 'array_hall': arrayHall(g); break;
     case 'enshrinement_hall': enshrinementHall(g); break;
+    case 'observatory': observatory(g); break;
+    case 'herb_cottage': herbCottage(g, w); break;
+    case 'recruit_hall': recruitHall(g); break;
     default: genericHall(g, w, C.jade); break;
   }
   return g;

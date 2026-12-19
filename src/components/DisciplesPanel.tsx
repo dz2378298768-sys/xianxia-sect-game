@@ -24,6 +24,7 @@ import { BeastTypeNames } from '@/types/beast';
 import { PillTypeNames } from '@/types/pill';
 import type { PillType } from '@/types/pill';
 import { PILL_CONFIGS } from '@/data/pills';
+import { recruitHallFundCost, recruitHallLevel } from '@/domain/specialBuildings';
 import {
   User, Heart, Sparkles, BookOpen, Calendar, Star,
   UserPlus, X, Building2, Sword, Shield,
@@ -391,6 +392,10 @@ export const DisciplesPanel: React.FC = () => {
   const atDiscipleCap = discipleCap !== null && disciples.length >= discipleCap;
   const childCount = disciples.filter(d => d.age < ADULT_AGE).length;
   const refreshCost = getRecruitRefreshCost(sectLevel);
+  const recruitHallLv = useGameStore(s => recruitHallLevel(s.buildings));
+  const recruitHallCost = useGameStore(s => recruitHallFundCost(s.buildings));
+  const fundedThisYear = useGameStore(s => s.lastFundedRecruitYear === s.year);
+  const fundRecruitment = useGameStore(s => s.fundRecruitment);
   const batchUsed = useGameStore(s => s.taskCounters.recruitBatchMonth === s.year * 12 + s.month);
   const canRecruit = !atDiscipleCap && (recruitCandidates.length > 0 || (!batchUsed && spiritStones >= refreshCost));
 
@@ -2081,6 +2086,21 @@ export const DisciplesPanel: React.FC = () => {
                 >
                   <UserPlus size={12} className="mr-1" /> {batchUsed ? '下月可再访求' : `访求新弟子 (${refreshCost})`}
                 </Button>
+                {recruitHallLv > 0 && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={fundedThisYear || spiritStones < recruitHallCost}
+                    onClick={() => {
+                      const res = fundRecruitment();
+                      setRecruitResultMsg(res.reason);
+                      setTimeout(() => setRecruitResultMsg(null), 3000);
+                    }}
+                    title={`招贤馆 Lv${recruitHallLv}：每年一次，保底一名最高天赋 ≥ ${[0, 82, 86, 90][recruitHallLv]} 的候选`}
+                  >
+                    <Star size={12} className="mr-1" /> {fundedThisYear ? '今年已悬赏' : `悬赏招贤 (${recruitHallCost})`}
+                  </Button>
+                )}
                 <Button
                   size="sm"
                   variant="ghost"
