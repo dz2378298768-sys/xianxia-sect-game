@@ -143,13 +143,13 @@ describe('批次 D：区域与外部势力', () => {
   });
 
   it('旧档没有区域字段时有稳定默认值', () => {
-    expect(normalizeWorld(null).regions).toHaveLength(4);
-    expect(normalizeWorld({ regions: [], powers: [] }).powers).toHaveLength(3);
+    expect(normalizeWorld(null).regions).toHaveLength(8);
+    expect(normalizeWorld({ regions: [], powers: [] }).powers).toHaveLength(6);
     const partial = normalizeWorld({ regions: defaultRegions(), powers: defaultPowers() });
-    expect(partial.regions).toHaveLength(4);
+    expect(partial.regions).toHaveLength(8);
     // 损坏条目被过滤。
     const damaged = normalizeWorld({ regions: [{ id: 'x' }], powers: [{ id: 'y' }] });
-    expect(damaged.regions).toHaveLength(4);
-    expect(damaged.powers).toHaveLength(3);
+    expect(damaged.regions).toHaveLength(8);
+    expect(damaged.powers).toHaveLength(6);
   });
 });

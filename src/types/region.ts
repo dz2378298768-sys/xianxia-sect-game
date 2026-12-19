@@ -140,19 +140,24 @@ function isPowerLike(p: unknown): p is ExternalPower {
   return typeof x.id === 'string' && typeof x.name === 'string' && typeof x.relation === 'number' && Array.isArray(x.capabilities);
 }
 
-/** 区域默认图：山门、灵脉谷、妖兽森林、古战场。带资源标签、危险度与连线。 */
+/** 区域默认图：中土四境 + 外围四地，共八处。带资源标签、危险度与连线。 */
 export function defaultRegions(): RegionNode[] {
   return [
-    { id: 'home', name: '宗门山门', tags: ['safe', 'spirit_vein'], resourceProfile: { spiritStones: 2 }, danger: 5, connectedRegionIds: ['vein', 'forest'] },
-    { id: 'vein', name: '青冥灵脉谷', tags: ['spirit_vein', 'herb'], resourceProfile: { spiritStones: 8, herbs: 5 }, danger: 25, connectedRegionIds: ['home', 'forest', 'ruins'] },
-    { id: 'forest', name: '妖兽森林', tags: ['herb', 'beast', 'danger'], resourceProfile: { herbs: 10, iron: 3 }, danger: 55, connectedRegionIds: ['home', 'vein', 'ruins'] },
-    { id: 'ruins', name: '上古战场遗迹', tags: ['relic', 'danger', 'spirit_vein'], resourceProfile: { iron: 8, spiritStones: 6 }, danger: 80, connectedRegionIds: ['vein', 'forest'] },
+    { id: 'home', name: '宗门山门', tags: ['safe', 'spirit_vein'], resourceProfile: { spiritStones: 2 }, danger: 5, connectedRegionIds: ['vein', 'forest', 'marsh', 'port'] },
+    { id: 'vein', name: '青冥灵脉谷', tags: ['spirit_vein', 'herb'], resourceProfile: { spiritStones: 8, herbs: 5 }, danger: 25, connectedRegionIds: ['home', 'forest', 'ruins', 'marsh', 'snow'] },
+    { id: 'forest', name: '妖兽森林', tags: ['herb', 'beast', 'danger'], resourceProfile: { herbs: 10, iron: 3 }, danger: 55, connectedRegionIds: ['home', 'vein', 'ruins', 'marsh', 'port'] },
+    { id: 'ruins', name: '上古战场遗迹', tags: ['relic', 'danger', 'spirit_vein'], resourceProfile: { iron: 8, spiritStones: 6 }, danger: 80, connectedRegionIds: ['vein', 'forest', 'snow', 'canyon'] },
+    // —— 外地四境：黑水泽（草泽水网）、北岭雪原（北岭高处）、赤砂矿谷（古原南麓）、沧浪渡（大河南渡口）——
+    { id: 'marsh', name: '黑水泽', tags: ['herb', 'trade', 'danger'], resourceProfile: { herbs: 7, paper: 4 }, danger: 38, connectedRegionIds: ['home', 'vein', 'forest', 'port'] },
+    { id: 'snow', name: '北岭雪原', tags: ['spirit_vein', 'danger'], resourceProfile: { spiritStones: 9, iron: 4 }, danger: 48, connectedRegionIds: ['vein', 'ruins', 'canyon'] },
+    { id: 'canyon', name: '赤砂矿谷', tags: ['relic', 'danger', 'trade'], resourceProfile: { iron: 10, spiritStones: 3 }, danger: 62, connectedRegionIds: ['ruins', 'snow'] },
+    { id: 'port', name: '沧浪渡', tags: ['trade', 'safe', 'herb'], resourceProfile: { spiritStones: 5, paper: 5 }, danger: 18, connectedRegionIds: ['home', 'marsh', 'forest'] },
   ];
 }
 
 /**
- * 三个功能差异明显的势力：商贾（贸易/涨价）、武修（武力/施压）、情报（秘境/预警）。
- * 它们的利益、能力、行动和契约筹码都不同，而不是换名字的数值对象。
+ * 六个功能差异明显的势力：三类势力各有两家，利益、能力与地盘不同，而不是换名字的数值对象。
+ * 每家在所属区域与两种特产上都有可打交道的筹码。
  */
 export function defaultPowers(): ExternalPower[] {
   return [
@@ -164,7 +169,7 @@ export function defaultPowers(): ExternalPower[] {
     },
     {
       id: 'martial', name: '赤阳剑盟', archetype: 'martial',
-      regionIds: ['forest', 'ruins'], strength: 75,
+      regionIds: ['forest', 'ruins', 'canyon'], strength: 75,
       interests: ['beast', 'danger'], relation: -10,
       capabilities: ['force', 'recruit'], treatyIds: [],
     },
@@ -172,6 +177,24 @@ export function defaultPowers(): ExternalPower[] {
       id: 'arcane', name: '天机阁', archetype: 'arcane',
       regionIds: ['vein', 'ruins'], strength: 60,
       interests: ['relic', 'spirit_vein'], relation: 0,
+      capabilities: ['espionage', 'refuge'], treatyIds: [],
+    },
+    {
+      id: 'herb-guild', name: '百草丹盟', archetype: 'merchant',
+      regionIds: ['marsh', 'forest'], strength: 52,
+      interests: ['herb', 'trade'], relation: 15,
+      capabilities: ['trade', 'tribute'], treatyIds: [],
+    },
+    {
+      id: 'frost-blade', name: '北岭寒刀门', archetype: 'martial',
+      regionIds: ['snow', 'vein', 'canyon'], strength: 68,
+      interests: ['spirit_vein', 'danger'], relation: -5,
+      capabilities: ['force', 'recruit'], treatyIds: [],
+    },
+    {
+      id: 'tide-pavilion', name: '听潮阁', archetype: 'arcane',
+      regionIds: ['port', 'marsh'], strength: 55,
+      interests: ['trade', 'herb'], relation: 5,
       capabilities: ['espionage', 'refuge'], treatyIds: [],
     },
   ];

@@ -14,16 +14,22 @@ export const ATLAS_WIDTH = 1000;
 export const ATLAS_HEIGHT = 430;
 
 /**
- * 六处山河重地的落点（像素）。
- * 西侧云岫山麓是本宗地界，北岭横亘正北，万木妖林居中南，沉戟古原在东北高地，
+ * 十处山河重地的落点（像素）。
+ * 西侧云岫山门是本宗地界，北岭横亘正北，万木妖林居中南，沉戟古原在东北高地，
  * 东溟是东海，天外秘境浮于海上 —— 每处图标都立在自己所属的地貌上。
+ * 后补四地：北岭雪原（北岭高处）、黑水泽（灵脉与妖林之间的水网）、
+ * 赤砂矿谷（古原南麓）、沧浪渡（大河南畔渡口）。
  */
 export const ATLAS_NODES: Record<string, AtlasPoint> = {
   home: { x: 112, y: 258 },
   outer: { x: 152, y: 372 },
   vein: { x: 352, y: 122 },
+  snow: { x: 560, y: 110 },
+  marsh: { x: 372, y: 250 },
+  port: { x: 380, y: 380 },
   forest: { x: 610, y: 318 },
   ruins: { x: 742, y: 104 },
+  canyon: { x: 742, y: 200 },
   secret: { x: 925, y: 262 },
 };
 
@@ -31,8 +37,12 @@ const BASE_LABELS: Record<string, string> = {
   home: '宗门山门',
   outer: '宗门周边',
   vein: '青冥灵脉谷',
+  snow: '北岭雪原',
+  marsh: '黑水泽',
+  port: '沧浪渡',
   forest: '妖兽森林',
   ruins: '上古战场遗迹',
+  canyon: '赤砂矿谷',
   secret: '天外秘境',
 };
 
@@ -94,9 +104,17 @@ export const ROADS: Road[] = [
   { id: 'road-wild', from: 'seat-forest-w', to: 'forest', name: '妖林小径', d: 'M 505 362 Q 558 352 610 318' },
   { id: 'road-wild-e', from: 'forest', to: 'seat-forest-e', name: '妖林东径', d: 'M 610 318 Q 664 314 714 288' },
   { id: 'road-ridge', from: 'seat-forest-e', to: 'seat-plain-s', name: '林原坡道', d: 'M 714 288 Q 678 250 660 192' },
+  // —— 外地四境的古道：泽畔小径、雪岭古道、矿谷古道、沿河驿道 ——
+  { id: 'road-marsh-up', from: 'vein', to: 'marsh', name: '泽畔小径', d: 'M 352 122 Q 378 182 372 250' },
+  { id: 'road-marsh-east', from: 'marsh', to: 'forest', name: '泽林道', d: 'M 372 250 Q 486 286 610 318' },
+  { id: 'road-snow-west', from: 'vein', to: 'snow', name: '雪岭古道', d: 'M 352 122 Q 456 156 560 110' },
+  { id: 'road-snow-south', from: 'snow', to: 'canyon', name: '雪原南径', d: 'M 560 110 Q 660 130 742 200' },
+  { id: 'road-canyon-north', from: 'canyon', to: 'ruins', name: '矿谷古道', d: 'M 742 200 Q 764 152 742 104' },
+  { id: 'road-port-west', from: 'outer', to: 'port', name: '沿河驿道', d: 'M 152 372 Q 266 406 380 380' },
+  { id: 'road-port-marsh', from: 'port', to: 'marsh', name: '泽南水路', d: 'M 380 380 Q 356 318 372 250' },
 ];
 
-/** 地图上全部可落位节点（六处重地 + 八处席位）的像素坐标。 */
+/** 地图上全部可落位节点（十处重地 + 八处席位）的像素坐标。 */
 export function nodePoint(id: string): AtlasPoint {
   if (ATLAS_NODES[id]) return ATLAS_NODES[id];
   const seat = SECT_SEATS.find(item => item.id === id);
@@ -183,7 +201,7 @@ function segmentLength(a: AtlasPoint, b: AtlasPoint): number {
 
 /**
  * 从宗门山门到目的地的推荐去程（图上最短路径，Dijkstra）。
- * 路网很小（14 节点 14 条路），用朴素实现即可，结果完全确定。
+ * 路网很小（18 节点 21 条路），用朴素实现即可，结果完全确定。
  */
 export function travelRoute(to: string, from = 'home'): TravelRoute | null {
   const ids = [...Object.keys(ATLAS_NODES), ...SECT_SEATS.map(seat => seat.id)];

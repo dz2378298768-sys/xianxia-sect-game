@@ -70,6 +70,34 @@ describe('弟子人生链 · 里程碑进入历史事实与事件链', () => {
     expect(chains.chains.some(c => c.chainId.startsWith('chain:disciple-'))).toBe(false);
     expect(defaultChainTemplates().some(t => t.id === 'chain:disciple-ascension')).toBe(true);
   });
+
+  it('宗门/外事类标签从真实状态派生（晋升、战事、商路、离心）', () => {
+    const emptyWorld = { regions: [], powers: [], treaties: [], intel: [], actions: [], relationLog: [], tradeRoutes: [] };
+    const tags = deriveChainTags({
+      date: date(3, 6),
+      sectHistory: [
+        { id: 'h1', date: date(2, 1), type: 'sect_promote', title: '晋升', description: '' },
+        { id: 'h2', date: date(2, 5), type: 'building_upgrade', title: '扩建', description: '' },
+        { id: 'h3', date: date(3, 1), type: 'war_victory', title: '战捷', description: '' },
+        { id: 'h4', date: date(3, 2), type: 'war_defeat', title: '败绩', description: '' },
+        { id: 'h5', date: date(3, 3), type: 'disciple_defect', title: '叛逃', description: '' },
+      ],
+      worldState: {
+        ...emptyWorld,
+        actions: [
+          { id: 'a1', powerId: 'p', date: date(3, 1), kind: 'conflict', regionId: 'vein', basis: '', effects: {}, clue: '' },
+          { id: 'a2', powerId: 'p', date: date(3, 2), kind: 'trade', regionId: 'vein', basis: '', effects: {}, clue: '' },
+        ],
+        tradeRoutes: [
+          { id: 'r1', fromRegionId: 'home', toRegionId: 'vein', resourceId: 'herbs', monthlyAmount: 3, status: 'active', createdAt: date(3, 1) },
+          { id: 'r2', fromRegionId: 'home', toRegionId: 'vein', resourceId: 'iron', monthlyAmount: 2, status: 'disrupted', createdAt: date(3, 1) },
+        ],
+      },
+    });
+    for (const tag of ['sect_promote', 'building_upgrade', 'war_victory', 'war_defeat', 'disciple_defect', 'world_conflict', 'world_trade', 'trade_route_active', 'trade_disrupted']) {
+      expect(tags).toContain(tag);
+    }
+  });
 });
 
 describe('弟子人生链 · 达成后兑现为宗门增益（store 层）', () => {

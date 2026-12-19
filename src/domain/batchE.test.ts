@@ -124,4 +124,25 @@ describe('批次 E：历史事件与涌现叙事', () => {
     late = advanceChain(late, ruins, ['explore_ruins'], d(20));
     expect(late.chains[0].status).toBe('missed');
   });
+
+  it('事件链模板共 12 条：阶段引用闭合、因果标签与结果齐全', () => {
+    const templates = defaultChainTemplates();
+    expect(templates).toHaveLength(12);
+    expect(new Set(templates.map(t => t.id)).size).toBe(12);
+    for (const template of templates) {
+      const stages = new Set(template.stages.map(s => s.stage));
+      expect(stages.size).toBe(template.stages.length);
+      expect(template.stages[0].requires.length).toBeGreaterThan(0);
+      for (const stage of template.stages) {
+        for (const next of stage.next) expect(stages.has(next), `${template.id}: 未知后续阶段 ${next}`).toBe(true);
+        if (stage.next.length === 0) expect(!!stage.outcome, `${template.id}/${stage.stage} 缺结局文案`).toBe(true);
+      }
+    }
+    // 新链可正常推进：外事冲突 → 战捷结案。
+    const war = templates.find(t => t.id === 'chain:war')!;
+    let chains = startChain(createEmptyChains(), war, d(1), 'conflict:1');
+    chains = advanceChain(chains, war, ['war_victory'], d(2, 6), 'war:victory');
+    expect(chains.chains[0].status).toBe('resolved');
+    expect(chains.chains[0].outcome).toContain('得胜');
+  });
 });

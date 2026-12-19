@@ -120,6 +120,60 @@ export function proposalCatalog(powerId: string, regionId: string): TreatyPropos
       },
     ];
   }
+  if (powerId === 'herb-guild') {
+    return [
+      {
+        id: `proposal:herb-buy:${regionId}`, powerId, regionId,
+        terms: [{ id: 'supply', kind: 'supply', obligation: '每月供给灵草', benefit: '丹盟按月回购', resourceEffect: { resourceId: 'spiritStones', amount: 16 } }],
+        upfrontCost: [{ resourceId: 'spiritStones', amount: 60 }],
+        durationMonths: 24,
+        rationale: '与丹盟签订灵草回购，以稳定灵石流入换取专供',
+      },
+      {
+        id: `proposal:herb-seed:${regionId}`, powerId, regionId,
+        terms: [{ id: 'tribute', kind: 'tribute', obligation: '让出泽畔药圃岁收', benefit: '丹盟回赠灵种与灵石', resourceEffect: { resourceId: 'spiritStones', amount: 12 } }],
+        upfrontCost: [{ resourceId: 'herbs', amount: 15 }],
+        durationMonths: 18,
+        rationale: '以泽畔药圃岁收入股丹盟，换得每月分红',
+      },
+    ];
+  }
+  if (powerId === 'frost-blade') {
+    return [
+      {
+        id: `proposal:prot:${regionId}`, powerId, regionId,
+        terms: [{ id: 'non_aggression', kind: 'non_aggression', obligation: '每年供奉灵石', benefit: '雪线边境安宁', resourceEffect: { resourceId: 'spiritStones', amount: -6 }, securityEffect: 12 }],
+        upfrontCost: [],
+        durationMonths: 18,
+        rationale: '向北岭寒刀门缴纳岁贡，换取雪线商道太平',
+      },
+      {
+        id: `proposal:alliance:${regionId}`, powerId, regionId,
+        terms: [{ id: 'protection', kind: 'protection', obligation: '每年出人协防', benefit: '寒刀门护持北境', resourceEffect: { resourceId: 'spiritStones', amount: -9 }, securityEffect: 18 }],
+        upfrontCost: [{ resourceId: 'spiritStones', amount: 70 }],
+        durationMonths: 24,
+        rationale: '以灵石换取寒刀门护持北境，结为攻守之盟',
+      },
+    ];
+  }
+  if (powerId === 'tide-pavilion') {
+    return [
+      {
+        id: `proposal:pavilion-intel:${regionId}`, powerId, regionId,
+        terms: [{ id: 'intel', kind: 'intel', obligation: '共享渡口船只情报', benefit: '探索效率提升', explorationEffect: 1 }],
+        upfrontCost: [{ resourceId: 'spiritStones', amount: 25 }],
+        durationMonths: 18,
+        rationale: '以香火钱换取听潮阁的船讯与秘境线索',
+      },
+      {
+        id: `proposal:pavilion-berth:${regionId}`, powerId, regionId,
+        terms: [{ id: 'access', kind: 'access', obligation: '开放渡口泊位', benefit: '行商往来带来灵石', resourceEffect: { resourceId: 'spiritStones', amount: 10 } }],
+        upfrontCost: [{ resourceId: 'spiritStones', amount: 40 }],
+        durationMonths: 18,
+        rationale: '与听潮阁合开渡口泊位，坐收行商泊资',
+      },
+    ];
+  }
   return [{
     id: `proposal:intel:${regionId}`, powerId, regionId,
     terms: [{ id: 'intel', kind: 'intel', obligation: '共享本宗一份裁断情报', benefit: '探索效率提升', explorationEffect: 1 }],

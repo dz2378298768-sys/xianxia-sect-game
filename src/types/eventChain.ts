@@ -48,7 +48,7 @@ export function normalizeChains(value: unknown): EventChainStateStore {
   return { chains: Array.isArray(c.chains) ? c.chains : [] };
 }
 
-/** 预置事件链模板：契约转折、继任、秘境探索。 */
+/** 预置事件链模板：契约转折、继任、秘境探索 + 宗门兴衰/弟子人生共 12 条。 */
 export function defaultChainTemplates(): EventChainTemplate[] {
   return [
     {
@@ -98,6 +98,53 @@ export function defaultChainTemplates(): EventChainTemplate[] {
       stages: [
         { stage: 'taught', requires: ['disciple:taught'], next: ['student-breakthrough'], windowMonths: 480 },
         { stage: 'student-breakthrough', requires: ['disciple:breakthrough'], next: [], outcome: '亲传出师，弟子随后突破：师承延续，宗门气运小幅提升' },
+      ],
+    },
+    // —— 第二批：宗门兴衰、外事与弟子际遇（6 条） ——
+    {
+      id: 'chain:renown', title: '山门重光', causalTag: 'politics',
+      stages: [
+        { stage: 'promoted', requires: ['sect_promote'], next: ['expanded'], windowMonths: 60 },
+        { stage: 'expanded', requires: ['building_upgrade'], next: [], outcome: '宗门晋升之后殿宇扩建、气象一新，名号渐传四方' },
+      ],
+    },
+    {
+      id: 'chain:war', title: '兵戈之劫', causalTag: 'world',
+      stages: [
+        { stage: 'clash', requires: ['world_conflict'], next: ['victory', 'defeat'], windowMonths: 24 },
+        { stage: 'victory', requires: ['war_victory'], next: [], outcome: '外敌来犯而宗门得胜，威名远播，四方侧目' },
+        { stage: 'defeat', requires: ['war_defeat'], next: [], outcome: '战事失利，山门元气大伤，赖弟子同心方得重整' },
+      ],
+    },
+    {
+      id: 'chain:trade-route', title: '商路兴衰', causalTag: 'trade',
+      stages: [
+        { stage: 'opened', requires: ['trade_route_active'], next: ['prospered', 'disrupted'], windowMonths: 24 },
+        { stage: 'prospered', requires: ['world_trade'], next: [], outcome: '商路通达，四方货殖往来，宗门坐收其利' },
+        { stage: 'disrupted', requires: ['trade_disrupted'], next: [], outcome: '商路中断，车队折返，边地重归寂静' },
+      ],
+    },
+    {
+      id: 'chain:disciple-mentor', title: '名师高徒', causalTag: 'disciple',
+      stages: [
+        { stage: 'taught', requires: ['disciple:taught'], next: ['tournament'], windowMonths: 240 },
+        { stage: 'tournament', requires: ['disciple:tournament'], next: ['breakthrough'], windowMonths: 240 },
+        { stage: 'breakthrough', requires: ['disciple:breakthrough'], next: [], outcome: '师传绝学，弟子扬名演武，终破境而出，师承佳话传于宗门' },
+      ],
+    },
+    {
+      id: 'chain:disciple-explorer', title: '游历归来', causalTag: 'exploration',
+      stages: [
+        { stage: 'exploration', requires: ['disciple:exploration'], next: ['breakthrough'], windowMonths: 240 },
+        { stage: 'breakthrough', requires: ['disciple:breakthrough'], next: [], outcome: '弟子游历归来，见识化为道心，一举破境，宗门为之欣喜' },
+      ],
+    },
+    {
+      id: 'chain:faction-strife', title: '同门离散', causalTag: 'politics',
+      stages: [
+        { stage: 'unrest', requires: ['faction_support'], next: ['defected', 'petition'], windowMonths: 24 },
+        { stage: 'defected', requires: ['disciple_defect'], next: [], outcome: '派系倾轧之下弟子负气出走，宗门人心为之一紧' },
+        { stage: 'petition', requires: ['disciple_choice'], next: [], outcome: '弟子直言进谏，掌门纳谏，门中气氛为之一新' },
       ],
     },
   ];

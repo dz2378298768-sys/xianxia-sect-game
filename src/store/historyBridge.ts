@@ -142,6 +142,21 @@ export function deriveChainTags(input: HistoryFactsInput): string[] {
   const hasMasterAppointment = (input.factionState?.appointmentLog ?? []).some(a => a.positionType === 'sect_master' || a.positionType === 'acting_sect_master');
   if (hasMasterAppointment) { tags.add('succession_open'); tags.add('succession_done'); }
   if ((input.factionState?.incidents ?? []).some(i => i.factionIds.length >= 2)) tags.add('faction_support');
+  // 宗门大事记：晋升、扩建、战事、弟子离心等，为兴衰类事件链提供因果标签。
+  const historyTypes = new Set(input.sectHistory.map(h => h.type));
+  if (historyTypes.has('sect_promote')) tags.add('sect_promote');
+  if (historyTypes.has('building_upgrade')) tags.add('building_upgrade');
+  if (historyTypes.has('war_victory')) tags.add('war_victory');
+  if (historyTypes.has('war_defeat')) tags.add('war_defeat');
+  if (historyTypes.has('disciple_defect')) tags.add('disciple_defect');
+  if (historyTypes.has('disciple_choice')) tags.add('disciple_choice');
+  // 世界行动与商路：冲突、通商、中断，分别驱动兵戈与商路两条链。
+  for (const action of input.worldState?.actions ?? []) {
+    if (action.kind === 'conflict') tags.add('world_conflict');
+    if (action.kind === 'trade') tags.add('world_trade');
+  }
+  if (input.worldState?.tradeRoutes?.some(r => r.status === 'active')) tags.add('trade_route_active');
+  if (input.worldState?.tradeRoutes?.some(r => r.status === 'disrupted')) tags.add('trade_disrupted');
   if (input.worldState?.intel.some(i => i.level === 'rumor')) tags.add('intel_rumor');
   if (input.sectHistory.some(h => h.type === 'building_event')) tags.add('explore_disaster');
   // 弟子个人里程碑标签：并入链推进的因果标签集合。

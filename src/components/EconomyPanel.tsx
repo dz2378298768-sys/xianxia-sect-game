@@ -123,8 +123,9 @@ export const EconomyPanel: React.FC = () => {
   if (discipleStipend > 0) {
     expenseDetails.push({ name: '弟子月俸', amount: discipleStipend });
   }
-  const totalMaintenance = buildingAndLaborMaintenance + discipleStipend;
-  const projectedNetIncome = totalSpiritStoneIncomeFinal - totalMaintenance;
+  // 工钱带一位小数，汇总后同样保留一位，避免界面上出现 1.2000000000000028 这类浮点尾数
+  const totalMaintenance = Math.round((buildingAndLaborMaintenance + discipleStipend) * 10) / 10;
+  const projectedNetIncome = Math.round((totalSpiritStoneIncomeFinal - totalMaintenance) * 10) / 10;
   // 入不敷出预警：无人驻守的堂口不产出却仍计维护费，是开局与中期亏空最常见的原因
   const unstaffedBuildings = activeBuildings.filter(b =>
     b.discipleCapacity > 0
@@ -136,7 +137,7 @@ export const EconomyPanel: React.FC = () => {
     : 0;
 
   const servantCount = disciples.filter(d => d.status === 'servant').length;
-  const netIncome = totalSpiritStoneIncomeFinal - totalMaintenance;
+  const netIncome = Math.round((totalSpiritStoneIncomeFinal - totalMaintenance) * 10) / 10;
   
   const getBankruptcyLevel = () => {
     if (spiritStones >= 0) return 0;

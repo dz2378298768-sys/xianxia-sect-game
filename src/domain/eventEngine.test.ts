@@ -122,8 +122,24 @@ describe('eventEngine · 效果结算', () => {
     expect(res.patch.removeDiscipleIds).toContain(targetId);
   });
 
-  it('事件池共 24 个且 ID 唯一', () => {
-    expect(GAME_EVENTS).toHaveLength(24);
-    expect(new Set(GAME_EVENTS.map(e => e.id)).size).toBe(24);
+  it('事件池共 57 个且 ID 唯一，各分类都有足量条目', () => {
+    expect(GAME_EVENTS).toHaveLength(57);
+    expect(new Set(GAME_EVENTS.map(e => e.id)).size).toBe(57);
+    const byCategory = (category: string) => GAME_EVENTS.filter(e => e.category === category).length;
+    expect(byCategory('disciple')).toBeGreaterThanOrEqual(16);
+    expect(byCategory('sect')).toBeGreaterThanOrEqual(16);
+    expect(byCategory('world')).toBeGreaterThanOrEqual(14);
+    expect(byCategory('opportunity')).toBeGreaterThanOrEqual(5);
+    expect(byCategory('story')).toBeGreaterThanOrEqual(6);
+    // 每个事件都有合法默认选项、至少两个分支（自动事件除外），效果字段非空。
+    for (const event of GAME_EVENTS) {
+      expect(event.choices.length, event.id).toBeGreaterThanOrEqual(1);
+      expect(event.choices.some(c => c.id === event.defaultChoiceId), `${event.id} 默认选项不存在`).toBe(true);
+      for (const choice of event.choices) {
+        expect(choice.label.length, `${event.id}/${choice.id} 缺选项名`).toBeGreaterThan(0);
+        expect(choice.resultText.length, `${event.id}/${choice.id} 缺结果文案`).toBeGreaterThan(0);
+        expect(choice.effects.length > 0 || !!choice.gamble, `${event.id}/${choice.id} 既无效果也无判定`).toBe(true);
+      }
+    }
   });
 });

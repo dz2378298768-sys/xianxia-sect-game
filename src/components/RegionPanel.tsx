@@ -35,7 +35,7 @@ const pin = (x: number, y: number) => ({
   top: `${(y / ATLAS_HEIGHT) * 100}%`,
 });
 
-/** 六处重地 id（商路若连到图外区域则不落墨） */
+/** 图上落墨的重地 id（商路若连到图外区域则不落墨） */
 const MAP_NODE_IDS = new Set(Object.keys(ATLAS_NODES));
 
 /** 去程路线条：从宗门山门到所选地点，逐站列出并注明沿哪条古道 */
@@ -72,6 +72,10 @@ const WORLD_LORE: Record<string, { epithet: string; tale: string; sectRegion?: s
   ruins: { epithet: '沉戟古原 · 破阵遗址', tale: '上古大战撕裂了山河，残存阵眼仍会在夜间发出剑鸣。危险最高，传闻也最接近失落的修行传承。', glyph: '墟' },
   outer: { epithet: '云岫山麓 · 入世门户', tale: '山门之外的村镇与驿道维系着凡俗香火。宗门在此安置的巡守、药圃与驿亭，构成修士踏入九州前的第一道经营线。', sectRegion: 'valley', glyph: '麓' },
   secret: { epithet: '天外秘境 · 灵潮裂隙', tale: '传说此境随灵潮显隐，入口并不常驻于山河之间。探索所得与宗门积累的情报、弟子修为和远征准备相互牵连。', glyph: '秘' },
+  marsh: { epithet: '黑水泽 · 水网草泽', tale: '泽水如墨，芦苇深处藏着灵草与古渡。百草丹盟在此收药，听潮阁的舟船往来其间，泽畔小径是灵脉与妖林之间的捷径。', glyph: '泽' },
+  snow: { epithet: '北岭雪原 · 冰封灵脉', tale: '北岭高处终年积雪，地底蕴着一条冰封灵脉。北岭寒刀门据雪线而守，寻常修士只敢在融雪时上山采药。', glyph: '雪' },
+  canyon: { epithet: '赤砂矿谷 · 古原南麓', tale: '古原南麓赤砂漫野，崖壁间矿脉裸露，矿洞入口幽深。矿车辙印通向沉戟古原，也引来无数淘矿客。', glyph: '矿' },
+  port: { epithet: '沧浪渡 · 大河要津', tale: '大河南畔的渡口，木栈桥横跨浑水，渡船载着行商与符纸南北往来。听潮阁在此设有牌楼，渡口泊资是宗门一笔活钱。', glyph: '渡' },
 };
 const RegionsView: React.FC<{ world: WorldState }> = ({ world }) => {
   const unlockedExplorationRegions = useGameStore(s => s.unlockedExplorationRegions);
@@ -130,6 +134,8 @@ const RegionsView: React.FC<{ world: WorldState }> = ({ world }) => {
       <span className="world-atlas-land-label is-ruins" aria-hidden="true" style={pin(748, 30)}>沉戟古原</span>
       <span className="world-atlas-land-label is-forest" aria-hidden="true" style={pin(648, 414)}>万木妖林</span>
       <span className="world-atlas-land-label is-home" aria-hidden="true" style={pin(44, 276)}>云岫山麓</span>
+      <span className="world-atlas-land-label" aria-hidden="true" style={pin(502, 44)}>雪岭</span>
+      <span className="world-atlas-land-label is-home" aria-hidden="true" style={pin(486, 212)}>泽乡</span>
       {/* 古道层：常驻显示九州古道（点线），选中宗门/重地后把自山门出发的去程高亮为朱砂；真实商路另以金褐/断红叠画 */}
       <svg className="world-atlas-routes" viewBox={`0 0 ${ATLAS_WIDTH} ${ATLAS_HEIGHT}`} preserveAspectRatio="none" aria-hidden="true">
         {ROADS.map(road => (
@@ -225,7 +231,7 @@ const RegionsView: React.FC<{ world: WorldState }> = ({ world }) => {
         <div><small>此地势力</small><b>{powers.map(power => `${power.name}（${power.relation >= 10 ? '缓和' : power.relation <= -30 ? '敌对' : '戒备'}）`).join(' · ') || '尚无势力驻足'}</b></div>
       </div>
       {selected.id === 'home'
-        ? <div className="world-dossier-route"><b>本宗山门所在</b><span>四境古道皆由此发端，出门即入云岫山麓。</span></div>
+        ? <div className="world-dossier-route"><b>本宗山门所在</b><span>九州古道皆由此发端，出门即入云岫山麓。</span></div>
         : route ? <RouteStrip route={route} title="自宗门山门前往" /> : null}
       {exploration && <div className="world-exploration-link"><b>{explorationUnlocked ? '探索已开放' : '探索尚未开放'}</b><span>{exploration.description}</span><span>派遣与弟子选择请前往「历练·探索」面板，解锁进度和实际探索结果由现有探索系统管理。</span></div>}
       {selected.controlledBy && <div className="world-dossier-warning">此地由{world.powers.find(power => power.id === selected.controlledBy)?.name ?? selected.controlledBy}控制，资源收益已受影响。</div>}

@@ -9,7 +9,7 @@ import {
  * 画面是一张有地理逻辑的疆域图：西边云岫山麓（本宗地界、田垄村舍）、
  * 正北横亘北岭（远山层叠，山脊留出宗门与灵脉谷的台地）、
  * 大河南流隔开云岫与中部的万木妖林、东北是赭红的沉戟古原、东缘为东溟。
- * 六处重地与八处宗门席位的锚点来自 worldAtlasLayout，地貌会自动为图标
+ * 十处重地与八处宗门席位的锚点来自 worldAtlasLayout，地貌会自动为图标
  * 让出“落脚地”，不会出现建筑悬在半空或压在山尖的情况。
  */
 
@@ -19,6 +19,8 @@ const V = ATLAS_NODES.vein;
 const F = ATLAS_NODES.forest;
 const R = ATLAS_NODES.ruins;
 const S = ATLAS_NODES.secret;
+const SN = ATLAS_NODES.snow;
+const MA = ATLAS_NODES.marsh;
 const PADS = SECT_SEATS;
 const SHORE = shorePath();
 const SEA = `${SHORE} L 1000 430 L 1000 0 Z`;
@@ -237,6 +239,14 @@ const RUIN_HILLS: PeakSpec[] = [
   { x: 800, y: 170, w: 62, h: 16, tone: 'dune' },
 ];
 
+/** 北岭雪原的冰峰：为雪原节点让出落脚台地，冰帽用浅色山体表现 */
+const SNOW_PEAKS: PeakSpec[] = [
+  { x: 470, y: 172, w: 64, h: 52, tone: 'far' },
+  { x: 512, y: 166, w: 70, h: 68, lean: 4, tone: 'far' },
+  { x: 622, y: 174, w: 74, h: 58, lean: -5, tone: 'far' },
+  { x: 664, y: 170, w: 58, h: 44, tone: 'far' },
+];
+
 /** 万木妖林的树群（相对森林中心的偏移） */
 const FOREST_BACK: { x: number; y: number; s: number; kind: 'pine' | 'leaf'; warm?: boolean }[] = [
   { x: -124, y: -52, s: 0.72, kind: 'pine' },
@@ -359,6 +369,16 @@ export const WorldAtlasBackdrop: React.FC = () => {
           <stop offset="0.7" stopColor="#8a4a56" stopOpacity="0.15" />
           <stop offset="1" stopColor="#8a4a56" stopOpacity="0" />
         </radialGradient>
+        <radialGradient id="wa-tint-snow">
+          <stop offset="0" stopColor="#cfe2ec" stopOpacity="0.62" />
+          <stop offset="0.65" stopColor="#b9d2de" stopOpacity="0.34" />
+          <stop offset="1" stopColor="#b9d2de" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id="wa-tint-marsh">
+          <stop offset="0" stopColor="#5f9e94" stopOpacity="0.46" />
+          <stop offset="0.65" stopColor="#7fb3a4" stopOpacity="0.26" />
+          <stop offset="1" stopColor="#7fb3a4" stopOpacity="0" />
+        </radialGradient>
         <radialGradient id="wa-mist">
           <stop offset="0" stopColor="#fbf6e6" stopOpacity="0.92" />
           <stop offset="0.6" stopColor="#f6f0de" stopOpacity="0.48" />
@@ -408,6 +428,8 @@ export const WorldAtlasBackdrop: React.FC = () => {
       <ellipse cx={F.x + 6} cy={F.y + 10} rx="200" ry="112" fill="url(#wa-tint-forest)" />
       <ellipse cx={R.x} cy={R.y + 46} rx="140" ry="96" fill="url(#wa-tint-ruins)" />
       <ellipse cx={R.x - 6} cy={R.y + 40} rx="94" ry="66" fill="url(#wa-tint-blight)" />
+      <ellipse cx={SN.x} cy={SN.y + 18} rx="126" ry="86" fill="url(#wa-tint-snow)" />
+      <ellipse cx={MA.x} cy={MA.y + 14} rx="96" ry="66" fill="url(#wa-tint-marsh)" />
 
       {/* 3. 东溟：海面、青海波、海岸白浪与墨线 */}
       <path d={SEA} fill="url(#wa-sea)" />
@@ -421,6 +443,15 @@ export const WorldAtlasBackdrop: React.FC = () => {
       <g>
         {RIDGE_FAR.map((peak, index) => <Peak key={`ridge-far-${index}`} s={peak} />)}
         {ridgeNear.map((peak, index) => <Peak key={`ridge-near-${index}`} s={peak} />)}
+        {SNOW_PEAKS.filter(s => !peakBlocked(s)).map((peak, index) => <Peak key={`snow-peak-${index}`} s={peak} />)}
+        {/* 雪峰白帽 */}
+        {SNOW_PEAKS.filter(s => !peakBlocked(s)).map((peak, index) => (
+          <path
+            key={`snow-cap-${index}`}
+            d={`M ${peak.x - peak.w * 0.16} ${peak.y - peak.h * 0.62} Q ${peak.x} ${peak.y - peak.h * 0.86} ${peak.x + peak.w * 0.16} ${peak.y - peak.h * 0.62} Q ${peak.x} ${peak.y - peak.h * 0.52} ${peak.x - peak.w * 0.16} ${peak.y - peak.h * 0.62} Z`}
+            fill="rgba(248, 252, 255, .82)"
+          />
+        ))}
         <ellipse cx={V.x + 20} cy={V.y + 26} rx="236" ry="22" fill="url(#wa-mist)" opacity="0.55" />
         <ellipse cx={V.x - 150} cy={V.y + 40} rx="82" ry="15" fill="url(#wa-mist)" opacity="0.5" />
         {/* 灵泉谷口的泉眼（在大河南源） */}
@@ -466,6 +497,15 @@ export const WorldAtlasBackdrop: React.FC = () => {
 
       {/* 7. 万木妖林：林间为席位与森林节点留出空地 */}
       <g>
+        {/* 黑水泽：泽畔水洼与芦苇（为沼泽节点让出图标位） */}
+        <ellipse cx={MA.x + 62} cy={MA.y + 30} rx="30" ry="8" fill="rgba(146, 200, 196, .42)" />
+        <ellipse cx={MA.x + 62} cy={MA.y + 28} rx="18" ry="4.5" fill="rgba(214, 240, 234, .5)" />
+        <g stroke="#5c7a3e" strokeWidth="1.6" strokeLinecap="round" fill="none">
+          <path d={`M ${MA.x + 48} ${MA.y + 30} q -3 -12 1 -22`} />
+          <path d={`M ${MA.x + 54} ${MA.y + 32} q 2 -11 -1 -20`} />
+          <path d={`M ${MA.x + 74} ${MA.y + 30} q 3 -12 -1 -21`} />
+          <path d={`M ${MA.x + 80} ${MA.y + 32} q -2 -10 2 -18`} />
+        </g>
         {FOREST_PALE.filter(tree => !decorBlocked(F.x + tree.x, F.y + tree.y, 6)).map((tree, index) => tree.kind === 'pine'
           ? <Pine key={`fp-${index}`} x={F.x + tree.x} y={F.y + tree.y} s={tree.s} pale />
           : <Broadleaf key={`fp-${index}`} x={F.x + tree.x} y={F.y + tree.y} s={tree.s} pale />)}

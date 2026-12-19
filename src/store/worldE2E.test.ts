@@ -40,10 +40,10 @@ describe('批次 D：区域与外部势力端到端', () => {
     useClockStore.getState().reset();
   });
 
-  it('新档有完整世界结构：四区域、三势力', () => {
+  it('新档有完整世界结构：八区域、六势力', () => {
     const world = useGameStore.getState().worldState;
-    expect(world.regions).toHaveLength(4);
-    expect(world.powers).toHaveLength(3);
+    expect(world.regions).toHaveLength(8);
+    expect(world.powers).toHaveLength(6);
     expect(world.treaties).toHaveLength(0);
   });
 
@@ -224,9 +224,9 @@ describe('批次 D：区域与外部势力端到端', () => {
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
     const restored = normalizeWorldState(loaded.snapshot.worldState);
-    expect(restored.regions).toHaveLength(4);
+    expect(restored.regions).toHaveLength(8);
     expect(restored.treaties).toHaveLength(1);
-    expect(normalizeWorldState(null).powers).toHaveLength(3);
+    expect(normalizeWorldState(null).powers).toHaveLength(6);
   });
 });
 

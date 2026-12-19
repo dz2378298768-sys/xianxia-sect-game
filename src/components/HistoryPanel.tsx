@@ -25,6 +25,10 @@ const STAGE_LABEL: Record<string, string> = {
   // 弟子人生链
   joined: '入门', promoted: '晋升', breakthrough: '突破',
   ascended: '飞升', taught: '出师', 'student-breakthrough': '弟子突破',
+  // 兴衰 / 外事 / 际遇链
+  expanded: '扩建', clash: '冲突', victory: '战捷', defeat: '败绩',
+  opened: '通商', prospered: '兴盛', disrupted: '中断',
+  tournament: '演武', exploration: '游历', unrest: '暗涌', defected: '离心', petition: '进谏',
 };
 const stageLabel = (stage: string) => STAGE_LABEL[stage] ?? STAGE_LABEL[stage.toLowerCase()] ?? '相关阶段';
 

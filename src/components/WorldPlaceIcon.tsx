@@ -8,6 +8,7 @@ import React from 'react';
  */
 export type PlaceKind =
   | 'gate' | 'village' | 'valley' | 'forest' | 'ruins' | 'secret'
+  | 'snow' | 'marsh' | 'canyon' | 'port'
   | 'sectRighteous' | 'sectDemonic' | 'sectNeutral';
 
 /** 世界区域 → 插图种类 */
@@ -18,6 +19,10 @@ export const REGION_PLACE_KIND: Record<string, PlaceKind> = {
   forest: 'forest',
   ruins: 'ruins',
   secret: 'secret',
+  snow: 'snow',
+  marsh: 'marsh',
+  canyon: 'canyon',
+  port: 'port',
 };
 
 /** 宗门阵营 → 建筑风格（正道青瓦重檐、魔道血色危楼、中立蓝灰水榭） */
@@ -296,6 +301,121 @@ const SectNeutral: React.FC = () => (
   </>
 );
 
+/* ---------- 外地四境：雪原 / 黑水泽 / 赤砂矿谷 / 沧浪渡 ---------- */
+
+const Snow: React.FC = () => (
+  <>
+    <defs>
+      <linearGradient id="wp-snow-a" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stopColor="#f4f8fb" /><stop offset="1" stopColor="#8fb3c6" />
+      </linearGradient>
+      <linearGradient id="wp-snow-b" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stopColor="#e8f2f7" /><stop offset="1" stopColor="#6f95ab" />
+      </linearGradient>
+    </defs>
+    <Shadow />
+    {/* 后峰（雪帽） */}
+    <path d="M28 60 L44 22 Q46 18 48 22 L64 60 Z" fill="url(#wp-snow-a)" stroke="#3f6178" strokeWidth="1.1" strokeLinejoin="round" />
+    <path d="M44 22 L50 34 Q46 36 41 34 Z" fill="#fbfeff" />
+    {/* 前峰 */}
+    <path d="M6 60 L22 30 Q24 26 26 30 L42 60 Z" fill="url(#wp-snow-b)" stroke="#3f6178" strokeWidth="1.2" strokeLinejoin="round" />
+    <path d="M22 30 L28 42 Q24 44 18 42 Z" fill="#f7fcff" />
+    <path d="M22 36 L19 50 M28 40 L31 52" stroke="rgba(255,255,255,.55)" strokeWidth="1" fill="none" strokeLinecap="round" />
+    {/* 雪线松与飘雪 */}
+    <path d="M57 58 L57 50 M53 54 L57 48 L61 54 M54 57 L57 53 L60 57" stroke="#3a5a66" strokeWidth="1.3" fill="none" strokeLinecap="round" />
+    <g fill="#ffffff" opacity="0.9">
+      <circle cx="10" cy="20" r="1.3" /><circle cx="54" cy="12" r="1.1" />
+      <circle cx="33" cy="14" r="1" /><circle cx="64" cy="30" r="1" /><circle cx="14" cy="42" r="0.9" />
+    </g>
+  </>
+);
+
+const Marsh: React.FC = () => (
+  <>
+    <defs>
+      <linearGradient id="wp-marsh-water" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stopColor="#a9d3c8" /><stop offset="1" stopColor="#557f7f" />
+      </linearGradient>
+    </defs>
+    <Shadow />
+    {/* 水面 */}
+    <ellipse cx="36" cy="55" rx="30" ry="9" fill="url(#wp-marsh-water)" stroke="#35595c" strokeWidth="1" />
+    <path d="M12 55 Q20 51 28 55 M36 58 Q46 54 56 58 M22 60 Q30 57 38 60" fill="none" stroke="rgba(240,250,246,.6)" strokeWidth="1" strokeLinecap="round" />
+    {/* 芦苇丛 */}
+    <g stroke="#5c7a3e" strokeWidth="1.8" strokeLinecap="round" fill="none">
+      <path d="M14 52 Q12 38 15 26" /><path d="M20 52 Q19 40 22 30" /><path d="M26 53 Q27 42 25 34" />
+      <path d="M52 52 Q54 38 51 28" /><path d="M58 53 Q60 41 58 32" />
+    </g>
+    <g stroke="#8a6a3c" strokeWidth="2.2" strokeLinecap="round">
+      <path d="M14 30 L14 24" /><path d="M22 33 L22 28" /><path d="M52 32 L52 26" /><path d="M58 35 L58 30" />
+    </g>
+    {/* 水榭小亭 */}
+    <rect x="30" y="40" width="16" height="10" fill="#f3e7cd" stroke="#5b4a36" strokeWidth="1" />
+    <path d="M25 41 Q33 35 38 30 Q43 35 51 41 Q43 42.5 38 42 Q33 42.5 25 41 Z" fill="#3f776c" stroke="#1f4a44" strokeWidth="1" strokeLinejoin="round" />
+    <rect x="36" y="44" width="4" height="6" fill="#8a5a3a" />
+    <path d="M38 30 L38 25" stroke="#d9b25c" strokeWidth="1.4" strokeLinecap="round" />
+    {/* 渔舟 */}
+    <path d="M8 60 Q14 64 22 60 Z" fill="#6d5541" stroke="#4f3d2d" strokeWidth="0.9" />
+    <path d="M15 60 L15 52" stroke="#4f3d2d" strokeWidth="1" />
+  </>
+);
+
+const Canyon: React.FC = () => (
+  <>
+    <defs>
+      <linearGradient id="wp-canyon-cliff" x1="0" y1="0" x2="0.8" y2="1">
+        <stop offset="0" stopColor="#d38a5f" /><stop offset="1" stopColor="#8a4630" />
+      </linearGradient>
+    </defs>
+    <Shadow />
+    {/* 赤崖两壁 */}
+    <path d="M4 60 L8 34 L18 28 L26 36 L28 60 Z" fill="url(#wp-canyon-cliff)" stroke="#5c2c1d" strokeWidth="1.1" strokeLinejoin="round" />
+    <path d="M44 60 L46 32 L56 24 L66 32 L68 60 Z" fill="url(#wp-canyon-cliff)" stroke="#5c2c1d" strokeWidth="1.1" strokeLinejoin="round" />
+    <path d="M10 42 L20 40 M12 50 L22 48 M48 40 L60 42 M50 49 L62 51" stroke="rgba(255,220,190,.45)" strokeWidth="1" fill="none" strokeLinecap="round" />
+    {/* 矿洞入口 */}
+    <path d="M28 60 L28 46 Q36 36 44 46 L44 60 Z" fill="#3a2118" stroke="#5c2c1d" strokeWidth="1" />
+    <path d="M32 60 L32 50 Q36 45 40 50 L40 60 Z" fill="#1f120d" />
+    {/* 矿车与矿石 */}
+    <rect x="30" y="55" width="12" height="6" rx="1" fill="#6b5a48" stroke="#33281d" strokeWidth="0.9" />
+    <circle cx="32" cy="61.5" r="2" fill="#3b2f24" /><circle cx="40" cy="61.5" r="2" fill="#3b2f24" />
+    <g fill="#f0b24a" stroke="#8a5e1c" strokeWidth="0.6">
+      <circle cx="34" cy="54" r="2" /><circle cx="38" cy="53.4" r="1.8" /><circle cx="36.4" cy="51.6" r="1.5" />
+    </g>
+    <g fill="#e8903a" opacity="0.85"><circle cx="16" cy="22" r="1.1" /><circle cx="58" cy="18" r="1.2" /><circle cx="64" cy="44" r="0.9" /></g>
+  </>
+);
+
+const Port: React.FC = () => (
+  <>
+    <defs>
+      <linearGradient id="wp-port-water" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stopColor="#9fd0cc" /><stop offset="1" stopColor="#4f808a" />
+      </linearGradient>
+    </defs>
+    <Shadow />
+    {/* 水岸 */}
+    <ellipse cx="36" cy="57" rx="31" ry="8" fill="url(#wp-port-water)" stroke="#2f5a63" strokeWidth="1" />
+    <path d="M8 56 Q16 52 24 56 M26 60 Q36 56 46 60 M48 56 Q57 52 65 56" fill="none" stroke="rgba(240,250,248,.62)" strokeWidth="1" strokeLinecap="round" />
+    {/* 木栈桥 */}
+    <path d="M8 50 L52 44 L52 48 L8 54 Z" fill="#b9946a" stroke="#5d4630" strokeWidth="1" />
+    <g stroke="#6b5038" strokeWidth="1.8" strokeLinecap="round">
+      <path d="M14 53 L14 60" /><path d="M28 51 L28 59" /><path d="M42 49 L42 57" />
+    </g>
+    {/* 渡口牌楼 */}
+    <rect x="46" y="30" width="3" height="18" fill="#7e2b21" stroke="#4d1812" strokeWidth="0.7" />
+    <rect x="58" y="30" width="3" height="18" fill="#7e2b21" stroke="#4d1812" strokeWidth="0.7" />
+    <path d="M41 31 Q50 27 54 22 Q58 27 66 31 Q58 33 53.5 32.4 L46.5 32.4 Q44 33 41 31 Z" fill="#2f6f68" stroke="#1c4640" strokeWidth="1" strokeLinejoin="round" />
+    <rect x="50" y="31" width="10" height="4" fill="#f0dca6" stroke="#7a4a28" strokeWidth="0.7" />
+    <circle cx="55" cy="33" r="1.4" fill="#a63b2c" />
+    <circle cx="47" cy="36" r="1.7" fill="#e6a94a" stroke="#8a5a1e" strokeWidth="0.6" />
+    <circle cx="60" cy="36" r="1.7" fill="#e6a94a" stroke="#8a5a1e" strokeWidth="0.6" />
+    {/* 渡船 */}
+    <path d="M22 47 Q28 53 40 47 Z" fill="#6d5541" stroke="#4f3d2d" strokeWidth="0.9" />
+    <path d="M31 47 L31 34" stroke="#456461" strokeWidth="1.2" />
+    <path d="M32 35 Q41 40 32 45 Z" fill="#f6efdc" stroke="#456461" strokeWidth="0.7" />
+  </>
+);
+
 const ICONS: Record<PlaceKind, React.FC> = {
   gate: Gate,
   village: Village,
@@ -303,6 +423,10 @@ const ICONS: Record<PlaceKind, React.FC> = {
   forest: Forest,
   ruins: Ruins,
   secret: Secret,
+  snow: Snow,
+  marsh: Marsh,
+  canyon: Canyon,
+  port: Port,
   sectRighteous: SectRighteous,
   sectDemonic: SectDemonic,
   sectNeutral: SectNeutral,

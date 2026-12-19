@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { addMonths, consumeMaterials, createOrderOffers, materialsAvailable, orderProgressPerMonth } from './productionOrders';
+import {
+  addMonths, consumeMaterials, createOrderOffers, materialsAvailable, orderProgressPerMonth,
+  orderTemplateCount, ORDER_TEMPLATE_KEYS,
+} from './productionOrders';
 import type { Building } from '@/types/building';
 
 const building = (overrides: Partial<Building> = {}): Building => ({
@@ -25,5 +28,27 @@ describe('第二阶段：生产订单', () => {
     const offers = createOrderOffers({ year: 1, month: 1 });
     expect(offers.map(o => o.buildingType)).toEqual(expect.arrayContaining(['herb_garden', 'material_workshop']));
     expect(offers.every(o => o.status === 'offered' && o.progress === 0)).toBe(true);
+  });
+  it('委托模板共 10 张：每期 5 单（2 常驻 + 3 轮换），按月轮转覆盖全部模板', () => {
+    expect(orderTemplateCount()).toBe(10);
+    expect(new Set(ORDER_TEMPLATE_KEYS).size).toBe(10);
+    const seen = new Set<string>();
+    for (let month = 0; month < 10; month++) {
+      const date = addMonths({ year: 1, month: 1 }, month);
+      const offers = createOrderOffers(date);
+      expect(offers).toHaveLength(5);
+      // id 按月唯一，默认选项合法
+      expect(new Set(offers.map(o => o.id)).size).toBe(5);
+      for (const offer of offers) {
+        expect(offer.requiredUnits).toBeGreaterThan(0);
+        expect(offer.rewardSpiritStones).toBeGreaterThan(0);
+        expect(offer.rewardReputation).toBeGreaterThan(0);
+        expect(Object.values(offer.materials).every(n => (n ?? 0) > 0)).toBe(true);
+        expect(offer.deadline.year * 12 + offer.deadline.month).toBeGreaterThan(date.year * 12 + date.month);
+        seen.add(offer.title);
+      }
+    }
+    // 10 个月轮转后，10 张模板的标题都出现过
+    expect(seen.size).toBe(10);
   });
 });

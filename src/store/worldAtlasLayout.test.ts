@@ -4,13 +4,17 @@ import {
   assignSectSeats, atlasPoint, distanceBand, nodeBox, nodeLabel, nodePoint, pctOf,
   shoreX, travelRoute,
 } from '@/components/worldAtlasLayout';
+import { defaultPowers, defaultRegions } from '@/types/region';
+import { REGION_PLACE_KIND } from '@/components/WorldPlaceIcon';
+import { REGION_TAG_LABEL } from '@/domain/regionTags';
 
 /**
  * 云外九州舆图布局契约：
- * 1) 六处重地都落在陆地上（秘境孤悬海上除外），且不越出画布；
- * 2) 六处重地与八处宗门席位的图标+题字占位盒两两不重叠；
+ * 1) 十处重地都落在陆地上（秘境孤悬海上除外），且不越出画布；
+ * 2) 十处重地与八处宗门席位的图标+题字占位盒两两不重叠；
  * 3) 路网连通，八个席位自山门出发的路程严格由近到远，与席位排列顺序一致；
- * 4) 其他宗门按里数升序落座：里数越小离山门越近。
+ * 4) 其他宗门按里数升序落座：里数越小离山门越近；
+ * 5) 世界默认的八区六势力与舆图节点、图标、标签一一对应。
  */
 describe('worldAtlasLayout · 九州舆图布局', () => {
   it('画布与节点坐标换算一致', () => {
@@ -26,7 +30,7 @@ describe('worldAtlasLayout · 九州舆图布局', () => {
     expect(nodePoint('unknown')).toEqual({ x: 500, y: 215 });
   });
 
-  it('六处重地都在陆地上且留在画布内，只有天外秘境孤悬东溟', () => {
+  it('十处重地都在陆地上且留在画布内，只有天外秘境孤悬东溟', () => {
     for (const [id, point] of Object.entries(ATLAS_NODES)) {
       expect(point.x).toBeGreaterThan(40);
       expect(point.x).toBeLessThan(ATLAS_WIDTH - 40);
@@ -53,7 +57,8 @@ describe('worldAtlasLayout · 九州舆图布局', () => {
     }
   });
 
-  it('十四个节点的图标与题字占位盒两两不重叠', () => {
+  it('十八个节点的图标与题字占位盒两两不重叠', () => {
+    expect(Object.keys(ATLAS_NODES)).toHaveLength(10);
     const boxes = [
       ...Object.keys(ATLAS_NODES).map(id => ({ id, box: nodeBox(id, nodeLabel(id)) })),
       ...SECT_SEATS.map(seat => ({ id: seat.id, box: nodeBox(seat.id, '万法宗', seat.region) })),
@@ -144,9 +149,41 @@ describe('worldAtlasLayout · 九州舆图布局', () => {
     expect(nodeLabel('home')).toBe('宗门山门');
     expect(nodeLabel('secret')).toBe('天外秘境');
     expect(nodeLabel('seat-plain-ne')).toBe('古原北陲');
+    expect(nodeLabel('marsh')).toBe('黑水泽');
+    expect(nodeLabel('snow')).toBe('北岭雪原');
+    expect(nodeLabel('canyon')).toBe('赤砂矿谷');
+    expect(nodeLabel('port')).toBe('沧浪渡');
     expect(distanceBand(300)).toBe('近邻');
     expect(distanceBand(900)).toBe('邻域');
     expect(distanceBand(2600)).toBe('远途');
     expect(distanceBand(4200)).toBe('天涯');
+  });
+
+  it('世界默认八区六势力与舆图节点、图标、区域标签一一对应', () => {
+    const regions = defaultRegions();
+    expect(regions).toHaveLength(8);
+    for (const region of regions) {
+      expect(ATLAS_NODES[region.id], `${region.id} 未在地图上落点`).toBeDefined();
+      expect(REGION_PLACE_KIND[region.id], `${region.id} 缺少地图图标`).toBeDefined();
+      for (const tag of region.tags) expect(REGION_TAG_LABEL[tag], `未知区域标签 ${tag}`).toBeDefined();
+      for (const linked of region.connectedRegionIds) {
+        const target = regions.find(item => item.id === linked);
+        expect(target, `${region.id} 连向未知区域 ${linked}`).toBeDefined();
+        expect(target!.connectedRegionIds, `${region.id} 与 ${linked} 连线应双向`).toContain(region.id);
+      }
+    }
+    const powers = defaultPowers();
+    expect(powers).toHaveLength(6);
+    expect(new Set(powers.map(p => p.id)).size).toBe(6);
+    for (const power of powers) {
+      expect(power.regionIds.length).toBeGreaterThan(0);
+      for (const regionId of power.regionIds) {
+        expect(regions.some(region => region.id === regionId), `${power.name} 的活动区域 ${regionId} 不存在`).toBe(true);
+      }
+    }
+    // 三类势力各两家，且每家都有守地势力覆盖：八区每处至少有一家势力活动。
+    for (const region of regions) {
+      expect(powers.some(power => power.regionIds.includes(region.id)), `${region.name} 无势力活动`).toBe(true);
+    }
   });
 });
