@@ -2,6 +2,7 @@ import React, { useCallback } from 'react';
 import { useUIStore, PanelType } from '@/store/uiStore';
 import { SectIcon, IconName } from '@/components/icons/SectIcons';
 import { useDevice } from '@/hooks/useDevice';
+import { playClick } from '@/utils/sound';
 
 interface NavItem {
   key: PanelType;
@@ -10,7 +11,7 @@ interface NavItem {
   note: string;
 }
 
-// 五个一等分区。PC 上读作左侧「五岳令」，紧凑屏退化为底部导航。
+// 五个场景分区，坊市另设常驻入口，避免交易系统藏进次级页面。
 const NAV_ITEMS: NavItem[] = [
   { key: 'sect',      icon: 'chart',    label: '宗门', note: '总览 · 经济 · 门规 · 库房' },
   { key: 'territory', icon: 'building', label: '领地', note: '地图 · 建筑 · 弟子分配' },
@@ -20,7 +21,7 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 export const BottomNav: React.FC = () => {
-  const { activePanel, setActivePanel } = useUIStore();
+  const { activePanel, setActivePanel, setShopOpen } = useUIStore();
   const { isCompact } = useDevice();
 
   const handleNavClick = useCallback((key: PanelType) => {
@@ -29,7 +30,7 @@ export const BottomNav: React.FC = () => {
 
   if (!isCompact) {
     return (
-      <nav className="command-nav" aria-label="宗门五岳令">
+      <nav className="command-nav" aria-label="宗门主导航">
         <div className="command-nav-head">
           <span className="command-nav-seal">令</span>
           <span>
@@ -57,6 +58,16 @@ export const BottomNav: React.FC = () => {
               </button>
             );
           })}
+        </div>
+        <div className="command-nav-list command-nav-shop-wrap">
+          <button
+            className="command-nav-item command-nav-shop btn-press"
+            onClick={() => { playClick(); setShopOpen(true); }}
+          >
+            <span className="command-nav-icon"><SectIcon name="shop" size={18} strokeWidth={1.7} /></span>
+            <span className="command-nav-copy"><b>坊市</b><small>购置丹方 · 材料 · 灵兽</small></span>
+            <span className="command-nav-flare" />
+          </button>
         </div>
         <div className="command-nav-foot">
           <span className="command-nav-foot-mark">◆</span>
@@ -89,6 +100,14 @@ export const BottomNav: React.FC = () => {
             </button>
           );
         })}
+        <button
+          className="nav-pill nav-pill-compact btn-press nav-shop-pill"
+          onClick={() => { playClick(); setShopOpen(true); }}
+          title="坊市"
+        >
+          <span className="nav-pill-icon"><SectIcon name="shop" size={18} strokeWidth={1.8} /></span>
+          <span className="nav-pill-label">坊市</span>
+        </button>
       </div>
     </div>
   );

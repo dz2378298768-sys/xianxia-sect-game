@@ -107,9 +107,9 @@ export const CombatPowerBreakdownView: React.FC<Props> = ({ breakdown }) => {
       {/* 装备明细（微缩） */}
       {(b.artifactBonus > 0 || b.talismanBonus > 0 || b.beastBonus > 0) && (
         <div className="pl-5 space-y-0.5 text-[10px] text-[var(--ink-400)]">
-          {b.artifactBonus > 0 && <div>法器 +{b.artifactBonus}</div>}
-          {b.talismanBonus > 0 && <div>符箓 +{b.talismanBonus}</div>}
-          {b.beastBonus > 0 && <div>灵兽 +{b.beastBonus}</div>}
+          {b.artifactBonus > 0 && <div>法器 / 淬炼 +{b.artifactBonus}</div>}
+          {b.talismanBonus > 0 && <div>符箓 / 参悟 +{b.talismanBonus}</div>}
+          {b.beastBonus > 0 && <div>灵兽 / 灵契 +{b.beastBonus}</div>}
         </div>
       )}
     </div>

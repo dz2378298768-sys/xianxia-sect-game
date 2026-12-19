@@ -163,7 +163,7 @@ export const WarehousePanel: React.FC = () => {
     pillInventory, artifactInventory, talismanInventory, beastInventory, spiritStones,
     herbInventory, ironInventory, paperInventory, specialMaterials,
     disciples, exchangeItemByDisciple, giftItemToDisciple,
-    buyShopItem, sellShopItem, autoTrade, setAutoTradeRule, toggleAutoTrade,
+    buyShopItem, buyShopItemBatch, sellShopItemBatch, autoTrade, setAutoTradeRule, toggleAutoTrade,
     exchangeMaterialByDisciple,
     unlockedPillRecipes, unlockedArtifactRecipes, unlockedTalismanRecipes,
   } = useGameStore();
@@ -190,6 +190,8 @@ export const WarehousePanel: React.FC = () => {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   // 自动交易设置展开状态（按 shopItemId 暂不用，就一个选中物品就够）
   const [showAutoTrade, setShowAutoTrade] = useState<boolean>(false);
+  // 快捷交易数量：手动输入或一键设为可买上限 / 全部库存
+  const [tradeQty, setTradeQty] = useState<string>('1');
 
   // toast 短暂展示
   const showToast = (msg: string) => {
@@ -617,6 +619,43 @@ export const WarehousePanel: React.FC = () => {
                     </span>
                   </div>
                 </div>
+                {/* 仓库整理：数量输入 + 快捷设置，一次结算多件 */}
+                <div className="wh-trade-qty-row">
+                  <span className="wh-trade-qty-label">整理数量</span>
+                  <input
+                    type="number"
+                    min={1}
+                    value={tradeQty}
+                    onChange={e => setTradeQty(e.target.value)}
+                    className="wh-number-input wh-number-input--sm"
+                    aria-label="交易数量"
+                  />
+                  <button
+                    type="button"
+                    className="wh-trade-qty-chip"
+                    onClick={() => setTradeQty('1')}
+                  >1</button>
+                  <button
+                    type="button"
+                    className="wh-trade-qty-chip"
+                    onClick={() => setTradeQty('10')}
+                  >10</button>
+                  <button
+                    type="button"
+                    className="wh-trade-qty-chip"
+                    onClick={() => {
+                      const p = selectedItem.buyPrice ?? 0;
+                      setTradeQty(String(p > 0 ? Math.max(1, Math.floor(spiritStones / p)) : 1));
+                    }}
+                    title="按当前灵石可买上限"
+                  >可买上限</button>
+                  <button
+                    type="button"
+                    className="wh-trade-qty-chip"
+                    onClick={() => setTradeQty(String(Math.max(1, selectedItem.quantity)))}
+                    title="全部库存"
+                  >全部库存</button>
+                </div>
                 <div className="wh-trade-btns">
                   <button
                     type="button"
@@ -624,16 +663,17 @@ export const WarehousePanel: React.FC = () => {
                     disabled={!selectedItem.buyPrice || spiritStones < (selectedItem.buyPrice ?? 0)}
                     onClick={() => {
                       if (!selectedItem.shopItemId) return;
-                      const r = buyShopItem(selectedItem.shopItemId);
+                      const q = Math.max(1, parseInt(tradeQty || '1', 10) || 1);
+                      const r = buyShopItemBatch(selectedItem.shopItemId, q);
                       showToast(
                         r.success
-                          ? `购入「${selectedItem.name}」1 件，花费 ${selectedItem.buyPrice} 灵石`
+                          ? `购入「${selectedItem.name}」${r.bought} 件，花费 ${r.cost} 灵石${r.bought < q ? `（灵石仅够 ${r.bought} 件）` : ''}`
                           : `买入失败：${r.reason || '未知'}`,
                       );
                     }}
                   >
                     <SectIcon name="plus" size={12} />
-                    <span>买入 1 件</span>
+                    <span>批量买入</span>
                   </button>
                   <button
                     type="button"
@@ -641,16 +681,17 @@ export const WarehousePanel: React.FC = () => {
                     disabled={selectedItem.quantity <= 0}
                     onClick={() => {
                       if (!selectedItem.shopItemId) return;
-                      const r = sellShopItem(selectedItem.shopItemId);
+                      const q = Math.max(1, parseInt(tradeQty || '1', 10) || 1);
+                      const r = sellShopItemBatch(selectedItem.shopItemId, q);
                       showToast(
                         r.success
-                          ? `售出「${selectedItem.name}」1 件，获得 +${r.gain} 灵石`
+                          ? `售出「${selectedItem.name}」${r.sold} 件，获得 +${r.gain} 灵石${r.sold < q ? `（库存仅 ${r.sold} 件）` : ''}`
                           : `卖出失败：${r.reason || '未知'}`,
                       );
                     }}
                   >
                     <SectIcon name="minus" size={12} />
-                    <span>卖出 1 件</span>
+                    <span>批量卖出</span>
                   </button>
                 </div>
 

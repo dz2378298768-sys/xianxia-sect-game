@@ -35,7 +35,7 @@ export const TASKS: TaskConfig[] = [
     title: '丹堂落成', description: '建造丹堂，开启炼丹之路。',
     metric: 'buildingCount', target: 1, params: { type: 'pill_hall' },
     prerequisite: ['M04'],
-    rewards: { spiritStones: 300 },
+    rewards: { spiritStones: 300, unlockTalismanRecipes: ['heal_talisman'] },
   },
   {
     id: 'M06', type: 'main', chapter: 2,
@@ -63,7 +63,7 @@ export const TASKS: TaskConfig[] = [
     title: '大比选才', description: '通过一届大比选出进入前三的本门弟子，山门与跨宗大比均可。',
     metric: 'tournamentTop3', target: 1,
     prerequisite: ['M08'],
-    rewards: { spiritStones: 600, reputation: 200 },
+    rewards: { spiritStones: 600, reputation: 200, unlockPillRecipes: ['golden_pill'] },
   },
   {
     id: 'M10', type: 'main', chapter: 3,
@@ -77,7 +77,7 @@ export const TASKS: TaskConfig[] = [
     title: '立足一方', description: '与外部势力签订一份有效外交契约（区域 → 缔约）。',
     metric: 'treatyCount', target: 1,
     prerequisite: ['M10'],
-    rewards: { spiritStones: 800, reputation: 200 },
+    rewards: { spiritStones: 800, reputation: 200, unlockArtifactRecipes: ['spirit_bottle'] },
   },
   {
     id: 'M12', type: 'main', chapter: 4,
@@ -119,13 +119,13 @@ export const TASKS: TaskConfig[] = [
     id: 'S02', type: 'side',
     title: '炼器堂开炉', description: '建造炼器堂。',
     metric: 'buildingCount', target: 1, params: { type: 'forge_hall' },
-    rewards: { spiritStones: 200 },
+    rewards: { spiritStones: 200, unlockArtifactRecipes: ['defensive_shield'] },
   },
   {
     id: 'S03', type: 'side',
     title: '符堂开坛', description: '建造符堂。',
     metric: 'buildingCount', target: 1, params: { type: 'talisman_hall' },
-    rewards: { spiritStones: 200 },
+    rewards: { spiritStones: 200, unlockTalismanRecipes: ['heal_talisman'] },
   },
   {
     id: 'S04', type: 'side',

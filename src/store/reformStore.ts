@@ -14,7 +14,7 @@ import { appointPosition, endPosition } from '@/domain/reform/positions';
 import { createStandardFacilities, facilitiesFromBuildings } from '@/domain/reform/facilities';
 import { settleEconomyMonth, normalizeEconomySettlement, type EconomySettlement } from '@/domain/reform/economy';
 import { settlePopulationMonth } from '@/domain/reform/settlement';
-import { defaultFacilityIdForJob, movePopulationJob } from '@/domain/reform/laborRules';
+import { defaultFacilityIdForJob, farmSlotsForLevel, farmCarryingCapacity, movePopulationJob } from '@/domain/reform/laborRules';
 import { appointMentor, clearMentor, setCharacterAttention } from '@/domain/reform/mentorship';
 
 interface ReformState {
@@ -52,7 +52,7 @@ interface ReformState {
   refreshEconomy: (spiritStones: number) => void;
   /** 全组主要岗位迁移：来源岗位同步释放，不额外制造或复制人口。 */
   movePopulationJob: (groupId: string, targetJobType: PopulationGroup['assignedJobType'], amount: number, facilityId?: string) => { ok: boolean; moved: number; reason?: string };
-  laborOverview: (buildings?: Building[]) => { farming: number; servantWork: number; idle: number; total: number; farmSlots: number; servantSlots: number };
+  laborOverview: (buildings?: Building[]) => { farming: number; servantWork: number; idle: number; total: number; farmSlots: number; servantSlots: number; carryingCapacity: number };
   advanceMonth: (input: { year: number; month: number; spiritStones: number; facilities?: ReturnType<typeof createStandardFacilities>; buildings?: Building[]; foodStock?: number; materialStock?: number; populationMode?: 'active' | 'report_only'; namedPopulation?: number }) => void;
   /** 重开新局：按具名弟子数重建人口组（具名从杂役组扣出，人口守恒）。 */
   resetForNewGame: (namedCount?: number) => void;
@@ -325,7 +325,7 @@ export const useReformStore = create<ReformState>()(persist((set, get) => ({
     const groups = get().population;
     const activeBuildings = gameBuildings.filter(b => b.status === 'active');
     const capacity = (type: string) => activeBuildings.filter(b => b.type === type).reduce((sum, building) => {
-      const perBuilding = type === 'spirit_farm' ? 60 : type === 'servant_hall' ? 30 : (building.laborSlots ?? building.discipleCapacity ?? 0);
+      const perBuilding = type === 'spirit_farm' ? farmSlotsForLevel(building.level) : type === 'servant_hall' ? 30 : (building.laborSlots ?? building.discipleCapacity ?? 0);
       return sum + perBuilding;
     }, 0);
     const effectiveByType = (type: string, jobType: string) => {
@@ -340,7 +340,7 @@ export const useReformStore = create<ReformState>()(persist((set, get) => ({
             : requested;
           return effectiveFacility === building.id;
         }).reduce((workers, group) => workers + group.ageBands.adult + Math.floor(group.ageBands.youth / 2), 0);
-        const perBuilding = type === 'spirit_farm' ? 60 : type === 'servant_hall' ? 30 : (building.laborSlots ?? building.discipleCapacity ?? 0);
+        const perBuilding = type === 'spirit_farm' ? farmSlotsForLevel(building.level) : type === 'servant_hall' ? 30 : (building.laborSlots ?? building.discipleCapacity ?? 0);
         return sum + Math.min(perBuilding, assigned);
       }, 0);
     };
@@ -355,7 +355,7 @@ export const useReformStore = create<ReformState>()(persist((set, get) => ({
     }, 0);
     const total = groups.reduce((sum, group) => sum + populationTotal(group), 0);
     const eligible = groups.reduce((sum, group) => sum + group.ageBands.adult + Math.floor(group.ageBands.youth / 2), 0);
-    return { farming, servantWork, idle: Math.max(0, eligible - farming - servantWork - otherWork), total, farmSlots, servantSlots };
+    return { farming, servantWork, idle: Math.max(0, eligible - farming - servantWork - otherWork), total, farmSlots, servantSlots, carryingCapacity: farmCarryingCapacity(farmSlots) };
   },
 
   advanceMonth: input => {

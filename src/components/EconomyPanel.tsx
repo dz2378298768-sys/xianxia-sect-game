@@ -607,6 +607,9 @@ export const EconomyPanel: React.FC = () => {
               <div className="text-[10px] text-[var(--ink-400)]">口粮 · 预计农工 {effectiveFarmWorkers}</div>
               <div className="font-display text-sm text-sect-gold leading-tight">{Math.floor(foodInventory)} 份现存</div>
               <div className="text-[9px] text-[var(--ink-500)]">预计月产 {effectiveFarmWorkers * STARTING_FOOD_PER_FARMER} · 月需 {currentEconomy?.report.foodDemand ?? 100} · 工钱 {ordinaryWages}</div>
+              <div className={`text-[9px] mt-0.5 ${laborOverview.carryingCapacity >= (currentEconomy?.report.population ?? laborOverview.total) ? 'text-emerald-400/80' : 'text-amber-400/90'}`}>
+                承载力 {laborOverview.carryingCapacity} 人 · 现有人口 {currentEconomy?.report.population ?? laborOverview.total} · 升灵田可多养
+              </div>
               <button className="mt-1 btn-secondary !px-1.5 !py-0.5 text-[9px]" onClick={() => {
                 const result = buyFood(100);
                 if (!result.success) alert(result.reason);

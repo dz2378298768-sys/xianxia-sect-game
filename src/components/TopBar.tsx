@@ -8,6 +8,7 @@ import { STARTING_FOOD_PER_FARMER, STARTING_ORDINARY_WAGE_PER_WORKER } from '@/d
 import { SectIcon } from '@/components/icons/SectIcons';
 import { Tooltip } from '@/components/ui/Tooltip';
 import { useDevice } from '@/hooks/useDevice';
+import { playClick } from '@/utils/sound';
 import { TimeControls } from '@/components/TimeControls';
 import { SystemMenu } from '@/components/SystemMenu';
 import { QuickSoundButton } from '@/components/QuickSoundButton';
@@ -24,7 +25,7 @@ export const TopBar: React.FC = () => {
     disciples, buildings, herbInventory, ironInventory, paperInventory,
     spiritStoneHistory, pendingEvents, openEvent,
   } = useGameStore();
-  const { sectInfoOpen, toggleSectInfo } = useUIStore();
+  const { sectInfoOpen, toggleSectInfo, setShopOpen } = useUIStore();
   const lastEconomy = useReformStore(s => s.lastEconomy);
   const population = useReformStore(s => s.population);
   // laborOverview 每次调用都返回新对象：不能在 selector 里直接算，
@@ -203,6 +204,15 @@ export const TopBar: React.FC = () => {
 
         <div className="command-topbar-tail">
           {pendingChip}
+          <button
+            type="button"
+            className="command-market-button"
+            onClick={() => { playClick(); setShopOpen(true); }}
+            title="打开坊市"
+          >
+            <SectIcon name="shop" size={15} strokeWidth={1.8} />
+            <span>坊市</span>
+          </button>
           <QuickSoundButton />
         </div>
       </div>

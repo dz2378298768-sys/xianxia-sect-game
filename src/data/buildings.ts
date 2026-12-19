@@ -260,7 +260,7 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     type: 'spirit_beast_garden',
     name: '灵兽原',
     maxLevel: 3,
-    baseOutput: { beasts: 1 },
+    baseOutput: {},
     baseMaintenanceCost: 60,
     buildCost: { spiritStones: 1000 },
     upgradeCosts: [
@@ -273,11 +273,11 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     minDiscipleStatus: 'outer',
     monthlyContributionCost: 8,
     unlockRequirement: { buildings: [{ type: 'mountain_gate', level: 2 }] },
-    description: '豢养灵兽之所。建筑：每月产出1只灵兽（随等级与在岗提升），维护约20灵石起；每只灵兽每月消耗2灵草，断粮会流失。弟子：驯养每月+7贡献（另按道缘加成）。',
+    description: '灵兽栖养、驯化与寻兽之所。弟子在岗驯养每月+7贡献（另按道缘加成）。灵兽需从坊市按品阶购入，或由弟子带灵草前往对应栖地寻得；灵契合练须在此苑开放时进行。',
     discipleEffect: {
       type: 'morale',
       description: '在岗+7贡献/月；灵兽出战/陪伴',
-      value: '灵兽+1/月，每只耗2灵草',
+      value: '提供寻兽与灵契合练场所',
     },
   },
   skyscraper_tower: {

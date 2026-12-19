@@ -5975,6 +5975,38 @@ button:disabled.is-pressing,
   letter-spacing: 0.1em;
 }
 
+/* 仓库整理：数量输入 + 快捷档位 */
+.wh-trade-qty-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.wh-trade-qty-label {
+  font-size: 10px;
+  color: var(--ink-400);
+  letter-spacing: 0.06em;
+  flex-shrink: 0;
+}
+.wh-trade-qty-chip {
+  padding: 3px 7px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink-300);
+  font-size: 10px;
+  font-family: var(--font-display), serif;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+.wh-trade-qty-chip:hover {
+  border-color: rgba(100, 180, 255, 0.4);
+  color: #9ed4ff;
+  background: rgba(100, 180, 255, 0.1);
+}
+
 .wh-trade-prices {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -7328,6 +7360,35 @@ button:disabled.is-pressing,
   padding: 0 14px 0 10px;
 }
 
+.game-layout-desktop .command-market-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  margin-left: 8px;
+  padding: 0 10px;
+  border: 1px solid rgba(212, 168, 87, 0.52);
+  color: var(--gold-100);
+  background: linear-gradient(135deg, rgba(212, 168, 87, 0.2), rgba(194, 58, 46, 0.11));
+  font-family: 'LXGW WenKai', serif;
+  font-size: 12px;
+  letter-spacing: 1px;
+  white-space: nowrap;
+  transition: transform 140ms ease-out, box-shadow 140ms ease-out, background 140ms ease-out;
+}
+
+.game-layout-desktop .command-market-button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 0 14px rgba(212, 168, 87, 0.2);
+  background: linear-gradient(135deg, rgba(212, 168, 87, 0.3), rgba(194, 58, 46, 0.16));
+}
+
+.nav-shop-pill {
+  border-color: rgba(212, 168, 87, 0.5) !important;
+  color: var(--gold-100) !important;
+  background: linear-gradient(135deg, rgba(212, 168, 87, 0.2), rgba(194, 58, 46, 0.1)) !important;
+}
+
 .game-layout-desktop .command-pending-chip {
   display: inline-flex;
   align-items: center;
@@ -7496,6 +7557,19 @@ button:disabled.is-pressing,
   background: var(--gold-200);
   box-shadow: 0 0 8px var(--gold-200);
   transform: rotate(45deg);
+}
+
+.game-layout-desktop .command-nav-shop-wrap {
+  flex: 0 0 auto;
+  overflow: visible;
+  padding-top: 0;
+}
+
+.game-layout-desktop .command-nav-shop {
+  min-height: 58px;
+  border-color: rgba(212, 168, 87, 0.48);
+  background: linear-gradient(100deg, rgba(212, 168, 87, 0.16), rgba(194, 58, 46, 0.08));
+  box-shadow: inset 3px 0 0 var(--gold-300), 0 0 18px rgba(212, 168, 87, 0.08);
 }
 
 .game-layout-desktop .command-nav-foot {

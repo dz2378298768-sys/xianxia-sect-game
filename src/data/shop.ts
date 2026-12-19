@@ -81,17 +81,18 @@ function buildBeasts(): ShopItem[] {
     id: `beast:${b.type}`,
     category: 'beast' as ShopCategory,
     name: b.name,
-    description: b.description,
-    price: b.sellPrice,
+    description: `${b.description} 品阶 ${b.tier} · 战力 +${b.combatPowerBonus}${b.lifespanBonus ? ` · 寿命 +${b.lifespanBonus} 年` : ''}`,
+    price: b.spiritStoneCost,
+    sellPrice: Math.min(b.sellPrice, Math.floor(b.spiritStoneCost * 0.5)),
     beastType: b.type,
   }));
 }
 
 // 基础原材料：灵草/玄铁/灵纸（生产建筑产出，也可在商店购买）
 const BASIC_MATERIAL_CONFIGS: { name: string; description: string; price: number }[] = [
-  { name: '灵草', description: '炼丹基础药材，杂役堂可产出', price: 10 },
-  { name: '玄铁', description: '炼器基础矿石，杂役堂可产出', price: 15 },
-  { name: '灵纸', description: '制符基础材料，杂役堂可产出', price: 8 },
+  { name: '灵草', description: '炼丹与寻兽用材，由药园和灵田产出', price: 10 },
+  { name: '玄铁', description: '炼器基础矿石，由灵材作坊和灵矿产出', price: 15 },
+  { name: '灵纸', description: '制符基础材料，由灵材作坊产出', price: 8 },
 ];
 
 function buildBasicMaterials(): ShopItem[] {

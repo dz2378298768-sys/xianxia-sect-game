@@ -2,7 +2,7 @@ import type { BuildingType } from '@/types/building';
 import { BUILDING_CONFIGS } from '@/data/buildings';
 import type { JobType, PopulationGroup } from './types';
 import { populationTotal } from './population';
-import { defaultFacilityIdForJob, eligibleLabor, STARTING_FARM_LABOR_SLOTS, STARTING_FOOD_PER_FARMER, STARTING_SERVANT_LABOR_SLOTS, STARTING_SERVANT_INCOME_PER_WORKER } from './laborRules';
+import { defaultFacilityIdForJob, eligibleLabor, farmSlotsForLevel, STARTING_FARM_LABOR_SLOTS, STARTING_FOOD_PER_FARMER, STARTING_SERVANT_LABOR_SLOTS, STARTING_SERVANT_INCOME_PER_WORKER } from './laborRules';
 
 export type FacilityCategory =
   | 'organization_hub'
@@ -256,7 +256,7 @@ export function createStandardFacilities(): Facility[] {
 export function facilitiesFromBuildings(buildings: { id: string; type: string; level?: number; discipleCapacity?: number; laborSlots?: number; status?: string; baseMaintenanceCost?: number }[]): Facility[] {
   const defaults = createStandardFacilities();
   const facilities = defaults.filter(facility => facility.id === 'residence:main');
-  const activeFarmSlots = buildings.filter(building => building.type === 'spirit_farm' && building.status === 'active').reduce((sum, _building) => sum + STARTING_FARM_LABOR_SLOTS, 0);
+  const activeFarmSlots = buildings.filter(building => building.type === 'spirit_farm' && building.status === 'active').reduce((sum, building) => sum + farmSlotsForLevel(building.level), 0);
   const activeServantSlots = buildings.filter(building => building.type === 'servant_hall' && building.status === 'active').reduce((sum, _building) => sum + STARTING_SERVANT_LABOR_SLOTS, 0);
   const farm = { ...defaults[1], capacity: activeFarmSlots, jobSlots: [{ ...defaults[1].jobSlots[0], capacity: activeFarmSlots }] };
   const servant = { ...defaults[2], capacity: activeServantSlots, jobSlots: [{ ...defaults[2].jobSlots[0], capacity: activeServantSlots }] };

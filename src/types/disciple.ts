@@ -461,6 +461,14 @@ export interface Disciple {
   equippedArtifact?: ArtifactType | null;   // 法器
   equippedTalisman?: TalismanType | null;   // 符箓
   equippedBeast?: BeastType | null;         // 灵兽
+  /** 按弟子与灵兽种类记录灵契等级（旧档缺省为 0 级）。 */
+  beastBonds?: Partial<Record<BeastType, number>>;
+  /** 按法器种类记录淬炼等级，旧档缺省为 0，最高 5 级。 */
+  artifactRefinements?: Partial<Record<ArtifactType, number>>;
+  /** 按符箓种类记录参悟等级，旧档缺省为 0，最高 5 级。 */
+  talismanInsights?: Partial<Record<TalismanType, number>>;
+  /** 战后装备磨损 0～3，按槽位记录；满磨损时装备战力仅剩 70%，可在弟子面板保养。 */
+  equipmentWear?: { artifact?: number; talisman?: number; beast?: number };
   // 弟子背包：个人持有的丹药/法器/符箓/灵兽
   backpack?: DiscipleBackpackItem[];
   // 人物经历

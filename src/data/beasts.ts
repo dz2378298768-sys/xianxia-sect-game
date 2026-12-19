@@ -68,6 +68,22 @@ export const BEAST_CONFIGS: Record<BeastType, Beast> = {
   },
 };
 
+export const BEAST_HABITATS: Record<BeastType, {
+  name: string; regionId: string; herbCost: number; minimumPower: number; foundMaterial?: string;
+}> = {
+  spirit_fox: { name: '青丘林', regionId: 'outer', herbCost: 2, minimumPower: 0 },
+  mystic_turtle: { name: '灵泉泽', regionId: 'outer', herbCost: 3, minimumPower: 40, foundMaterial: '龟甲' },
+  fire_crow: { name: '赤焰谷', regionId: 'forest', herbCost: 6, minimumPower: 200, foundMaterial: '火晶石' },
+  jade_rabbit: { name: '月桂坡', regionId: 'forest', herbCost: 5, minimumPower: 150, foundMaterial: '清心莲' },
+  ice_serpent: { name: '寒潭', regionId: 'forest', herbCost: 5, minimumPower: 200, foundMaterial: '冰晶' },
+  earth_bear: { name: '石林', regionId: 'ruins', herbCost: 8, minimumPower: 800 },
+  golden_roc: { name: '天风崖', regionId: 'secret', herbCost: 12, minimumPower: 3200, foundMaterial: '风灵羽' },
+};
+
+export function beastCaptureChance(power: number, minimumPower: number): number {
+  return power < minimumPower ? 0 : Math.min(0.9, 0.55 + (power - minimumPower) / 1200);
+}
+
 export const BEAST_LIST: Beast[] = Object.values(BEAST_CONFIGS);
 
 // 按品阶分组（供商店按品阶陈列）

@@ -77,6 +77,7 @@ describe('工作建筑生产逻辑 — 消耗材料按配方产出成品', () =>
       spiritStones: 10000,
       herbInventory: 100,
       ironInventory: 100,
+      specialMaterials: { 清心莲: 5, 灵液: 5 },
       paperInventory: 100,
       pillInventory: [],
       artifactInventory: [],
@@ -91,7 +92,7 @@ describe('工作建筑生产逻辑 — 消耗材料按配方产出成品', () =>
   });
 
   it('丹堂消耗灵草产出丹药（按配方 materials）', () => {
-    // foundation_pill materials: [{ name: '灵草', amount: 3 }]
+    // foundation_pill materials: 灵草×8、清心莲×1
     const before = useGameStore.getState();
     const herbsBefore = before.herbInventory;
     before.nextMonth();
@@ -101,13 +102,14 @@ describe('工作建筑生产逻辑 — 消耗材料按配方产出成品', () =>
   });
 
   it('材料不足时不产出该成品（不扣材料不产成品）', () => {
-    useGameStore.setState({ herbInventory: 1 }); // 不足 3
+    useGameStore.setState({ herbInventory: 1, specialMaterials: { 清心莲: 5 } }); // 灵草不足 8
     const before = useGameStore.getState();
     before.nextMonth();
     const after = useGameStore.getState();
     const inv = after.pillInventory.find(p => p.type === 'foundation_pill');
     expect(inv?.quantity || 0).toBe(0);
     expect(after.herbInventory).toBe(1); // 未扣
+    expect(after.specialMaterials.清心莲).toBe(5); // 稀材也未扣
   });
 
   it('配方未解锁时不产出', () => {

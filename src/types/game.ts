@@ -416,6 +416,7 @@ export interface ExplorationEncounter {
   name: string;
   description: string;
   choices: ExplorationEncounterChoice[];
+  supportTalisman?: 'stealth_talisman' | 'divine_talisman';
 }
 
 export interface ExplorationEncounterChoice {
@@ -434,6 +435,7 @@ export interface ExplorationEncounterChoice {
     };
     failure: {
       discipleInjury?: boolean;
+      injuryReduction?: number;
       spiritStones?: number;
       notificationText: string;
     };

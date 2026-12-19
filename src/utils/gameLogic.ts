@@ -1695,6 +1695,14 @@ const RealmCombatPower: Record<string, number> = {
 // 通天塔战力：弟子战力达到此值方可挑战，挑战成功即飞升
 export const SKYSCRAPER_TOWER_COMBAT_POWER = 200000;
 
+/** 战后磨损对应的装备战力发挥比例：0～3 级分别为 100% / 95% / 85% / 70% */
+export const EQUIPMENT_WEAR_MULTIPLIERS = [1, 0.95, 0.85, 0.7];
+
+export function getEquipmentWearMultiplier(wear?: number): number {
+  const level = Math.max(0, Math.min(3, Math.floor(wear ?? 0)));
+  return EQUIPMENT_WEAR_MULTIPLIERS[level];
+}
+
 // 计算弟子战力
 export function calculateDiscipleCombatPower(disciple: Disciple): number {
   // 境界基础战力
@@ -1752,16 +1760,25 @@ export function calculateDiscipleCombatPower(disciple: Disciple): number {
   let equipmentBonus = 0;
   if (disciple.equippedArtifact) {
     const cfg = ARTIFACT_CONFIGS[disciple.equippedArtifact];
-    if (cfg?.combatPowerBonus) equipmentBonus += cfg.combatPowerBonus;
+    const refinement = Math.min(5, Math.max(0, Math.floor(disciple.artifactRefinements?.[disciple.equippedArtifact] ?? 0)));
+    if (cfg?.combatPowerBonus) {
+      equipmentBonus += Math.floor(cfg.combatPowerBonus * (1 + refinement * 0.1) * getEquipmentWearMultiplier(disciple.equipmentWear?.artifact));
+    }
   }
   if (disciple.equippedTalisman) {
     const cfg = TALISMAN_CONFIGS[disciple.equippedTalisman];
+    const insight = Math.min(5, Math.max(0, Math.floor(disciple.talismanInsights?.[disciple.equippedTalisman] ?? 0)));
     // 符箓 defenseBonus 转化为战力：每 1 防御 = 0.5 战力
-    if (cfg?.defenseBonus) equipmentBonus += cfg.defenseBonus * 0.5;
+    if (cfg?.defenseBonus) {
+      equipmentBonus += Math.floor(cfg.defenseBonus * (1 + insight * 0.1) * getEquipmentWearMultiplier(disciple.equipmentWear?.talisman)) * 0.5;
+    }
   }
   if (disciple.equippedBeast) {
     const cfg = BEAST_CONFIGS[disciple.equippedBeast];
-    if (cfg?.combatPowerBonus) equipmentBonus += cfg.combatPowerBonus;
+    const bondLevel = Math.min(5, Math.max(0, Math.floor(disciple.beastBonds?.[disciple.equippedBeast] ?? 0)));
+    if (cfg?.combatPowerBonus) {
+      equipmentBonus += Math.floor(cfg.combatPowerBonus * (1 + bondLevel * 0.1) * getEquipmentWearMultiplier(disciple.equipmentWear?.beast));
+    }
   }
 
   // 战力经验加成：满经验100 → +5%战力（线性缩放）
@@ -1825,17 +1842,26 @@ export function calculateDiscipleCombatPowerBreakdown(disciple: Disciple): Comba
   let artifactBonus = 0;
   if (disciple.equippedArtifact) {
     const cfg = ARTIFACT_CONFIGS[disciple.equippedArtifact];
-    if (cfg?.combatPowerBonus) artifactBonus = cfg.combatPowerBonus;
+    const refinement = Math.min(5, Math.max(0, Math.floor(disciple.artifactRefinements?.[disciple.equippedArtifact] ?? 0)));
+    if (cfg?.combatPowerBonus) {
+      artifactBonus = Math.floor(cfg.combatPowerBonus * (1 + refinement * 0.1) * getEquipmentWearMultiplier(disciple.equipmentWear?.artifact));
+    }
   }
   let talismanBonus = 0;
   if (disciple.equippedTalisman) {
     const cfg = TALISMAN_CONFIGS[disciple.equippedTalisman];
-    if (cfg?.defenseBonus) talismanBonus = cfg.defenseBonus * 0.5;
+    const insight = Math.min(5, Math.max(0, Math.floor(disciple.talismanInsights?.[disciple.equippedTalisman] ?? 0)));
+    if (cfg?.defenseBonus) {
+      talismanBonus = Math.floor(cfg.defenseBonus * (1 + insight * 0.1) * getEquipmentWearMultiplier(disciple.equipmentWear?.talisman)) * 0.5;
+    }
   }
   let beastBonus = 0;
   if (disciple.equippedBeast) {
     const cfg = BEAST_CONFIGS[disciple.equippedBeast];
-    if (cfg?.combatPowerBonus) beastBonus = cfg.combatPowerBonus;
+    const bondLevel = Math.min(5, Math.max(0, Math.floor(disciple.beastBonds?.[disciple.equippedBeast] ?? 0)));
+    if (cfg?.combatPowerBonus) {
+      beastBonus = Math.floor(cfg.combatPowerBonus * (1 + bondLevel * 0.1) * getEquipmentWearMultiplier(disciple.equipmentWear?.beast));
+    }
   }
   const equipmentBonus = artifactBonus + talismanBonus + beastBonus;
   // 志向加成：与 calculateDiscipleCombatPower 保持一致

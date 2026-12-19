@@ -26,7 +26,7 @@ export default defineConfig({
     react({
       babel: {
         plugins: [
-          'react-dev-locator',
+          ...(process.env.VITEST ? [] : ['react-dev-locator']),
         ],
       },
     }),

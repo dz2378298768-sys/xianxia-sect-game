@@ -46,7 +46,7 @@ describe('craftNow — 手动开炉立即炼制一次', () => {
       herbInventory: 100,
       ironInventory: 100,
       paperInventory: 100,
-      specialMaterials: {},
+      specialMaterials: { 清心莲: 5 },
       pillInventory: [],
       artifactInventory: [],
       talismanInventory: [],
@@ -71,6 +71,7 @@ describe('craftNow — 手动开炉立即炼制一次', () => {
     expect(result.ok).toBe(true);
     expect(result.produced?.length).toBeGreaterThan(0);
     expect(after.herbInventory).toBeLessThan(herbsBefore);
+    expect(after.specialMaterials.清心莲).toBeLessThan(5);
     const inv = after.pillInventory.find(p => p.type === 'foundation_pill');
     expect(inv?.quantity).toBeGreaterThan(0);
     expect(result.produced?.[0].name).toBe('筑基丹');

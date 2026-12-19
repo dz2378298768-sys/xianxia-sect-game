@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { autoAssignBuilding, autoAssignManagers, autoLearnTechniqueOnBreakthrough, generateBuildingEvents, processDiscipleDepartures, calculateSectCombatPower, getResidenceCultivationBonus, MAINTENANCE_COST_TABLE, getBuildingEffectMultiplier, getCultivationEffectBonus, scaleBuildingOutput, EFFECT_CULTIVATION_BONUS_ALL, EFFECT_CULTIVATION_BONUS_INNER } from './gameLogic';
+import { autoAssignBuilding, autoAssignManagers, autoLearnTechniqueOnBreakthrough, generateBuildingEvents, processDiscipleDepartures, calculateSectCombatPower, calculateDiscipleCombatPower, calculateDiscipleCombatPowerBreakdown, getResidenceCultivationBonus, MAINTENANCE_COST_TABLE, getBuildingEffectMultiplier, getCultivationEffectBonus, scaleBuildingOutput, EFFECT_CULTIVATION_BONUS_ALL, EFFECT_CULTIVATION_BONUS_INNER } from './gameLogic';
 import type { SectActiveEffect, Notification } from '@/types/game';
 import { BUILDING_CONFIGS } from '@/data/buildings';
 import type { Building, BuildingType } from '@/types/building';
@@ -609,6 +609,38 @@ describe('BUILDING_CONFIGS — 升级费用无“首次免费”档位', () => {
     if (config.maxLevel <= 10) {
       expect(config.upgradeCosts).toHaveLength(config.maxLevel - 1);
     }
+  });
+});
+
+describe('灵契战力加成', () => {
+  it('旧弟子未记录灵契时保持灵兽基础战力', () => {
+    const disciple = makeDisciple({ equippedBeast: 'spirit_fox' });
+    expect(calculateDiscipleCombatPowerBreakdown(disciple).beastBonus).toBe(30);
+  });
+
+  it('灵契每级提升灵兽战力加成的 10%，并在五级封顶', () => {
+    const disciple = makeDisciple({ equippedBeast: 'spirit_fox', beastBonds: { spirit_fox: 3 } });
+    const breakdown = calculateDiscipleCombatPowerBreakdown(disciple);
+    expect(breakdown.beastBonus).toBe(39);
+    expect(calculateDiscipleCombatPower(disciple)).toBe(breakdown.total);
+
+    const capped = makeDisciple({ equippedBeast: 'spirit_fox', beastBonds: { spirit_fox: 9 } });
+    expect(calculateDiscipleCombatPowerBreakdown(capped).beastBonus).toBe(45);
+  });
+
+  it('法器淬炼与符箓参悟进入战力明细，且成长按装备种类独立', () => {
+    const base = makeDisciple({ equippedArtifact: 'flying_sword', equippedTalisman: 'fire_talisman' });
+    const refined = makeDisciple({
+      equippedArtifact: 'flying_sword',
+      equippedTalisman: 'fire_talisman',
+      artifactRefinements: { flying_sword: 3, defensive_shield: 5 },
+      talismanInsights: { fire_talisman: 2, ice_talisman: 5 },
+    });
+    const baseBreakdown = calculateDiscipleCombatPowerBreakdown(base);
+    const refinedBreakdown = calculateDiscipleCombatPowerBreakdown(refined);
+    expect(refinedBreakdown.artifactBonus).toBeGreaterThan(baseBreakdown.artifactBonus);
+    expect(refinedBreakdown.talismanBonus).toBeGreaterThan(baseBreakdown.talismanBonus);
+    expect(calculateDiscipleCombatPower(refined)).toBe(refinedBreakdown.total);
   });
 });
 

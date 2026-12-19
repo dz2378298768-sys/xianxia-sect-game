@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calculateDiscipleCombatPower } from '@/utils/gameLogic';
+import { calculateDiscipleCombatPower, calculateDiscipleCombatPowerBreakdown } from '@/utils/gameLogic';
 import type { Disciple } from '@/types/disciple';
 
 function makeDisciple(overrides: Partial<Disciple> = {}): Disciple {
@@ -48,5 +48,22 @@ describe('calculateDiscipleCombatPower — 装备加成', () => {
       equippedBeast: 'golden_roc',
     }));
     expect(all).toBeGreaterThan(none);
+  });
+
+  it('精进后的法器与符箓会按装备种类提高战力', () => {
+    const base = calculateDiscipleCombatPowerBreakdown(makeDisciple({
+      equippedArtifact: 'flying_sword', equippedTalisman: 'fire_talisman',
+    }));
+    const refined = calculateDiscipleCombatPowerBreakdown(makeDisciple({
+      equippedArtifact: 'flying_sword', equippedTalisman: 'fire_talisman',
+      artifactRefinements: { flying_sword: 4, defensive_shield: 5 },
+      talismanInsights: { fire_talisman: 3, ice_talisman: 5 },
+    }));
+    expect(refined.artifactBonus).toBeGreaterThan(base.artifactBonus);
+    expect(refined.talismanBonus).toBeGreaterThan(base.talismanBonus);
+    expect(calculateDiscipleCombatPower(makeDisciple({
+      equippedArtifact: 'flying_sword', equippedTalisman: 'fire_talisman',
+      artifactRefinements: { flying_sword: 4 }, talismanInsights: { fire_talisman: 3 },
+    }))).toBe(refined.total);
   });
 });

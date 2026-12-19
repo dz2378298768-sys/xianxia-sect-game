@@ -31,7 +31,13 @@ import { SectIcon } from '@/components/icons/SectIcons';
 import { SimpleAvatar } from '@/components/ui/Avatar';
 import { getBuildingImage } from '@/data/buildingImages';
 import { BeastTypeNames } from '@/types/beast';
+import type { BeastType } from '@/types/beast';
+import { BEAST_CONFIGS, BEAST_HABITATS, beastCaptureChance } from '@/data/beasts';
+import { getRegionById } from '@/data/exploration';
 import { getEnshrinementCapacity, getSpiritMeritTier, canEnshrine, ENSHRINEMENT_MIN_CONTRIBUTION } from '@/domain/enshrinement';
+import { PILL_CONFIGS } from '@/data/pills';
+import { ARTIFACT_CONFIGS } from '@/data/artifacts';
+import { TALISMAN_CONFIGS } from '@/data/talismans';
 // 普通成员岗位统一在「人口治理」面板分配；建筑详情仅管理具名弟子。
 
 /** 建筑圆形缩略图：优先用生成的水墨建筑图，无图则回退图标 */
@@ -300,6 +306,12 @@ const ProductionTargetSelector: React.FC<ProductionTargetSelectorProps> = ({
     : isTalisman ? (TalismanTypeNames as Record<string, string>)[t]
     : t;
 
+  const getRecipe = (t: string) => isPill
+    ? PILL_CONFIGS[t as PillType]
+    : isArtifact
+      ? ARTIFACT_CONFIGS[t as ArtifactType]
+      : TALISMAN_CONFIGS[t as TalismanType];
+
   const makeTarget = (t: string): ProductionTarget =>
     isPill ? { pillType: t as PillType }
     : isArtifact ? { artifactType: t as ArtifactType }
@@ -415,7 +427,14 @@ const ProductionTargetSelector: React.FC<ProductionTargetSelectorProps> = ({
                               setOpenSlot(null);
                             }}
                           >
-                            <span className="truncate">{name}</span>
+                            <span className="min-w-0 text-left">
+                              <span className="block truncate">{name}</span>
+                              {getRecipe(t) && (
+                                <span className="block text-[9px] text-sect-jade/60 truncate">
+                                  {getRecipe(t)!.materials.map(m => `${m.name}×${m.amount}`).join(' · ')} · {getRecipe(t)!.effect}
+                                </span>
+                              )}
+                            </span>
                             {usedElsewhere && !current && <Lock size={10} className="ml-1 shrink-0" />}
                           </button>
                         );
@@ -430,7 +449,12 @@ const ProductionTargetSelector: React.FC<ProductionTargetSelectorProps> = ({
       </div>
 
       {noRecipes && (
-        <div className="text-[10px] text-yellow-400 mt-1">尚未解锁任何配方，请前往商店购买丹方/图谱/符谱</div>
+        <div className="text-[10px] text-yellow-400 mt-1">尚未解锁任何配方，请前往坊市购买丹方/图谱/符谱</div>
+      )}
+      {recipes.length > 0 && (
+        <div className="mt-2 text-[9px] text-sect-jade/55 leading-relaxed">
+          材料来源：灵草来自药园/灵田，玄铁与灵纸来自灵材作坊，稀材可从对应探索区域获得，也能在坊市材料区补购。
+        </div>
       )}
     </div>
   );
@@ -438,11 +462,11 @@ const ProductionTargetSelector: React.FC<ProductionTargetSelectorProps> = ({
 
 export const BuildingsPanel: React.FC = () => {
   const {
-    buildings, disciples, spiritStones, reputation, sectLevel,
+    buildings, disciples, spiritStones, herbInventory, reputation, sectLevel,
     upgradeBuilding, downgradeBuilding, toggleBuilding, setBuildingManager,
     setProductionTarget, clearProductionTarget, craftNow, setBuildingContributionSettings,
     unlockedPillRecipes, unlockedArtifactRecipes, unlockedTalismanRecipes,
-    buyBeast, captureBeast, beastInventory,
+    buyBeast, captureBeast, beastInventory, trainBeastBond,
     buyCaveMansion, challengeCaveMansion, challengeSkyscraperTower,
     assignDiscipleToBuilding,
     fallenDisciples, enshrineDisciple, unenshrineDisciple, activeEffects,
@@ -454,6 +478,7 @@ export const BuildingsPanel: React.FC = () => {
   const [showVacant, setShowVacant] = useState(false);
   const [showManagerPicker, setShowManagerPicker] = useState(false);
   const [showBeastCapturePicker, setShowBeastCapturePicker] = useState(false);
+  const [selectedCaptureBeast, setSelectedCaptureBeast] = useState<BeastType>('spirit_fox');
   const [showChallengePicker, setShowChallengePicker] = useState(false);
   const [showElderPicker, setShowElderPicker] = useState(false);
   const [showAssignPicker, setShowAssignPicker] = useState(false);
@@ -799,39 +824,55 @@ export const BuildingsPanel: React.FC = () => {
                   <span className="font-display text-emerald-300 text-xs">灵兽原</span>
                 </div>
 
-                {/* 购买 / 捕捉 */}
+                {/* 按目标品种购买或依栖地线索捕捉 */}
                 <div className="grid grid-cols-2 gap-1.5">
+                  <select
+                    className="h-8 min-w-0 rounded border border-sect-gold/30 bg-sect-ink-light/70 px-1.5 text-[10px] text-sect-jade"
+                    value={selectedCaptureBeast}
+                    onChange={event => setSelectedCaptureBeast(event.target.value as BeastType)}
+                    aria-label="选择灵兽品种"
+                  >
+                    {Object.values(BEAST_CONFIGS).map(beast => (
+                      <option key={beast.type} value={beast.type}>{beast.name} · {beast.spiritStoneCost} 灵石</option>
+                    ))}
+                  </select>
                   <Button
                     variant="gold"
                     size="sm"
                     className="text-[11px] py-1"
-                    disabled={spiritStones < 500}
+                    disabled={spiritStones < (BEAST_CONFIGS[selectedCaptureBeast]?.spiritStoneCost ?? 0)}
                     onClick={() => {
-                      const r = buyBeast();
+                      const r = buyBeast(selectedCaptureBeast);
                       if (!r.ok && r.reason) showError(r.reason);
                     }}
                   >
-                    <span className="flex items-center justify-center gap-1">
-                      <Gem size={11} />购买灵兽 (500)
-                    </span>
+                    <span className="flex items-center justify-center gap-1"><Gem size={11} />按价购入</span>
                   </Button>
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="text-[11px] py-1 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/10"
+                    className="col-span-2 text-[11px] py-1 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/10"
                     onClick={() => setShowBeastCapturePicker(v => !v)}
                   >
-                    派遣弟子捕捉
+                    派遣寻兽 · 灵草作饵
                   </Button>
                 </div>
-                {spiritStones < 500 && (
-                  <div className="text-[10px] text-red-400/80">灵石不足，无法购买</div>
-                )}
+                <div className="text-[9px] text-sect-jade/55">坊市购入可指定品种；寻兽消耗灵草，栖地与战力门槛公开，失败也会消耗诱饵。</div>
 
-                {/* 捕捉弟子选择 */}
+                {/* 捕捉弟子与栖地选择 */}
                 {showBeastCapturePicker && (
-                  <div className="bg-sect-ink-light/40 border border-emerald-500/20 rounded p-1.5 max-h-40 overflow-y-auto">
-                    <div className="text-[10px] text-sect-jade/60 mb-1">选择空闲弟子（战力越高成功率越高）</div>
+                  <div className="bg-sect-ink-light/40 border border-emerald-500/20 rounded p-1.5 max-h-56 overflow-y-auto">
+                    <div className="text-[10px] text-sect-jade/60 mb-1">选择目标栖地与空闲弟子</div>
+                    <select
+                      className="mb-1 h-8 w-full rounded border border-emerald-500/30 bg-sect-ink-light/70 px-1.5 text-[10px] text-sect-jade"
+                      value={selectedCaptureBeast}
+                      onChange={event => setSelectedCaptureBeast(event.target.value as BeastType)}
+                      aria-label="选择寻兽栖地"
+                    >
+                      {Object.values(BEAST_CONFIGS).map(beast => (
+                        <option key={beast.type} value={beast.type}>{beast.name} · {BEAST_HABITATS[beast.type].name} · {getRegionById(BEAST_HABITATS[beast.type].regionId)?.name} · {BEAST_HABITATS[beast.type].herbCost} 株灵草 · 战力 {BEAST_HABITATS[beast.type].minimumPower}</option>
+                      ))}
+                    </select>
                     {disciples.filter(d => !d.onTrialId && !d.isBreakingThrough).length === 0 ? (
                       <div className="text-[10px] text-yellow-400 px-1 py-1">暂无可用弟子</div>
                     ) : (
@@ -845,7 +886,7 @@ export const BuildingsPanel: React.FC = () => {
                             type="button"
                             className="w-full flex items-center justify-between px-2 py-1 rounded bg-sect-ink-light/30 hover:bg-emerald-500/15 transition-colors"
                             onClick={() => {
-                              const r = captureBeast(d.id);
+                              const r = captureBeast(d.id, selectedCaptureBeast);
                               if (!r.ok && r.reason) showError(r.reason);
                               setShowBeastCapturePicker(false);
                             }}
@@ -856,7 +897,7 @@ export const BuildingsPanel: React.FC = () => {
                                 {getRealmDisplay(d)}
                               </span>
                               <span className="text-[9px] text-sect-gold/60">
-                                {Math.floor(calculateDiscipleCombatPower(d)).toLocaleString()}
+                                战力 {Math.floor(calculateDiscipleCombatPower(d)).toLocaleString()} · 成功率 {Math.round(beastCaptureChance(calculateDiscipleCombatPower(d), BEAST_HABITATS[selectedCaptureBeast].minimumPower) * 100)}%
                               </span>
                             </span>
                           </button>
@@ -881,6 +922,43 @@ export const BuildingsPanel: React.FC = () => {
                       ))}
                     </div>
                   )}
+                </div>
+
+                <div className="bg-sect-ink-light/30 border border-emerald-500/15 rounded p-1.5 space-y-1.5">
+                  <div className="text-[10px] text-emerald-300/80">灵契合练 · 消耗 3 株灵草（需灵兽苑开放）</div>
+                  {disciples.filter(d => d.equippedBeast).length === 0 ? (
+                    <div className="text-[10px] text-sect-jade/40">先为弟子装备灵兽，再可提升灵契</div>
+                  ) : (
+                    <div className="space-y-1">
+                      {disciples.filter(d => d.equippedBeast).map(d => {
+                        const type = d.equippedBeast!;
+                        const level = Math.min(5, Math.max(0, Math.floor(d.beastBonds?.[type] ?? 0)));
+                        const basePower = BEAST_CONFIGS[type]?.combatPowerBonus ?? 0;
+                        const nextGain = Math.floor(basePower * (1 + (level + 1) * 0.1)) - Math.floor(basePower * (1 + level * 0.1));
+                        return (
+                          <div key={d.id} className="flex items-center justify-between gap-2 rounded bg-emerald-500/5 px-1.5 py-1">
+                            <div className="min-w-0">
+                              <div className="text-[10px] text-sect-jade truncate">{d.name} · {BeastTypeNames[type]} {level}/5 级</div>
+                              <div className="text-[9px] text-emerald-300/70">灵兽战力 +{Math.floor(basePower * (1 + level * 0.1))} · 下级再 +{nextGain}</div>
+                            </div>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="shrink-0 text-[10px] py-0.5 border-emerald-500/30 text-emerald-300"
+                              disabled={level >= 5 || herbInventory < 3 || !buildings.some(b => b.type === 'spirit_beast_garden' && b.status === 'active')}
+                              onClick={() => {
+                                const result = trainBeastBond(d.id);
+                                if (!result.ok && result.reason) showError(result.reason);
+                              }}
+                            >
+                              {level >= 5 ? '已满阶' : '合练'}
+                            </Button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <div className="text-[9px] text-sect-jade/50">仓库灵草：×{herbInventory} · 灵契只强化该弟子当前装备的同种灵兽</div>
                 </div>
               </div>
             )}

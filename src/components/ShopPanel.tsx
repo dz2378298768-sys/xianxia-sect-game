@@ -16,11 +16,15 @@ export const ShopPanel: React.FC = () => {
   const talismanInventory = useGameStore(s => s.talismanInventory);
   const beastInventory = useGameStore(s => s.beastInventory);
   const specialMaterials = useGameStore(s => s.specialMaterials);
+  const herbInventory = useGameStore(s => s.herbInventory);
+  const ironInventory = useGameStore(s => s.ironInventory);
+  const paperInventory = useGameStore(s => s.paperInventory);
   const unlockedPillRecipes = useGameStore(s => s.unlockedPillRecipes);
   const unlockedArtifactRecipes = useGameStore(s => s.unlockedArtifactRecipes);
   const unlockedTalismanRecipes = useGameStore(s => s.unlockedTalismanRecipes);
   const buyShopItem = useGameStore(s => s.buyShopItem);
   const sellShopItem = useGameStore(s => s.sellShopItem);
+  const buyBeast = useGameStore(s => s.buyBeast);
 
   const [activeCategory, setActiveCategory] = useState<ShopCategory>('material');
   const [toast, setToast] = useState<string | null>(null);
@@ -38,6 +42,9 @@ export const ShopPanel: React.FC = () => {
     if (item.artifactType) return artifactInventory.find(i => i.type === item.artifactType)?.quantity ?? 0;
     if (item.talismanType) return talismanInventory.find(i => i.type === item.talismanType)?.quantity ?? 0;
     if (item.beastType) return beastInventory.find(i => i.type === item.beastType)?.quantity ?? 0;
+    if (item.materialName === '灵草') return herbInventory;
+    if (item.materialName === '玄铁') return ironInventory;
+    if (item.materialName === '灵纸') return paperInventory;
     if (item.materialName) return specialMaterials[item.materialName] ?? 0;
     return 0;
   };
@@ -50,6 +57,12 @@ export const ShopPanel: React.FC = () => {
   };
 
   const handleBuy = (itemId: string, name: string) => {
+    if (itemId.startsWith('beast:')) {
+      const result = buyBeast(itemId.slice('beast:'.length) as NonNullable<ShopItem['beastType']>);
+      setToast(result.ok ? `已购入「${name}」` : result.reason || '购买失败');
+      setTimeout(() => setToast(null), 1800);
+      return;
+    }
     const r = buyShopItem(itemId);
     if (r.success) {
       setToast(`已购入「${name}」`);

@@ -8,6 +8,24 @@ export const STARTING_FOOD_PER_FARMER = 4;
 export const STARTING_SERVANT_INCOME_PER_WORKER = 3;
 export const STARTING_ORDINARY_WAGE_PER_WORKER = 0.4;
 
+/**
+ * 单座灵田的农业岗位随等级提升：Lv1=60，每升一级 +15，Lv5=120。
+ * 承载力口径的唯一来源——设施生成与 UI 预览必须共用此函数，
+ * 否则会出现「升级灵田后 UI 说能养更多人、实际月结岗位没变」的口径分裂。
+ */
+export function farmSlotsForLevel(level?: number): number {
+  const lv = Math.max(1, Math.floor(level ?? 1));
+  return STARTING_FARM_LABOR_SLOTS + (lv - 1) * 15;
+}
+
+/**
+ * 由农业岗位数推算满编时每月可养活的人口（按每人每月 1 口粮、每农工 4 份产粮）。
+ * 用于「建/升灵田 → 承载力上升」的直观反馈。
+ */
+export function farmCarryingCapacity(farmSlots: number): number {
+  return Math.floor(Math.max(0, farmSlots) * STARTING_FOOD_PER_FARMER);
+}
+
 export function eligibleLabor(group: PopulationGroup): number {
   return group.ageBands.adult + Math.floor(group.ageBands.youth / 2);
 }

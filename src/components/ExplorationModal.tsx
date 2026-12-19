@@ -1,17 +1,22 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useGameStore } from '@/store/gameStore';
 import { Compass, Shield, Swords, Award, Sparkles, Map } from 'lucide-react';
+import { TalismanTypeNames, type TalismanType } from '@/types/talisman';
+import { describeEncounterEffect, getTalismanTactic } from '@/domain/craftingEffects';
 import { useModalPause } from '@/hooks/useModalPause';
 
 const encounterIcons = [Swords, Shield, Award, Sparkles, Map];
 
 /**
  * 探索遭遇弹窗
- * 探索试炼过程中触发，玩家做出选择影响结果
+ * 探索试炼过程中触发，玩家做出选择影响结果。
+ * 背包里任何符箓都可以作为一次性战术使用，不同符箓效果不同。
  */
 export const ExplorationEncounterModal: React.FC = () => {
   const pendingEncounters = useGameStore(s => s.pendingEncounters);
   const resolveEncounter = useGameStore(s => s.resolveExplorationEncounter);
+  const inventory = useGameStore(s => s.talismanInventory);
+  const [selectedTalisman, setSelectedTalisman] = useState<TalismanType | null>(null);
 
   // 展示队列中的第一个遭遇
   const encounter = pendingEncounters.length > 0 ? pendingEncounters[0] : null;
@@ -20,6 +25,14 @@ export const ExplorationEncounterModal: React.FC = () => {
   useModalPause('exploration-encounter', !!encounter);
 
   if (!encounter) return null;
+
+  const availableTalismans = inventory.filter(item => item.quantity > 0);
+  const chosen: TalismanType | null = selectedTalisman && availableTalismans.some(i => i.type === selectedTalisman)
+    ? selectedTalisman
+    : encounter.supportTalisman && availableTalismans.some(i => i.type === encounter.supportTalisman)
+      ? encounter.supportTalisman
+      : null;
+  const tactic = chosen ? getTalismanTactic(chosen) : undefined;
 
   return (
     <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/70 px-4">
@@ -42,48 +55,99 @@ export const ExplorationEncounterModal: React.FC = () => {
           {encounter.description}
         </div>
 
+        {availableTalismans.length > 0 && (
+          <div className="rounded p-2" style={{ background: 'rgba(13,17,23,0.45)', border: '1px solid rgba(251,191,36,0.2)' }}>
+            <div className="text-[10px] mb-1.5" style={{ color: 'var(--ink-300)' }}>
+              战术符箓 · 选一张后主动使用，结算时消耗 1 张
+            </div>
+            <div className="flex flex-wrap gap-1">
+              <button
+                type="button"
+                onClick={() => setSelectedTalisman(null)}
+                className="rounded border px-2 py-1 text-[10px]"
+                style={{
+                  borderColor: chosen ? 'rgba(148,163,184,0.3)' : 'rgba(251,191,36,0.6)',
+                  color: chosen ? 'var(--ink-300)' : 'var(--gold-200)',
+                }}
+              >
+                不用符
+              </button>
+              {availableTalismans.map(item => {
+                const active = chosen === item.type;
+                return (
+                  <button
+                    key={item.type}
+                    type="button"
+                    onClick={() => setSelectedTalisman(item.type)}
+                    className="rounded border px-2 py-1 text-[10px] text-left"
+                    style={{
+                      borderColor: active ? 'rgba(251,191,36,0.8)' : 'rgba(148,163,184,0.25)',
+                      background: active ? 'rgba(251,191,36,0.12)' : 'transparent',
+                      color: active ? 'var(--gold-200)' : 'var(--ink-300)',
+                    }}
+                  >
+                    {TalismanTypeNames[item.type]}×{item.quantity} · {describeEncounterEffect(getTalismanTactic(item.type))}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         <div className="space-y-2">
           {encounter.choices.map((choice, i) => {
             const Icon = encounterIcons[i % encounterIcons.length];
             const isHighRisk = choice.successChance < 0.4;
+            const boosted = Math.min(0.95, choice.successChance + (tactic?.successChance ?? 0));
 
             return (
-              <button
-                key={i}
-                onClick={() => resolveEncounter(i)}
-                className="w-full text-left p-3 rounded transition-all duration-200 hover:scale-[1.02] active:scale-[0.98]"
-                style={{
-                  background: 'rgba(13,17,23,0.5)',
-                  border: `1px solid ${isHighRisk ? 'rgba(239,68,68,0.3)' : 'rgba(56,189,248,0.25)'}`,
-                }}
-                onMouseEnter={e => {
-                  e.currentTarget.style.borderColor = isHighRisk ? 'rgba(239,68,68,0.5)' : 'rgba(56,189,248,0.5)';
-                  e.currentTarget.style.background = isHighRisk ? 'rgba(239,68,68,0.08)' : 'rgba(56,189,248,0.08)';
-                }}
-                onMouseLeave={e => {
-                  e.currentTarget.style.borderColor = isHighRisk ? 'rgba(239,68,68,0.3)' : 'rgba(56,189,248,0.25)';
-                  e.currentTarget.style.background = 'rgba(13,17,23,0.5)';
-                }}
-              >
-                <div className="flex items-start gap-2">
-                  <Icon size={14} className="text-sky-400 mt-0.5 shrink-0" />
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm font-medium" style={{ color: 'var(--gold-200)' }}>
-                      {choice.label}
+              <div key={i}>
+                <button
+                  onClick={() => resolveEncounter(i)}
+                  className="w-full text-left p-3 rounded transition-all duration-200 hover:scale-[1.02] active:scale-[0.98]"
+                  style={{
+                    background: 'rgba(13,17,23,0.5)',
+                    border: `1px solid ${isHighRisk ? 'rgba(239,68,68,0.3)' : 'rgba(56,189,248,0.25)'}`,
+                  }}
+                  onMouseEnter={e => {
+                    e.currentTarget.style.borderColor = isHighRisk ? 'rgba(239,68,68,0.5)' : 'rgba(56,189,248,0.5)';
+                    e.currentTarget.style.background = isHighRisk ? 'rgba(239,68,68,0.08)' : 'rgba(56,189,248,0.08)';
+                  }}
+                  onMouseLeave={e => {
+                    e.currentTarget.style.borderColor = isHighRisk ? 'rgba(239,68,68,0.3)' : 'rgba(56,189,248,0.25)';
+                    e.currentTarget.style.background = 'rgba(13,17,23,0.5)';
+                  }}
+                >
+                  <div className="flex items-start gap-2">
+                    <Icon size={14} className="text-sky-400 mt-0.5 shrink-0" />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-medium" style={{ color: 'var(--gold-200)' }}>
+                        {choice.label}
+                      </div>
+                      <div className="text-[10px] mt-0.5" style={{ color: 'var(--ink-300)' }}>
+                        {choice.description}
+                      </div>
                     </div>
-                    <div className="text-[10px] mt-0.5" style={{ color: 'var(--ink-300)' }}>
-                      {choice.description}
+                    <div className={`text-[10px] shrink-0 px-2 py-0.5 rounded ${
+                      isHighRisk
+                        ? 'bg-red-500/20 text-red-400'
+                        : 'bg-green-500/20 text-green-400'
+                    }`}>
+                      {Math.round(choice.successChance * 100)}%
                     </div>
                   </div>
-                  <div className={`text-[10px] shrink-0 px-2 py-0.5 rounded ${
-                    isHighRisk
-                      ? 'bg-red-500/20 text-red-400'
-                      : 'bg-green-500/20 text-green-400'
-                  }`}>
-                    {Math.round(choice.successChance * 100)}%
-                  </div>
-                </div>
-              </button>
+                </button>
+                {chosen && (
+                  <button
+                    type="button"
+                    className="mt-1 w-full rounded border border-amber-500/40 px-2 py-1 text-xs text-amber-200"
+                    onClick={() => resolveEncounter(i, chosen)}
+                  >
+                    消耗 1 张{TalismanTypeNames[chosen]} · {tactic?.label ?? ''}
+                    {boosted > choice.successChance ? ` · ${Math.round(boosted * 100)}%` : ''}
+                  </button>
+                )}
+              </div>
             );
           })}
         </div>

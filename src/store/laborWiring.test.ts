@@ -30,7 +30,7 @@ describe('第一阶段百人岗位接线', () => {
     expect(total('mortal')).toBe(58);
     expect(total('servant')).toBe(20);
     expect(total('outer')).toBe(12);
-    expect(useReformStore.getState().laborOverview(useGameStore.getState().buildings)).toEqual({ farming: 32, servantWork: 12, idle: 8, total: 90, farmSlots: 60, servantSlots: 30 });
+    expect(useReformStore.getState().laborOverview(useGameStore.getState().buildings)).toEqual({ farming: 32, servantWork: 12, idle: 8, total: 90, farmSlots: 60, servantSlots: 30, carryingCapacity: 240 });
   });
 
   it('调班改变同一组岗位而非复制人，并且班次/全宗人口守恒', () => {
@@ -56,6 +56,18 @@ describe('第一阶段百人岗位接线', () => {
     expect(after.report.servantWages - before.report.servantWages).toBe(2);
     expect(before.report.foodDemand).toBe(100);
     expect(after.report.population).toBe(100);
+  });
+
+  it('升级灵田会提升农业岗位与承载力（UI 与月结同源）', () => {
+    const game = useGameStore.getState();
+    const farm = game.buildings.find(b => b.type === 'spirit_farm')!;
+    const lv1Overview = useReformStore.getState().laborOverview(game.buildings);
+    useGameStore.setState({
+      buildings: game.buildings.map(b => b.id === farm.id ? { ...b, level: 3 } : b),
+    });
+    const lv3Overview = useReformStore.getState().laborOverview(useGameStore.getState().buildings);
+    expect(lv3Overview.farmSlots).toBeGreaterThan(lv1Overview.farmSlots);
+    expect(lv3Overview.carryingCapacity).toBeGreaterThan(lv1Overview.carryingCapacity);
   });
 
   it('重复建设杂役堂会累加岗位上限，但不虚增未调入的劳力', () => {

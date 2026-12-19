@@ -74,6 +74,7 @@ import {
 import { randomInt, generateId } from '@/utils/random';
 import { recomputeCultivationSpeed, applySatisfactionPenalty, recomputeLifespan, computeMonthlyContribution, computeDiscipleStipend, computeGovernanceIncome, openingSubsidyAmount, OPENING_SUBSIDY_TOTAL } from '@/domain/balance';
 import { PERSONALITY_SATISFACTION_MOD } from '@/types/disciple';
+import { computeDebtPressure } from '@/domain/debtPressure';
 import { applyBackground, assistantRiskMultiplier } from '@/utils/gameLogic';
 import { generateOtherSects, refreshSectRelations, generateTrials } from '@/utils/worldGenerator';
 import type { SiegeReportData } from '@/store/siegeReport';
@@ -88,11 +89,18 @@ import {
 } from '@/utils/saveSlots';
 import { SHOP_ITEMS } from '@/data/shop';
 import { calcRecipeMaterialContribution } from '@/data/specialMaterials';
+import {
+  getArtifactEncounterEffect,
+  getBeastEncounterEffect,
+  getTalismanTactic,
+  mergeEncounterEffects,
+} from '@/domain/craftingEffects';
+import { computeBeastGardenYield, describeBeastGardenYield } from '@/domain/beastEconomy';
 import { PILL_CONFIGS } from '@/data/pills';
 import { ARTIFACT_CONFIGS } from '@/data/artifacts';
 import { syncLeaderboardScores } from '@/services/tapLeaderboard';
 import { TALISMAN_CONFIGS } from '@/data/talismans';
-import { BEAST_CONFIGS } from '@/data/beasts';
+import { BEAST_CONFIGS, BEAST_HABITATS, beastCaptureChance } from '@/data/beasts';
 import { EXPLORATION_REGIONS, getEncountersByRegion, getRegionById } from '@/data/exploration';
 import { processMonthlyWishes, getEffectiveWishStoneCost } from '@/utils/wishes';
 import type { Wish } from '@/types/wish';
@@ -287,6 +295,8 @@ export interface GameState {
   ironInventory: number;    // 玄铁（炼器堂原料，兼容旧别名灵铁/矿石）
   paperInventory: number;   // 灵纸（符堂原料，兼容旧别名符纸）
   specialMaterials: Record<string, number>; // 特殊材料库存（材料名→数量），如 { '寿元花': 3, '灵晶': 2 }
+  /** 开光加工后的上品库存，键为 'pill:xxx' / 'talisman:xxx'，效果比普通品高 20% */
+  refinedItems: Record<string, number>;
   contributionLogs: ContributionLog[]; // 贡献值流水（所有弟子，新记录在前）
   sectHistory: SectHistoryEntry[]; // 宗门历史事件（建筑升级/宗门晋升/宗门战争，新记录在前）
   gameStarted: boolean;
@@ -371,7 +381,8 @@ export interface GameState {
   welfareLastUsed: number; // 福利最后使用年份（三档共用冷却）
   resolveChoiceEvent: (choiceIndex: number) => void; // 处理分支选择
   initiateExploration: (regionId: string, discipleId: string, gatherHerbs?: boolean, assistantId?: string) => { ok: boolean; reason?: string }; // 发起探索
-  resolveExplorationEncounter: (choiceIndex: number) => void; // 处理探索遭遇
+  /** 处理探索遭遇。第二参数兼容旧版 true（使用遭遇预置符），也可直接指定背包中的符箓类型 */
+  resolveExplorationEncounter: (choiceIndex: number, talismanType?: TalismanType | boolean) => void;
   recruitCandidates: Disciple[];           // 招收弟子候选列表（一次招 3~5 人让玩家挑）
   clearRecruitCandidates: () => void;      // 清空候选
   // 仓库快捷交易 & 自动交易：按 ShopItem.id 存规则（键对应 SHOP_ITEMS[i].id）
@@ -510,9 +521,13 @@ export interface GameState {
   eventChains: EventChainStateStore;
   unsupportedSaveNotice: boolean;
   buyShopItem: (itemId: string) => { success: boolean; reason?: string };
+  /** 仓库整理：批量买入同一商品，一次结算灵石与库存；配方类不支持批量（一次性解锁）。 */
+  buyShopItemBatch: (itemId: string, quantity: number) => { success: boolean; bought: number; cost: number; reason?: string };
   /** 第二阶段：按市场价采购口粮，立即写入主线粮仓。 */
   buyFood: (quantity: number) => { success: boolean; reason?: string; cost?: number };
   sellShopItem: (itemId: string) => { success: boolean; reason?: string; gain?: number };
+  /** 仓库整理：批量出售同一物品，一次结算灵石与库存；配方类不支持回收。 */
+  sellShopItemBatch: (itemId: string, quantity: number) => { success: boolean; sold: number; gain: number; reason?: string };
   setProductionTarget: (buildingId: string, slotIndex: number, target: NonNullable<Building['productionTargets']>[number]) => void;
   clearProductionTarget: (buildingId: string, slotIndex: number) => void;
   /** 手动开炉：按当前在岗弟子与原料，立即炼制一次（复用月结同源算法），产出入库并给出反馈。 */
@@ -561,8 +576,15 @@ export interface GameState {
   declareRivalry: (sectId: string) => { ok: boolean; reason?: string };  // 宣布宿敌（需好感低）
   subjugateSect: (sectId: string) => { ok: boolean; reason?: string };  // 讨伐附庸（需战力碾压+战胜）
   // 灵兽系统
-  buyBeast: () => { ok: boolean; reason?: string };  // 购买随机灵兽（消耗灵石）
-  captureBeast: (discipleId: string) => { ok: boolean; reason?: string };  // 派遣弟子捕捉灵兽
+  buyBeast: (type: BeastType) => { ok: boolean; reason?: string };  // 按品种购买灵兽
+  captureBeast: (discipleId: string, type: BeastType) => { ok: boolean; reason?: string };  // 派遣弟子前往对应栖地捕捉灵兽
+  trainBeastBond: (discipleId: string) => { ok: boolean; reason?: string; level?: number };
+  refineEquippedArtifact: (discipleId: string) => { ok: boolean; reason?: string; level?: number };
+  studyEquippedTalisman: (discipleId: string) => { ok: boolean; reason?: string; level?: number };
+  /** 战后保养：清除对应装备槽的磨损，恢复装备战力加成 */
+  maintainEquipment: (discipleId: string, slot: 'artifact' | 'talisman' | 'beast') => { ok: boolean; reason?: string; cost?: number };
+  /** 开光加工：把一件普通丹药或符箓炼成上品，效果提升 20% */
+  polishItem: (kind: 'pill' | 'talisman', type: string) => { ok: boolean; reason?: string };
   // 手动提升弟子身份：每次晋升一级（servant→outer→inner→core→elder），检查身份/境界/贡献阈值，达标后扣贡献并写流水；破格提升（贡献不足但符合其他硬条件且玩家确认）不扣费（本实现不做破格，必须全达标）
   promoteDisciple: (discipleId: string) => { ok: boolean; reason?: string; newStatus?: DiscipleStatus; cost?: number };
   // 身份权威层玩法入口：任命客卿/掌门，或撤销特殊身份。只写 identity/tenures，不改待遇与境界，数值零风险。
@@ -628,6 +650,11 @@ function adjustInv<T extends string>(inv: { type: T; quantity: number }[], type:
     return inv.map(i => (i.type === type ? { ...i, quantity: i.quantity + delta } : i));
   }
   return [...inv, { type: type as T, quantity: delta }];
+}
+
+// 批量调整：复用 adjustInv 后剔除归零条目，供仓库整理批量买卖使用
+function adjustInvBatch<T extends string>(inv: { type: T; quantity: number }[], type: string, delta: number): { type: T; quantity: number }[] {
+  return adjustInv(inv, type, delta).filter(i => i.quantity > 0);
 }
 
 // 根据库存键生成 Partial<GameState> 补丁（避免计算属性名退化成 any）
@@ -869,9 +896,9 @@ const createInitialState = () => {
     artifactInventory: [],
     talismanInventory: [],
     beastInventory: [],
-    unlockedPillRecipes: ['foundation_pill', 'recovery_pill'] as PillType[],
-    unlockedArtifactRecipes: ['flying_sword', 'defensive_shield'] as ArtifactType[],
-    unlockedTalismanRecipes: ['fire_talisman', 'heal_talisman'] as TalismanType[],
+    unlockedPillRecipes: ['recovery_pill'] as PillType[],
+    unlockedArtifactRecipes: [] as ArtifactType[],
+    unlockedTalismanRecipes: ['fire_talisman'] as TalismanType[],
     promotionRules: getDefaultPromotionRules(),
     notifications: [],
     monthlyReport: null,
@@ -902,6 +929,7 @@ const createInitialState = () => {
     ironInventory: 10,
     paperInventory: 10,
     specialMaterials: {},
+    refinedItems: {},
     contributionLogs: [],
     sectHistory: [],
     gameStarted: false,
@@ -1294,19 +1322,21 @@ function safeArray<T>(value: unknown): T[] {
 function computePillConsumptionPatch(
   disciple: Disciple,
   pillType: PillType,
+  refined = false,
 ): Partial<Disciple> {
   const cfg = PILL_CONFIGS[pillType];
   if (!cfg) return {};
   const patch: Partial<Disciple> = {};
+  const mult = refined ? 1.2 : 1;
 
   if (cfg.breakthroughBonus > 0) {
-    patch.breakthroughBonus = (disciple.breakthroughBonus || 0) + cfg.breakthroughBonus;
+    patch.breakthroughBonus = (disciple.breakthroughBonus || 0) + cfg.breakthroughBonus * mult;
   }
 
   if (cfg.lifespanBonus && cfg.lifespanBonus > 0) {
     const consumed = disciple.consumedPills ?? [];
     if (!cfg.firstUseOnly || !consumed.includes(pillType)) {
-      patch.maxAge = (disciple.maxAge || 0) + cfg.lifespanBonus;
+      patch.maxAge = (disciple.maxAge || 0) + Math.floor(cfg.lifespanBonus * mult);
       if (cfg.firstUseOnly) {
         patch.consumedPills = [...consumed, pillType];
       }
@@ -1315,7 +1345,7 @@ function computePillConsumptionPatch(
 
   if (pillType === 'recovery_pill') {
     const req = getStageBreakthroughRequired(disciple.realm, disciple.realmStage);
-    patch.realmProgress = Math.min(req, (disciple.realmProgress || 0) + 50);
+    patch.realmProgress = Math.min(req, (disciple.realmProgress || 0) + Math.floor(50 * mult));
   }
 
   return patch;
@@ -1369,6 +1399,23 @@ function sanitizeDisciples(disciples: Disciple[]): Disciple[] {
         backpack: safeArray(d.backpack),
         milestones: safeArray(d.milestones),
         consumedPills: safeArray(d.consumedPills),
+        beastBonds: Object.fromEntries(
+          Object.entries(d.beastBonds ?? {}).map(([type, level]) => [
+            type,
+            Math.min(5, Math.max(0, Math.floor(safeNumber(level, 0)))),
+          ]),
+        ),
+        artifactRefinements: Object.fromEntries(
+          Object.entries(d.artifactRefinements ?? {}).map(([type, level]) => [type, Math.min(5, Math.max(0, Math.floor(safeNumber(level, 0))))]),
+        ),
+        talismanInsights: Object.fromEntries(
+          Object.entries(d.talismanInsights ?? {}).map(([type, level]) => [type, Math.min(5, Math.max(0, Math.floor(safeNumber(level, 0))))]),
+        ),
+        equipmentWear: {
+          artifact: Math.min(3, Math.max(0, Math.floor(safeNumber(d.equipmentWear?.artifact, 0)))),
+          talisman: Math.min(3, Math.max(0, Math.floor(safeNumber(d.equipmentWear?.talisman, 0)))),
+          beast: Math.min(3, Math.max(0, Math.floor(safeNumber(d.equipmentWear?.beast, 0)))),
+        },
         tournamentHistory: safeArray(d.tournamentHistory),
       } as Disciple;
     });
@@ -1383,6 +1430,7 @@ function sanitizeBuildings(buildings: Building[]): Building[] {
     .filter((b): b is Building => !!b && typeof b === 'object' && typeof b.id === 'string' && b.id.length > 0)
     .map(b => ({
       ...b,
+      ...(b.type === 'spirit_beast_garden' ? { baseOutput: BUILDING_CONFIGS.spirit_beast_garden.baseOutput } : {}),
       laborSlots: typeof b.laborSlots === 'number' && Number.isFinite(b.laborSlots) && b.laborSlots >= 0
         ? b.laborSlots
         : laborCapacityOf(b.type),
@@ -1459,7 +1507,19 @@ export function mergeSavedGame(saved: unknown, current: GameState): GameState {
       wishes: safeArray(snapshot.wishes),
       tournamentHistory: safeArray(snapshot.tournamentHistory),
       pendingChainEvents: safeArray(snapshot.pendingChainEvents),
-      pendingEncounters: safeArray(snapshot.pendingEncounters),
+      pendingEncounters: safeArray<ExplorationEncounter>(snapshot.pendingEncounters).map(encounter => ({
+        ...encounter,
+        choices: Array.isArray(encounter.choices) ? encounter.choices.map(choice => ({
+          ...choice,
+          effects: {
+            ...choice.effects,
+            failure: {
+              ...(choice.effects?.failure ?? { notificationText: '' }),
+              injuryReduction: choice.effects?.failure?.injuryReduction ?? 0,
+            },
+          },
+        })) : [],
+      })),
       unlockedExplorationRegions: safeArray(snapshot.unlockedExplorationRegions),
       unlockedTalents: safeArray(snapshot.unlockedTalents),
       calamityWarnings: safeArray(snapshot.calamityWarnings),
@@ -1658,7 +1718,7 @@ export const useGameStore = create<GameState>()(
       },
 
       // 处理探索遭遇选择（处理队列中的第一个遭遇）
-      resolveExplorationEncounter: (choiceIndex: number) => {
+      resolveExplorationEncounter: (choiceIndex, talismanArg = false) => {
         const state = get();
         if (state.pendingEncounters.length === 0) return;
         const encounter = state.pendingEncounters[0];
@@ -1666,14 +1726,55 @@ export const useGameStore = create<GameState>()(
         if (!choice) return;
         const currentDate = { year: state.year, month: state.month };
 
+        // 兼容旧调用：true 表示使用遭遇预置符；新调用直接指定背包中的符箓类型
+        const talismanType: TalismanType | undefined =
+          typeof talismanArg === 'string'
+            ? talismanArg
+            : talismanArg === true
+              ? encounter.supportTalisman
+              : undefined;
+        const refinedKey = talismanType ? `talisman:${talismanType}` : '';
+        const useRefined = !!refinedKey && (state.refinedItems[refinedKey] ?? 0) > 0;
+        const baseTactic = talismanType ? getTalismanTactic(talismanType) : undefined;
+        const tactic = baseTactic && useRefined
+          ? {
+              ...baseTactic,
+              successChance: (baseTactic.successChance ?? 0) * 1.2,
+              injuryReduction: Math.min(0.9, (baseTactic.injuryReduction ?? 0) * 1.2),
+              herbBonus: Math.floor((baseTactic.herbBonus ?? 0) * 1.2),
+              spiritStoneBonus: Math.floor((baseTactic.spiritStoneBonus ?? 0) * 1.2),
+              satisfactionRestore: Math.floor((baseTactic.satisfactionRestore ?? 0) * 1.2),
+              label: `${baseTactic.label}（上品×1.2）`,
+            }
+          : baseTactic;
+        const talismanInventoryIndex = talismanType && !useRefined
+          ? state.talismanInventory.findIndex(item => item.type === talismanType && item.quantity > 0)
+          : -1;
+        if (talismanType && !useRefined && talismanInventoryIndex < 0) return;
+        if (talismanType && tactic && (tactic.successChance ?? 0) > 0) {
+          const boosted = Math.min(0.95, choice.successChance + (tactic.successChance ?? 0));
+          if (boosted <= choice.successChance) return; // 已满成功率时不浪费符
+        }
+        const talismanInventory = talismanInventoryIndex >= 0
+          ? state.talismanInventory.map((item, index) => index === talismanInventoryIndex ? { ...item, quantity: item.quantity - 1 } : item)
+          : state.talismanInventory;
+        const effectiveSuccessChance = tactic
+          ? Math.min(0.95, choice.successChance + (tactic.successChance ?? 0))
+          : choice.successChance;
         const roll = Math.random();
-        const isSuccess = roll < choice.successChance;
+        const isSuccess = roll < effectiveSuccessChance;
         const eff: Partial<ExplorationEncounterChoice['effects']['success'] & ExplorationEncounterChoice['effects']['failure']> =
           isSuccess ? choice.effects.success : choice.effects.failure;
+        const bonusHerb = tactic?.herbBonus ?? 0;
+        const bonusSpirit = tactic?.spiritStoneBonus ?? 0;
 
         // 更新状态（移除已处理的第一个遭遇）
         const updates: Partial<GameState> = {
           pendingEncounters: state.pendingEncounters.slice(1),
+          talismanInventory,
+          refinedItems: useRefined
+            ? { ...state.refinedItems, [refinedKey]: (state.refinedItems[refinedKey] ?? 0) - 1 }
+            : state.refinedItems,
           notifications: [
             createNotification(
               isSuccess ? 'success' : 'warning',
@@ -1687,9 +1788,13 @@ export const useGameStore = create<GameState>()(
 
         // 应用效果
         if (isSuccess) {
-          if (eff.spiritStones) updates.spiritStones = state.spiritStones + (eff.spiritStones ?? 0);
+          if (eff.spiritStones || bonusSpirit) {
+            updates.spiritStones = (state.spiritStones + (eff.spiritStones ?? 0)) + bonusSpirit;
+          }
           if (eff.reputation) updates.reputation = state.reputation + (eff.reputation ?? 0);
-          if (eff.herb) updates.herbInventory = state.herbInventory + (eff.herb ?? 0);
+          if (eff.herb || bonusHerb) {
+            updates.herbInventory = (state.herbInventory + (eff.herb ?? 0)) + bonusHerb;
+          }
           if (eff.iron) updates.ironInventory = state.ironInventory + (eff.iron ?? 0);
           if (eff.paper) updates.paperInventory = state.paperInventory + (eff.paper ?? 0);
           if (eff.specialMaterials) {
@@ -1701,15 +1806,47 @@ export const useGameStore = create<GameState>()(
           }
         } else {
           if (eff.spiritStones) updates.spiritStones = state.spiritStones + (eff.spiritStones ?? 0);
-          if (eff.discipleInjury && encounter.trialId) {
-            // 弟子受伤：扣除满意度
+          const injuryReduction = Math.max(0, Math.min(0.9, (eff.injuryReduction ?? 0) + (tactic?.injuryReduction ?? 0)));
+          const injuryPrevented = !!eff.discipleInjury && injuryReduction > 0 && Math.random() < injuryReduction;
+          if (eff.discipleInjury && encounter.trialId && !injuryPrevented) {
+            const restore = tactic?.satisfactionRestore ?? 0;
             const updatedDisciples = state.disciples.map(d =>
               d.onTrialId === encounter.trialId
-                ? { ...d, satisfaction: Math.max(0, d.satisfaction - 15) }
+                ? { ...d, satisfaction: Math.max(0, Math.min(100, d.satisfaction - 15 + restore)) }
                 : d,
             );
             updates.disciples = updatedDisciples;
           }
+          if (injuryPrevented) {
+            updates.notifications = [
+              createNotification('success', '护行生效', '随行法器、灵兽与符箓挡下了这次伤势，弟子安然无恙。', currentDate),
+              ...updates.notifications!,
+            ].slice(0, 50);
+          }
+        }
+
+        if (talismanType) {
+          updates.notifications = [
+            createNotification('info', '战术符箓', `消耗 ${TalismanTypeNames[talismanType]}×1：${tactic?.label ?? ''}`, currentDate),
+            ...(updates.notifications ?? []),
+          ].slice(0, 50);
+        }
+
+        // 战后磨损：随行弟子本次遭遇中使用的装备各累积 1 点磨损（上限 3）
+        if (encounter.trialId) {
+          const worn = (updates.disciples ?? state.disciples).map(d =>
+            d.onTrialId === encounter.trialId
+              ? {
+                  ...d,
+                  equipmentWear: {
+                    artifact: Math.min(3, (d.equipmentWear?.artifact ?? 0) + (d.equippedArtifact ? 1 : 0)),
+                    talisman: Math.min(3, (d.equipmentWear?.talisman ?? 0) + (d.equippedTalisman ? 1 : 0)),
+                    beast: Math.min(3, (d.equipmentWear?.beast ?? 0) + (d.equippedBeast ? 1 : 0)),
+                  },
+                }
+              : d,
+          );
+          updates.disciples = worn;
         }
 
         set(updates);
@@ -1844,7 +1981,7 @@ export const useGameStore = create<GameState>()(
         let orderReputationDelta = 0;
         let accProductionOrders = normalizeOrders(state.productionOrders, currentDate);
 
-        // 灵兽库存：以当前库存为基底，累加本月灵兽原产出
+        // 灵兽库存：保存交易、兑换与遗产等月结变动
         let newBeastInventory: BeastInventory[] = state.beastInventory.map(b => ({ ...b }));
 
         // 贡献值流水：先记录本月新增，月底再整体写回（最多保留 5000 条）
@@ -1948,31 +2085,6 @@ export const useGameStore = create<GameState>()(
           if (output.reputation > 0) buildingReputation += Math.floor(output.reputation * effectMul);
           // 通天塔：无工人也能产出声望（每级+1），作为结局建筑的进度反馈
           if (building.type === 'skyscraper_tower') buildingReputation += building.level;
-
-          // 灵兽产出：按品阶权重随机抽取种类累加到库存
-          const beastCount = output.beasts > 0 ? Math.round(output.beasts * effectMul) : 0;
-          if (beastCount > 0) {
-            for (let i = 0; i < beastCount; i++) {
-              const roll = Math.random() * 100;
-              let type: BeastType;
-              if (roll < 60) {
-                // tier 2: 灵狐 / 玄龟（60%）
-                type = Math.random() < 0.5 ? 'spirit_fox' : 'mystic_turtle';
-              } else if (roll < 90) {
-                // tier 3: 火鸦 / 玉兔（30%）
-                type = Math.random() < 0.5 ? 'fire_crow' : 'jade_rabbit';
-              } else {
-                // tier 4: 金鹏（10%）
-                type = 'golden_roc';
-              }
-              const existing = newBeastInventory.find(b => b.type === type);
-              if (existing) {
-                existing.quantity += 1;
-              } else {
-                newBeastInventory.push({ type, quantity: 1 });
-              }
-            }
-          }
 
           const maintenance = Math.ceil(calculateBuildingMaintenance(building) * integratedModifiers.maintenanceMultiplier);
           totalMaintenance += maintenance;
@@ -2113,6 +2225,22 @@ export const useGameStore = create<GameState>()(
                 { year, month },
               ));
             }
+          }
+
+          // 灵兽经营：已装备灵兽按品种与灵契阶数为灵兽原带来月产出
+          const beastYield = computeBeastGardenYield(finalDisciples);
+          if (beastYield.herb > 0) accHerbs += beastYield.herb;
+          if (beastYield.spiritStones > 0) {
+            totalSpiritStoneIncome += beastYield.spiritStones;
+            spiritStoneIncome.push({ source: '灵兽经营', amount: beastYield.spiritStones });
+          }
+          if (beastYield.herb > 0 || beastYield.spiritStones > 0) {
+            newNotifications.push(createNotification(
+              'success',
+              '灵兽经营',
+              `灵兽原本月产出：${describeBeastGardenYield(beastYield)}。`,
+              { year, month },
+            ));
           }
         }
 
@@ -2392,6 +2520,10 @@ export const useGameStore = create<GameState>()(
           enshrinementHall?.status === 'active',
         );
 
+        // 负债的真实代价：以月初余额为准，本月偿还后下月自动恢复。
+        // 满意度损失叠加到弟子满意度公式，修炼效率乘数作用于本月修炼速度。
+        const debtPressure = computeDebtPressure(state.spiritStones, state.monthsConsecutiveNegative);
+
         const updatedDisciples = disciples.map(disciple => {
           // 计算居所和洞府的修炼加成
           const bonusBuffs = [...disciple.buffs];
@@ -2490,7 +2622,10 @@ export const useGameStore = create<GameState>()(
           const discipleWithBonus = { ...disciple, buffs: bonusBuffs };
 
           // 满意度影响修炼速度：每降低1%效率降低2%，但下限 20%（绝不出现负值/归零）。
-          discipleWithBonus.cultivationSpeed = applySatisfactionPenalty(disciple.cultivationSpeed, disciple.satisfaction) * integratedModifiers.cultivationMultiplier;
+          // 负债中的弟子额外感到不满（满意度损失）且修炼再打折，两项代价同月生效。
+          const satForCultivation = Math.max(0, disciple.satisfaction - debtPressure.satisfactionLoss);
+          discipleWithBonus.cultivationSpeed = applySatisfactionPenalty(disciple.cultivationSpeed, satForCultivation)
+            * integratedModifiers.cultivationMultiplier * debtPressure.cultivationMultiplier;
           
           let d2 = processMonthlyCultivation(discipleWithBonus);
           d2 = { ...d2, buffs: disciple.buffs, cultivationSpeed: disciple.cultivationSpeed }; // 恢复原始buffs和基础修炼速度
@@ -2802,7 +2937,8 @@ export const useGameStore = create<GameState>()(
           const prevSatisfaction = d2.satisfaction;
           const satLossMult = getAmbitionEffects(d2.ambition)?.satisfactionLossMult ?? 1;
           const rawSatLoss = (d2.maxSatisfactionLossWork + d2.maxSatisfactionLossResidence) * (d2.personality ? PERSONALITY_SATISFACTION_MOD[d2.personality] : 1);
-          d2.satisfaction = Math.max(0, Math.min(100, 100 - Math.round(rawSatLoss * satLossMult)));
+          // 负债代价：叠加固定的满意度损失，不受性格/志向倍率放大（避免极端性格叠加离宗）。
+          d2.satisfaction = Math.max(0, Math.min(100, 100 - Math.round(rawSatLoss * satLossMult) - debtPressure.satisfactionLoss));
 
           // 满意度开始下降时通知（从 100% 首次下降）
           if (prevSatisfaction >= 100 && d2.satisfaction < 100) {
@@ -4027,30 +4163,79 @@ export const useGameStore = create<GameState>()(
               const encounters = getEncountersByRegion(region.id);
               if (encounters.length > 0) {
                 const encounter = encounters[Math.floor(Math.random() * encounters.length)];
+                const expeditionDisciple = finalDisciples.find(d => d.id === trial.assignedDiscipleId);
+                const expeditionAssistant = finalDisciples.find(d => d.onTrialId === trial.id && d.id !== trial.assignedDiscipleId);
+                const expeditionBeastType = expeditionDisciple?.equippedBeast;
+                const expeditionBeast = expeditionBeastType ? BEAST_CONFIGS[expeditionBeastType] : undefined;
+                const expeditionArtifact = expeditionDisciple?.equippedArtifact
+                  ? ARTIFACT_CONFIGS[expeditionDisciple.equippedArtifact]
+                  : undefined;
+                const expeditionTalismanType = expeditionDisciple?.equippedTalisman;
+                const isExplorationTalisman = expeditionTalismanType === 'stealth_talisman' || expeditionTalismanType === 'divine_talisman';
+                const encounterEffect = mergeEncounterEffects(
+                  expeditionDisciple?.equippedArtifact
+                    ? getArtifactEncounterEffect(expeditionDisciple.equippedArtifact)
+                    : undefined,
+                  expeditionBeastType ? getBeastEncounterEffect(expeditionBeastType) : undefined,
+                  expeditionAssistant?.equippedBeast
+                    ? getBeastEncounterEffect(expeditionAssistant.equippedBeast)
+                    : undefined,
+                  (expeditionArtifact?.tier === 'middle' || expeditionArtifact?.tier === 'high' || expeditionArtifact?.tier === 'top')
+                    ? { successChance: 0.05, label: '高阶法器护持' }
+                    : undefined,
+                  (expeditionBeast?.tier ?? 0) >= 3
+                    ? { successChance: 0.05, label: '高阶灵兽护持' }
+                    : undefined,
+                );
+                const encounterChoices = encounter.choices.map(choice => {
+                  const chance = Math.max(
+                    choice.successChance,
+                    Math.min(0.95, choice.successChance + (encounterEffect.successChance ?? 0)),
+                  );
+                  return {
+                    ...choice,
+                    successChance: chance,
+                    effects: {
+                      success: {
+                        ...choice.effects.success,
+                        herb: (choice.effects.success.herb ?? 0) + (encounterEffect.herbBonus ?? 0),
+                        spiritStones: (choice.effects.success.spiritStones ?? 0) + (encounterEffect.spiritStoneBonus ?? 0),
+                      },
+                      failure: {
+                        ...choice.effects.failure,
+                        injuryReduction: encounterEffect.injuryReduction ?? 0,
+                      },
+                    },
+                  };
+                });
                 pendingEncountersAcc.push({
                   id: encounter.id,
                   trialId: trial.id,
                   regionId: region.id,
                   name: encounter.name,
-                  description: encounter.description,
-                  choices: encounter.choices.map(c => ({
-                    label: c.label,
-                    description: `成功率 ${Math.round(c.successChance * 100)}%`,
-                    successChance: c.successChance,
+                  description: encounterEffect.label
+                    ? `${encounter.description}（同行加成：${encounterEffect.label}）`
+                    : encounter.description,
+                  supportTalisman: isExplorationTalisman ? expeditionTalismanType : undefined,
+                  choices: encounterChoices.map(choice => ({
+                    label: choice.label,
+                    description: choice.description,
+                    successChance: choice.successChance,
                     effects: {
                       success: {
-                        spiritStones: c.effects.success.spiritStones,
-                        reputation: c.effects.success.reputation,
-                        herb: c.effects.success.herb,
-                        iron: c.effects.success.iron,
-                        paper: c.effects.success.paper,
-                        specialMaterials: c.effects.success.specialMaterials,
-                        notificationText: c.effects.success.notificationText,
+                        spiritStones: choice.effects.success.spiritStones,
+                        reputation: choice.effects.success.reputation,
+                        herb: choice.effects.success.herb,
+                        iron: choice.effects.success.iron,
+                        paper: choice.effects.success.paper,
+                        specialMaterials: choice.effects.success.specialMaterials,
+                        notificationText: choice.effects.success.notificationText,
                       },
-                      failure: {
-                        discipleInjury: c.effects.failure.discipleInjury,
-                        spiritStones: c.effects.failure.spiritStones,
-                        notificationText: c.effects.failure.notificationText,
+                    failure: {
+                      discipleInjury: choice.effects.failure.discipleInjury,
+                      injuryReduction: choice.effects.failure.injuryReduction,
+                      spiritStones: choice.effects.failure.spiritStones,
+                        notificationText: choice.effects.failure.notificationText,
                       },
                     },
                   })),
@@ -4969,9 +5154,10 @@ export const useGameStore = create<GameState>()(
           .map(entry => `${entry.source} ${entry.amount}`)
           .join('、');
         if (finalSpiritStones < 0) {
+          const displayPressure = computeDebtPressure(finalSpiritStones, monthsNeg);
           newNotifications.push(createNotification(
             'warning', '灵石告急',
-            `本月净亏 ${Math.round(Math.abs(monthNet))} 灵石（收入 ${Math.round(monthIncomeTotal)}，支出 ${Math.round(monthExpenseTotal)}），余额 ${Math.floor(finalSpiritStones)} 已现赤字${topExpenses ? `；开销大头：${topExpenses}` : ''}${unstaffedHallCount > 0 ? `。仍有 ${unstaffedHallCount} 座堂口无人驻守，可派弟子入驻或停用闲置建筑` : ''}。`,
+            `本月净亏 ${Math.round(Math.abs(monthNet))} 灵石（收入 ${Math.round(monthIncomeTotal)}，支出 ${Math.round(monthExpenseTotal)}），余额 ${Math.floor(finalSpiritStones)} 已现赤字${topExpenses ? `；开销大头：${topExpenses}` : ''}。${displayPressure.label}：弟子满意度 -${displayPressure.satisfactionLoss}、修炼效率 -${Math.round((1 - displayPressure.cultivationMultiplier) * 100)}%${unstaffedHallCount > 0 ? `。仍有 ${unstaffedHallCount} 座堂口无人驻守，可派弟子入驻或停用闲置建筑` : ''}。`,
             currentDate,
           ));
         } else if (monthNet < 0 && (monthsNeg === 1 || monthsNeg % 3 === 0)) {
@@ -7982,55 +8168,213 @@ export const useGameStore = create<GameState>()(
 
 
       // ===== 灵兽系统 =====
-      buyBeast: () => {
+      buyBeast: (type) => {
         const state = get();
-        const cost = 500;
+        const beast = BEAST_CONFIGS[type];
+        if (!beast) return { ok: false, reason: '灵兽品种不存在' };
+        const cost = beast.spiritStoneCost;
         if (state.spiritStones < cost) return { ok: false, reason: `灵石不足（需${cost}）` };
-        // 随机购买一只灵兽
-        const beastTypes: BeastType[] = ['spirit_fox', 'mystic_turtle', 'fire_crow', 'jade_rabbit', 'ice_serpent', 'earth_bear'];
-        // 90% 普通品阶，10% 金鹏
-        const type: BeastType = Math.random() < 0.1 ? 'golden_roc' : beastTypes[Math.floor(Math.random() * beastTypes.length)];
-        const existing = state.beastInventory.find(b => b.type === type);
-        if (existing) {
-          set({ spiritStones: state.spiritStones - cost, beastInventory: state.beastInventory.map(b => b.type === type ? { ...b, quantity: b.quantity + 1 } : b) });
-        } else {
-          set({ spiritStones: state.spiritStones - cost, beastInventory: [...state.beastInventory, { type, quantity: 1 }] });
-        }
-        const st = get();
-        const notif = createNotification('success', '购买灵兽', `花费 ${cost} 灵石购得一只灵兽。`, { year: st.year, month: st.month });
-        set(s => ({ notifications: [notif, ...s.notifications].slice(0, 50) }));
+        set({
+          spiritStones: state.spiritStones - cost,
+          beastInventory: addToInventory(state.beastInventory, type, 1),
+        });
+        const updated = get();
+        const notif = createNotification('success', '灵兽入苑', `花费 ${cost} 灵石购得${beast.name}。`, { year: updated.year, month: updated.month });
+        set(current => ({ notifications: [notif, ...current.notifications].slice(0, 50) }));
         return { ok: true };
       },
 
-      captureBeast: (discipleId) => {
+      captureBeast: (discipleId, type) => {
         const state = get();
         const disciple = state.disciples.find(d => d.id === discipleId);
         if (!disciple) return { ok: false, reason: '弟子不存在' };
         if (disciple.onTrialId) return { ok: false, reason: '弟子正在试炼中' };
         if (disciple.isBreakingThrough) return { ok: false, reason: '弟子正在突破' };
-        // 捕捉成功率和弟子战力有关
-        const power = calculateDiscipleCombatPower(disciple);
-        const captureRate = Math.min(0.9, 0.3 + power / 2000);
-        const isSuccess = Math.random() < captureRate;
-        if (isSuccess) {
-          const beastTypes: BeastType[] = ['spirit_fox', 'mystic_turtle', 'fire_crow', 'jade_rabbit', 'ice_serpent', 'earth_bear'];
-          const type: BeastType = Math.random() < 0.05 ? 'golden_roc' : beastTypes[Math.floor(Math.random() * beastTypes.length)];
-          const existing = state.beastInventory.find(b => b.type === type);
-          if (existing) {
-            set({ beastInventory: state.beastInventory.map(b => b.type === type ? { ...b, quantity: b.quantity + 1 } : b) });
-          } else {
-            set({ beastInventory: [...state.beastInventory, { type, quantity: 1 }] });
-          }
-          const st = get();
-          const notif = createNotification('success', '捕捉成功', `${disciple.name} 成功捕捉一只灵兽！`, { year: st.year, month: st.month });
-          set(s => ({ notifications: [notif, ...s.notifications].slice(0, 50) }));
-          return { ok: true };
-        } else {
-          const st = get();
-          const notif = createNotification('info', '捕捉失败', `${disciple.name} 未能捕捉到灵兽。`, { year: st.year, month: st.month });
-          set(s => ({ notifications: [notif, ...s.notifications].slice(0, 50) }));
-          return { ok: false, reason: '捕捉失败' };
+        const site = BEAST_HABITATS[type];
+        if (!site) return { ok: false, reason: '未发现该灵兽的栖地线索' };
+        if (!state.buildings.some(b => b.type === 'spirit_beast_garden' && b.status === 'active')) {
+          return { ok: false, reason: '灵兽原未开放' };
         }
+        if (!state.unlockedExplorationRegions.includes(site.regionId)) {
+          return { ok: false, reason: `尚未解锁${getRegionById(site.regionId)?.name ?? '对应区域'}，无法前往${site.name}` };
+        }
+        if (state.herbInventory < site.herbCost) return { ok: false, reason: `灵草不足，布置诱饵需要 ${site.herbCost} 株` };
+        const power = calculateDiscipleCombatPower(disciple);
+        if (power < site.minimumPower) return { ok: false, reason: `${site.name}凶险，弟子战力至少需要 ${site.minimumPower}` };
+        const captureRate = beastCaptureChance(power, site.minimumPower);
+        const foundMaterial = site.foundMaterial;
+        const isSuccess = Math.random() < captureRate;
+        const updatedInventory = isSuccess ? addToInventory(state.beastInventory, type, 1) : state.beastInventory;
+        set({
+          herbInventory: state.herbInventory - site.herbCost,
+          beastInventory: updatedInventory,
+          ...(isSuccess && foundMaterial ? {
+            specialMaterials: { ...state.specialMaterials, [foundMaterial]: (state.specialMaterials[foundMaterial] ?? 0) + 1 },
+          } : {}),
+        });
+        const updated = get();
+        const title = isSuccess ? '寻兽归来' : '栖地空返';
+        const message = isSuccess
+          ? `${disciple.name} 在${site.name}寻得${BEAST_CONFIGS[type].name}${foundMaterial ? `，另带回${foundMaterial}×1` : ''}，灵草诱饵消耗 ${site.herbCost} 株。`
+          : `${disciple.name} 在${site.name}未能建立灵契，灵草诱饵消耗 ${site.herbCost} 株。`;
+        const notif = createNotification(isSuccess ? 'success' : 'info', title, message, { year: updated.year, month: updated.month });
+        set(current => ({ notifications: [notif, ...current.notifications].slice(0, 50) }));
+        return isSuccess ? { ok: true } : { ok: false, reason: `${site.name}寻兽失败（成功率 ${Math.round(captureRate * 100)}%）` };
+      },
+
+      trainBeastBond: (discipleId) => {
+        const state = get();
+        const disciple = state.disciples.find(d => d.id === discipleId);
+        if (!disciple) return { ok: false, reason: '弟子不存在' };
+        if (!disciple.equippedBeast) return { ok: false, reason: '请先为弟子装备灵兽' };
+        const beastType = disciple.equippedBeast;
+        const currentLevel = Math.min(5, Math.max(0, Math.floor(disciple.beastBonds?.[beastType] ?? 0)));
+        if (currentLevel >= 5) return { ok: false, reason: '该灵兽灵契已达 5 级' };
+        if (!state.buildings.some(building => building.type === 'spirit_beast_garden' && building.status === 'active')) {
+          return { ok: false, reason: '灵兽苑未开放，无法安排灵兽饲养与合练' };
+        }
+        if (state.herbInventory < 3) return { ok: false, reason: '灵草不足，合练需要 3 株灵草' };
+        const level = currentLevel + 1;
+        set({
+          herbInventory: state.herbInventory - 3,
+          disciples: state.disciples.map(d => d.id === discipleId
+            ? { ...d, beastBonds: { ...(d.beastBonds ?? {}), [beastType]: level } }
+            : d),
+        });
+        const updated = get();
+        const notification = createNotification(
+          'success',
+          '灵契精进',
+          `${disciple.name} 与${BeastTypeNames[beastType]}的灵契提升至 ${level} 阶，消耗 3 株灵草完成合练。`,
+          { year: updated.year, month: updated.month },
+        );
+        set(current => ({ notifications: [notification, ...current.notifications].slice(0, 50) }));
+        return { ok: true, level };
+      },
+
+      refineEquippedArtifact: (discipleId) => {
+        const state = get();
+        const disciple = state.disciples.find(d => d.id === discipleId);
+        if (!disciple) return { ok: false, reason: '弟子不存在' };
+        if (!disciple.equippedArtifact) return { ok: false, reason: '请先为弟子装备法器' };
+        const level = Math.min(5, Math.max(0, Math.floor(disciple.artifactRefinements?.[disciple.equippedArtifact] ?? 0)));
+        if (level >= 5) return { ok: false, reason: '法器已淬炼至 5 阶' };
+        const artifactType = disciple.equippedArtifact;
+        if ((state.artifactInventory.find(item => item.type === artifactType)?.quantity ?? 0) < 1) {
+          return { ok: false, reason: `缺少同类法器「${ArtifactTypeNames[artifactType]}」` };
+        }
+        if (state.ironInventory < 10) return { ok: false, reason: '玄铁不足，淬炼需要 10 块' };
+        set({
+          artifactInventory: adjustInv(state.artifactInventory, artifactType, -1),
+          ironInventory: state.ironInventory - 10,
+          disciples: state.disciples.map(d => d.id === discipleId
+            ? { ...d, artifactRefinements: { ...(d.artifactRefinements ?? {}), [artifactType]: level + 1 } }
+            : d),
+        });
+        const updated = get();
+        const notification = createNotification('success', '法器淬炼', `${disciple.name} 消耗一件同类法器与 10 块玄铁，将${ArtifactTypeNames[artifactType]}淬炼至 ${level + 1} 阶。`, { year: updated.year, month: updated.month });
+        set(current => ({ notifications: [notification, ...current.notifications].slice(0, 50) }));
+        return { ok: true, level: level + 1 };
+      },
+
+      studyEquippedTalisman: (discipleId) => {
+        const state = get();
+        const disciple = state.disciples.find(d => d.id === discipleId);
+        if (!disciple) return { ok: false, reason: '弟子不存在' };
+        if (!disciple.equippedTalisman) return { ok: false, reason: '请先为弟子装备符箓' };
+        const level = Math.min(5, Math.max(0, Math.floor(disciple.talismanInsights?.[disciple.equippedTalisman] ?? 0)));
+        if (level >= 5) return { ok: false, reason: '符箓参悟已达 5 阶' };
+        const talismanType = disciple.equippedTalisman;
+        if ((state.talismanInventory.find(item => item.type === talismanType)?.quantity ?? 0) < 1) {
+          return { ok: false, reason: `缺少同类符箓「${TalismanTypeNames[talismanType]}」` };
+        }
+        if (state.paperInventory < 10) return { ok: false, reason: '灵纸不足，参悟需要 10 张' };
+        set({
+          talismanInventory: adjustInv(state.talismanInventory, talismanType, -1),
+          paperInventory: state.paperInventory - 10,
+          disciples: state.disciples.map(d => d.id === discipleId
+            ? { ...d, talismanInsights: { ...(d.talismanInsights ?? {}), [talismanType]: level + 1 } }
+            : d),
+        });
+        const updated = get();
+        const notification = createNotification('success', '符箓参悟', `${disciple.name} 消耗一张同类符箓与 10 张灵纸，将${TalismanTypeNames[talismanType]}参悟至 ${level + 1} 阶。`, { year: updated.year, month: updated.month });
+        set(current => ({ notifications: [notification, ...current.notifications].slice(0, 50) }));
+        return { ok: true, level: level + 1 };
+      },
+
+      maintainEquipment: (discipleId, slot) => {
+        const state = get();
+        const disciple = state.disciples.find(d => d.id === discipleId);
+        if (!disciple) return { ok: false, reason: '弟子不存在' };
+        const slotNames = { artifact: '法器', talisman: '符箓', beast: '灵兽' } as const;
+        const equipped = slot === 'artifact'
+          ? disciple.equippedArtifact
+          : slot === 'talisman'
+            ? disciple.equippedTalisman
+            : disciple.equippedBeast;
+        if (!equipped) return { ok: false, reason: `请先为弟子装备${slotNames[slot]}` };
+        const wear = Math.min(3, Math.max(0, Math.floor(disciple.equipmentWear?.[slot] ?? 0)));
+        if (wear === 0) return { ok: false, reason: `${slotNames[slot]}无需保养` };
+        const baseCost = { artifact: 60, talisman: 30, beast: 40 }[slot];
+        const cost = baseCost * wear;
+        if (state.spiritStones < cost) return { ok: false, reason: `灵石不足，保养需要 ${cost} 灵石` };
+        set({
+          spiritStones: state.spiritStones - cost,
+          disciples: state.disciples.map(d => d.id === discipleId
+            ? { ...d, equipmentWear: { ...(d.equipmentWear ?? {}), [slot]: 0 } }
+            : d),
+        });
+        const updated = get();
+        set(current => ({
+          notifications: [
+            createNotification(
+              'success',
+              '装备保养',
+              `${disciple.name} 花费 ${cost} 灵石保养了${slotNames[slot]}，装备战力加成恢复。`,
+              { year: updated.year, month: updated.month },
+            ),
+            ...current.notifications,
+          ].slice(0, 50),
+        }));
+        return { ok: true, cost };
+      },
+
+      polishItem: (kind, type) => {
+        const state = get();
+        const key = `${kind}:${type}`;
+        const normalInv = kind === 'pill' ? state.pillInventory : state.talismanInventory;
+        if ((normalInv.find(i => i.type === type)?.quantity ?? 0) < 1) {
+          return { ok: false, reason: '缺少可开光的普通品' };
+        }
+        const material = kind === 'pill' ? '灵玉' : '七宝砂';
+        if ((state.specialMaterials[material] ?? 0) < 2) {
+          return { ok: false, reason: `开光需要 ${material}×2` };
+        }
+        const applyPolish = (current: GameState) => ({
+          specialMaterials: { ...current.specialMaterials, [material]: (current.specialMaterials[material] ?? 0) - 2 },
+          refinedItems: { ...current.refinedItems, [key]: (current.refinedItems[key] ?? 0) + 1 },
+        });
+        if (kind === 'pill') {
+          set(current => ({ ...applyPolish(current), pillInventory: adjustInv(current.pillInventory, type, -1) }));
+        } else {
+          set(current => ({ ...applyPolish(current), talismanInventory: adjustInv(current.talismanInventory, type, -1) }));
+        }
+        const updated = get();
+        const itemName = kind === 'pill'
+          ? (PILL_CONFIGS[type as PillType]?.name ?? type)
+          : (TALISMAN_CONFIGS[type as TalismanType]?.name ?? type);
+        set(current => ({
+          notifications: [
+            createNotification(
+              'success',
+              '开光加工',
+              `${itemName} 已用 ${material}×2 开光为上品，效果提升 20%。`,
+              { year: updated.year, month: updated.month },
+            ),
+            ...current.notifications,
+          ].slice(0, 50),
+        }));
+        return { ok: true };
       },
 
       // ===== 存档槽系统 =====
@@ -8060,7 +8404,7 @@ export const useGameStore = create<GameState>()(
         let restored;
         let totalPower: number;
         try {
-          restored = { ...snapshot, ...restoreAscension(snapshot), disciples: normalizeDiscipleIdentities(snapshot.disciples.map(applyBackground)), recruitCandidates: snapshot.recruitCandidates.map(applyBackground), sectLedger: normalizeSectLedger(snapshot.sectLedger), sectSpace: syncSpaceWithBuildings(normalizeSectSpace(snapshot.sectSpace), snapshot.buildings), factionState: normalizeFactionState(snapshot.factionState), politicalState: normalizePolitical(snapshot.politicalState, { year: snapshot.year ?? 1, month: snapshot.month ?? 1 }), worldState: normalizeWorldState(snapshot.worldState), historyState: normalizeHistoryState(snapshot.historyState), eventChains: normalizeChains(snapshot.eventChains), unsupportedSaveNotice: false, showMainMenu: false, gameStarted: true };
+          restored = { ...snapshot, refinedItems: snapshot.refinedItems ?? {}, ...restoreAscension(snapshot), disciples: normalizeDiscipleIdentities(snapshot.disciples.map(applyBackground)), recruitCandidates: snapshot.recruitCandidates.map(applyBackground), sectLedger: normalizeSectLedger(snapshot.sectLedger), sectSpace: syncSpaceWithBuildings(normalizeSectSpace(snapshot.sectSpace), snapshot.buildings), factionState: normalizeFactionState(snapshot.factionState), politicalState: normalizePolitical(snapshot.politicalState, { year: snapshot.year ?? 1, month: snapshot.month ?? 1 }), worldState: normalizeWorldState(snapshot.worldState), historyState: normalizeHistoryState(snapshot.historyState), eventChains: normalizeChains(snapshot.eventChains), unsupportedSaveNotice: false, showMainMenu: false, gameStarted: true };
           totalPower = calculateSectCombatPower(restored.disciples, restored.buildings).totalPower;
         } catch {
           set({ unsupportedSaveNotice: true });
@@ -8208,6 +8552,95 @@ export const useGameStore = create<GameState>()(
         });
 
         return { success: true, gain };
+      },
+
+      buyShopItemBatch: (itemId, quantity): { success: boolean; bought: number; cost: number; reason?: string } => {
+        const item = SHOP_ITEMS.find(i => i.id === itemId);
+        if (!item) return { success: false, bought: 0, cost: 0, reason: '商品不存在' };
+        const requested = Math.floor(quantity);
+        if (!Number.isFinite(requested) || requested <= 0) return { success: false, bought: 0, cost: 0, reason: '数量必须大于零' };
+
+        const state = get();
+        const isRecipe = item.category === 'pill_recipe' || item.category === 'artifact_recipe' || item.category === 'talisman_recipe';
+        if (isRecipe) {
+          const unlocked = item.category === 'pill_recipe'
+            ? (item.recipePillType && state.unlockedPillRecipes.includes(item.recipePillType))
+            : item.category === 'artifact_recipe'
+              ? (item.recipeArtifactType && state.unlockedArtifactRecipes.includes(item.recipeArtifactType))
+              : (item.recipeTalismanType && state.unlockedTalismanRecipes.includes(item.recipeTalismanType));
+          if (unlocked) return { success: false, bought: 0, cost: 0, reason: '该配方已解锁' };
+          // 配方一次性解锁，批量买入等同于买 1 件
+          const r = get().buyShopItem(itemId);
+          return r.success
+            ? { success: true, bought: 1, cost: item.price }
+            : { success: false, bought: 0, cost: 0, reason: r.reason };
+        }
+
+        const affordable = item.price > 0 ? Math.floor(state.spiritStones / item.price) : requested;
+        const bought = Math.max(0, Math.min(requested, affordable));
+        if (bought <= 0) return { success: false, bought: 0, cost: 0, reason: '灵石不足' };
+        const cost = bought * item.price;
+
+        set(state => {
+          const patch: Partial<GameState> = { spiritStones: state.spiritStones - cost };
+          if (item.pillType) patch.pillInventory = adjustInvBatch(state.pillInventory, item.pillType, bought);
+          else if (item.artifactType) patch.artifactInventory = adjustInvBatch(state.artifactInventory, item.artifactType, bought);
+          else if (item.talismanType) patch.talismanInventory = adjustInvBatch(state.talismanInventory, item.talismanType, bought);
+          else if (item.beastType) patch.beastInventory = adjustInvBatch(state.beastInventory, item.beastType, bought);
+          else if (item.materialName) {
+            const mn = item.materialName;
+            if (mn === '灵草') patch.herbInventory = state.herbInventory + bought;
+            else if (mn === '玄铁' || mn === '灵铁' || mn === '矿石') patch.ironInventory = state.ironInventory + bought;
+            else if (mn === '灵纸' || mn === '符纸') patch.paperInventory = state.paperInventory + bought;
+            else patch.specialMaterials = { ...state.specialMaterials, [mn]: (state.specialMaterials[mn] ?? 0) + bought };
+          }
+          return patch;
+        });
+        return { success: true, bought, cost };
+      },
+
+      sellShopItemBatch: (itemId, quantity): { success: boolean; sold: number; gain: number; reason?: string } => {
+        const item = SHOP_ITEMS.find(i => i.id === itemId);
+        if (!item) return { success: false, sold: 0, gain: 0, reason: '商品不存在' };
+        const isSellable = !!(item.pillType || item.artifactType || item.talismanType || item.beastType || item.materialName);
+        if (!isSellable) return { success: false, sold: 0, gain: 0, reason: '该物品不可出售' };
+        const requested = Math.floor(quantity);
+        if (!Number.isFinite(requested) || requested <= 0) return { success: false, sold: 0, gain: 0, reason: '数量必须大于零' };
+
+        const state = get();
+        let have = 0;
+        if (item.pillType) have = state.pillInventory.find(i => i.type === item.pillType)?.quantity ?? 0;
+        else if (item.artifactType) have = state.artifactInventory.find(i => i.type === item.artifactType)?.quantity ?? 0;
+        else if (item.talismanType) have = state.talismanInventory.find(i => i.type === item.talismanType)?.quantity ?? 0;
+        else if (item.beastType) have = state.beastInventory.find(i => i.type === item.beastType)?.quantity ?? 0;
+        else if (item.materialName) {
+          const mn = item.materialName;
+          if (mn === '灵草') have = state.herbInventory;
+          else if (mn === '玄铁' || mn === '灵铁' || mn === '矿石') have = state.ironInventory;
+          else if (mn === '灵纸' || mn === '符纸') have = state.paperInventory;
+          else have = state.specialMaterials[mn] ?? 0;
+        }
+        const sold = Math.max(0, Math.min(requested, Math.floor(have)));
+        if (sold <= 0) return { success: false, sold: 0, gain: 0, reason: '库存不足' };
+        const unitGain = item.sellPrice ?? Math.floor(item.price * 0.5);
+        const gain = sold * unitGain;
+
+        set(state => {
+          const patch: Partial<GameState> = { spiritStones: state.spiritStones + gain };
+          if (item.pillType) patch.pillInventory = adjustInvBatch(state.pillInventory, item.pillType, -sold);
+          else if (item.artifactType) patch.artifactInventory = adjustInvBatch(state.artifactInventory, item.artifactType, -sold);
+          else if (item.talismanType) patch.talismanInventory = adjustInvBatch(state.talismanInventory, item.talismanType, -sold);
+          else if (item.beastType) patch.beastInventory = adjustInvBatch(state.beastInventory, item.beastType, -sold);
+          else if (item.materialName) {
+            const mn = item.materialName;
+            if (mn === '灵草') patch.herbInventory = Math.max(0, state.herbInventory - sold);
+            else if (mn === '玄铁' || mn === '灵铁' || mn === '矿石') patch.ironInventory = Math.max(0, state.ironInventory - sold);
+            else if (mn === '灵纸' || mn === '符纸') patch.paperInventory = Math.max(0, state.paperInventory - sold);
+            else patch.specialMaterials = { ...state.specialMaterials, [mn]: Math.max(0, (state.specialMaterials[mn] ?? 0) - sold) };
+          }
+          return patch;
+        });
+        return { success: true, sold, gain };
       },
 
       // 宗门传承：选择流派（首次晋升时触发）
@@ -8395,9 +8828,9 @@ export const useGameStore = create<GameState>()(
         }
 
         // 库存写回：成品入库、原料扣减
-        const pillInventory = [...state.pillInventory];
-        const artifactInventory = [...state.artifactInventory];
-        const talismanInventory = [...state.talismanInventory];
+        const pillInventory = state.pillInventory.map(item => ({ ...item }));
+        const artifactInventory = state.artifactInventory.map(item => ({ ...item }));
+        const talismanInventory = state.talismanInventory.map(item => ({ ...item }));
         for (const prod of prods) {
           if (prod.quantity <= 0 || prod.skippedReason) continue;
           if (prod.pillType) {
@@ -8421,6 +8854,14 @@ export const useGameStore = create<GameState>()(
           return cost > 0 ? { ...d, contributionPoints: Math.max(0, (d.contributionPoints || 0) - cost) } : d;
         });
 
+        const craftCountDelta = prods.reduce((delta, prod) => {
+          if (prod.quantity <= 0 || prod.skippedReason) return delta;
+          delta.monthlyCraft += prod.quantity;
+          if (prod.pillType) delta.pillCraftCount += prod.quantity;
+          if (prod.artifactType) delta.artifactCraftCount += prod.quantity;
+          if (prod.talismanType) delta.talismanCraftCount += prod.quantity;
+          return delta;
+        }, { monthlyCraft: 0, pillCraftCount: 0, artifactCraftCount: 0, talismanCraftCount: 0 });
         const summary = produced.map(p => `${p.name}×${p.quantity}`).join('、');
         const notifs = [...state.notifications];
         notifs.unshift(createNotification('success', '开炉成', `${building.name}开炉，产出 ${summary}`, date));
@@ -8437,6 +8878,16 @@ export const useGameStore = create<GameState>()(
           artifactInventory,
           talismanInventory,
           disciples,
+          taskCounters: {
+            ...state.taskCounters,
+            pillCraftCount: (state.taskCounters.pillCraftCount || 0) + craftCountDelta.pillCraftCount,
+            artifactCraftCount: (state.taskCounters.artifactCraftCount || 0) + craftCountDelta.artifactCraftCount,
+            talismanCraftCount: (state.taskCounters.talismanCraftCount || 0) + craftCountDelta.talismanCraftCount,
+          },
+          monthlyTaskCounters: {
+            ...state.monthlyTaskCounters,
+            monthlyCraft: (state.monthlyTaskCounters.monthlyCraft || 0) + craftCountDelta.monthlyCraft,
+          },
           notifications: notifs.slice(0, 50),
         });
 
@@ -8470,7 +8921,9 @@ export const useGameStore = create<GameState>()(
         else if (kind === 'beast') invKey = 'beastInventory';
         if (!invKey) return { ok: false, reason: '未知物品类型' };
         const item = state[invKey].find(i => i.type === itemType);
-        if (!item || item.quantity <= 0) return { ok: false, reason: '物品库存不足' };
+        const refinedKey = `pill:${itemType}`;
+        const refinedAvailable = (state.refinedItems[refinedKey] ?? 0) > 0;
+        if ((!item || item.quantity <= 0) && !refinedAvailable) return { ok: false, reason: '物品库存不足' };
 
         // 扣贡献 + 减库存 + 给弟子物品（直接进弟子装备槽，若弟子已有装备则进不了装备槽——先尝试装备，装备失败则直接丢弃？
         // 按修仙游戏常规：兑换后直接装到对应槽位；若已有则保留在宗门仓库但扣贡献。
@@ -8483,6 +8936,7 @@ export const useGameStore = create<GameState>()(
         // 丹药类不进装备槽，直接给弟子加 buff（恢复/增寿等简单实现：加满意度+小额突破加成）
         const newBalance = disciple.contributionPoints - contributionCost;
         set(state => {
+          const useRefined = (state.refinedItems[refinedKey] ?? 0) > 0;
           const nextDisciples = state.disciples.map(d => {
             if (d.id !== discipleId) return d;
             const patch: Partial<Disciple> = {
@@ -8495,7 +8949,7 @@ export const useGameStore = create<GameState>()(
             else if (slot === 'beast') patch.equippedBeast = itemType as BeastType;
             else {
               // 丹药类：复用唯一服用算法（含首次延寿幂等）
-              Object.assign(patch, computePillConsumptionPatch(d, itemType as PillType));
+              Object.assign(patch, computePillConsumptionPatch(d, itemType as PillType, useRefined));
             }
             return { ...d, ...patch };
           });
@@ -8510,7 +8964,10 @@ export const useGameStore = create<GameState>()(
             description: `兑换物品「${displayItemName(kind, item.type)}」，扣除 ${contributionCost} 贡献`,
           };
           return {
-            ...adjustInventoryInState(state, invKey!, itemType, -1),
+            ...(useRefined ? state : adjustInventoryInState(state, invKey!, itemType, -1)),
+            refinedItems: useRefined
+              ? { ...state.refinedItems, [refinedKey]: (state.refinedItems[refinedKey] ?? 0) - 1 }
+              : state.refinedItems,
             disciples: nextDisciples,
             contributionLogs: [logEntry, ...state.contributionLogs].slice(0, 5000),
           };
@@ -8536,7 +8993,8 @@ export const useGameStore = create<GameState>()(
         else if (kind === 'beast') invKey = 'beastInventory';
         if (!invKey) return { ok: false, reason: '未知物品类型' };
         const item = state[invKey].find(i => i.type === itemType);
-        if (!item || item.quantity <= 0) return { ok: false, reason: '物品库存不足' };
+        const refinedAvailable = (state.refinedItems[`pill:${itemType}`] ?? 0) > 0;
+        if ((!item || item.quantity <= 0) && !refinedAvailable) return { ok: false, reason: '物品库存不足' };
 
         // 默认满意度：丹药 +10，法器 +15，符箓 +10，灵兽 +20
         const defaultGain =
@@ -8550,6 +9008,7 @@ export const useGameStore = create<GameState>()(
         else if (kind === 'beast') slot = 'beast';
 
         set(state => {
+          const useRefined = (state.refinedItems[`pill:${itemType}`] ?? 0) > 0;
           const nextDisciples = state.disciples.map(d => {
             if (d.id !== discipleId) return d;
             const patch: Partial<Disciple> = {
@@ -8560,11 +9019,17 @@ export const useGameStore = create<GameState>()(
             else if (slot === 'beast') patch.equippedBeast = itemType as BeastType;
             else {
               // 丹药类：复用唯一服用算法（含首次延寿幂等）
-              Object.assign(patch, computePillConsumptionPatch(d, itemType as PillType));
+              Object.assign(patch, computePillConsumptionPatch(d, itemType as PillType, useRefined));
             }
             return { ...d, ...patch };
           });
-          return { ...adjustInventoryInState(state, invKey!, itemType, -1), disciples: nextDisciples };
+          return {
+            ...(useRefined ? state : adjustInventoryInState(state, invKey!, itemType, -1)),
+            refinedItems: useRefined
+              ? { ...state.refinedItems, [`pill:${itemType}`]: (state.refinedItems[`pill:${itemType}`] ?? 0) - 1 }
+              : state.refinedItems,
+            disciples: nextDisciples,
+          };
         });
         const st = get();
         const notif = createNotification(

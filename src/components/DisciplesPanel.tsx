@@ -32,7 +32,7 @@ import {
   History, Backpack,
   Compass, Hammer, ScrollText, Users, Gift, Trophy, Package, Hand, Circle, ClipboardList,
 } from 'lucide-react';
-import { characterCultivationMultiplier, calculateDiscipleCombatPower, calculateDiscipleCombatPowerBreakdown, getStageBreakthroughRequired, calculateRecruitCost, getRecruitRefreshCost, ADULT_AGE, getBreakthroughSuccessRate, calculateDiscipleWelfareCost } from '@/utils/gameLogic';
+import { characterCultivationMultiplier, calculateDiscipleCombatPower, calculateDiscipleCombatPowerBreakdown, getEquipmentWearMultiplier, getStageBreakthroughRequired, calculateRecruitCost, getRecruitRefreshCost, ADULT_AGE, getBreakthroughSuccessRate, calculateDiscipleWelfareCost } from '@/utils/gameLogic';
 import { CombatPowerBreakdownView } from '@/components/CombatPowerBreakdown';
 import { CONSTITUTIONS, RARITY_COLORS, RARITY_NAMES } from '@/data/constitutions';
 import { SectIcon } from '@/components/icons/SectIcons';
@@ -293,6 +293,28 @@ const BREAKTHROUGH_PILL_MAP: Record<string, PillType> = {
   spirit: 'spirit_pill',
 };
 
+/** 战后磨损提示与保养入口 */
+const MaintenanceRow: React.FC<{
+  wear: number; label: string; cost: number; disabled: boolean; onMaintain: () => void;
+}> = ({ wear, label, cost, disabled, onMaintain }) => {
+  if (wear <= 0) return null;
+  return (
+    <div className="ml-10 flex items-center justify-between gap-2 rounded bg-red-950/20 px-2 py-1.5">
+      <span className="text-[10px] text-red-300/80">
+        {label}磨损 {wear}/3 · 战力发挥 {Math.round(getEquipmentWearMultiplier(wear) * 100)}%
+      </span>
+      <button
+        type="button"
+        className="h-8 shrink-0 rounded border border-sect-gold/35 px-2 text-[10px] text-sect-gold disabled:opacity-40"
+        disabled={disabled}
+        onClick={onMaintain}
+      >
+        保养 {cost} 灵石
+      </button>
+    </div>
+  );
+};
+
 export const DisciplesPanel: React.FC = () => {
   const {
     disciples, recruitDisciple, recruitCandidates,
@@ -302,7 +324,9 @@ export const DisciplesPanel: React.FC = () => {
     appointDiscipleIdentity,
     contributionLogs,
     equipItem, unequipItem, giveItemToDisciple, takeItemFromDisciple,
-    artifactInventory, talismanInventory, beastInventory, pillInventory,
+    refineEquippedArtifact, studyEquippedTalisman, maintainEquipment, polishItem,
+    artifactInventory, talismanInventory, beastInventory, pillInventory, ironInventory, paperInventory,
+    specialMaterials, refinedItems,
     encourageDaoPartners, toggleEncourageDaoPartners,
     wishes, acceptWish, rejectWish,
     year, month, distributeWelfare, welfareLastUsed,
@@ -321,6 +345,8 @@ export const DisciplesPanel: React.FC = () => {
   const [showContributionLog, setShowContributionLog] = useState(false);
   const [showWelfare, setShowWelfare] = useState(false);
   const [giveKind, setGiveKind] = useState<'pill' | 'artifact' | 'talisman' | 'beast'>('pill');
+  const [polishKind, setPolishKind] = useState<'pill' | 'talisman'>('pill');
+  const [polishType, setPolishType] = useState('');
   const [wishMsg, setWishMsg] = useState<string | null>(null);
   // 掌门牵线：选中的同门与最近一次操作反馈
   const [relationTargetId, setRelationTargetId] = useState('');
@@ -1986,6 +2012,26 @@ export const DisciplesPanel: React.FC = () => {
                             .map(a => ({ value: a.type, label: `${ArtifactTypeNames[a.type]} ×${a.quantity}` }))}
                           onEquip={value => equipItem(selectedDisciple.id, 'artifact', value)}
                         />
+                        {selectedDisciple.equippedArtifact && (
+                          <div className="ml-10 flex items-center justify-between gap-2 rounded bg-black/15 px-2 py-1.5">
+                            <span className="text-[10px] text-sect-jade/65">淬炼 {selectedDisciple.artifactRefinements?.[selectedDisciple.equippedArtifact] ?? 0}/5 · 消耗同类法器与玄铁×10</span>
+                            <button
+                              type="button"
+                              className="h-8 shrink-0 rounded border border-sect-gold/35 px-2 text-[10px] text-sect-gold disabled:opacity-40"
+                              disabled={(artifactInventory.find(a => a.type === selectedDisciple.equippedArtifact)?.quantity ?? 0) < 1 || ironInventory < 10 || (selectedDisciple.artifactRefinements?.[selectedDisciple.equippedArtifact] ?? 0) >= 5}
+                              onClick={() => refineEquippedArtifact(selectedDisciple.id)}
+                            >
+                              淬炼
+                            </button>
+                          </div>
+                        )}
+                        <MaintenanceRow
+                          wear={selectedDisciple.equipmentWear?.artifact ?? 0}
+                          label="法器"
+                          cost={60 * (selectedDisciple.equipmentWear?.artifact ?? 0)}
+                          disabled={spiritStones < 60 * (selectedDisciple.equipmentWear?.artifact ?? 0)}
+                          onMaintain={() => maintainEquipment(selectedDisciple.id, 'artifact')}
+                        />
                         <EquipmentSlotRow
                           label="符箓"
                           equippedName={selectedDisciple.equippedTalisman ? TalismanTypeNames[selectedDisciple.equippedTalisman] : null}
@@ -1995,6 +2041,26 @@ export const DisciplesPanel: React.FC = () => {
                             .map(t => ({ value: t.type, label: `${TalismanTypeNames[t.type]} ×${t.quantity}` }))}
                           onEquip={value => equipItem(selectedDisciple.id, 'talisman', value)}
                         />
+                        {selectedDisciple.equippedTalisman && (
+                          <div className="ml-10 flex items-center justify-between gap-2 rounded bg-black/15 px-2 py-1.5">
+                            <span className="text-[10px] text-sect-jade/65">参悟 {selectedDisciple.talismanInsights?.[selectedDisciple.equippedTalisman] ?? 0}/5 · 消耗同类符箓与灵纸×10</span>
+                            <button
+                              type="button"
+                              className="h-8 shrink-0 rounded border border-sect-gold/35 px-2 text-[10px] text-sect-gold disabled:opacity-40"
+                              disabled={(talismanInventory.find(t => t.type === selectedDisciple.equippedTalisman)?.quantity ?? 0) < 1 || paperInventory < 10 || (selectedDisciple.talismanInsights?.[selectedDisciple.equippedTalisman] ?? 0) >= 5}
+                              onClick={() => studyEquippedTalisman(selectedDisciple.id)}
+                            >
+                              参悟
+                            </button>
+                          </div>
+                        )}
+                        <MaintenanceRow
+                          wear={selectedDisciple.equipmentWear?.talisman ?? 0}
+                          label="符箓"
+                          cost={30 * (selectedDisciple.equipmentWear?.talisman ?? 0)}
+                          disabled={spiritStones < 30 * (selectedDisciple.equipmentWear?.talisman ?? 0)}
+                          onMaintain={() => maintainEquipment(selectedDisciple.id, 'talisman')}
+                        />
                         <EquipmentSlotRow
                           label="灵兽"
                           equippedName={selectedDisciple.equippedBeast ? BeastTypeNames[selectedDisciple.equippedBeast] : null}
@@ -2003,6 +2069,13 @@ export const DisciplesPanel: React.FC = () => {
                             .filter(b => b.quantity > 0)
                             .map(b => ({ value: b.type, label: `${BeastTypeNames[b.type]} ×${b.quantity}` }))}
                           onEquip={value => equipItem(selectedDisciple.id, 'beast', value)}
+                        />
+                        <MaintenanceRow
+                          wear={selectedDisciple.equipmentWear?.beast ?? 0}
+                          label="灵兽"
+                          cost={40 * (selectedDisciple.equipmentWear?.beast ?? 0)}
+                          disabled={spiritStones < 40 * (selectedDisciple.equipmentWear?.beast ?? 0)}
+                          onMaintain={() => maintainEquipment(selectedDisciple.id, 'beast')}
                         />
                       </div>
                     </Section>
@@ -2104,6 +2177,50 @@ export const DisciplesPanel: React.FC = () => {
                           <option key={i.type} value={i.type}>{BeastTypeNames[i.type]} ×{i.quantity}</option>
                         ))}
                       </select>
+                    </Section>
+
+                    <Section title="开光加工" icon={<Sparkles size={14} />} hint="上品效果 +20%">
+                      <div className="flex flex-wrap gap-1.5">
+                        <select
+                          className="h-9 rounded border border-amber-500/20 bg-[rgba(242,232,206,0.85)] px-2 text-[11px] text-sect-jade"
+                          value={polishKind}
+                          onChange={e => { setPolishKind(e.target.value as 'pill' | 'talisman'); setPolishType(''); }}
+                        >
+                          <option value="pill">丹药</option>
+                          <option value="talisman">符箓</option>
+                        </select>
+                        <select
+                          className="h-9 min-w-0 flex-1 rounded border border-amber-500/20 bg-[rgba(242,232,206,0.85)] px-2 text-[11px] text-sect-jade"
+                          value={polishType}
+                          onChange={e => setPolishType(e.target.value)}
+                        >
+                          <option value="">— 选择物品 —</option>
+                          {polishKind === 'pill'
+                            ? pillInventory.filter(i => i.quantity > 0).map(i => (
+                                <option key={i.type} value={i.type}>
+                                  {PillTypeNames[i.type as keyof typeof PillTypeNames]} ×{i.quantity}
+                                </option>
+                              ))
+                            : talismanInventory.filter(i => i.quantity > 0).map(i => (
+                                <option key={i.type} value={i.type}>
+                                  {TalismanTypeNames[i.type]} ×{i.quantity}
+                                </option>
+                              ))}
+                        </select>
+                        <button
+                          type="button"
+                          className="h-9 shrink-0 rounded border border-amber-500/30 px-2.5 text-[10px] text-amber-300 hover:bg-amber-500/15 disabled:opacity-40"
+                          disabled={!polishType || (specialMaterials[polishKind === 'pill' ? '灵玉' : '七宝砂'] ?? 0) < 2}
+                          onClick={() => {
+                            if (polishItem(polishKind, polishType).ok) setPolishType('');
+                          }}
+                        >
+                          开光 · {polishKind === 'pill' ? '灵玉×2' : '七宝砂×2'}
+                        </button>
+                      </div>
+                      <div className="mt-1 text-[10px] text-sect-jade/55">
+                        上品优先服用 / 使用，效果 +20%；当前上品共 {Object.values(refinedItems).reduce((sum, n) => sum + n, 0)} 件
+                      </div>
                     </Section>
                   </>
                 )}
