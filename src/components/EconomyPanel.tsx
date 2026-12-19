@@ -517,23 +517,33 @@ export const EconomyPanel: React.FC = () => {
         </div>
       </Card>
 
+      <Card title="掌柜手札">
+        <div className="space-y-1.5 text-[11.5px] text-[var(--ink-300)]">
+          <p>先看月净与存粮：月净为负，先补劳力、清余货，别用拍卖吃掉下月开支。</p>
+          <p>弟子离心，留够周转再办山门大典；商路已经开通，可去「四方」的地点档案兴修沿线。</p>
+          <p>缺材料再看拍卖风声，不必每季追价。玄铁或灵纸储备足时，商会会改用开光稀材交割。</p>
+        </div>
+      </Card>
+
       {/* 万宝拍卖会：每季一件拍品，三档出价，流拍不扣灵石 */}
       <Card title="万宝拍卖会">
         {(() => {
           const date = { year, month };
-          const lot = createAuctionOffer(date);
+          const lot = createAuctionOffer(date, { iron: ironInventory, paper: paperInventory });
           const key = auctionQuarterKey(date);
           const record = auctionRecords?.[key];
           return (
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <div className="text-[13px] text-[var(--ink-100)]">本季拍品 · {lot.name}</div>
+                <div className="text-[13px] text-[var(--ink-100)]">本季拍品 · {record?.lotName ?? lot.name}</div>
                 <Badge variant="gold">{auctionQuarterLabel(date)}</Badge>
               </div>
-              <div className="text-[11px] text-[var(--ink-400)]">{lot.description}</div>
-              <div className="text-[11px] text-[var(--ink-300)]">
-                起拍价 <b className="text-[var(--gold-200)]">{lot.basePrice}</b> 灵石 · 可得：{lot.rewardText} · 风声：{lot.rivalHint}
-              </div>
+              {!record && <>
+                <div className="text-[11px] text-[var(--ink-400)]">{lot.description}</div>
+                <div className="text-[11px] text-[var(--ink-300)]">
+                  起拍价 <b className="text-[var(--gold-200)]">{lot.basePrice}</b> 灵石 · 可得：{lot.rewardText} · 风声：{lot.rivalHint}
+                </div>
+              </>}
               {record ? (
                 <div className={`rounded-lg border p-2.5 text-[11.5px] ${record.win ? 'border-emerald-500/30 bg-emerald-500/5 text-emerald-300' : 'border-[rgba(212,168,87,0.18)] bg-black/10 text-[var(--ink-300)]'}`}>
                   {record.win

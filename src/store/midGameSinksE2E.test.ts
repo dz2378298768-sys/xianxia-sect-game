@@ -102,6 +102,23 @@ describe('中期灵石出口端到端（真实 store）', () => {
     expect(useGameStore.getState().auctionRecords?.[auctionQuarterKey({ year: date.year, month: Math.min(12, nextQuarterMonth) })]).toBeTruthy();
   });
 
+  it.each([
+    [1, 4, 'jade', '七宝砂', 25],
+    [2, 4, 'iron', '灵玉', 0],
+    [2, 7, 'ink', '七宝砂', 0],
+  ] as const)('拍卖第 %i 年 %i 月：库存充足时改交割稀材，保留价格与附带声望', (year, month, key, material, reputation) => {
+    useGameStore.setState({ year, month, spiritStones: 5000, ironInventory: 100, paperInventory: 100 });
+    const state = useGameStore.getState();
+    const regular = createAuctionOffer({ year, month });
+    expect(regular.key).toBe(key);
+    expect(state.placeAuctionBid('must')).toMatchObject({ ok: true, win: true, paid: resolveAuctionBid(regular, 'must').bid });
+    const after = useGameStore.getState();
+    expect(after.ironInventory).toBe(100);
+    expect(after.paperInventory).toBe(100);
+    expect(after.specialMaterials[material]).toBe((state.specialMaterials[material] ?? 0) + 2);
+    expect(after.reputation).toBe(state.reputation + reputation);
+  });
+
   it('万宝拍卖会：灵石不足时高价位出价被拒，流拍不扣灵石，账本下月有拍卖说明', () => {
     const state = useGameStore.getState();
     const lot = createAuctionOffer({ year: state.year, month: state.month });

@@ -1605,7 +1605,7 @@ export const useGameStore = create<GameState>()(
         const history = { id: `rebuild-${state.year}-${state.month}-${heir.id}`, type: 'sect_promote' as const, date, title: '流亡传人重立山门', description: `${heir.name}携道统迁至「${refuge.name}」重立山门。仅保留少量可携资源，旧地与旧商路未能带走。` };
         useReformStore.getState().rebuildFromHeir(heir, state.disciples, date);
         const newDisciple = { ...heir, status: 'elder' as const, identity: 'master' as const, assignedBuilding: null, onTrialId: undefined, isBreakingThrough: false };
-        set({ sectCollapsed: false, sectCollapseReason: '', sectName: `${state.sectName}·流亡`, sectLevel: 'founding', sectSchool: null, spiritStones: Math.max(0, Math.floor(state.spiritStones * 0.1)), herbInventory: Math.floor(state.herbInventory * 0.1), ironInventory: Math.floor(state.ironInventory * 0.1), paperInventory: Math.floor(state.paperInventory * 0.1), buildings: [], sectSpace: createEmptySectSpace(), disciples: [newDisciple], worldState: newWorld, productionOrders: [], notifications: [createNotification('success', '道统重立', `${heir.name}在「${refuge.name}」成为流亡宗门的首任掌门；保留的普通人口转入暂避安置，旧产业与商路尽失。`, date), ...state.notifications].slice(0, 50), sectHistory: [history, ...state.sectHistory].slice(0, 200) });
+        set({ sectCollapsed: false, sectCollapseReason: '', sectName: `${state.sectName}·流亡`, sectLevel: 'founding', sectSchool: null, spiritStones: Math.max(0, Math.floor(state.spiritStones * 0.1)), herbInventory: Math.floor(state.herbInventory * 0.1), ironInventory: Math.floor(state.ironInventory * 0.1), paperInventory: Math.floor(state.paperInventory * 0.1), buildings: [], sectSpace: createEmptySectSpace(), disciples: [newDisciple], worldState: newWorld, productionOrders: [], trials: [], pendingEncounters: [], pendingEvents: [], choiceEvent: null, pendingChainEvents: [], activeEventId: null, reportView: null, showReport: false, entrustments: [], monthsConsecutiveNegative: 0, notifications: [createNotification('success', '道统重立', `${heir.name}在「${refuge.name}」成为流亡宗门的首任掌门；保留的普通人口转入暂避安置，旧产业与商路尽失。`, date), ...state.notifications].slice(0, 50), sectHistory: [history, ...state.sectHistory].slice(0, 200) });
         useClockStore.getState().restoreSnapshot(null);
         return { ok: true, reason: `由${heir.name}携道统重立山门，保留十分之一资源。` };
       },
@@ -6572,7 +6572,7 @@ export const useGameStore = create<GameState>()(
       placeAuctionBid: tierId => {
         const state = get();
         const now = { year: state.year, month: state.month };
-        const lot = createAuctionOffer(now);
+        const lot = createAuctionOffer(now, { iron: state.ironInventory, paper: state.paperInventory });
         const key = auctionQuarterKey(now);
         const existing = state.auctionRecords?.[key];
         if (existing) return { ok: false, reason: `本季拍卖已落槌（${existing.lotName}），下季再来` };

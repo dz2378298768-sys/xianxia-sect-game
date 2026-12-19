@@ -86,12 +86,18 @@ function quarterSeed(year: number, quarter: number): number {
   return (s % 100000) / 100000;
 }
 
-/** 生成本季拍品（读档、刷新界面都是同一件）。 */
-export function createAuctionOffer(date: GameDate): AuctionLot {
+/** 本季拍品由年月确定；交割品可按当前库存调整，出价和竞争对手不变。 */
+export function createAuctionOffer(date: GameDate, stock?: { iron: number; paper: number }): AuctionLot {
   const quarter = auctionQuarter(date);
   const year = Math.floor(date.year) || 1;
   const seed = quarterSeed(year, quarter);
-  const template = LOT_TEMPLATES[Math.abs(year * 3 + quarter - 1) % LOT_TEMPLATES.length];
+  const scheduled = LOT_TEMPLATES[Math.abs(year * 3 + quarter - 1) % LOT_TEMPLATES.length];
+  // 四箱标准拍品以上，商会改送加工稀材，避免常年只把同一种原料堆进库房。
+  const template = scheduled.key === 'iron' && (stock?.iron ?? 0) >= (scheduled.reward.iron ?? 0) * 4
+    ? { ...scheduled, name: '矿谷灵玉', category: '灵材', description: '玄铁库存充足，商会改呈可用于开光的灵玉。', reward: { specialMaterial: { name: '灵玉', amount: 2 } }, rewardText: '灵玉 ×2' }
+    : scheduled.reward.paper && (stock?.paper ?? 0) >= (LOT_TEMPLATES[2].reward.paper ?? 0) * 4
+      ? { ...scheduled, name: scheduled.key === 'jade' ? scheduled.name : '七宝朱砂', category: scheduled.key === 'jade' ? scheduled.category : '灵材', description: '灵纸库存充足，商会改以七宝砂随拍品交割。', reward: { reputation: scheduled.reward.reputation, specialMaterial: { name: '七宝砂', amount: 2 } }, rewardText: scheduled.key === 'jade' ? '声望 +25、七宝砂 ×2' : '七宝砂 ×2' }
+      : scheduled;
   const ceilingFactor = 0.85 + seed * 0.7; // 0.85 ~ 1.55
   const rivalCeiling = Math.round(template.basePrice * ceilingFactor);
   const rivalHint = ceilingFactor <= 1.0

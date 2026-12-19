@@ -189,7 +189,7 @@ describe('长局验收：1200 月（百年）× 3 种子 × 对照组/掌柜组'
 
     for (const result of [...baseline, ...active]) {
       const tag = `${result.mode}/种子${result.seed}`;
-      expect(result.years, `${tag} 至少推进到第 60 年`).toBeGreaterThanOrEqual(60);
+      expect(result.years, `${tag} 必须走完百年`).toBe(100);
       expect(result.badValues, `${tag} 不得出现 NaN 或负库存`).toEqual([]);
       expect(Number.isFinite(result.finalStones), `${tag} 期末灵石为有限数`).toBe(true);
     }

@@ -161,11 +161,12 @@ it('山门失守后可携一名传人重建，旧地/产业丢失且库存仅保
   const original = game.getState();
   useReformStore.getState().hydrateFromGame(original);
   const heir = original.disciples[0];
-  game.setState({ sectCollapsed: true, sectCollapseReason: '山门失守', spiritStones: 1001, herbInventory: 99, ironInventory: 50, paperInventory: 20, worldState: { ...original.worldState, sectExiled: true, regions: original.worldState.regions.map(r => r.id === 'home' ? { ...r, controlledBy: 'martial' } : r) } });
+  game.setState({ sectCollapsed: true, sectCollapseReason: '山门失守', pendingEvents: [{ eventId: 'old-sect-event', triggeredAt: { year: 1, month: 1 }, expiresAt: 99 }], spiritStones: 1001, herbInventory: 99, ironInventory: 50, paperInventory: 20, worldState: { ...original.worldState, sectExiled: true, regions: original.worldState.regions.map(r => r.id === 'home' ? { ...r, controlledBy: 'martial' } : r) } });
   const result = game.getState().rebuildSect(heir.id, 'vein');
   expect(result.ok).toBe(true);
   const rebuilt = game.getState();
   expect(rebuilt).toMatchObject({ sectCollapsed: false, sectName: '流亡宗·流亡', sectLevel: 'founding', spiritStones: 100, herbInventory: 9, ironInventory: 5, paperInventory: 2, buildings: [], productionOrders: [] });
+  expect(rebuilt.pendingEvents).toEqual([]);
   expect(rebuilt.disciples.map(d => d.id)).toEqual([heir.id]);
   expect(rebuilt.worldState.sectExiled).toBe(false);
   expect(rebuilt.worldState.sectRegionId).toBe('vein');
@@ -183,6 +184,50 @@ it('山门失守后可携一名传人重建，旧地/产业丢失且库存仅保
   expect(rebuilt.sectHistory[0].title).toBe('流亡传人重立山门');
   expect(useReformStore.getState().population.reduce((n, group) => n + Object.values(group.ageBands).reduce((a, b) => a + b, 0), 0)).toBe(90);
   expect(rebuilt.disciples).toHaveLength(1);
+});
+
+it('敌对势力经真实月结夺取山门，传人迁址后可再经营十年', () => {
+  const game = useGameStore;
+  const roll = vi.spyOn(Math, 'random').mockReturnValue(0.9);
+  try {
+    game.getState().newGame('薪火宗');
+    const original = game.getState();
+    const world = original.worldState;
+    game.setState({
+      spiritStones: 12000,
+      worldState: {
+        ...world,
+        powers: world.powers.map(power => power.id === 'martial'
+          ? { ...power, regionIds: ['home'], relation: -100, strength: 1000000 }
+          : power),
+      },
+    });
+    for (let n = 0; n < 12 && !game.getState().sectCollapsed; n++) game.getState().nextMonth();
+    const lost = game.getState();
+    expect(lost).toMatchObject({ sectCollapsed: true, worldState: { sectExiled: true } });
+    expect(lost.worldState.actions).toContainEqual(expect.objectContaining({ powerId: 'martial', kind: 'conflict', regionId: 'home' }));
+    expect(lost.worldState.regions.find(region => region.id === 'home')?.controlledBy).toBe('martial');
+    expect(lost.rebuildSect(lost.disciples[0].id, 'home').ok).toBe(false);
+    const heir = lost.disciples[0];
+    expect(lost.rebuildSect(heir.id, 'vein').ok).toBe(true);
+    const start = game.getState();
+    expect(start).toMatchObject({ sectCollapsed: false, worldState: { sectRegionId: 'vein', sectExiled: false } });
+    expect(start.disciples).toHaveLength(1);
+    expect(start.disciples[0]).toMatchObject({ id: heir.id, identity: 'master' });
+    for (let n = 1; n <= 120; n++) {
+      game.getState().nextMonth();
+      const after = game.getState();
+      expect(after.year * 12 + after.month).toBe(start.year * 12 + start.month + n);
+      expect(after.sectCollapsed).toBe(false);
+      expect(Number.isFinite(after.spiritStones)).toBe(true);
+      for (const stock of [after.foodInventory, after.herbInventory, after.ironInventory, after.paperInventory]) {
+        expect(Number.isFinite(stock)).toBe(true);
+        expect(stock).toBeGreaterThanOrEqual(0);
+      }
+    }
+    expect(game.getState().worldState.regions.find(region => region.id === 'home')?.controlledBy).toBe('martial');
+    expect(game.getState().sectHistory.some(entry => entry.title === '流亡传人重立山门')).toBe(true);
+  } finally { roll.mockRestore(); }
 });
 
 it('无道统传人时不得通过重建动作复活', () => {
