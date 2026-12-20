@@ -38,10 +38,13 @@ export function sectJobSlots(buildings: SectBuildingLike[]): number {
   }, 0);
 }
 
-/** 实际在岗人数：在用建筑上挂着的弟子数。 */
+/**
+ * 具名弟子实际在岗人数：只统计在用非居所建筑上挂着的弟子数。
+ * 居所里的 assignedDisciples 是住宿床位，不是岗位，不能算进“在岗”。
+ */
 export function sectWorkers(buildings: SectBuildingLike[]): number {
   return buildings.reduce((sum, b) => {
-    if (!isActive(b)) return sum;
+    if (!isActive(b) || isResidenceType(b.type ?? '')) return sum;
     return sum + (b.assignedDisciples?.length ?? 0);
   }, 0);
 }

@@ -186,18 +186,27 @@ export const ReformOverviewPanel: React.FC = () => {
           <h3 className="panel-section-title mb-0">山门容纳（按建筑实算）</h3>
           <span className="text-[10px] text-[var(--ink-400)]">{economyText}</span>
         </div>
-        <div className="grid grid-cols-3 gap-2 text-xs">
-          <div><span className="text-[var(--ink-400)]">全宗/居所</span><strong className="ml-1 text-[var(--ink-100)]">{sectTotalPopulation}/{housing}</strong></div>
-          <div><span className="text-[var(--ink-400)]">在岗/岗位</span><strong className="ml-1 text-[var(--ink-100)]">{workers}/{jobSlots}</strong></div>
-          <div><span className="text-[var(--ink-400)]">普通成员</span><strong className="ml-1 text-[var(--gold-100)]">{totalPopulation}</strong></div>
+        <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-3">
+          <div>
+            <span className="text-[var(--ink-400)]">全宗/居所</span><strong className="ml-1 text-[var(--ink-100)]">{sectTotalPopulation}/{housing}</strong>
+            <div className="mt-0.5 text-[10px] text-[var(--ink-500)]">普通 {totalPopulation} + 具名 {disciples.length}，共用建筑床位</div>
+          </div>
+          <div>
+            <span className="text-[var(--ink-400)]">普通岗位</span><strong className="ml-1 text-[var(--ink-100)]">{labor.farming + labor.servantWork}/{labor.farmSlots + labor.servantSlots}</strong>
+            <div className="mt-0.5 text-[10px] text-[var(--ink-500)]">农田 {labor.farming}/{labor.farmSlots} · 杂役堂 {labor.servantWork}/{labor.servantSlots}</div>
+          </div>
+          <div>
+            <span className="text-[var(--ink-400)]">具名弟子岗位</span><strong className="ml-1 text-[var(--ink-100)]">{workers}/{jobSlots}</strong>
+            <div className="mt-0.5 text-[10px] text-[var(--ink-500)]">各堂口席位，不含居所住宿</div>
+          </div>
         </div>
-        {sectTotalPopulation > housing && <p className="mt-1.5 text-[10px] text-amber-300/80">◆ 居所不足 {sectTotalPopulation - housing} 人：请在地图上新建或升级居所。</p>}
+        {sectTotalPopulation > housing && <p className="mt-1.5 text-[10px] text-amber-300/80">◆ 居所不足 {sectTotalPopulation - housing} 人：请在地图上新建或升级居所；长期超员会先降低效率与健康，继而造成人口流失。</p>}
         {(() => {
           const annual = reform.lastAnnualPopulationReport;
           if (!annual) return null;
           return (
             <p className="mt-1.5 text-[10px] text-[var(--ink-400)]">
-              外围户口 {annual.date.year} 年更替：出生 <b className="text-[var(--jade-light)]">{annual.births}</b> · 死亡 <b className="text-amber-300">{annual.deaths}</b> · 迁入 {annual.migrationIn} · 迁出 {annual.migrationOut}
+              {annual.date.year} 年普通人口年度更替：出生 <b className="text-[var(--jade-light)]">{annual.births}</b> · 死亡 <b className="text-amber-300">{annual.deaths}</b> · 迁入 {annual.migrationIn} · 迁出 {annual.migrationOut}
             </p>
           );
         })()}

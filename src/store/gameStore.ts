@@ -41,6 +41,7 @@ import type { Trial, TrialReward, ContributionLog, ContributionLogType, SectHist
 import {
   createInitialDisciple, createInitialBuildings, getDefaultPromotionRules, autoAssignBuilding,
   autoAssignResidence, getResidenceUpgradeCost, getResidenceCapacityByLevel, getTrainingGroundCapacityByLevel, getCaveMansionUpgradeCost,
+  migrateLegacyStarterResidence,
   getResidenceCultivationBonus,
   calculateRecruitCost, getRecruitRefreshCost, getSectDebtLimit,
   monthlyReassign,
@@ -1470,6 +1471,12 @@ export function mergeSavedGame(saved: unknown, current: GameState): GameState {
   try {
     // 自动档恢复时钟：损坏或旧档无快照时，restoreSnapshot 退回月初相位并暂停
     useClockStore.getState().restoreSnapshot(snapshot.clockSnapshot);
+    // 旧档起始外门居所补床（Lv1/10 床 → Lv10/100 床），并把空间设施容量同步到建筑事实。
+    const restoredBuildings = migrateLegacyStarterResidence(sanitizeBuildings(snapshot.buildings));
+    const restoredSpace = syncSpaceWithBuildings(
+      normalizeSectSpace((snapshot as { sectSpace?: unknown }).sectSpace),
+      restoredBuildings,
+    );
     return {
       ...current,
       ...snapshot,
@@ -1486,7 +1493,7 @@ export function mergeSavedGame(saved: unknown, current: GameState): GameState {
       monthsConsecutiveNegative: Math.max(0, safeNumber(snapshot.monthsConsecutiveNegative, 0)),
       // 数组：非数组一律退化，避免下游 .map/.filter 崩
       disciples: sanitizeDisciples(normalizeDiscipleIdentities(snapshot.disciples)),
-      buildings: sanitizeBuildings(snapshot.buildings),
+      buildings: restoredBuildings,
       recruitCandidates: safeArray(snapshot.recruitCandidates),
       fallenDisciples: safeArray(snapshot.fallenDisciples),
       pillInventory: safeArray(snapshot.pillInventory),
@@ -1533,7 +1540,7 @@ export function mergeSavedGame(saved: unknown, current: GameState): GameState {
       rebuildSect: current.rebuildSect,
       // 分系统状态：交给各自的规整函数
       sectLedger: normalizeSectLedger((snapshot as { sectLedger?: unknown }).sectLedger),
-      sectSpace: normalizeSectSpace((snapshot as { sectSpace?: unknown }).sectSpace),
+      sectSpace: restoredSpace,
       factionState: normalizeFactionState((snapshot as { factionState?: unknown }).factionState),
       politicalState: normalizePolitical((snapshot as { politicalState?: unknown }).politicalState, {
         year: safeNumber(snapshot.year, current.year),
@@ -8406,7 +8413,8 @@ export const useGameStore = create<GameState>()(
         let restored;
         let totalPower: number;
         try {
-          restored = { ...snapshot, refinedItems: snapshot.refinedItems ?? {}, ...restoreAscension(snapshot), disciples: normalizeDiscipleIdentities(snapshot.disciples.map(applyBackground)), recruitCandidates: snapshot.recruitCandidates.map(applyBackground), sectLedger: normalizeSectLedger(snapshot.sectLedger), sectSpace: syncSpaceWithBuildings(normalizeSectSpace(snapshot.sectSpace), snapshot.buildings), factionState: normalizeFactionState(snapshot.factionState), politicalState: normalizePolitical(snapshot.politicalState, { year: snapshot.year ?? 1, month: snapshot.month ?? 1 }), worldState: normalizeWorldState(snapshot.worldState), historyState: normalizeHistoryState(snapshot.historyState), eventChains: normalizeChains(snapshot.eventChains), reportSettings: { monthly: false, quarterly: false, annual: false }, unsupportedSaveNotice: false, showMainMenu: false, gameStarted: true };
+          const slotBuildings = migrateLegacyStarterResidence(snapshot.buildings);
+          restored = { ...snapshot, refinedItems: snapshot.refinedItems ?? {}, ...restoreAscension(snapshot), disciples: normalizeDiscipleIdentities(snapshot.disciples.map(applyBackground)), recruitCandidates: snapshot.recruitCandidates.map(applyBackground), sectLedger: normalizeSectLedger(snapshot.sectLedger), buildings: slotBuildings, sectSpace: syncSpaceWithBuildings(normalizeSectSpace(snapshot.sectSpace), slotBuildings), factionState: normalizeFactionState(snapshot.factionState), politicalState: normalizePolitical(snapshot.politicalState, { year: snapshot.year ?? 1, month: snapshot.month ?? 1 }), worldState: normalizeWorldState(snapshot.worldState), historyState: normalizeHistoryState(snapshot.historyState), eventChains: normalizeChains(snapshot.eventChains), reportSettings: { monthly: false, quarterly: false, annual: false }, unsupportedSaveNotice: false, showMainMenu: false, gameStarted: true };
           totalPower = calculateSectCombatPower(restored.disciples, restored.buildings).totalPower;
         } catch {
           set({ unsupportedSaveNotice: true });

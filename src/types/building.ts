@@ -135,6 +135,8 @@ export interface Building {
   assignedLabor?: number;
   managerId: string | null;
   managerLocked?: boolean;  // 玩家手动指派的堂主：每月自动分配不再替换/移动，也不移出 assignedDisciples
+  /** 开局起始外门居所已按百人新局口径补足床位（旧档一次性迁移标记，防止玩家降级后读档重复补床）。 */
+  starterBedsGranted?: boolean;
   description: string;
   category: BuildingCategory;
   primaryOutput: keyof BuildingOutput;

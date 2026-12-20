@@ -584,6 +584,25 @@ export function getResidenceCapacityByLevel(type: string, level: number): number
   return level * 10;
 }
 
+/**
+ * 旧档开局居所补床：早期新档把起始外门居所放在 Lv1（10 床），后来标准新局改为 Lv10（100 床）覆盖全宗百人。
+ * 读档时只对尚未补过的开局外门居所（id=outer_residence_0、等级或床位低于百人口径）一次性补到 Lv10/100 床，
+ * 并写入 starterBedsGranted 标记：玩家之后再主动降级不会被读档反复补回，避免刷退款。
+ */
+export function migrateLegacyStarterResidence<
+  T extends { id: string; type: string; level?: number; discipleCapacity?: number; starterBedsGranted?: boolean },
+>(buildings: T[]): T[] {
+  return buildings.map(b => {
+    if (b.id !== 'outer_residence_0' || b.type !== 'outer_residence' || b.starterBedsGranted) return b;
+    const level = b.level ?? 1;
+    const capacity = b.discipleCapacity ?? 0;
+    const fullBeds = getResidenceCapacityByLevel('outer_residence', 10);
+    // 已是新局口径（Lv10 或 100 床）只补标记，不改数值
+    if (level >= 10 || capacity >= fullBeds) return { ...b, starterBedsGranted: true };
+    return { ...b, level: 10, discipleCapacity: fullBeds, starterBedsGranted: true };
+  });
+}
+
 /** 「换一批」候选的灵石费用：随宗门等级上调，避免后期刷候选零成本 */
 const RECRUIT_REFRESH_COST_BY_LEVEL: Record<SectLevel, number> = {
   founding: 50,
@@ -1103,6 +1122,8 @@ export function createInitialBuildings(): Building[] {
     elderBonus: 0,
     // 开局普通成员九十人 + 十名具名苗子共一百人；床位先提供满人口容量。
     discipleCapacity: getResidenceCapacityByLevel('outer_residence', 10),
+    // 新局自带百人床位并打标：读档迁移只处理旧档一次性补床，不影响玩家之后主动降级。
+    starterBedsGranted: true,
     assignedDisciples: [],
     laborSlots: laborCapacityOf('outer_residence'),
     assignedLabor: 0,
