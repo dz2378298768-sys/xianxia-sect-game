@@ -271,19 +271,21 @@ export function computeGovernanceIncome(disciples: Pick<Disciple, 'status'>[]): 
   }, 0);
 }
 
-const OPENING_SUBSIDY_HALF_AMOUNT = 50;
-const OPENING_SUBSIDY_LATE_AMOUNT = 25;
+// 普通人口劳务账已清理（人口不再产灵石/扣工钱），开山贺仪按无劳务口径重新配平：
+// 前 6 个月覆盖开局维护与月俸并略有盈余，后 6 个月减半过渡。
+const OPENING_SUBSIDY_HALF_AMOUNT = 90;
+const OPENING_SUBSIDY_LATE_AMOUNT = 50;
 const OPENING_SUBSIDY_FIRST_HALF_END = 6;
 /** 开山贺仪发放总月数：开山第一年（12 个月） */
 export const OPENING_SUBSIDY_MONTHS = 12;
-/** 开山贺仪一年总额：6×50 + 6×25 = 450（用于引导与说明文案） */
+/** 开山贺仪一年总额：6×90 + 6×50 = 840（用于引导与说明文案） */
 export const OPENING_SUBSIDY_TOTAL = OPENING_SUBSIDY_FIRST_HALF_END * OPENING_SUBSIDY_HALF_AMOUNT
   + (OPENING_SUBSIDY_MONTHS - OPENING_SUBSIDY_FIRST_HALF_END) * OPENING_SUBSIDY_LATE_AMOUNT;
 
 /**
  * 开山贺仪（开局经济缓冲）：
  * 新宗开山第一年，四方道友按月送来贺礼，帮新掌门渡过草创期——
- * 第 1~6 月每月 50 灵石，第 7~12 月每月 25 灵石，第 13 个月起礼成停止。
+ * 第 1~6 月每月 90 灵石，第 7~12 月每月 50 灵石，第 13 个月起礼成停止。
  * 独立于建筑产出乘区（不吃扩张/变故/政策加成），只进月报收入行与月净。
  */
 export function openingSubsidyAmount(year: number, month: number): number {

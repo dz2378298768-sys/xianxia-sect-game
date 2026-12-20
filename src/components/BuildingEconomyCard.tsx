@@ -33,7 +33,7 @@ interface BuildingEconomyCardProps {
 type Tone = 'red' | 'green' | 'orange' | 'blue';
 
 const PURPOSE_BY_TYPE: Record<string, string> = {
-  mountain_gate: '防御与声望中枢', lecture_hall: '提升听讲弟子修炼速度', servant_hall: '基础灵石收入与劳务岗位',
+  mountain_gate: '防御与声望中枢', lecture_hall: '提升听讲弟子修炼速度', servant_hall: '基础灵石产出与杂役岗位',
   spirit_farm: '生产灵草', spirit_mine: '开采玄铁', secret_library: '学习功法、战技与推演',
   pill_hall: '炼制丹药，供突破、延寿或出售', forge_hall: '炼制法器，供装备或出售', talisman_hall: '制作符箓，供战斗或出售',
   array_hall: '提升全宗防御', spirit_beast_garden: '饲养灵兽，辅助战斗与陪伴', skyscraper_tower: '高战力弟子飞升试炼',

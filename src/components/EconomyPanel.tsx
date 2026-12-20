@@ -12,7 +12,7 @@ import { calculateIntegratedModifiers, buildingOutputMultiplier } from '@/domain
 import { SectIcon } from '@/components/icons/SectIcons';
 import { useDevice } from '@/hooks/useDevice';
 import { useReformStore } from '@/store/reformStore';
-import { STARTING_FOOD_PER_FARMER, STARTING_ORDINARY_WAGE_PER_WORKER, STARTING_SERVANT_INCOME_PER_WORKER } from '@/domain/reform/laborRules';
+import { STARTING_FOOD_PER_FARMER } from '@/domain/reform/laborRules';
 import { CEREMONY_COOLDOWN_MONTHS, CEREMONY_TIERS, checkCeremony } from '@/domain/grandCeremony';
 import { AUCTION_BID_TIERS, auctionBidAmount, auctionQuarterKey, auctionQuarterLabel, createAuctionOffer } from '@/domain/auction';
 
@@ -98,12 +98,6 @@ export const EconomyPanel: React.FC = () => {
     incomeDetails.push({ name: `宗门扩张加成（+${expansionCount * 5}%）`, spiritStones: expansionBonus });
   }
 
-  const effectiveServantWorkers = Math.min(laborOverview.servantWork, laborOverview.servantSlots);
-  const populationLaborIncome = Math.floor(effectiveServantWorkers * STARTING_SERVANT_INCOME_PER_WORKER);
-  const ordinaryWages = Math.round(effectiveServantWorkers * STARTING_ORDINARY_WAGE_PER_WORKER * 10) / 10;
-  if (populationLaborIncome > 0) incomeDetails.push({ name: '杂役堂劳务', spiritStones: populationLaborIncome });
-  if (ordinaryWages > 0) expenseDetails.push({ name: '普通成员工钱', amount: ordinaryWages });
-
   // 高阶弟子治理收益：与月结同口径（月结在扩张乘区内结算，这里同样乘 expansionMul）
   const governanceIncome = Math.floor(computeGovernanceIncome(disciples) * expansionMul);
   if (governanceIncome > 0) incomeDetails.push({ name: '传承与治理收益', spiritStones: governanceIncome });
@@ -113,7 +107,7 @@ export const EconomyPanel: React.FC = () => {
   const openingSubsidyLeft = openingSubsidyMonthsLeft(year, month);
   if (openingSubsidy > 0) incomeDetails.push({ name: '开山贺仪', spiritStones: openingSubsidy });
 
-  const totalSpiritStoneIncome = buildingIncome + expansionBonus + populationLaborIncome + governanceIncome + openingSubsidy;
+  const totalSpiritStoneIncome = buildingIncome + expansionBonus + governanceIncome + openingSubsidy;
 
   // 灵田/灵矿已是正式建筑，产出统一在 activeBuildings 循环里计算，这里不再二次叠加空间产出。
   const totalSpiritStoneIncomeFinal = Math.max(0, totalSpiritStoneIncome);
@@ -127,7 +121,7 @@ export const EconomyPanel: React.FC = () => {
   if (discipleStipend > 0) {
     expenseDetails.push({ name: '弟子月俸', amount: discipleStipend });
   }
-  // 工钱带一位小数，汇总后同样保留一位，避免界面上出现 1.2000000000000028 这类浮点尾数
+  // 汇总保留一位小数，避免界面上出现 1.2000000000000028 这类浮点尾数
   const totalMaintenance = Math.round((buildingAndLaborMaintenance + discipleStipend) * 10) / 10;
   const projectedNetIncome = Math.round((totalSpiritStoneIncomeFinal - totalMaintenance) * 10) / 10;
   // 入不敷出预警：无人驻守的堂口不产出却仍计维护费，是开局与中期亏空最常见的原因
@@ -179,7 +173,7 @@ export const EconomyPanel: React.FC = () => {
                 开山贺仪 · 开山期还剩 {openingSubsidyLeft} 个月
               </div>
               <div className="mt-1 text-xs leading-relaxed">
-                四方道友为贺新宗开山送来一年贺仪：前 6 个月每月 50 灵石，后 6 个月每月 25 灵石，第 13 个月起礼成停止（一年共 {OPENING_SUBSIDY_TOTAL} 灵石）。
+                四方道友为贺新宗开山送来一年贺仪：前 6 个月每月 90 灵石，后 6 个月每月 50 灵石，第 13 个月起礼成停止（一年共 {OPENING_SUBSIDY_TOTAL} 灵石）。
                 本月计入 <b className="text-[var(--gold-200)]">+{openingSubsidy}</b> 灵石，已算进下方的预计月收入与预计月净——趁这一年把产业跑顺，别把贺仪当长久收入。
               </div>
             </div>
@@ -616,7 +610,7 @@ export const EconomyPanel: React.FC = () => {
             <div className="min-w-0">
               <div className="text-[10px] text-[var(--ink-400)]">口粮 · 预计农工 {effectiveFarmWorkers}</div>
               <div className="font-display text-sm text-sect-gold leading-tight">{Math.floor(foodInventory)} 份现存</div>
-              <div className="text-[9px] text-[var(--ink-500)]">预计月产 {effectiveFarmWorkers * STARTING_FOOD_PER_FARMER} · 月需 {currentEconomy?.report.foodDemand ?? 100} · 工钱 {ordinaryWages}</div>
+              <div className="text-[9px] text-[var(--ink-500)]">预计月产 {effectiveFarmWorkers * STARTING_FOOD_PER_FARMER} · 月需 {currentEconomy?.report.foodDemand ?? 100}</div>
               <div className={`text-[9px] mt-0.5 ${laborOverview.carryingCapacity >= (currentEconomy?.report.population ?? laborOverview.total) ? 'text-emerald-400/80' : 'text-amber-400/90'}`}>
                 承载力 {laborOverview.carryingCapacity} 人 · 现有人口 {currentEconomy?.report.population ?? laborOverview.total} · 升灵田可多养
               </div>

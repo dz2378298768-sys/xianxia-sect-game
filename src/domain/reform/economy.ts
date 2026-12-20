@@ -9,11 +9,9 @@ export type ResourceStock = Record<ResourceType, number> & { herbs?: number; iro
 
 export interface EconomyPolicy {
   foodPerPerson: number;
-  servantWagePerWorker: number;
   /** 第三步：每名农业岗位每月产粮，让 farm 真正养活人口（此前粮仓只减不增必然断粮）。 */
   foodPerFarmer: number;
   materialMaintenancePerFacility: number;
-  spiritStoneIncomePerWorker: number;
   minimumHealth: number;
   healthLossPerFoodShortage: number;
   moraleLossPerFoodShortage: number;
@@ -33,8 +31,6 @@ export interface EconomyReport {
   materialsDemand: number;
   materialsConsumed: number;
   materialsShortage: number;
-  spiritStoneIncome: number;
-  servantWages: number;
   farmWorkers: number;
   servantWorkers: number;
   idleWorkers: number;
@@ -57,10 +53,8 @@ export interface EconomySettlement {
 
 export const DEFAULT_ECONOMY_POLICY: EconomyPolicy = {
   foodPerPerson: 1,
-  servantWagePerWorker: 0.4,
   foodPerFarmer: 4,
   materialMaintenancePerFacility: 0.25,
-  spiritStoneIncomePerWorker: 3,
   minimumHealth: 35,
   healthLossPerFoodShortage: 8,
   moraleLossPerFoodShortage: 12,
@@ -129,8 +123,7 @@ export function settleEconomyMonth(input: {
   const herbsProduced = resourceDeltas.herbs;
   const ironProduced = resourceDeltas.iron;
   const paperProduced = resourceDeltas.paper;
-  const spiritStoneIncome = servantWorkerCount * policy.spiritStoneIncomePerWorker;
-  const servantWages = Math.round(servantWorkerCount * policy.servantWagePerWorker * 10) / 10;
+  // 普通人口只结算口粮、人手与原料，不产生也不扣除灵石：灵石仍由建筑、任务与贸易等原有系统记账。
   const idleWorkers = Math.max(0, groups.reduce((sum, group) => sum + group.ageBands.adult + Math.floor(group.ageBands.youth / 2), 0) - workerCount);
   const foodRatio = foodDemand === 0 ? 1 : foodConsumed / foodDemand;
   const materialsRatio = materialsDemand === 0 ? 1 : materialsConsumed / materialsDemand;
@@ -144,7 +137,7 @@ export function settleEconomyMonth(input: {
   const nextStock = {
     food: Math.max(0, foodAvailable - foodConsumed),
     materials: materialsAvailable,
-    spiritStones: input.stock.spiritStones + spiritStoneIncome - servantWages,
+    spiritStones: input.stock.spiritStones,
     herbs: Math.max(0, (input.stock.herbs ?? 0) + herbsProduced),
     iron: Math.max(0, (input.stock.iron ?? 0) + ironProduced),
     paper: Math.max(0, (input.stock.paper ?? 0) + paperProduced),
@@ -161,7 +154,7 @@ export function settleEconomyMonth(input: {
     resourceDelta: { herbs: herbsProduced, iron: ironProduced, paper: paperProduced },
     report: {
       population, namedPopulation, housingCapacity, housingShortage, foodDemand, foodProduced, foodConsumed, foodShortage,
-      materialsDemand, materialsConsumed, materialsShortage, spiritStoneIncome, servantWages,
+      materialsDemand, materialsConsumed, materialsShortage,
       farmWorkers: farmerCount, servantWorkers: servantWorkerCount, idleWorkers, workerCount,
       efficiency, healthBefore, healthAfter, moraleBefore, moraleAfter, warningMonthsOfFood,
       explanations: idleAssignment.moved > 0
@@ -206,8 +199,6 @@ export function normalizeEconomySettlement(value: EconomySettlement | null | und
       materialsDemand: num(raw.materialsDemand),
       materialsConsumed: num(raw.materialsConsumed),
       materialsShortage: num(raw.materialsShortage),
-      spiritStoneIncome: num(raw.spiritStoneIncome),
-      servantWages: num(raw.servantWages),
       farmWorkers: num(raw.farmWorkers),
       servantWorkers: num(raw.servantWorkers),
       idleWorkers: num(raw.idleWorkers),

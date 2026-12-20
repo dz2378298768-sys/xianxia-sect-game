@@ -43,7 +43,7 @@ describe('第一阶段百人岗位接线', () => {
     expect(moved.groups.filter(g => g.assignedJobType === 'servant_work').reduce((sum, g) => sum + g.ageBands.adult + Math.floor(g.ageBands.youth / 2), 0)).toBe(17);
   });
 
-  it('调五个成年农工到杂役堂：产粮少20、灵石收入多15、工钱多2', () => {
+  it('调五个成年农工到杂役堂：产粮少20，灵石不因人口调班而增减', () => {
     const groups = useReformStore.getState().population;
     const mortal = groups.find(g => g.identity === 'mortal')!;
     const moved = movePopulationJob(groups, mortal.id, 'servant_work', 5);
@@ -52,8 +52,9 @@ describe('第一阶段百人岗位接线', () => {
     const after = settle(moved.groups);
     expect(before.report.farmWorkers - after.report.farmWorkers).toBe(5);
     expect(before.report.foodProduced - after.report.foodProduced).toBe(20);
-    expect(after.report.spiritStoneIncome - before.report.spiritStoneIncome).toBe(15);
-    expect(after.report.servantWages - before.report.servantWages).toBe(2);
+    expect(before.stock.spiritStones).toBe(100);
+    expect(after.stock.spiritStones).toBe(100);
+    expect(after.report.servantWorkers - before.report.servantWorkers).toBe(5);
     expect(before.report.foodDemand).toBe(100);
     expect(after.report.population).toBe(100);
   });
@@ -89,12 +90,16 @@ describe('第一阶段百人岗位接线', () => {
     expect(invalid.success).toBe(false);
   });
 
-  it('主线月报实际写入普通劳务收入与工钱', () => {
+  it('主线月报不再出现普通劳务收入与工钱，人口只影响口粮', () => {
+    const before = useGameStore.getState().spiritStones;
     useGameStore.getState().nextMonth();
     const report = useGameStore.getState().monthlyReport;
-    const effective = useReformStore.getState().laborOverview(useGameStore.getState().buildings);
-    expect(report?.spiritStoneIncome.find(item => item.source === '杂役堂劳务')?.amount).toBe(effective.servantWork * 3);
-    expect(report?.spiritStoneExpense.find(item => item.source === '普通成员工钱')?.amount).toBeCloseTo(effective.servantWork * 0.4, 1);
+    expect(report?.spiritStoneIncome.some(item => item.source === '杂役堂劳务')).toBe(false);
+    expect(report?.spiritStoneExpense.some(item => item.source === '普通成员工钱')).toBe(false);
+    // 月报明细合计必须与真实余额变化逐分对齐
+    const income = report!.spiritStoneIncome.reduce((sum, item) => sum + item.amount, 0);
+    const expense = report!.spiritStoneExpense.reduce((sum, item) => sum + item.amount, 0);
+    expect(useGameStore.getState().spiritStones - before).toBeCloseTo(income - expense, 6);
     expect(report?.food?.population).toBe(useReformStore.getState().population.reduce((sum, group) => sum + populationTotal(group), 0) + useGameStore.getState().disciples.length);
     expect(report?.food?.produced).toBe(useReformStore.getState().lastEconomy?.report.foodProduced);
     expect(report?.food?.consumed).toBe(useReformStore.getState().lastEconomy?.report.foodConsumed);

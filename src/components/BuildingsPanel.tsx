@@ -64,7 +64,7 @@ const BuildingThumb: React.FC<{ type: string; size?: number; locked?: boolean; c
 const BUILDING_PURPOSES: Record<string, string> = {
   mountain_gate: '山门防御与宗门声望',
   lecture_hall: '提升听讲弟子的修炼速度',
-  servant_hall: '基础灵石收入与劳务岗位',
+  servant_hall: '基础灵石产出与杂役岗位',
   spirit_farm: '灵草生产（需灵土地形）',
   spirit_mine: '玄铁生产（需矿脉地形）',
   secret_library: '学习功法、战技与推演',

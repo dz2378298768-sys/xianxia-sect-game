@@ -2,7 +2,7 @@ import type { BuildingType } from '@/types/building';
 import { BUILDING_CONFIGS } from '@/data/buildings';
 import type { JobType, PopulationGroup } from './types';
 import { populationTotal } from './population';
-import { defaultFacilityIdForJob, eligibleLabor, farmSlotsForLevel, STARTING_FARM_LABOR_SLOTS, STARTING_FOOD_PER_FARMER, STARTING_SERVANT_LABOR_SLOTS, STARTING_SERVANT_INCOME_PER_WORKER } from './laborRules';
+import { defaultFacilityIdForJob, eligibleLabor, farmSlotsForLevel, STARTING_FARM_LABOR_SLOTS, STARTING_FOOD_PER_FARMER, STARTING_SERVANT_LABOR_SLOTS } from './laborRules';
 
 export type FacilityCategory =
   | 'organization_hub'
@@ -145,7 +145,7 @@ export function facilityCategory(facility: Facility): FacilityCategory {
 const DEFAULT_RULES: Record<Facility['type'], FacilityRule> = {
   residence: { capacity: 120, laborSlots: 0, inputRequirements: {}, outputProfile: { housing: 1 }, maintenance: 0.25, influenceRadius: 1 },
   farm: { capacity: STARTING_FARM_LABOR_SLOTS, laborSlots: STARTING_FARM_LABOR_SLOTS, inputRequirements: {}, outputProfile: { food: STARTING_FOOD_PER_FARMER }, maintenance: 0.25, influenceRadius: 2 },
-  workshop: { capacity: STARTING_SERVANT_LABOR_SLOTS, laborSlots: STARTING_SERVANT_LABOR_SLOTS, inputRequirements: {}, outputProfile: { spiritStones: STARTING_SERVANT_INCOME_PER_WORKER }, maintenance: 0.25, influenceRadius: 2 },
+  workshop: { capacity: STARTING_SERVANT_LABOR_SLOTS, laborSlots: STARTING_SERVANT_LABOR_SLOTS, inputRequirements: {}, outputProfile: {}, maintenance: 0.25, influenceRadius: 2 },
   mine: { capacity: 30, laborSlots: 30, inputRequirements: {}, outputProfile: { materials: 1 }, maintenance: 0.3, influenceRadius: 2 },
   hall: { capacity: 20, laborSlots: 10, inputRequirements: {}, outputProfile: {}, maintenance: 0.2, influenceRadius: 3 },
   school: { capacity: 30, laborSlots: 10, inputRequirements: {}, outputProfile: { cultivation: 1 }, maintenance: 0.2, influenceRadius: 3 },
@@ -245,9 +245,9 @@ export function createStandardFacilities(): Facility[] {
     {
       id: 'workshop:main', locationId: 'sect:valley', type: 'workshop', level: 1,
       capacity: STARTING_SERVANT_LABOR_SLOTS, jobSlots: [{ id: 'servant:main', jobType: 'servant_work', capacity: STARTING_SERVANT_LABOR_SLOTS, outputMultiplier: 1 }],
-      resourceLinks: ['materials', 'spiritStones'], efficiency: 1,
+      resourceLinks: ['materials'], efficiency: 1,
       category: 'specialized_production', regionTags: ['valley'],
-      rule: { capacity: STARTING_SERVANT_LABOR_SLOTS, laborSlots: STARTING_SERVANT_LABOR_SLOTS, inputRequirements: {}, outputProfile: { spiritStones: STARTING_SERVANT_INCOME_PER_WORKER }, maintenance: 0.25, influenceRadius: 2 },
+      rule: { capacity: STARTING_SERVANT_LABOR_SLOTS, laborSlots: STARTING_SERVANT_LABOR_SLOTS, inputRequirements: {}, outputProfile: {}, maintenance: 0.25, influenceRadius: 2 },
     },
   ];
 }
@@ -280,7 +280,7 @@ export function facilitiesFromBuildings(buildings: { id: string; type: string; l
       : 0;
     const levelMultiplier = 1 + Math.max(0, (building.level ?? 1) - 1) * 0.05;
     const outputPerWorker = kind === 'farm' ? { food: STARTING_FOOD_PER_FARMER }
-      : kind === 'servant' ? { spiritStones: STARTING_SERVANT_INCOME_PER_WORKER }
+       : kind === 'servant' ? {}
         : kind === 'herb' ? { herbs: 1 }
           : kind === 'mine' ? { iron: 1 }
             : { paper: 1 };

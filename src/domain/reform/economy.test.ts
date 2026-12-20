@@ -21,12 +21,11 @@ describe('设施与经济月结算', () => {
     expect(result.report.foodProduced).toBe(128);
     expect(result.stock.food).toBe(178);
     expect(result.report.servantWorkers).toBe(12);
-    expect(result.report.spiritStoneIncome).toBe(36);
-    expect(result.report.servantWages).toBe(4.8);
-    expect(result.stock.spiritStones).toBeCloseTo(51.2);
+    // 普通人口不产生也不扣除灵石：灵石库存原样保留，由主账建筑/任务/贸易另记
+    expect(result.stock.spiritStones).toBe(20);
   });
 
-  it('五名成年农工调去接工：粮食少20、劳务收入多15、工钱多2', () => {
+  it('五名成年农工调去接工：粮食少20，灵石不因人口调班而增减', () => {
     const groups = createStandardPopulation(10);
     const mortal = groups.find(group => group.identity === 'mortal')!;
     const shifted = movePopulationJob(groups, mortal.id, 'servant_work', 5);
@@ -35,8 +34,9 @@ describe('设施与经济月结算', () => {
     const before = settleEconomyMonth({ groups, facilities: createStandardFacilities(), stock: { food: 600, materials: 80, spiritStones: 0 }, namedPopulation: 10 });
     const after = settleEconomyMonth({ groups: shifted.groups, facilities: createStandardFacilities(), stock: { food: 600, materials: 80, spiritStones: 0 }, namedPopulation: 10 });
     expect(before.report.foodProduced - after.report.foodProduced).toBe(20);
-    expect(after.report.spiritStoneIncome - before.report.spiritStoneIncome).toBe(15);
-    expect(after.report.servantWages - before.report.servantWages).toBe(2);
+    expect(before.stock.spiritStones).toBe(0);
+    expect(after.stock.spiritStones).toBe(0);
+    expect(after.report.servantWorkers - before.report.servantWorkers).toBe(5);
   });
 
   it('设施和粮食不足会先降低效率、健康与士气，并留下解释', () => {

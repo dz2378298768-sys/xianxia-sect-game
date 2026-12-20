@@ -5,8 +5,6 @@ import { populationTotal } from './population';
 export const STARTING_FARM_LABOR_SLOTS = 60;
 export const STARTING_SERVANT_LABOR_SLOTS = 30;
 export const STARTING_FOOD_PER_FARMER = 4;
-export const STARTING_SERVANT_INCOME_PER_WORKER = 3;
-export const STARTING_ORDINARY_WAGE_PER_WORKER = 0.4;
 
 /**
  * 单座灵田的农业岗位随等级提升：Lv1=60，每升一级 +15，Lv5=120。
@@ -50,8 +48,8 @@ export function defaultFacilityIdForJob(jobType?: string): string | undefined {
   return undefined;
 }
 
-export function startingJobIncome(jobType: string, workers: number): number {
-  if (jobType === 'servant_work') return Math.floor(workers * STARTING_SERVANT_INCOME_PER_WORKER * 10) / 10;
+export function startingJobOutput(jobType: string, workers: number): number {
+  // 普通人口只产出口粮，不产生宗门货币；灵石由建筑、任务与贸易等原有系统产出。
   if (jobType === 'farming') return Math.floor(workers * STARTING_FOOD_PER_FARMER * 10) / 10;
   return 0;
 }

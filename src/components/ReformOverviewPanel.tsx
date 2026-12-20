@@ -7,7 +7,7 @@ import { evaluateLeadershipRisk, styleLabel } from '@/domain/reform/governance';
 import { positionScopeLabel, traceMentorshipLine } from '@/domain/reform/authority';
 import { canDemoteCharacter } from '@/domain/reform/candidates';
 import { sectHousingCapacity, sectJobSlots, sectWorkers } from '@/domain/capacity';
-import { STARTING_FOOD_PER_FARMER, STARTING_ORDINARY_WAGE_PER_WORKER } from '@/domain/reform/laborRules';
+import { STARTING_FOOD_PER_FARMER } from '@/domain/reform/laborRules';
 
 // 与 Realm 枚举一一对应：缺键会导致面板直接渲染出 foundation / golden 这类英文枚举值
 const realmLabels: Record<'mortal' | 'qi' | 'foundation' | 'golden' | 'nascent' | 'spirit', string> = { mortal: '凡俗', qi: '引气/炼气', foundation: '筑基', golden: '金丹', nascent: '元婴', spirit: '化神' };
@@ -94,23 +94,23 @@ export const ReformOverviewPanel: React.FC = () => {
       <section className="panel-section border-[var(--gold-dark)]/40 bg-[rgba(212,168,87,0.04)]">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h3 className="panel-section-title mb-1">人口治理 · 先做这三步</h3>
-            <p className="text-[10px] leading-relaxed text-[var(--ink-400)]">这里管的是“普通人口怎么养活、怎么上工”，不是给弟子排战斗队。具名弟子会自动计入总人口，但不会占用普通人口调班。</p>
+            <h3 className="panel-section-title mb-1">人口治理 · 挂机也能跑</h3>
+            <p className="text-[10px] leading-relaxed text-[var(--ink-400)]">这里管的是“普通人口怎么种粮、怎么上工”。每月自动排班，你只在想调整时手动调班。具名弟子会自动计入总人口，但不占用普通人口岗位。</p>
           </div>
           <span className="seal-badge shrink-0">第{year}年</span>
         </div>
         <div className="mt-2 grid gap-1.5 text-[10px] md:grid-cols-3">
           <div className={`rounded border px-2 py-1.5 ${labor.farming >= Math.min(labor.farmSlots, Math.max(1, Math.ceil(totalPopulation * .6))) ? 'border-[var(--jade-dark)]/40 bg-[rgba(96,176,133,0.08)]' : 'border-[var(--gold-dark)]/35 bg-black/10'}`}>
-            <b className="text-[var(--ink-100)]">1 · 先保口粮</b><br /><span className="text-[var(--ink-400)]">把一部分普通人调到“农田”。粮不够，其他经营都会失速。</span>
+            <b className="text-[var(--ink-100)]">1 · 农田自动保口粮</b><br /><span className="text-[var(--ink-400)]">每月自动把人补到“农田”，口粮够吃，其他经营才跑得动。</span>
           </div>
           <div className="rounded border border-[var(--gold-dark)]/35 bg-black/10 px-2 py-1.5">
-            <b className="text-[var(--ink-100)]">2 · 再安排闲人</b><br /><span className="text-[var(--ink-400)]">“待安排”不会产出；调到“杂役堂”才会带来灵石收入。</span>
+            <b className="text-[var(--ink-100)]">2 · 其余自动上工</b><br /><span className="text-[var(--ink-400)]">剩下的人月底自动补进“杂役堂”等岗位；手动调过班的人不会被覆盖。</span>
           </div>
           <div className="rounded border border-[var(--gold-dark)]/35 bg-black/10 px-2 py-1.5">
-            <b className="text-[var(--ink-100)]">3 · 最后看容量</b><br /><span className="text-[var(--ink-400)]">人口超过居所或岗位上限，就去升级建筑，不必反复点人。</span>
+            <b className="text-[var(--ink-100)]">3 · 只操心容量</b><br /><span className="text-[var(--ink-400)]">人口超过居所或岗位上限，就去升级建筑，不必反复点人。</span>
           </div>
         </div>
-        <p className="mt-2 text-[10px] text-[var(--gold-100)]">当前一句话：{labor.idle > 0 ? `还有 ${labor.idle} 人待安排，优先点“整组接工”赚取灵石。` : labor.farming < Math.min(labor.farmSlots, Math.max(1, Math.ceil(totalPopulation * .6))) ? '农田人手偏少，先把一组人调去务农。' : sectTotalPopulation > housing ? '人口已超过居所容量，先升级或新建居所。' : '人口安排正常，可以去看生产与弟子培养。'}</p>
+        <p className="mt-2 text-[10px] text-[var(--gold-100)]">当前一句话：{labor.idle > 0 ? `还有 ${labor.idle} 人待安排，月底会自动补岗；想提前安排也可以手动调班。` : labor.farming < Math.min(labor.farmSlots, Math.max(1, Math.ceil(totalPopulation * .6))) ? '农田人手偏少，月底会自动补人，也可以手动调去务农。' : sectTotalPopulation > housing ? '人口已超过居所容量，先升级或新建居所。' : '人口安排正常，可以去看生产与弟子培养。'}</p>
       </section>
 
       <section className="panel-section">
@@ -130,7 +130,7 @@ export const ReformOverviewPanel: React.FC = () => {
         <div className="mb-2 flex items-center justify-between gap-2">
           <div>
             <h3 className="panel-section-title mb-0">岗位与经营</h3>
-            <p className="mt-1 text-[10px] text-[var(--ink-400)]">同一组成员只在一处上工。调班会同步影响口粮、灵石和工资。</p>
+            <p className="mt-1 text-[10px] text-[var(--ink-400)]">同一组成员只在一处上工。未手动调整的人会在月底自动补到农田与杂役堂。</p>
           </div>
           <div className="text-right text-[10px] text-[var(--ink-400)]">
             <div>农田 {labor.farming}/{labor.farmSlots}</div>
@@ -161,7 +161,7 @@ export const ReformOverviewPanel: React.FC = () => {
                     <b className="text-[var(--ink-100)]">{group.identity === 'mortal' ? '凡民' : group.identity === 'servant' ? '普通杂役' : group.identity === 'outer' ? '普通外门' : '普通成员'}</b>
                     <span className="ml-2 text-[var(--ink-400)]">{size}人 · {workers}名可工作 · {groupLabor}名在岗 · {jobName}</span>
                     {job === 'farming' && <span className="ml-2 text-[var(--jade-light)]">自动产粮 +{groupLabor * STARTING_FOOD_PER_FARMER}/月</span>}
-                    {job === 'servant_work' && <span className="ml-2 text-[var(--gold-100)]">预计赚取 +{groupLabor * 3}/月 · 自动工钱 −{(groupLabor * STARTING_ORDINARY_WAGE_PER_WORKER).toFixed(1)}</span>}
+                    {job === 'servant_work' && <span className="ml-2 text-[var(--ink-400)]">在岗 {groupLabor} 人</span>}
                   </div>
                   <div className="flex items-center gap-1">
                     {job !== 'farming' && <button className="btn-secondary !px-1.5 !py-0.5 text-[9px]" onClick={() => move('farming')}>调1人务农</button>}

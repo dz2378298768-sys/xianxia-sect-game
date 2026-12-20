@@ -1971,7 +1971,6 @@ export const useGameStore = create<GameState>()(
         
         let totalSpiritStoneIncome = 0;
         let totalMaintenance = 0;
-        let reformSpiritStoneDelta = 0;
 
         // 工作建筑生产累加器：以当前库存为基底，按配方消耗材料、产出成品
         let accHerbs = state.herbInventory;
@@ -3389,8 +3388,7 @@ export const useGameStore = create<GameState>()(
           spiritStoneIncome.push({ source: '传承与治理收益', amount: governanceIncome });
         }
         // 无名劳力月俸：凡俗上工人口领低薪，人多产出多的同时支出也同步上涨（防爆炸阀之二）。
-        // 普通劳务收入/工资以人口组排班为唯一事实源，建筑上不另存一份人数。
-        // 劳务收入和工资在人口层月结后以同一结果写入主账，避免两套岗位口径重复或分叉。
+        // 普通人口的岗位与人手以人口组排班为唯一事实源，不再另记人口劳务灵石收支。
 
         // 每月重新分配：确保无工作弟子被分配到有空缺的建筑，居所不匹配的弟子重新匹配
         const reassignResult = monthlyReassign(finalDisciples, currentBuildings);
@@ -3519,7 +3517,7 @@ export const useGameStore = create<GameState>()(
           return { ...entry, amount: Math.floor(entry.amount * expansionMultiplier) };
         });
 
-        // 开山贺仪（开局经济缓冲）：新宗开山第一年，前 6 月每月 50、后 6 月每月 25 灵石，
+        // 开山贺仪（开局经济缓冲）：新宗开山第一年，前 6 月每月 90、后 6 月每月 50 灵石，
         // 第 13 月起停止。放在扩张乘区之后入账，不吃建筑产出加成，只作为独立收入行进入月报与月净。
         // 此前开局首月固定净亏 -45.8 灵石，新手还没学会调班就先被赤字劝退。
         const openingSubsidy = openingSubsidyAmount(year, month);
@@ -3528,19 +3526,19 @@ export const useGameStore = create<GameState>()(
           if (month === 1) {
             newNotifications.push(createNotification(
               'info', '开山贺仪',
-              `新宗开山，四方道友送来贺仪：开山第一年按月拨付——前 6 个月每月 50 灵石，后 6 个月每月 25 灵石（共 ${OPENING_SUBSIDY_TOTAL} 灵石），第 13 个月起礼成停止。趁这一年把杂役堂与产业跑顺，别把贺仪当长久收入。`,
+              `新宗开山，四方道友送来贺仪：开山第一年按月拨付——前 6 个月每月 90 灵石，后 6 个月每月 50 灵石（共 ${OPENING_SUBSIDY_TOTAL} 灵石），第 13 个月起礼成停止。趁这一年把堂口与产业跑顺，别把贺仪当长久收入。`,
               currentDate,
             ));
           } else if (month === 6) {
             newNotifications.push(createNotification(
               'info', '开山贺仪减半',
-              '开山贺仪已发满前 6 个月：自下月起由每月 50 灵石减为 25 灵石，再发 6 个月即止。可在「人口治理」给杂役堂增派劳力，或到「领地」新建、升级堂口补上收入缺口。',
+              '开山贺仪已发满前 6 个月：自下月起由每月 90 灵石减为 50 灵石，再发 6 个月即止。可派弟子驻守杂役堂等产出堂口，或到「领地」新建、升级堂口补上收入缺口。',
               currentDate,
             ));
           } else if (month === 11) {
             newNotifications.push(createNotification(
               'warning', '开山贺仪将尽',
-              '下个月是开山贺仪的最后一期（25 灵石），第 13 个月起不再拨付。请核对经济面板的预计月净，提前补足收入。',
+              '下个月是开山贺仪的最后一期（50 灵石），第 13 个月起不再拨付。请核对经济面板的预计月净，提前补足收入。',
               currentDate,
             ));
           } else if (month === 12) {
@@ -3555,7 +3553,7 @@ export const useGameStore = create<GameState>()(
         // 以明细求和作为总收入，保证月报「收入合计」与逐项明细完全一致
         totalSpiritStoneIncome = spiritStoneIncome.reduce((sum, e) => sum + e.amount, 0);
 
-        spiritStones += totalSpiritStoneIncome - totalMaintenance - rivalStoneLoss + reformSpiritStoneDelta;
+        spiritStones += totalSpiritStoneIncome - totalMaintenance - rivalStoneLoss;
         reputation += reputationChange + buildingReputation + orderReputationDelta + enshrinementBonus.reputationPerMonth + rivalRepGain - rivalRepLoss;
         
         // 声望上限检查
@@ -5116,31 +5114,24 @@ export const useGameStore = create<GameState>()(
           }
         }
 
-        // 普通人口与具名弟子共享本月收支事实：影子人口层负责普通人口演化与粮食供养，
-        // 其劳务收入/工钱/专业原料变动由此回填主账，避免报告与真实资源账脱节。
+        // 普通人口与具名弟子共享本月口粮与原料事实：影子人口层负责普通人口演化与粮食供养，
+        // 其专业原料变动由此回填主账；普通人口不产生也不扣除灵石（灵石只走建筑/任务/贸易等原有账）。
         useReformStore.getState().advanceMonth({ year, month, spiritStones: finalSpiritStones, buildings: currentBuildings, foodStock: state.foodInventory, populationMode: 'active', namedPopulation: state.disciples.length });
         const reformNow = useReformStore.getState();
         const economyResult = reformNow.lastEconomy;
         const econ = economyResult?.report;
-        if (economyResult && econ) {
-          const deltaStones = econ.spiritStoneIncome - econ.servantWages;
-          finalSpiritStones += deltaStones;
-          reformSpiritStoneDelta = deltaStones;
-          totalSpiritStoneIncome += econ.spiritStoneIncome;
-          totalMaintenance += econ.servantWages;
-          if (econ.spiritStoneIncome > 0) spiritStoneIncome.push({ source: '杂役堂劳务', amount: econ.spiritStoneIncome });
-          if (econ.servantWages > 0) spiritStoneExpense.push({ source: '普通成员工钱', amount: econ.servantWages });
+        if (economyResult?.resourceDelta) {
           const econResourceDelta = economyResult.resourceDelta;
           accHerbs += econResourceDelta.herbs;
           accIron += econResourceDelta.iron;
           accPaper += econResourceDelta.paper;
         }
 
-        // 月结完整口径（含杂役堂劳务与普通成员工钱）后的统一收支反馈：
+        // 月结收支反馈：
         // ① 过去只在余额跌穿 0 时提示，开局"每月净亏但余额还够"的阶段完全静默，
         //    现在把结构性月亏讲清楚：亏多少、余额能撑几个月、开销大头、几座堂口无人驻守；
-        // ② 劳务收支晚于历史记录才回填，会让顶栏「月净」与真实余额对不上，这里用同一份
-        //    月报明细与最终余额校正历史末条和连续赤字月数。
+        // ② 这里用同一份月报明细与最终余额校正历史末条和连续赤字月数，
+        //    保证顶栏「月净」、历史曲线与真实余额一致。
         const monthIncomeTotal = spiritStoneIncome.reduce((sum, entry) => sum + entry.amount, 0);
         const monthExpenseTotal = spiritStoneExpense.reduce((sum, entry) => sum + entry.amount, 0);
         const monthNet = monthIncomeTotal - monthExpenseTotal;

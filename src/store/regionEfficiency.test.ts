@@ -94,7 +94,7 @@ describe('灵石亏空反馈（完整月结口径）', () => {
     const expense = report.spiritStoneExpense.reduce((sum, e) => sum + e.amount, 0);
     expect(expense).toBeGreaterThan(income);
     expect(deficit!.content).toContain(`本月净亏 ${Math.round(expense - income)} 灵石（收入 ${Math.round(income)}，支出 ${Math.round(expense)}）`);
-    // 历史「月净」等于真实余额变化（含杂役堂劳务与工钱），不再与顶栏/余额各说各话
+    // 历史「月净」等于真实余额变化，不再与顶栏/余额各说各话
     const last = after.spiritStoneHistory[after.spiritStoneHistory.length - 1];
     expect(last.spiritStones).toBeCloseTo(after.spiritStones, 6);
     expect(last.netIncome).toBeCloseTo(after.spiritStones - startStones, 6);

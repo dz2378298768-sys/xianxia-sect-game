@@ -4,7 +4,7 @@ import { SectLevelNames } from '@/types/game';
 import { useUIStore } from '@/store/uiStore';
 import { useReformStore } from '@/store/reformStore';
 import { populationTotal } from '@/domain/reform/population';
-import { STARTING_FOOD_PER_FARMER, STARTING_ORDINARY_WAGE_PER_WORKER } from '@/domain/reform/laborRules';
+import { STARTING_FOOD_PER_FARMER } from '@/domain/reform/laborRules';
 import { SectIcon } from '@/components/icons/SectIcons';
 import { Tooltip } from '@/components/ui/Tooltip';
 import { useDevice } from '@/hooks/useDevice';
@@ -179,7 +179,7 @@ export const TopBar: React.FC = () => {
                   {foodShortage > 0 && <div style={{ color: '#e89a90' }}>粮食缺口 {foodShortage.toFixed(0)}，人口健康与士气下降</div>}
                   {foodMonths !== null && <div className="pt-1" style={{ color: 'rgba(232,220,192,0.6)' }}>现有存粮约可支撑 {foodMonths.toFixed(1)} 个月</div>}
                   <div className="flex justify-between"><span style={{ color: 'rgba(232,220,192,0.6)' }}>当前班次预计</span><span>{Math.min(laborPreview.farming, laborPreview.farmSlots) * STARTING_FOOD_PER_FARMER - (foodReport.foodDemand ?? 100) >= 0 ? '+' : ''}{Math.min(laborPreview.farming, laborPreview.farmSlots) * STARTING_FOOD_PER_FARMER - (foodReport.foodDemand ?? 100)} 份/月</span></div>
-                  <div className="flex justify-between"><span style={{ color: 'rgba(232,220,192,0.6)' }}>杂役堂上工 / 工钱</span><span>{laborPreview.servantWork} 人 / {Math.round(Math.min(laborPreview.servantWork, laborPreview.servantSlots) * STARTING_ORDINARY_WAGE_PER_WORKER * 10) / 10} 灵石</span></div>
+                  <div className="flex justify-between"><span style={{ color: 'rgba(232,220,192,0.6)' }}>杂役堂上工</span><span>{Math.min(laborPreview.servantWork, laborPreview.servantSlots)} 人</span></div>
                   <div className="pt-1 text-[9px]" style={{ color: 'rgba(232,220,192,0.5)' }}>存粮和产需为上次实结；「当前班次预计」按此刻排班估算。</div>
                 </>
               ) : (

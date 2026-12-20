@@ -10,14 +10,14 @@ import {
 } from '@/domain/balance';
 
 describe('开山贺仪（开局经济缓冲）', () => {
-  it('档位表：前 6 月 50、后 6 月 25、第 13 月起为 0', () => {
-    for (let m = 1; m <= 6; m++) expect(openingSubsidyAmount(1, m)).toBe(50);
-    for (let m = 7; m <= 12; m++) expect(openingSubsidyAmount(1, m)).toBe(25);
+  it('档位表：前 6 月 90、后 6 月 50、第 13 月起为 0', () => {
+    for (let m = 1; m <= 6; m++) expect(openingSubsidyAmount(1, m)).toBe(90);
+    for (let m = 7; m <= 12; m++) expect(openingSubsidyAmount(1, m)).toBe(50);
     expect(openingSubsidyAmount(1, 13)).toBe(0);
     expect(openingSubsidyAmount(2, 1)).toBe(0);
     expect(openingSubsidyAmount(0, 1)).toBe(0);
     expect(OPENING_SUBSIDY_MONTHS).toBe(12);
-    expect(OPENING_SUBSIDY_TOTAL).toBe(450);
+    expect(OPENING_SUBSIDY_TOTAL).toBe(840);
     expect(openingSubsidyMonthsLeft(1, 1)).toBe(12);
     expect(openingSubsidyMonthsLeft(1, 7)).toBe(6);
     expect(openingSubsidyMonthsLeft(1, 12)).toBe(1);
@@ -43,7 +43,7 @@ describe('开山贺仪（开局经济缓冲）', () => {
     const incomeRows = report.spiritStoneIncome;
     const expenseRows = report.spiritStoneExpense;
 
-    expect(incomeRows.find(r => r.source === '开山贺仪')?.amount).toBe(50);
+    expect(incomeRows.find(r => r.source === '开山贺仪')?.amount).toBe(90);
     const income = incomeRows.reduce((sum, e) => sum + e.amount, 0);
     const expense = expenseRows.reduce((sum, e) => sum + e.amount, 0);
     // 月报明细自洽：净变化 = 收入 - 支出 = 余额真实变化
@@ -58,7 +58,7 @@ describe('开山贺仪（开局经济缓冲）', () => {
     expect(after.monthsConsecutiveNegative).toBe(0);
   });
 
-  it('12 个月拨付完毕（6×50 + 6×25 = 450），第 13 个月起停止并给出阶段提示', () => {
+  it('12 个月拨付完毕（6×90 + 6×50 = 840），第 13 个月起停止并给出阶段提示', () => {
     useGameStore.getState().newGame('贺仪全期宗');
     const paid: number[] = [];
     for (let i = 1; i <= 13; i++) {
@@ -71,7 +71,7 @@ describe('开山贺仪（开局经济缓冲）', () => {
       if (i === 11) expect(st.notifications.some(n => n.title === '开山贺仪将尽')).toBe(true);
       if (i === 12) expect(st.notifications.some(n => n.title === '开山贺仪礼成')).toBe(true);
     }
-    expect(paid).toEqual([50, 50, 50, 50, 50, 50, 25, 25, 25, 25, 25, 25, 0]);
+    expect(paid).toEqual([90, 90, 90, 90, 90, 90, 50, 50, 50, 50, 50, 50, 0]);
     expect(paid.reduce((sum, n) => sum + n, 0)).toBe(OPENING_SUBSIDY_TOTAL);
   });
 });
