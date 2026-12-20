@@ -2,12 +2,13 @@ import type { GameDate } from '@/domain/reform/types';
 import type { LedgerDraft } from '@/domain/ledger';
 import type { WorldState } from '@/types/region';
 import type { GovernancePolicyId } from '@/types/politics';
-import { createEmptyWorld, normalizeWorld, defaultPowers } from '@/types/region';
+import { createEmptyWorld, normalizeWorld, defaultPowers, defaultRegions } from '@/types/region';
 import type { Treaty } from '@/types/treaty';
 import { normalizeTreaties, treatyActive } from '@/types/treaty';
 import {
   resolveAction, applyRelationDelta, explainAction, shouldAct, actionTendency,
 } from '@/domain/externalForces';
+import { normalizeWorldSects, sectRelationNumeric } from '@/domain/worldSects';
 import { connected, setControl } from '@/domain/regionGraph';
 import { fulfillTreaty } from '@/domain/treatySystem';
 import { resourceLabel } from '@/domain/monthlySettlement';
@@ -22,11 +23,20 @@ import { routeVolumeMultiplier } from '@/domain/regionDevelopment';
  */
 
 export function createEmptyWorldState(): WorldState {
-  return { ...createEmptyWorld(), regions: normalizeWorld(null).regions, powers: defaultPowers(), tradeRoutes: [] };
+  // 九州八区域 + 六势力 + 八家天下宗门（WorldSect，方案二并入世界外交唯一事实源）
+  return {
+    ...createEmptyWorld(),
+    regions: defaultRegions(),
+    powers: defaultPowers(),
+    tradeRoutes: [],
+    sects: normalizeWorldSects(undefined, undefined),
+  };
 }
 
-export function normalizeWorldState(value: unknown): WorldState {
-  return normalizeWorld(value);
+/** 读档：优先用世界内的 sects；旧档顶层 otherSects 迁移进 worldState；缺失则按新局生成八家。 */
+export function normalizeWorldState(value: unknown, legacySects?: unknown): WorldState {
+  const world = normalizeWorld(value);
+  return { ...world, sects: normalizeWorldSects(world.sects, legacySects) };
 }
 
 /** 由存档中的契约字段规整出安全数组（契约单独持久化在 world.treaties 兼容字段）。 */
@@ -161,9 +171,12 @@ export function advanceWorldMonth(input: WorldMonthlyInput): WorldMonthlyResult 
   for (const treaty of treaties) {
     const powerId = treaty.parties[1];
     const power = world.powers.find(p => p.id === powerId);
-    const relation = power?.relation ?? 0;
-    // 契约在账本里用水墨可读名（势力名），不再暴露内部 treaty.id
-    const treatyName = `${power?.name ?? '某势力'}契约`;
+    // 天下宗门也可作为契约方（方案二）：唯一事实源仍是 worldState，只是从 sects 取关系。
+    const sect = power ? undefined : (world.sects ?? []).find(s => s.id === powerId);
+    const relation = power?.relation ?? (sect ? sectRelationNumeric(sect) : 0);
+    const actorName = power?.name ?? sect?.name ?? '某势力';
+    // 契约在账本里用水墨可读名（势力/宗门名），不再暴露内部 treaty.id
+    const treatyName = `${actorName}契约`;
     const fulfillment = fulfillTreaty(treaty, input.date, relation);
     for (const effect of fulfillment.effects) {
       if (effect.resourceId) {
@@ -222,10 +235,12 @@ export function withTreaties(world: WorldState, treaties: Treaty[]): WorldState 
   return { ...world, treaties };
 }
 
-/** 签约/续签成功后，把契约 id 登记到对应势力。 */
+/** 签约/续签成功后，把契约 id 登记到对应势力（或天下宗门）。 */
 export function attachTreatyToPower(world: WorldState, powerId: string, treatyId: string): WorldState {
+  const merge = (ids: string[]) => [...new Set([...ids, treatyId])];
   return {
     ...world,
-    powers: world.powers.map(p => p.id === powerId ? { ...p, treatyIds: [...new Set([...p.treatyIds, treatyId])] } : p),
+    powers: world.powers.map(p => p.id === powerId ? { ...p, treatyIds: merge(p.treatyIds) } : p),
+    sects: (world.sects ?? []).map(s => s.id === powerId ? { ...s, treatyIds: merge(s.treatyIds ?? []) } : s),
   };
 }

@@ -82,9 +82,11 @@ export const TournamentPanel: React.FC<TournamentPanelProps> = ({ scope }) => {
   const results = isSect ? store.lastSectTournamentResults : store.lastInterSectTournamentResults;
   const lastYears = isSect ? store.lastSectTournamentYears : store.lastInterSectTournamentYears;
   const {
-    disciples, otherSects, year, month, spiritStones,
+    disciples, worldState, year, month, spiritStones,
     pillInventory, talismanInventory, artifactInventory, tournamentHistory,
   } = store;
+  // 天下宗门名册统一取自 worldState.sects（与区域图、遣使、契约同一份事实源）
+  const otherSects = useMemo(() => worldState?.sects ?? [], [worldState]);
 
   // 三个频率用标签页切换，避免六个配置块堆在一起滚不完
   const [activeFreq, setActiveFreq] = useState<TournamentFrequency>('yearly');

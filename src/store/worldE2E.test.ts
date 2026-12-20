@@ -1,5 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { useGameStore } from './gameStore';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ENVOY_COST, sectProposalCatalog } from '@/domain/worldSects';
+import { useGameStore, mergeSavedGame } from './gameStore';
+import { CURRENT_SAVE_FORMAT_VERSION } from '@/utils/saveSlots';
 import { useReformStore } from './reformStore';
 import { useClockStore } from './clockStore';
 import { saveToSlot, loadFromSlot } from '@/utils/saveSlots';
@@ -40,65 +42,51 @@ describe('批次 D：区域与外部势力端到端', () => {
     useClockStore.getState().reset();
   });
 
-  it('新档有完整世界结构：八区域、六势力', () => {
+  it('新档有完整世界结构：八区域、六势力、八家天下宗门', () => {
     const world = useGameStore.getState().worldState;
     expect(world.regions).toHaveLength(8);
     expect(world.powers).toHaveLength(6);
+    expect(world.sects).toHaveLength(8);
     expect(world.treaties).toHaveLength(0);
   });
 
-  it('旧宗门外交字段不会污染新世界状态或月结入口', () => {
+  it('旧档顶层 otherSects 迁入 worldState.sects，旧外交死字段不污染世界状态或月结', () => {
     const before = useGameStore.getState();
-    const legacySnapshot = before.otherSects.map(sect => ({
-      id: sect.id,
-      name: sect.name,
-      combatPower: sect.combatPower,
-      alignment: sect.alignment,
-      description: sect.description,
-      specialty: sect.specialty,
-      level: sect.level,
-      discipleCount: sect.discipleCount,
-      distance: sect.distance,
-      baseFavorability: sect.baseFavorability,
-      karmaFavorApplied: sect.karmaFavorApplied,
+    const legacyOtherSects = before.worldState.sects!.map((sect, index) => ({
+      ...sect,
+      diplomaticStatus: index === 0 ? 'vassal' : index === 1 ? 'ally' : 'rival',
+      favorability: index === 0 ? 10 : 90,
+      tradeActive: true,
+      tradeInvestment: 999,
+      baseFavorability: 50,
+      karmaFavorApplied: 0,
     }));
+    // 模拟旧档：worldState 不带 sects，顶层带 otherSects
+    const merged = mergeSavedGame({
+      ...before,
+      saveFormatVersion: CURRENT_SAVE_FORMAT_VERSION,
+      worldState: { ...before.worldState, sects: undefined },
+      otherSects: legacyOtherSects,
+    }, before);
+    const world = merged.worldState;
+    expect(world.sects).toHaveLength(8);
+    expect(world.sects!.every(sect => sect.tradeInvestment === undefined && sect.diplomaticStatus === undefined)).toBe(true);
+    // 关系由好感派生：10 为敌对，90 为盟友；旧 diplomaticStatus 不再驱动任何结果
+    expect(world.sects![0].relation).toBe('hostile');
+    expect(world.sects![0].favorability).toBe(10);
+    expect(world.sects![1].relation).toBe('ally');
+    expect((merged as unknown as Record<string, unknown>).otherSects).toBeUndefined();
+
+    // 旧死字段即使被塞回 sects 也不产生附庸上贡/宿敌进攻/交易结算
     useGameStore.setState({
-      otherSects: before.otherSects.map((sect, index) => ({
-        ...sect,
-        diplomaticStatus: index === 0 ? 'vassal' : index === 1 ? 'ally' : 'rival',
-        relation: index === 2 ? 'hostile' : 'ally',
-        favorability: index === 0 ? 10 : 90,
-        tradeActive: true,
-        tradeInvestment: 999,
-        vassal: index === 0,
-        ally: index === 1,
-        rival: index === 2,
-      })),
+      worldState: world,
+      spiritStones: 500,
+      notifications: [],
+      sectLedger: before.sectLedger,
+      settlementGuard: before.settlementGuard,
     });
-
-    const result = useGameStore.getState().signSupplyContract(before.otherSects[0].id);
-    expect(result).toContain('已停用');
-    expect(useGameStore.getState().toggleSectTrade(before.otherSects[0].id)).toBe(false);
-    expect(useGameStore.getState().requestAlliance(before.otherSects[0].id).ok).toBe(false);
-    expect(useGameStore.getState().worldState.treaties).toHaveLength(0);
-    expect(useGameStore.getState().spiritStones).toBe(before.spiritStones);
-
     useGameStore.getState().nextMonth();
     const after = useGameStore.getState();
-    expect(after.worldState.treaties).toHaveLength(0);
-    expect(after.otherSects.map(sect => ({
-      id: sect.id,
-      name: sect.name,
-      combatPower: sect.combatPower,
-      alignment: sect.alignment,
-      description: sect.description,
-      specialty: sect.specialty,
-      level: sect.level,
-      discipleCount: sect.discipleCount,
-      distance: sect.distance,
-      baseFavorability: sect.baseFavorability,
-      karmaFavorApplied: sect.karmaFavorApplied,
-    }))).toEqual(legacySnapshot);
     expect(after.notifications.some(notification => /附庸上贡|宿敌宗门进攻|交易结算/.test(notification.title))).toBe(false);
   });
 
@@ -201,7 +189,10 @@ describe('批次 D：区域与外部势力端到端', () => {
     // 旧宗门交易字段全部开启，也不得产生第二套资源流。
     const before = useGameStore.getState();
     useGameStore.setState({
-      otherSects: before.otherSects.map(s => ({ ...s, tradeActive: true, tradeInvestment: 50 })),
+      worldState: {
+        ...before.worldState,
+        sects: (before.worldState.sects ?? []).map(s => ({ ...s, tradeActive: true, tradeInvestment: 50 } as typeof s)),
+      },
       spiritStones: 500,
     });
     const spiritBefore = useGameStore.getState().spiritStones;
@@ -212,7 +203,8 @@ describe('批次 D：区域与外部势力端到端', () => {
       e => e.reason.includes('交易维护费') || e.reason.includes('旧贸易'),
     );
     expect(hasLegacyTradeFee).toBeFalsy();
-    expect(after.otherSects.every(s => s.tradeInvestment === 50)).toBe(true);
+    // 旧交易字段在月结规整时被剥离，不留在世界名册里
+    expect(after.worldState.sects!.every(s => (s as unknown as Record<string, unknown>).tradeInvestment === undefined)).toBe(true);
     expect(spiritBefore).toBe(500);
   });
 
@@ -303,5 +295,134 @@ describe('契约生命周期 · 到期必须回写状态', () => {
       roll: 0.5, sectWealth: 200, sectStrength: 100,
     });
     expect(result.world.treaties[0].fulfilledMonths).toBe(4);
+  });
+});
+
+describe('方案二：天下宗门并入 worldState.sects 成为真实互动实体', () => {
+  beforeEach(() => {
+    useGameStore.getState().newGame('天下宗');
+    useReformStore.getState().resetForNewGame(10);
+    useClockStore.getState().reset();
+  });
+
+  it('遣使修好：耗 20 灵石、好感 +8、写关系日志，当年不可重复', () => {
+    const before = useGameStore.getState();
+    const target = before.worldState.sects![0];
+    expect(target.relation).toBe('neutral');
+    const stones = before.spiritStones;
+    const result = useGameStore.getState().sendEnvoy(target.id);
+    expect(result.ok).toBe(true);
+    const after = useGameStore.getState();
+    expect(after.spiritStones).toBe(stones - ENVOY_COST);
+    const updated = after.worldState.sects!.find(s => s.id === target.id)!;
+    expect(updated.favorability).toBe(target.favorability + 8);
+    expect(updated.lastEnvoysYear).toBe(after.year);
+    expect(after.worldState.relationLog.some(log => log.powerId === target.id && log.delta === 8)).toBe(true);
+    expect(after.sectHistory[0].title).toContain(target.name);
+    // 同年再遣使被拒，不扣灵石
+    const again = useGameStore.getState().sendEnvoy(target.id);
+    expect(again.ok).toBe(false);
+    expect(useGameStore.getState().spiritStones).toBe(stones - ENVOY_COST);
+
+    // 灵石不足时无法遣使
+    useGameStore.setState({ spiritStones: 5 });
+    const poor = useGameStore.getState().sendEnvoy(after.worldState.sects![1].id);
+    expect(poor.ok).toBe(false);
+    expect(useGameStore.getState().spiritStones).toBe(5);
+  });
+
+  it('好感决定宗门契约门槛：达标可签，签约费只扣一次，契约登记到宗门并与宗门月结履约', () => {
+    // 新局好感 50（中立）：互不侵犯（≥45）可谈，互通门人（≥65）被拒
+    const target = useGameStore.getState().worldState.sects![0];
+    const [pact, exchange] = sectProposalCatalog(target);
+    expect(useGameStore.getState().signTreaty(exchange).ok).toBe(false);
+    expect(useGameStore.getState().worldState.treaties).toHaveLength(0);
+
+    const stones = useGameStore.getState().spiritStones;
+    const signed = useGameStore.getState().signTreaty(pact);
+    expect(signed.ok).toBe(true);
+    const afterSign = useGameStore.getState();
+    expect(afterSign.spiritStones).toBe(stones - 20);
+    expect(afterSign.worldState.treaties).toHaveLength(1);
+    const treaty = afterSign.worldState.treaties[0];
+    expect(treaty.parties[1]).toBe(target.id);
+    expect(afterSign.worldState.sects!.find(s => s.id === target.id)!.treatyIds).toEqual([treaty.id]);
+
+    // 月结：与天下宗门的契约走同一履约结算（每年薄礼 -4 灵石，记入月报「契约履约」支出）
+    useGameStore.getState().nextMonth();
+    const afterMonth = useGameStore.getState();
+    expect(afterMonth.worldState.treaties[0].fulfilledMonths).toBe(1);
+    expect(afterMonth.worldState.treaties[0].breachState).toBe('valid');
+    const contractExpense = (afterMonth.monthlyReport?.spiritStoneExpense ?? [])
+      .filter(e => e.source === '契约履约')
+      .reduce((sum, e) => sum + e.amount, 0);
+    expect(contractExpense).toBe(4);
+
+    // 续签后契约仍登记在宗门名下且不重复
+    const renewed = useGameStore.getState().renewTreaty(treaty.id);
+    expect(renewed.ok).toBe(true);
+    expect(useGameStore.getState().worldState.treaties).toHaveLength(2);
+    expect(new Set(useGameStore.getState().worldState.sects!.find(s => s.id === target.id)!.treatyIds).size).toBe(2);
+  });
+
+  it('敌对宗门拒谈契约：好感低于 18 的宗门不能签约', () => {
+    const world = useGameStore.getState().worldState;
+    const hostile = { ...world.sects![0], favorability: 10, relation: 'hostile' as const };
+    useGameStore.setState({ worldState: { ...world, sects: [hostile, ...world.sects!.slice(1)] } });
+    const [pact] = sectProposalCatalog(hostile);
+    const result = useGameStore.getState().signTreaty(pact);
+    expect(result.ok).toBe(false);
+    expect(result.reason).toContain('拒');
+    expect(useGameStore.getState().worldState.treaties).toHaveLength(0);
+  });
+
+  it('与友好宗门每年正月有门人慕名来投，写入人口月报与通知', () => {
+    const world = useGameStore.getState().worldState;
+    const friend = { ...world.sects![0], favorability: 62, relation: 'friendly' as const };
+    useGameStore.setState({
+      year: 1, month: 12,
+      worldState: { ...world, sects: [friend, ...world.sects!.slice(1)] },
+      settlementGuard: {},
+      notifications: [],
+    });
+    useGameStore.getState().nextMonth();
+    const after = useGameStore.getState();
+    expect(after.year).toBe(2);
+    expect(after.month).toBe(1);
+    const expected = 1 + Math.floor(friend.discipleCount * 0.02);
+    const popReport = useReformStore.getState().lastPopulationReport!;
+    expect(popReport.migrationIn).toBeGreaterThanOrEqual(expected);
+    expect(popReport.flows.some(flow => flow.reason === 'migration_in' && flow.amount >= expected)).toBe(true);
+    expect(after.notifications.some(n => n.title === '宗门慕名来投' && n.content.includes(friend.name))).toBe(true);
+    expect(after.sectHistory.some(entry => entry.title.includes('四方来投'))).toBe(true);
+  });
+
+  it('宗门大比手动举办后，参赛宗门的好感与交手记录写回 worldState.sects', () => {
+    const state = useGameStore.getState();
+    const servantDivision = state.disciples.some(d => d.status === 'servant') ? { kind: 'status' as const, value: 'servant' as const } : undefined;
+    expect(servantDivision).toBeDefined();
+    useGameStore.setState({ spiritStones: 5000 });
+    useGameStore.getState().updateInterSectTournamentFreqConfig('yearly', { division: servantDivision! });
+    const before = useGameStore.getState().worldState;
+    const beforeFavor = new Map(before.sects!.map(s => [s.id, s.favorability]));
+    const beforeEncounters = before.sects!.reduce((sum, s) => sum + (s.encounters?.tournaments ?? 0), 0);
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(0.42);
+    let result = null;
+    try {
+      result = useGameStore.getState().triggerInterSectTournament('yearly');
+    } finally {
+      spy.mockRestore();
+    }
+    expect(result).not.toBeNull();
+    const after = useGameStore.getState().worldState;
+    const participated = after.sects!.reduce((sum, s) => sum + (s.encounters?.tournaments ?? 0), 0);
+    expect(participated).toBeGreaterThan(beforeEncounters);
+    const favorDelta = after.sects!.reduce((sum, s) => sum + (s.favorability - (beforeFavor.get(s.id) ?? s.favorability)), 0);
+    if (result!.ourRank >= 1 && result!.ourRank <= 3) {
+      expect(favorDelta).toBeGreaterThan(0);
+      expect(after.relationLog.length).toBeGreaterThan(before.relationLog.length);
+    } else {
+      expect(favorDelta).toBe(0);
+    }
   });
 });

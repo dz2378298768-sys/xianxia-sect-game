@@ -1,4 +1,4 @@
-import type { OtherSect, SectAlignment, SectLevel, SectRelation, Trial, TrialType, TrialDifficulty, TrialReward } from '@/types/game';
+import type { OtherSect, SectAlignment, SectLevel, Trial, TrialType, TrialDifficulty, TrialReward } from '@/types/game';
 import type { Realm } from '@/types/disciple';
 import { SectLevelOrder } from '@/types/game';
 import { randomInt, pickRandom, generateId, weightedRandom, randomFloat } from './random';
@@ -106,45 +106,13 @@ function pickAlignment(level: SectLevel): SectAlignment {
   ]);
 }
 
-function pickRelation(alignment: SectAlignment, playerAlignment: SectAlignment = 'neutral'): SectRelation {
-  // 阵营影响关系
-  if (alignment === playerAlignment) {
-    return weightedRandom([
-      { value: 'ally' as SectRelation, weight: 15 },
-      { value: 'friendly' as SectRelation, weight: 35 },
-      { value: 'neutral' as SectRelation, weight: 35 },
-      { value: 'wary' as SectRelation, weight: 12 },
-      { value: 'hostile' as SectRelation, weight: 3 },
-    ]);
-  }
-  // 正魔对立
-  if (
-    (alignment === 'righteous' && playerAlignment === 'demonic') ||
-    (alignment === 'demonic' && playerAlignment === 'righteous')
-  ) {
-    return weightedRandom([
-      { value: 'hostile' as SectRelation, weight: 45 },
-      { value: 'wary' as SectRelation, weight: 35 },
-      { value: 'neutral' as SectRelation, weight: 15 },
-      { value: 'friendly' as SectRelation, weight: 5 },
-    ]);
-  }
-  // 阵营不同但不直接对立
-  return weightedRandom([
-    { value: 'neutral' as SectRelation, weight: 40 },
-    { value: 'wary' as SectRelation, weight: 30 },
-    { value: 'friendly' as SectRelation, weight: 20 },
-    { value: 'hostile' as SectRelation, weight: 10 },
-  ]);
-}
-
 function generateSectName(alignment: SectAlignment): string {
   const prefix = pickRandom(SECT_PREFIX);
   const suffix = pickRandom(SECT_SUFFIX_BY_ALIGNMENT[alignment]);
   return prefix + suffix;
 }
 
-export function generateOtherSect(playerLevel: SectLevel, playerAlignment: SectAlignment = 'neutral'): OtherSect {
+export function generateOtherSect(playerLevel: SectLevel, _playerAlignment: SectAlignment = 'neutral'): OtherSect {
   const level = pickSectLevel(playerLevel);
   const alignment = pickAlignment(level);
   const [cpMin, cpMax] = LEVEL_COMBAT_RANGE[level];
@@ -171,33 +139,25 @@ export function generateOtherSect(playerLevel: SectLevel, playerAlignment: SectA
     name: generateSectName(alignment),
     level,
     alignment,
-    relation: pickRelation(alignment, playerAlignment),
+    // 关系档位由好感派生（初始好感 50 = 中立），随后续遣使/大比/契约变动。
+    relation: 'neutral',
     combatPower,
     discipleCount,
     distance: randomInt(50, 5000),
     specialty: pickRandom(SECT_SPECIALTIES),
     description: pickRandom(SECT_DESCRIPTIONS),
     favorability: 50,
-    baseFavorability: 50, // 初始基础好感 = 50；正邪度修正由 store 初始化时按当前 karma 对齐
-    karmaFavorApplied: 0, // 初始尚未扣好感
-    diplomaticStatus: 'neutral',
-    tradeActive: false,
-    tradeFavorBonus: 0,
-    tradeInvestment: 0,
-    combatPowerAtTradeStart: 0,
-    truceUntilYear: null,
-    lastInteractionYear: null,
   };
 }
 
-export function generateOtherSects(count: number, playerLevel: SectLevel, playerAlignment: SectAlignment = 'neutral'): OtherSect[] {
+export function generateOtherSects(count: number, playerLevel: SectLevel, _playerAlignment: SectAlignment = 'neutral'): OtherSect[] {
   const sects: OtherSect[] = [];
   const usedNames = new Set<string>();
 
   let attempts = 0;
   while (sects.length < count && attempts < count * 5) {
     attempts++;
-    const sect = generateOtherSect(playerLevel, playerAlignment);
+    const sect = generateOtherSect(playerLevel, _playerAlignment);
     if (usedNames.has(sect.name)) continue;
     usedNames.add(sect.name);
     sects.push(sect);
@@ -206,65 +166,6 @@ export function generateOtherSects(count: number, playerLevel: SectLevel, player
   return sects;
 }
 
-/**
- * 天下宗门关系（每月调用）：由「本宗正邪度 × 对方阵营」推导，不做随机漂移。
- *
- * 设计决定：原来的每月 15% 随机升降级让关系变成掷骰子，玩家做什么都影响不到它，
- * 而大比又要按关系算下手轻重。现在因果可读——你越偏魔，正道宗门越敌对；
- * 你越偏正，魔道宗门越敌对。同盟只能由外交契约授予，月结不擅自解除。
- */
-export function refreshSectRelations(sects: OtherSect[], karma = 0): OtherSect[] {
-  return sects.map(sect => {
-    // 对老存档补齐字段（karmaFavorApplied / baseFavorability / tradeFavorBonus）
-    const baseFav =
-      typeof (sect as OtherSect).baseFavorability === 'number'
-        ? (sect as OtherSect).baseFavorability
-        : (sect.favorability ?? 50) - ((sect as OtherSect).karmaFavorApplied ?? 0);
-    const karmaApplied =
-      typeof (sect as OtherSect).karmaFavorApplied === 'number'
-        ? (sect as OtherSect).karmaFavorApplied
-        : 0;
-    const tradeBonus = (sect as OtherSect).tradeFavorBonus ?? 0;
-    const relation = deriveRelation(sect.alignment, karma, sect.relation);
-    const favorability = Math.max(0, Math.min(100, baseFav + karmaApplied + tradeBonus));
-    if (relation === sect.relation && favorability === sect.favorability
-      && typeof (sect as OtherSect).baseFavorability === 'number') {
-      return sect;
-    }
-    return {
-      ...sect,
-      baseFavorability: baseFav,
-      karmaFavorApplied: karmaApplied,
-      tradeFavorBonus: tradeBonus,
-      relation,
-      favorability,
-    };
-  });
-}
-
-/** 关系档位推导：越界才改档，避免每月抖动。 */
-export function deriveRelation(
-  alignment: OtherSect['alignment'],
-  karma: number,
-  current: SectRelation,
-): SectRelation {
-  if (current === 'ally') return current;
-  if (alignment === 'righteous') {
-    if (karma <= -60) return 'hostile';
-    if (karma <= -20) return 'wary';
-    if (karma >= 20) return 'friendly';
-    return 'neutral';
-  }
-  if (alignment === 'demonic') {
-    if (karma >= 60) return 'hostile';
-    if (karma >= 20) return 'wary';
-    if (karma <= -20) return 'friendly';
-    return 'neutral';
-  }
-  if (karma <= -60) return 'wary';
-  if (karma >= 60) return 'friendly';
-  return 'neutral';
-}
 
 // ===== 试炼生成系统 =====
 

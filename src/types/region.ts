@@ -1,4 +1,5 @@
 import type { GameDate } from '@/domain/reform/types';
+import type { OtherSect, SectRelation } from '@/types/game';
 import type { Treaty } from '@/types/treaty';
 
 /** 区域节点：资源流、人口流、事件流和压力的来源，而不是背景图。 */
@@ -80,6 +81,32 @@ export interface PowerGoalProgress {
   updatedAt?: GameDate;
 }
 
+/** 他宗人口金字塔摘要（大纲 §12.5：他宗同样按人口口径衡量，而不是只用少数弟子战力代表全宗）。 */
+export interface WorldSectPopulation {
+  child: number;
+  youth: number;
+  adult: number;
+  elder: number;
+}
+
+/**
+ * 天下宗门（方案二）：并入 worldState 的 8 家他宗，与 6 家外部势力共同构成唯一外交事实源。
+ * 好感度 `favorability`（0-100）驱动关系档位、契约门槛、年度迁入与大比切磋后果。
+ */
+export interface WorldSect extends OtherSect {
+  relation: SectRelation;
+  favorability: number;
+  population: WorldSectPopulation;
+  /** 综合实力 0-100：由门人规模、战力与等级折算（展示与结算说明用）。 */
+  strength: number;
+  /** 最近一次遣使修好的年份（每年至多一次；null/缺省表示未遣使过）。 */
+  lastEnvoysYear?: number | null;
+  /** 大比交手记录：参赛次数、败给本宗次数、最近交手年份。 */
+  encounters?: { tournaments: number; lossesToSect: number; lastYear?: number };
+  /** 与本宗已签订的契约 ID。 */
+  treatyIds?: string[];
+}
+
 /** 区域与外部势力的存档状态。 */
 export interface WorldState {
   /** 当前宗门在世界地图上的根基是否失守；失守时需由玩家决定续局或道统断绝。 */
@@ -87,6 +114,8 @@ export interface WorldState {
   sectRegionId?: string;
   regions: RegionNode[];
   powers: ExternalPower[];
+  /** 天下宗门名册（大比、契约、遣使、迁入共用这一份事实源）。 */
+  sects?: WorldSect[];
   /** 已签署的契约（有效/到期/破裂均保留历史）。 */
   treaties: Treaty[];
   intel: IntelRecord[];
@@ -148,6 +177,8 @@ export function normalizeWorld(value: unknown): WorldState {
     sectRegionId: regions.some(region => region.id === w.sectRegionId) ? w.sectRegionId : undefined,
     regions: regions.length ? regions : defaultRegions(),
     powers: powers.length ? powers : defaultPowers(),
+    // 天下宗门由 worldBridge 负责补齐/迁移旧档；这里只保留结构合法的条目。
+    sects: Array.isArray(w.sects) ? w.sects.filter(isWorldSectLike) : [],
     treaties: Array.isArray(w.treaties) ? w.treaties : [],
     intel: Array.isArray(w.intel) ? w.intel : [],
     actions: Array.isArray(w.actions) ? w.actions : [],
@@ -182,6 +213,13 @@ function isPowerLike(p: unknown): p is ExternalPower {
   if (!p || typeof p !== 'object') return false;
   const x = p as Partial<ExternalPower>;
   return typeof x.id === 'string' && typeof x.name === 'string' && typeof x.relation === 'number' && Array.isArray(x.capabilities);
+}
+
+function isWorldSectLike(p: unknown): p is WorldSect {
+  if (!p || typeof p !== 'object') return false;
+  const x = p as Partial<WorldSect>;
+  return typeof x.id === 'string' && typeof x.name === 'string' && typeof x.alignment === 'string'
+    && typeof x.relation === 'string' && typeof x.favorability === 'number';
 }
 
 /** 区域默认图：中土四境 + 外围四地，共八处。带资源标签、危险度与连线。 */

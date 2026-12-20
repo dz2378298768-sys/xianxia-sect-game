@@ -34,12 +34,14 @@ interface QuickRailProps {
  */
 export const QuickRail: React.FC<QuickRailProps> = ({ variant = 'rail' }) => {
   const {
-    disciples, buildings, reputation, spiritStones, sectLevel, otherSects, worldState,
+    disciples, buildings, reputation, spiritStones, sectLevel, worldState,
     beastInventory, gameWon, taskCounters, monthlyTaskCounters, claimedTasks, monthlyTaskIds,
     pendingEvents, openEvent, monthlyReport, quarterlyReport, annualReport, unreadReports,
     notifications, markNotificationRead, followedDiscipleIds,
   } = useGameStore();
   const { requestView, setSelectedDiscipleId } = useUIStore();
+  // 天下宗门名册由 worldState.sects 派生，不再维护独立副本
+  const otherSects = worldState?.sects ?? [];
 
   const [tab, setTab] = useState<FeedTab>('duty');
   const [modal, setModal] = useState<RailModal>(null);

@@ -38,10 +38,7 @@ function makeSect(id: string, level: SectLevel, relation: OtherSect['relation'] 
   return {
     id, name: `宗门${id}`, level, alignment: 'neutral', relation,
     combatPower: 1000, discipleCount: 10, distance: 100, specialty: '', description: '',
-    favorability: 50, baseFavorability: 50, karmaFavorApplied: 0,
-    diplomaticStatus: 'neutral', tradeActive: false, tradeFavorBonus: 0,
-    tradeInvestment: 0, combatPowerAtTradeStart: 0,
-    truceUntilYear: null, lastInteractionYear: null,
+    favorability: 50,
   };
 }
 

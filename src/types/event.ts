@@ -185,7 +185,6 @@ export interface EventPatch {
   specialMaterials?: Record<string, number>;
   disciples?: Disciple[];
   buildings?: Building[];
-  otherSects?: OtherSect[];
   pillInventory?: PillInventory[];
   artifactInventory?: ArtifactInventory[];
   talismanInventory?: TalismanInventory[];

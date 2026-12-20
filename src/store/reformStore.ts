@@ -3,9 +3,9 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Disciple } from '@/types/disciple';
 import type { Building } from '@/types/building';
-import type { AnnualPopulationReport, Candidate, CandidateRoster, Character, GameDate, MonthlyPopulationReport, PopulationGroup, ReformOrganizationState } from '@/domain/reform/types';
+import type { AnnualMigrationInflow, AnnualPopulationReport, Candidate, CandidateRoster, Character, GameDate, MonthlyPopulationReport, PopulationGroup, ReformOrganizationState } from '@/domain/reform/types';
 import { populationTotal, populationTotals, validatePopulationGroup } from '@/domain/reform/population';
-import { createStandardPopulation, normalizePopulationGroups, STARTING_POPULATION_BASELINE } from '@/domain/reform/settlement';
+import { applyAnnualMigration, createStandardPopulation, normalizePopulationGroups, STARTING_POPULATION_BASELINE } from '@/domain/reform/settlement';
 import { canDemoteCharacter, createEmptyCandidateRoster, demoteCharacterToCandidate, focusCandidate, generateAnnualCandidates, nameCandidate, returnCandidate } from '@/domain/reform/candidates';
 import { adaptDiscipleToCharacter, createCharacter } from '@/domain/reform/characters';
 import { appointSuccessor, confirmLeadershipTransition, createGovernanceProfile, adoptMasterFromGame as adoptMasterFromGameDomain, clearMasterFromGame as clearMasterFromGameDomain, issueGovernanceCommand, executeGovernanceCommand, type GovernanceProfile, type GovernanceOutcome, type CommandPriority } from '@/domain/reform/governance';
@@ -53,7 +53,7 @@ interface ReformState {
   /** 全组主要岗位迁移：来源岗位同步释放，不额外制造或复制人口。 */
   movePopulationJob: (groupId: string, targetJobType: PopulationGroup['assignedJobType'], amount: number, facilityId?: string) => { ok: boolean; moved: number; reason?: string };
   laborOverview: (buildings?: Building[]) => { farming: number; servantWork: number; idle: number; total: number; farmSlots: number; servantSlots: number; carryingCapacity: number };
-  advanceMonth: (input: { year: number; month: number; spiritStones: number; facilities?: ReturnType<typeof createStandardFacilities>; buildings?: Building[]; foodStock?: number; materialStock?: number; populationMode?: 'active' | 'report_only'; namedPopulation?: number }) => void;
+  advanceMonth: (input: { year: number; month: number; spiritStones: number; facilities?: ReturnType<typeof createStandardFacilities>; buildings?: Building[]; foodStock?: number; materialStock?: number; populationMode?: 'active' | 'report_only'; namedPopulation?: number; annualMigration?: AnnualMigrationInflow[] }) => void;
   /** 重开新局：按具名弟子数重建人口组（具名从杂役组扣出，人口守恒）。 */
   resetForNewGame: (namedCount?: number) => void;
   /** 流亡重建：保留未选传人的历史角色，并让幸存传人成为新宗掌门。 */
@@ -379,21 +379,27 @@ export const useReformStore = create<ReformState>()(persist((set, get) => ({
       return;
     }
     const populationResult = settlePopulationMonth({ date: { year: input.year, month: input.month }, groups: current.population, seed: current.randomSeed });
+    // 年度外部迁入（天下宗门慕名来投）：并入普通人口组并记入当月人口报表，与自然迁入同口径。
+    const migrated = input.annualMigration?.length
+      ? applyAnnualMigration(populationResult.groups, populationResult.report, input.annualMigration)
+      : null;
+    const groupsAfterMigration = migrated?.groups ?? populationResult.groups;
+    const populationReport = migrated?.report ?? populationResult.report;
     const workerFacilities = input.facilities ?? (input.buildings ? facilitiesFromBuildings(input.buildings) : createStandardFacilities());
     const foodStock = input.foodStock ?? current.lastEconomy?.stock.food ?? 600;
     const namedPopulation = input.namedPopulation ?? current.lastEconomy?.report.namedPopulation ?? 0;
-    const economy = settleEconomyMonth({ groups: populationResult.groups, facilities: workerFacilities, stock: { food: foodStock, materials: input.materialStock ?? current.lastEconomy?.stock.materials ?? 80, spiritStones: Math.max(0, input.spiritStones) }, namedPopulation, prioritizeFood: true });
+    const economy = settleEconomyMonth({ groups: groupsAfterMigration, facilities: workerFacilities, stock: { food: foodStock, materials: input.materialStock ?? current.lastEconomy?.stock.materials ?? 80, spiritStones: Math.max(0, input.spiritStones) }, namedPopulation, prioritizeFood: true });
     const roster = input.month === 12 && current.lastCandidateYear !== input.year
       ? generateAnnualCandidates({ date: { year: input.year, month: 12 }, groups: economy.groups, roster: current.roster, seed: populationResult.seed })
       : null;
-    const yearToDate = accumulateMonth(current.yearToDate, populationResult.report);
+    const yearToDate = accumulateMonth(current.yearToDate, populationReport);
     set({
       yearToDate, population: economy.groups,
       randomSeed: roster?.seed ?? populationResult.seed,
       roster: roster?.roster ?? current.roster,
       lastCandidateYear: roster ? input.year : current.lastCandidateYear,
       lastEconomy: economy,
-      lastPopulationReport: populationResult.report,
+      lastPopulationReport: populationReport,
       lastAnnualPopulationReport: input.month === 12 ? {
         ...yearToDate,
         ...populationTotals(economy.groups),

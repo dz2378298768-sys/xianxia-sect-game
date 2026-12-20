@@ -1,4 +1,4 @@
-import type { AgeBand, AnnualPopulationReport, GameDate, MonthlyPopulationReport, PopulationFlowEvent, PopulationGroup, RealmBand } from './types';
+import type { AgeBand, AnnualMigrationInflow, AnnualPopulationReport, GameDate, MonthlyPopulationReport, PopulationFlowEvent, PopulationGroup, RealmBand } from './types';
 import { defaultFacilityIdForJob } from './laborRules';
 import { createPopulationGroup, populationTotal, populationTotals, validatePopulationGroup } from './population';
 
@@ -133,6 +133,40 @@ export function settlePopulationMonth(input: SettlementInput): SettlementOutput 
   });
   const populationAfter = groups.reduce((sum, group) => sum + populationTotal(group), 0);
   return { groups, seed, report: { date: input.date, populationBefore, populationAfter, births, deaths, migrationIn, migrationOut, cultivationUpgrades, flows } };
+}
+
+/**
+ * 年度外部迁入（天下宗门慕名来投）：把迁入者并入凡民组（若缺则并入最大组）的壮年、凡俗段，
+ * 并把人数记入当月人口报告（migrationIn 与 migration_in 流），与自然迁入同一口径。
+ */
+export function applyAnnualMigration(
+  groups: PopulationGroup[],
+  report: MonthlyPopulationReport,
+  inflows: AnnualMigrationInflow[],
+): { groups: PopulationGroup[]; report: MonthlyPopulationReport; totalIn: number } {
+  const totalIn = inflows.reduce((sum, item) => sum + Math.max(0, Math.floor(item.count)), 0);
+  if (totalIn <= 0 || groups.length === 0) return { groups, report, totalIn: 0 };
+  const target = groups.find(group => group.identity === 'mortal')
+    ?? [...groups].sort((a, b) => populationTotal(b) - populationTotal(a))[0];
+  const nextGroups = groups.map(group => {
+    if (group.id !== target.id) return group;
+    const next = structuredClone(group);
+    next.ageBands.adult += totalIn;
+    next.realmBands.mortal += totalIn;
+    next.householdCount = Math.max(1, Math.ceil(populationTotal(next) / 4));
+    validatePopulationGroup(next);
+    return next;
+  });
+  return {
+    groups: nextGroups,
+    report: {
+      ...report,
+      populationAfter: report.populationAfter + totalIn,
+      migrationIn: report.migrationIn + totalIn,
+      flows: [...report.flows, { targetGroupId: target.id, amount: totalIn, reason: 'migration_in' }],
+    },
+    totalIn,
+  };
 }
 
 export function settlePopulationYear(input: Omit<SettlementInput, 'date'> & { year: number }): {

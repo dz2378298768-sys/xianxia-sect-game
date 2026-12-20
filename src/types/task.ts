@@ -66,8 +66,9 @@ export interface TaskStateView {
   spiritStones: number;
   disciples: import('@/types/disciple').Disciple[];
   buildings: import('@/types/building').Building[];
+  /** 天下宗门名册（由 worldState.sects 派生，仅作只读展示；外交契约事实源是 treaties）。 */
   otherSects: import('@/types/game').OtherSect[];
-  /** 外交契约事实源：同盟/附庸/契约数都从这里派生，不再读 otherSects.diplomaticStatus。 */
+  /** 外交契约事实源：同盟/附庸/契约数都从这里派生。 */
   treaties: import('@/types/treaty').Treaty[];
   beastInventory: import('@/types/beast').BeastInventory[];
   gameWon: boolean;

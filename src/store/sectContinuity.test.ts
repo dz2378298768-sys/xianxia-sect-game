@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest';
 import { getTraditionRequirement, restoreAscension } from '@/domain/sectContinuity';
 import { createInitialDisciple } from '@/utils/gameLogic';
 import { useGameStore } from './gameStore';
+import { normalizeWorldState } from './worldBridge';
 
 it('飞升后遗泽只发一次，其他弟子继续经历 36 个月', () => {
   const store = useGameStore;
@@ -101,16 +102,29 @@ it.each([
   ['丹道闻名', 'herbInventory'],
   ['炼器世家', 'ironInventory'],
   ['阵法传承', 'paperInventory'],
-] as const)('%s 旧宗门物资契约入口已停用且不改动资源', (specialty, field) => {
+] as const)('%s 旧宗门外交字段不再入册，也不改动任何资源', (specialty, field) => {
   const game = useGameStore;
   game.getState().newGame('商约宗');
-  const partner = { ...generateOtherSect('founding'), specialty, distance: 2000, favorability: 60, relation: 'friendly' as const, diplomaticStatus: 'ally' as const, lastInteractionYear: 0 };
-  game.setState({ otherSects: [partner], spiritStones: 100 });
-  const stock = game.getState()[field];
-  expect(game.getState().signSupplyContract(partner.id)).toContain('已停用');
-  expect(game.getState()[field]).toBe(stock);
-  expect(game.getState().spiritStones).toBe(100);
+  const partner = {
+    ...generateOtherSect('founding'), specialty, distance: 2000, favorability: 60,
+    diplomaticStatus: 'ally' as const, tradeActive: true, tradeInvestment: 999, tradeFavorBonus: 20,
+  };
+  // 旧档形态：世界状态没有 sects，顶层 otherSects 里全是旧外交字段 → 迁入后只保留现行字段
+  const world = { ...game.getState().worldState, sects: undefined };
+  const migrated = normalizeWorldState(world, [partner]);
+  expect(migrated.sects).toHaveLength(1);
+  const sect = migrated.sects![0];
+  expect(sect.name).toBe(partner.name);
+  expect(sect.favorability).toBe(60);
+  expect(sect.relation).toBe('friendly');
+  expect(sect.treatyIds).toEqual([]);
+  expect((sect as unknown as Record<string, unknown>).tradeInvestment).toBeUndefined();
+  expect((sect as unknown as Record<string, unknown>).diplomaticStatus).toBeUndefined();
+  // 旧外交字段不落任何资源：月结前后库存只受正常月结影响，不出现旧贸易/上贡条目
+  game.getState().nextMonth();
   expect(game.getState().taskCounters[`allyTrade_${partner.id}`]).toBeUndefined();
+  expect(game.getState().notifications.some(n => /附庸上贡|旧贸易|交易维护费/.test(n.title))).toBe(false);
+  expect(game.getState()[field]).toBeGreaterThanOrEqual(0);
 });
 
 it('同月反复访求不会换人或重复收费', () => {

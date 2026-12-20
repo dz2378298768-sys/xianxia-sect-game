@@ -214,12 +214,13 @@ const SectDutyList: React.FC = () => {
   const disciplesRaw = useGameStore(s => s.disciples);
   const buildingsRaw = useGameStore(s => s.buildings);
   const pendingEncounters = useGameStore(s => s.pendingEncounters);
-  const otherSects = useGameStore(s => s.otherSects);
+  const sects = useGameStore(s => s.worldState?.sects);
   const canPromote = useGameStore(s => s.canPromoteSect().canPromote);
   const lastNetIncome = useGameStore(s => {
     const last = s.spiritStoneHistory[s.spiritStoneHistory.length - 1];
     return last ? last.netIncome : null;
   });
+  const otherSects = useMemo(() => sects ?? [], [sects]);
   const dutyView = useMemo(() => ({
     spiritStones,
     disciples: disciplesRaw.map(d => ({

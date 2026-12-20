@@ -166,6 +166,13 @@ export interface MonthlyPopulationReport {
   flows: PopulationFlowEvent[];
 }
 
+/** 年度外部迁入（天下宗门慕名来投）：只记来源与人数，不生成具名角色。 */
+export interface AnnualMigrationInflow {
+  sectId: string;
+  name: string;
+  count: number;
+}
+
 export interface AnnualPopulationReport extends MonthlyPopulationReport {
   ageBandTotals: Record<AgeBand, number>;
   realmBandTotals: Record<RealmBand, number>;

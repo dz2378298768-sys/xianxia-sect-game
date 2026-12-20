@@ -61,12 +61,14 @@ const taskPanelTarget = (metric: TaskMetric): { panel: PanelType; tab: string } 
 export const TasksPanel: React.FC<Props> = ({ mobileMode, dense = false }) => {
   const {
     disciples, buildings, reputation, spiritStones, sectLevel,
-    otherSects, worldState, beastInventory, gameWon,
+    worldState, beastInventory, gameWon,
     taskCounters, monthlyTaskCounters, claimedTasks, monthlyTaskIds,
     claimTaskReward,
     followedDiscipleIds, toggleFollowDisciple,
   } = useGameStore();
   const { setMobileSidePanel, setSelectedDiscipleId, requestView } = useUIStore();
+  // 天下宗门名册由 worldState.sects 派生，不再维护独立副本
+  const otherSects = useMemo(() => worldState?.sects ?? [], [worldState]);
   const [activeTab, setActiveTab] = useState<TabKey>('main');
   const [expanded, setExpanded] = useState(false);
   // 桌面端浮动任务栏默认收起为左侧竖条，避免长期遮挡山景

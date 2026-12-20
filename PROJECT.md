@@ -14,6 +14,8 @@
 > **2026-12-19 范围口径（用户明确）** · **本阶段只做 PC 端游戏**。手机端仍按竖屏游玩（横屏不能游玩），**手机端 UI 暂时不适配，先不做，等后面再说**。本文中遗留的「横竖屏／移动端 UI 验收」表述一律视为已搁置，不列入本阶段待办与验收项；手机端相关响应式代码保留不动。
 >
 > **2026-12-19 第三优先已完成** · 「温度与手感」：① 掌门牵线三动作——撮合良缘 / 调解宿怨 / 托付照拂（入口：弟子详情 → 经历 → 师承交友）；② 领地 → 弟子分配的批量勾选分配、批量撤回岗位与「一键补位」；③ ESLint 360 → **0 条**（0 error / 0 warning）。验证：`tsc`、`eslint .`、`npm run build` 通过；全量 **96 文件 / 823 项**通过；PC 1582×848 实机验收截图 `acceptance-shots/third-01..10*.png`，console 错误 0。
+>
+> **2026-12-20 外交方案二已完成（天下宗门并入世界）** · 8 家天下宗门（`otherSects`）并入 `worldState.sects` 成为唯一事实源（`WorldSect extends OtherSect`：好感派生关系、人口金字塔、实力、大比交手记录、契约登记）；新增 `domain/worldSects.ts`（遣使修好、好感门槛契约、大比外交、年度迁入）；`gameStore.sendEnvoy`；区域山海图档案显示好感/关系/实力/逐龄人口/交手记录并可遣使；契约页新增「天下宗门契约」段（互不侵犯 ≥45、互通门人 ≥65，敌对拒谈）；每年正月友好/结盟宗门有人慕名来投并计入人口月报 `migration_in`；旧顶层 `otherSects` 读档迁入并剥离旧外交死字段，旧 `LEGACY_OTHER_SECTS_RULES` / 旧外交 action / `refreshSectRelations` 删除。验证：`tsc` 0 错、`eslint .` 0 条、全量 **107 文件 / 902 项**通过、`npm run build` 成功、PC 实机脚本（山海图名录 8 家 → 遣使 → 签契约 → 月结履约 → 年度迁入 → 大比 → 刷新持久化）无 console 错误。
 
 ---
 
@@ -144,7 +146,7 @@
 | 候选筛选与具名化 | 已落地 | `reform/candidates.ts` + 年度测灵；具名化与招募同价同门槛 |
 | 掌门与继任 | 已落地 | `succession.ts` + `sectContinuity.ts`；掌门死亡/退位只触发继任 |
 | 治理与派系政治 | 已落地 | `factionPolitics` + `politicalIncidents` + `FactionPanel`；满意度进入统一修正层 |
-| 外交与契约 | 已落地 | `worldState` + `advanceWorldMonth` + `treatySystem` + `tribute`；旧 `otherSects` 外交字段已停用 |
+| 外交与契约 | 已落地（2026-12-20 方案二） | `worldState` + `advanceWorldMonth` + `treatySystem` + `tribute`；**8 家天下宗门并入 `worldState.sects`** 作为唯一事实源（`WorldSect`：好感派生关系、人口金字塔、实力、大比交手、契约登记）：遣使修好（每年一次，20 灵石，好感 +8）、好感门槛契约（互不侵犯 ≥45 / 互通门人 ≥65，敌对拒谈）、大比外交（夺魁 +5、二三名 +3、未入三甲不涨不扣，记录交手与败场）、年度迁入（友好/结盟宗门每年正月迁入 `1 + ⌊弟子数×2%⌋` 人并入人口组）；旧顶层 `otherSects` 读档迁入并剥离旧外交字段 |
 | 探索与试炼 | 已落地 | `exploration.ts` + `ExplorationModal` + `dispatchDiscipleToTrial` |
 | 宗门大比 | 已落地 | `TournamentPanel`；赛程/三甲/历届榜单/战力预告 |
 | 英灵祠 | 已落地 | `domain/enshrinement.ts` + 6 项测试；容量 Lv1=2 / Lv2=4 / Lv3=6 |
@@ -187,7 +189,7 @@
 |---|---|---|
 | 时间与推进 | `clockStore` / `gameStore.nextMonth` | 月报、历史、账本 |
 | 资源与生产 | `gameStore`：`spiritStones`、材料、`disciples`、`buildings` | 账本、空间层（只解释停摆与容量） |
-| 外交与外部势力 | `worldState` + `advanceWorldMonth` | 旧 `otherSects` 外交字段**不产生任何结果** |
+| 外交与外部势力 | `worldState` + `advanceWorldMonth`（天下宗门即 `worldState.sects`） | 旧 `otherSects` 顶层副本与旧外交字段**不产生任何结果**；读档时迁入 `sects` 并剥离 |
 | 空间规划 | `sectSpace`（地块、放置、容量） | 建筑（落成才创建，拆除即销毁） |
 | 人口与角色 | 普通成员与重点人物共用一份名册和排班。`reformStore` 负责人口变动与候选 | 农田、堂口、修行、床位按同一名册核算，资源仅入账一次 |
 | 派系与政治 | `reformStore.organization` | `factionState` / `politicalState` 是派生 |

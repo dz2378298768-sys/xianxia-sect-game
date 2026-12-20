@@ -7,7 +7,6 @@ import { SectLevelDiscipleCap, SectLevelOrder } from '@/types/game';
 import type { SectLevel } from '@/types/game';
 import { RealmOrder } from '@/types/disciple';
 import type { Disciple } from '@/types/disciple';
-import type { OtherSect } from '@/types/game';
 import type { PillType } from '@/types/pill';
 import type { ArtifactType } from '@/types/artifact';
 import type { TalismanType } from '@/types/talisman';
@@ -65,7 +64,7 @@ export function canTriggerEvent(event: GameEventConfig, state: EventStateView): 
     if (c.requiresVassal && !hasVassal(state.treaties)) return false;
     if (c.requiresTreaty && liveTreatyCount(state.treaties) === 0) return false;
     if (c.requiresDemonicHostile) {
-      const hostile = state.otherSects.some(s => s.alignment === 'demonic' && (s.relation === 'hostile' || s.diplomaticStatus === 'rival'));
+      const hostile = state.otherSects.some(s => s.alignment === 'demonic' && s.relation === 'hostile');
       if (!hostile) return false;
     }
     if (c.minRealmProgress !== undefined && !state.disciples.some(d => d.realmProgress >= c.minRealmProgress!)) return false;
@@ -198,7 +197,6 @@ export function applyEventEffects(
   const specialMaterials: Record<string, number> = { ...state.specialMaterials };
   let disciples = state.disciples.map(d => ({ ...d, hiddenTalents: { ...d.hiddenTalents } }));
   let buildings = state.buildings.map(b => ({ ...b, assignedDisciples: [...b.assignedDisciples] }));
-  const otherSects: OtherSect[] = state.otherSects.map(s => ({ ...s }));
   let pillInventory = state.pillInventory.map(p => ({ ...p }));
   let artifactInventory = state.artifactInventory.map(a => ({ ...a }));
   let talismanInventory = state.talismanInventory.map(t => ({ ...t }));
@@ -358,7 +356,6 @@ export function applyEventEffects(
       specialMaterials,
       disciples,
       buildings,
-      otherSects,
       pillInventory,
       artifactInventory,
       talismanInventory,

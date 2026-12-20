@@ -24,7 +24,7 @@ import type { TalismanInventory, TalismanType } from '@/types/talisman';
 import { BeastTypeNames } from '@/types/beast';
 import type { BeastInventory } from '@/types/beast';
 import type { BeastType } from '@/types/beast';
-import type { SectLevel, MonthlyReport, Notification, OtherSect, DiplomaticStatus } from '@/types/game';
+import type { SectLevel, MonthlyReport, Notification } from '@/types/game';
 import type { PeriodicReport, ReportKind } from '@/types/game';
 import type { PendingEvent, EventHistoryEntry, EventStateView } from '@/types/event';
 import { GAME_EVENTS, GAME_EVENT_MAP } from '@/data/events';
@@ -35,7 +35,7 @@ import type { TaskStateView } from '@/types/task';
 import { canClaimTask, incCounter, selectMonthlyTaskIds } from '@/domain/taskEngine';
 import {
   SectLevelNames, SectLevelRequirementsMap, SectLevelOrder,
-  SectLevelDiscipleCap, SectLevelReputationCap,
+  SectLevelDiscipleCap, SectLevelReputationCap, SectRelationNames,
 } from '@/types/game';
 import type { Trial, TrialReward, ContributionLog, ContributionLogType, SectHistoryEntry, AutoTradeRule, ChoiceEvent, ExplorationEncounter, ExplorationEncounterChoice, TrialType, PendingChainEvent, SectSchool, CalamityEvent, SectActiveEffect } from '@/types/game';
 import {
@@ -78,8 +78,13 @@ import { recomputeCultivationSpeed, applySatisfactionPenalty, recomputeLifespan,
 import { PERSONALITY_SATISFACTION_MOD } from '@/types/disciple';
 import { computeDebtPressure } from '@/domain/debtPressure';
 import { applyBackground, assistantRiskMultiplier } from '@/utils/gameLogic';
-import { generateOtherSects, refreshSectRelations, generateTrials } from '@/utils/worldGenerator';
-import type { SiegeReportData } from '@/store/siegeReport';
+import { generateTrials } from '@/utils/worldGenerator';import {
+  ENVOY_COST,
+  applyEnvoy,
+  applyTournamentDiplomacy,
+  sectYearlyMigrants,
+  validateSectProposal,
+} from '@/domain/worldSects';
 import type { TournamentConfig, TournamentResult, TournamentFrequency, FrequencyTournamentConfig, TournamentHistoryEntry } from '@/types/tournament';
 import { TournamentRewardTypeNames } from '@/types/tournament';
 import {
@@ -227,8 +232,6 @@ import {
 } from '@/domain/laborPool';
 
 // ===== 世界事件节拍：所有随机事件都按 5 日一次的节拍掷骰，散布在整月任意时刻 =====
-/** 旧宗门外交 / 老 otherSects 规则总开关：保留历史代码仅作口径参照，不再执行。 */
-const LEGACY_OTHER_SECTS_RULES = false;
 
 /** 单次节拍的异闻概率：6 次/月折算后 ≈ 24%/月，保留旧版月度手感 */
 const EVENT_TRIGGER_CHANCE = 0.045;
@@ -306,7 +309,6 @@ export interface GameState {
   returnToMenuConfirm: boolean;  // 返回主菜单确认弹窗
   libraryBooks: BookConfig[]; // 藏经阁拥有的书籍
   libraryCosts: Record<BookTier, number>; // 每层藏经阁学习消耗贡献点
-  otherSects: OtherSect[]; // 天下其他宗门
   trials: Trial[]; // 试炼任务列表（每年刷新）
   autoTrialEnabled: boolean; // 是否每月自动派遣空闲弟子执行可完成的试炼
   encourageDaoPartners: boolean; // 是否鼓励道侣生育（血脉系统开关）
@@ -457,10 +459,6 @@ export interface GameState {
   updateInterSectTournamentFreqConfig: (frequency: TournamentFrequency, config: Partial<FrequencyTournamentConfig>) => void; // 更新宗门大比指定频率配置
   triggerSectTournament: (frequency: TournamentFrequency) => TournamentResult | null;       // 手动触发山门大比（指定频率），返回结果或 null（CD中）
   triggerInterSectTournament: (frequency: TournamentFrequency) => TournamentResult | null;  // 手动触发宗门大比（指定频率），返回结果或 null（CD中）
-  // 宗门互动系统
-  setSectDiplomaticStatus: (sectId: string, status: DiplomaticStatus) => void;  // 设置外交状态（同盟/宿敌/附庸/中立）
-  signSupplyContract: (sectId: string) => string;
-  toggleSectTrade: (sectId: string) => boolean;                          // 开启/关闭交易
   // 存档槽系统
   saveToSlot: (slotIndex: number) => void;                              // 保存当前游戏到指定槽位
   loadFromSlot: (slotIndex: number) => boolean;                         // 从槽位读取游戏（成功返回 true）
@@ -516,6 +514,8 @@ export interface GameState {
   signTreaty: (proposal: TreatyProposal) => { ok: boolean; reason: string };
   /** 批次 D：续签契约。 */
   renewTreaty: (treatyId: string) => { ok: boolean; reason: string };
+  /** 天下宗门：遣使修好（每年一次，耗 20 灵石，好感 +8）。 */
+  sendEnvoy: (sectId: string) => { ok: boolean; reason: string };
   /** 批次 D：投入灵石核实情报，披露真实数值。 */
   verifyIntel: (intelId: string, value: number) => { ok: boolean; reason: string };
   /** 批次 E：可追溯历史节点、事件链、年度/十年摘要与多结局。 */
@@ -571,12 +571,6 @@ export interface GameState {
   acceptWish: (wishId: string) => { ok: boolean; reason?: string };
   rejectWish: (wishId: string) => { ok: boolean; reason?: string };
   toggleAutoExplore: (regionId: string) => void; // 切换指定区域自动探索开关
-  // 外交系统优化
-  giftSpiritStonesToSect: (sectId: string, amount: number) => { ok: boolean; reason?: string };  // 赠送灵石加好感
-  insultSect: (sectId: string) => void;  // 侮辱减好感
-  requestAlliance: (sectId: string) => { ok: boolean; reason?: string };  // 请求同盟（需好感+战力）
-  declareRivalry: (sectId: string) => { ok: boolean; reason?: string };  // 宣布宿敌（需好感低）
-  subjugateSect: (sectId: string) => { ok: boolean; reason?: string };  // 讨伐附庸（需战力碾压+战胜）
   // 灵兽系统
   buyBeast: (type: BeastType) => { ok: boolean; reason?: string };  // 按品种购买灵兽
   captureBeast: (discipleId: string, type: BeastType) => { ok: boolean; reason?: string };  // 派遣弟子前往对应栖地捕捉灵兽
@@ -869,7 +863,6 @@ const createInitialState = () => {
   });
   
   const libraryBooks = generateInitialLibraryBooks();
-  const otherSects = generateOtherSects(8, 'founding');
   
   return {
     saveFormatVersion: CURRENT_SAVE_FORMAT_VERSION,
@@ -947,7 +940,6 @@ const createInitialState = () => {
       golden: 800,
       nascent: 2000,
     },
-    otherSects,
     trials: [],
     // 自动化是理解系统后的高级便利功能，新档默认由玩家主动派遣
     autoTrialEnabled: false,
@@ -1259,7 +1251,7 @@ function toEventView(state: GameState): EventStateView {
     specialMaterials: state.specialMaterials,
     disciples: state.disciples,
     buildings: state.buildings,
-    otherSects: state.otherSects,
+    otherSects: state.worldState?.sects ?? [],
     treaties: state.worldState?.treaties ?? [],
     pillInventory: state.pillInventory,
     artifactInventory: state.artifactInventory,
@@ -1282,7 +1274,7 @@ function toTaskView(state: GameState): TaskStateView {
     spiritStones: state.spiritStones,
     disciples: state.disciples,
     buildings: state.buildings,
-    otherSects: state.otherSects,
+    otherSects: state.worldState?.sects ?? [],
     treaties: state.worldState?.treaties ?? [],
     beastInventory: state.beastInventory,
     gameWon: state.gameWon,
@@ -1480,6 +1472,8 @@ export function mergeSavedGame(saved: unknown, current: GameState): GameState {
     return {
       ...current,
       ...snapshot,
+      // 旧档顶层 otherSects 已在上面迁入 worldState.sects，这里清掉顶层副本，避免出现第二个事实源。
+      ...({ otherSects: undefined } as Record<string, undefined>),
       // 数值：旧档缺字段或写坏时逐个兜底（白屏 bug 的根源就在这里）
       spiritStones: safeNumber(snapshot.spiritStones, current.spiritStones),
       reputation: safeNumber(snapshot.reputation, current.reputation),
@@ -1512,7 +1506,6 @@ export function mergeSavedGame(saved: unknown, current: GameState): GameState {
       contributionLogs: safeArray(snapshot.contributionLogs),
       sectHistory: safeArray(snapshot.sectHistory),
       libraryBooks: safeArray(snapshot.libraryBooks),
-      otherSects: safeArray(snapshot.otherSects),
       trials: safeArray(snapshot.trials),
       followedDiscipleIds: safeArray(snapshot.followedDiscipleIds),
       wishes: safeArray(snapshot.wishes),
@@ -1546,7 +1539,7 @@ export function mergeSavedGame(saved: unknown, current: GameState): GameState {
         year: safeNumber(snapshot.year, current.year),
         month: safeNumber(snapshot.month, current.month),
       }),
-      worldState: normalizeWorldState((snapshot as { worldState?: unknown }).worldState),
+      worldState: normalizeWorldState((snapshot as { worldState?: unknown }).worldState, (snapshot as { otherSects?: unknown }).otherSects),
       historyState: normalizeHistoryState((snapshot as { historyState?: unknown }).historyState),
       eventChains: normalizeChains((snapshot as { eventChains?: unknown }).eventChains),
     } as GameState;
@@ -2035,11 +2028,8 @@ export const useGameStore = create<GameState>()(
         let nextEntrustments: Entrustment[] = state.entrustments ?? [];
         let entrustLedgerDrafts: import('@/domain/ledger').LedgerDraft[] = [];
         let welfareSatisfactionDelta = 0;
-        // 外交权威已统一到 worldState（区域、外部势力、契约、情报）。
-        // otherSects 仅用于大比参赛名单与世界观展示，不参与外交月结。
-        // 旧外交字段即使存在，也不得再产生资源、战争、关系或账本结果。
-        let refreshedOtherSects = state.otherSects;
-        
+        // 天下宗门（WorldSect）已并入 worldState.sects 作为外交唯一事实源：
+        // 大比参赛、遣使修好、契约与年度迁入都读写同一份名册，不再维护顶层 otherSects 副本。
         // 新组织/空间/政治只提供统一修正值，真实产出仍由旧建筑月结一次性写回。
         const integratedModifiers = calculateIntegratedModifiers({
           space: state.sectSpace ?? createEmptySectSpace(),
@@ -2254,269 +2244,7 @@ export const useGameStore = create<GameState>()(
           }
         }
 
-        // 旧 otherSects 外交规则已停用。外交、契约、情报和外部行动统一由 worldState 结算。
-        let rivalStoneLoss = 0;
-        let rivalRepLoss = 0;
-        let rivalRepGain = 0;
-        let pendingSiegeReport: SiegeReportData | null = null;
         const pendingSectHistory: SectHistoryEntry[] = [];
-        if (LEGACY_OTHER_SECTS_RULES) {
-        // 附庸宗门上贡：好感度≥30 的附庸才会主动上贡，每月上贡 = 对方战力 × 5% × 好感系数
-        const vassalSects = refreshedOtherSects.filter(s => s.diplomaticStatus === 'vassal');
-        let tributeTotal = 0;
-        const payingVassals: string[] = [];
-        const rebelliousVassals: string[] = [];
-        vassalSects.forEach(s => {
-          const fav = s.favorability ?? 50;
-          if (fav >= 30) {
-            // 附庸上贡 = 对方战力 * 0.05 * (好感度/100) 的灵石（好感度越高上贡越多）
-            tributeTotal += Math.floor(s.combatPower * 0.05 * (fav / 100));
-            payingVassals.push(s.name);
-          } else {
-            rebelliousVassals.push(s.name);
-          }
-        });
-        if (tributeTotal > 0) {
-          totalSpiritStoneIncome += tributeTotal;
-          spiritStoneIncome.push({ source: '附庸上贡', amount: tributeTotal });
-          newNotifications.push(createNotification(
-            'success', '附庸上贡',
-            `${payingVassals.length} 个附庸宗门上贡 ${tributeTotal} 灵石。`,
-            { year, month },
-          ));
-        }
-        if (rebelliousVassals.length > 0) {
-          const label = rebelliousVassals.slice(0, 3).map(n => `「${n}」`).join('、') +
-            (rebelliousVassals.length > 3 ? `等${rebelliousVassals.length}家` : '');
-          newNotifications.push(createNotification(
-            'warning', '附庸抗命',
-            `${label}附庸好感度过低，拒绝上贡！`,
-            { year, month },
-          ));
-        }
-
-        // 附庸好感度月度变化：被武力征服的附庸好感度会随时间慢慢恢复
-        // 好感度<50 时每月 +1 向中立恢复，≥50 后每月约 +0.33（30%概率+1）缓慢增长，上限 70
-        if (vassalSects.length > 0) {
-          refreshedOtherSects = refreshedOtherSects.map(s => {
-            if (s.diplomaticStatus !== 'vassal') return s;
-            const baseFav = s.baseFavorability ?? 50;
-            let newBase = baseFav;
-            if (baseFav < 50) {
-              // 好感度低于中立：快速恢复，每月+1
-              newBase = Math.min(50, baseFav + 1);
-            } else if (baseFav < 70) {
-              // 好感度已达中立以上：缓慢增长，30%概率+1（月均约0.33）
-              if (Math.random() < 0.3) {
-                newBase = Math.min(70, baseFav + 1);
-              }
-            }
-            // 好感度≥70 则不再增长（上限）
-            if (newBase !== baseFav) {
-              return {
-                ...s,
-                baseFavorability: newBase,
-                favorability: Math.max(0, Math.min(100, newBase)),
-              };
-            }
-            return s;
-          });
-        }
-
-        // 宿敌宗门进攻：每月有概率被宿敌攻击
-        // 单月最多 1 次（从停战外的 rival 中随机抽 1 个判定），避免叠加扣费造成「莫名扣灵石」；
-        // 触发后与该宗门进入 5 年停战。
-        const rivalSects = refreshedOtherSects.filter(
-          s => s.diplomaticStatus === 'rival' && (!s.truceUntilYear || s.truceUntilYear <= year),
-        );
-        if (rivalSects.length > 0) {
-          // 单月仅抽 1 个 rival 进行判定（其他 rival 视为"未进攻"）
-          const rival = rivalSects[Math.floor(Math.random() * rivalSects.length)];
-          const ourCombat = calculateSectCombatPower(disciples, buildings).totalPower;
-          // 宿敌只会在战力高于本宗时才发起进攻；每月 10% 概率
-          if (rival.combatPower > ourCombat && Math.random() < 0.10) {
-            const rivalCombat = rival.combatPower;
-            // 同盟协防：被攻击时同盟宗门提供 50% 战力援助
-            const allySects = refreshedOtherSects.filter(s => s.diplomaticStatus === 'ally');
-            const allyDefense = Math.floor(allySects.reduce((sum, s) => sum + s.combatPower, 0) * 0.5);
-            const totalDefense = ourCombat + allyDefense;
-            const allyLabel = allySects.length > 0
-              ? allySects.slice(0, 3).map(s => `「${s.name}」`).join('、') + (allySects.length > 3 ? `等${allySects.length}家` : '')
-              : '';
-            if (totalDefense >= rivalCombat) {
-              const repGain = Math.floor(rival.combatPower * 0.001) + 1;
-              rivalRepGain += repGain;
-              newNotifications.push(createNotification(
-                'success', '击退来犯',
-                `「${rival.name}」来袭，本宗成功击退！声望 +${repGain}。5 年内双方不得再启战端。`,
-                { year, month },
-              ));
-              pendingSiegeReport = {
-                title: '击退来犯',
-                description: `「${rival.name}」趁本月来袭，战力 ${rivalCombat} vs 本宗战力 ${ourCombat}${allyDefense > 0 ? ` + 同盟协防 ${allyDefense}（${allyLabel}提供 50% 战力）` : ''} = ${totalDefense}。本宗成功击退，声望 +${repGain}，双方进入 5 年停战期。`,
-                attackers: [rival.name],
-                isPlayerVictory: true,
-                stoneLoss: 0,
-                repLoss: -repGain,
-                deadDisciples: 0,
-                date: { year, month },
-                source: 'rival',
-                ourPower: totalDefense,
-                enemyPower: rivalCombat,
-              };
-              pendingSectHistory.push({
-                id: generateId(),
-                date: { year, month },
-                type: 'war_victory',
-                title: '击退来犯',
-                description: `「${rival.name}」来袭（战力 ${rivalCombat}），本宗成功击退（防御 ${totalDefense}），声望 +${repGain}。`,
-              });
-            } else {
-              // 战败损失：声望固定 50，灵石为当前月收入的 10 倍
-              const repLoss = 50;
-              const stoneLoss = Math.max(100, totalSpiritStoneIncome * 10);
-              rivalStoneLoss += stoneLoss;
-              rivalRepLoss += repLoss;
-              newNotifications.push(createNotification(
-                'warning', '宗门被攻',
-                `「${rival.name}」来犯，本宗不敌！损失 ${stoneLoss} 灵石、${repLoss} 声望。双方进入 5 年停战期。`,
-                { year, month },
-              ));
-              pendingSiegeReport = {
-                title: '宗门被攻',
-                description: `「${rival.name}」趁本月来袭，战力 ${rivalCombat} vs 本宗战力 ${ourCombat}${allyDefense > 0 ? ` + 同盟协防 ${allyDefense}（${allyLabel}提供 50% 战力）` : ''} = ${totalDefense}。本宗不敌，损失 ${stoneLoss} 灵石、${repLoss} 声望，双方进入 5 年停战期。`,
-                attackers: [rival.name],
-                isPlayerVictory: false,
-                stoneLoss,
-                repLoss,
-                deadDisciples: 0,
-                date: { year, month },
-                source: 'rival',
-                ourPower: totalDefense,
-                enemyPower: rivalCombat,
-              };
-              pendingSectHistory.push({
-                id: generateId(),
-                date: { year, month },
-                type: 'war_defeat',
-                title: '宗门被攻',
-                description: `「${rival.name}」来袭（战力 ${rivalCombat}），本宗不敌（防御 ${totalDefense}），损失 ${stoneLoss} 灵石、${repLoss} 声望。`,
-              });
-            }
-            // 写入 5 年停战
-            const truceYear = year + 5;
-            refreshedOtherSects = refreshedOtherSects.map(s =>
-              s.id === rival.id ? { ...s, truceUntilYear: truceYear } : s,
-            );
-          }
-        }
-
-        // 正邪度联合攻击：玩家正邪度过低（魔道）时，正道宗门联合讨伐。
-        // 中立（karma ∈ [-15, +15]）不触发；-16 起按概率触发，-100 必触发。
-        if (state.karma < -15) {
-          // 概率随正邪度降低而提高：-15≈6%，-50≈37%，-100=100%（必触发）
-          const jointAttackChance = Math.min(
-            1,
-            ((-state.karma) - 15) / 85 * 0.94 + 0.06,
-          );
-          if (Math.random() < jointAttackChance) {
-            // 召集正道且非同盟/附庸、未停战的宗门；极度邪恶（-100）时扩大至所有非魔道宗门
-            const coalition = refreshedOtherSects.filter(s =>
-              (s.alignment === 'righteous' || (state.karma <= -100 && s.alignment === 'neutral')) &&
-              s.diplomaticStatus !== 'ally' &&
-              s.diplomaticStatus !== 'vassal' &&
-              (!s.truceUntilYear || s.truceUntilYear <= year)
-            );
-            if (coalition.length >= 2) {
-              const ourCombat = calculateSectCombatPower(disciples, buildings).totalPower;
-              // 同盟协防：被联军攻击时同盟宗门提供 50% 战力援助
-              const allySects = refreshedOtherSects.filter(s => s.diplomaticStatus === 'ally');
-              const allyDefense = Math.floor(allySects.reduce((sum, s) => sum + s.combatPower, 0) * 0.5);
-              const totalDefense = ourCombat + allyDefense;
-              const allyLabel = allySects.length > 0
-                ? allySects.slice(0, 3).map(s => `「${s.name}」`).join('、') + (allySects.length > 3 ? `等${allySects.length}家` : '')
-                : '';
-              // 联合战力 = 各宗门战力之和 * 协同系数（0.7）
-              const coalitionPower = Math.floor(
-                coalition.reduce((sum, s) => sum + s.combatPower, 0) * 0.7
-              );
-              const coalitionLabel = coalition.slice(0, 3).map(s => `「${s.name}」`).join('、') +
-                (coalition.length > 3 ? `等${coalition.length}家` : '');
-
-              const truceYear = year + 5;
-
-              // 联军只确认能战胜才进攻：战力不足则放弃
-              if (coalitionPower > totalDefense) {
-                // 战败损失：声望固定 50，灵石为当前月收入的 10 倍
-                const repLoss = 50;
-                const stoneLoss = Math.max(100, totalSpiritStoneIncome * 10);
-                rivalStoneLoss += stoneLoss;
-                rivalRepLoss += repLoss;
-                // 联军战败后释放所有附庸（宗门威信扫地，附庸趁机独立）
-                const vassalNames = refreshedOtherSects
-                  .filter(s => s.diplomaticStatus === 'vassal')
-                  .map(s => s.name);
-                if (vassalNames.length > 0) {
-                  refreshedOtherSects = refreshedOtherSects.map(s => {
-                    if (s.diplomaticStatus !== 'vassal') return s;
-                    // 附庸独立：好感-30（改基础好感），同时清空 karmaFavorApplied 重新参与每月正邪对齐
-                    const indBase =
-                      typeof s.baseFavorability === 'number' ? s.baseFavorability : (s.favorability ?? 50) - (s.karmaFavorApplied ?? 0);
-                    const newIndBase = Math.max(0, indBase - 30);
-                    return {
-                      ...s,
-                      diplomaticStatus: 'neutral' as const,
-                      baseFavorability: newIndBase,
-                      karmaFavorApplied: 0,
-                      favorability: Math.max(0, Math.min(100, newIndBase)),
-                    };
-                  });
-                  const vassalLabel = vassalNames.slice(0, 3).map(n => `「${n}」`).join('、') +
-                    (vassalNames.length > 3 ? `等${vassalNames.length}家` : '');
-                  newNotifications.push(createNotification(
-                    'danger', '附庸脱离',
-                    `${vassalLabel}附庸宗门趁联军破山之际宣布独立，脱离本宗掌控！`,
-                    { year, month },
-                  ));
-                }
-                const vassalNote = vassalNames.length > 0
-                  ? `，${vassalNames.length} 个附庸宗门宣布独立`
-                  : '';
-                newNotifications.push(createNotification(
-                  'danger', '正道联军破山',
-                  `${coalitionLabel}正道宗门联合讨伐，本宗不敌！损失 ${stoneLoss} 灵石、${repLoss} 声望${vassalNote}。联军 5 年内不得再启战端。`,
-                  { year, month },
-                ));
-                pendingSiegeReport = {
-                  title: '正道联军破山',
-                  description: `${coalitionLabel}正道宗门联合讨伐，联军战力 ${coalitionPower} vs 本宗战力 ${ourCombat}${allyDefense > 0 ? ` + 同盟协防 ${allyDefense}（${allyLabel}提供 50% 战力）` : ''} = ${totalDefense}。本宗不敌，损失 ${stoneLoss} 灵石、${repLoss} 声望${vassalNote}，联军 5 年内不得再启战端。`,
-                  attackers: coalition.map(s => s.name),
-                  isPlayerVictory: false,
-                  stoneLoss,
-                  repLoss,
-                  deadDisciples: 0,
-                  date: { year, month },
-                  source: 'coalition',
-                  ourPower: totalDefense,
-                  enemyPower: coalitionPower,
-                };
-                pendingSectHistory.push({
-                  id: generateId(),
-                  date: { year, month },
-                  type: 'war_defeat',
-                  title: '正道联军破山',
-                  description: `${coalitionLabel}联合讨伐（联军战力 ${coalitionPower}），本宗不敌（防御 ${totalDefense}），损失 ${stoneLoss} 灵石、${repLoss} 声望${vassalNote}。`,
-                });
-                // 联军全体进入 5 年停战
-                const attackerIds = new Set(coalition.map(s => s.id));
-                refreshedOtherSects = refreshedOtherSects.map(s =>
-                  attackerIds.has(s.id) ? { ...s, truceUntilYear: truceYear } : s,
-                );
-              }
-            }
-          }
-        }
-        }
 
         const servantCount = disciples.filter(d => d.status === 'servant').length;
         void servantCount;
@@ -3486,6 +3214,8 @@ export const useGameStore = create<GameState>()(
             }
           }
         }
+        // 本月世界状态主副本：后续大比外交后果、年度迁入与落库都写在这一份上。
+        let nextWorldBase: typeof worldResult.world = observatoryWorld ?? worldResult.world;
         const goalStoneReward = worldResult.goalEvents.reduce((sum, event) => sum + (event.resource?.spiritStones ?? 0), 0);
         const contractSpiritDelta = worldSpiritDelta - goalStoneReward;
         if (contractSpiritDelta > 0) {
@@ -3560,8 +3290,8 @@ export const useGameStore = create<GameState>()(
         // 以明细求和作为总收入，保证月报「收入合计」与逐项明细完全一致
         totalSpiritStoneIncome = spiritStoneIncome.reduce((sum, e) => sum + e.amount, 0);
 
-        spiritStones += totalSpiritStoneIncome - totalMaintenance - rivalStoneLoss;
-        reputation += reputationChange + buildingReputation + orderReputationDelta + enshrinementBonus.reputationPerMonth + rivalRepGain - rivalRepLoss;
+        spiritStones += totalSpiritStoneIncome - totalMaintenance;
+        reputation += reputationChange + buildingReputation + orderReputationDelta + enshrinementBonus.reputationPerMonth;
         
         // 声望上限检查
         const repCap = SectLevelReputationCap[state.sectLevel];
@@ -3587,48 +3317,6 @@ export const useGameStore = create<GameState>()(
           }
         }
 
-        if (LEGACY_OTHER_SECTS_RULES) {
-        // 旧宗门关系、好感度和同盟状态不再作为外交事实源。
-        // 跨年回归时：每个宗门的 baseFavorability 向 50 靠拢 ±1（已达 50 的不调整）
-        // 敌对/附庸门派不参与好感度自动回归（已是特殊关系）
-        if (month === 1) {
-        const yearStartFavorDecay: { name: string; before: number; after: number }[] = [];
-        // 好感度（所有互动 buff）每年 1 点向中立回归
-        refreshedOtherSects = refreshedOtherSects.map(s => {
-            if (s.diplomaticStatus === 'rival' || s.diplomaticStatus === 'vassal') return s;
-            const baseFav =
-              typeof s.baseFavorability === 'number'
-                ? s.baseFavorability
-                : (s.favorability ?? 50) - (s.karmaFavorApplied ?? 0);
-            if (baseFav === 50) return s;
-            const step = baseFav > 50 ? -1 : +1; // 向 50 靠拢
-            const newBase = baseFav + step;
-            const applied =
-              typeof s.karmaFavorApplied === 'number' ? s.karmaFavorApplied : 0;
-            const newFav = Math.max(0, Math.min(100, newBase + applied));
-            const before = s.favorability ?? 50;
-            if (Math.abs(newFav - before) > 0) {
-              yearStartFavorDecay.push({ name: s.name, before, after: newFav });
-            }
-            return {
-              ...s,
-              baseFavorability: newBase,
-              favorability: newFav,
-            };
-          });
-          if (yearStartFavorDecay.length > 0) {
-            // 若跨年变动宗门不多（<=4）逐个列出；否则只展示数量
-            const label = yearStartFavorDecay.length <= 4
-              ? yearStartFavorDecay.map(r => `「${r.name}」${r.before>r.after?'↘':'↗'}${r.before>r.after?r.before-r.after:r.after-r.before}`).join('、')
-              : `${yearStartFavorDecay.length} 家宗门`;
-            newNotifications.push(createNotification(
-              'info', '好感度淡忘',
-              `随着时间流逝，昔日恩怨渐被淡忘，${label} 的好感度悄然向中立回归 1 点。`,
-              { year, month },
-            ));
-          }
-        }
-        }
         
         // 本月异闻：已处理事件 + 待处理事件
         const reportEvents = [
@@ -3695,146 +3383,6 @@ export const useGameStore = create<GameState>()(
           );
         });
         
-        // 旧 otherSects 关系刷新、正邪度好感度对齐、同盟断盟和宗门战力成长已停用。
-        // 这些结果现在只能由 worldState 的外部势力与关系日志产生。
-        if (LEGACY_OTHER_SECTS_RULES) {
-        // 刷新天下宗门关系（每月关系可能微调）
-        refreshedOtherSects = refreshSectRelations(refreshedOtherSects);
-
-        // 正邪度影响好感度：低正邪度（karma<0）对所有非敌对/非附庸宗门扣好感
-        // —— 总量对齐模式：每个宗门维护 karmaFavorApplied（累计已扣量，负数）
-        //    每个月只把它「对齐」到当前应扣的目标总量，diff 才作用到 favorability，
-        //    因此不会每月重复扣（不再是累计流失）。
-        // 规则：目标扣量 target = floor(karma/10) * 5  当 karma<0；目标 0  当 karma>=0
-        //       diff = target - karmaFavorApplied
-        //       例：karma 稳定在 -30，则 target=-15，首月从 0→-15（扣 15），之后 diff=0 不再扣
-        //           若 karma 从 -30 回升到 -10，target=-10，diff=+5（回升 5）
-        //           若 karma 从 -30 跌到 -50，target=-25，diff=-10（再扣 10）
-        {
-          const targetApplied =
-            state.karma < 0 ? Math.floor(state.karma / 10) * 5 : 0; // 应扣的总量
-          refreshedOtherSects = refreshedOtherSects.map(s => {
-            // 敌对/附庸宗门不受正邪度好感影响（已是对立面）
-            if (s.diplomaticStatus === 'rival' || s.diplomaticStatus === 'vassal') {
-              // 补齐字段但不应用修正：对齐 applied=0，同时把 base 固定为当前 favorability
-              const baseFav = typeof s.baseFavorability === 'number' ? s.baseFavorability : (s.favorability ?? 50);
-              return {
-                ...s,
-                baseFavorability: baseFav,
-                karmaFavorApplied: 0,
-                favorability: Math.max(0, Math.min(100, baseFav)),
-              };
-            }
-            const baseFav =
-              typeof s.baseFavorability === 'number'
-                ? s.baseFavorability
-                : (s.favorability ?? 50) - (s.karmaFavorApplied ?? 0);
-              // 基础好感不受正邪度回归/下降影响；若 diff 为正（回升好感），基础好感不变，只放开上限
-            const newApplied = targetApplied;
-            const clampedFav = Math.max(0, Math.min(100, baseFav + newApplied));
-            return {
-              ...s,
-              baseFavorability: baseFav,
-              karmaFavorApplied: newApplied,
-              favorability: clampedFav,
-            };
-          });
-        }
-
-        // 同盟断盟校验：好感度低于阈值（50）的同盟宗门自动断盟
-        // 正邪度降低导致好感度跌破阈值时，触发断盟并弹窗通知
-        {
-          const ALLIANCE_FAV_THRESHOLD = 50;
-          const brokenAlliances: string[] = [];
-          refreshedOtherSects = refreshedOtherSects.map(s => {
-            if (s.diplomaticStatus === 'ally' && (s.favorability ?? 50) < ALLIANCE_FAV_THRESHOLD) {
-              brokenAlliances.push(s.name);
-              return {
-                ...s,
-                diplomaticStatus: 'neutral' as const,
-                relation: 'neutral' as const,
-              };
-            }
-            return s;
-          });
-          if (brokenAlliances.length > 0) {
-            const label = brokenAlliances.map(n => `「${n}」`).join('、');
-            newNotifications.push(createNotification(
-              'warning', '同盟破裂',
-              `由于好感度低于 ${ALLIANCE_FAV_THRESHOLD}，与 ${label} 的同盟自动解除。`,
-              { year, month },
-            ));
-          }
-        }
-
-        // 天下宗门自然发展：每月战力随时间增长，每年年初根据本宗战力重新校准
-        // 设计原则：
-        //   1. 月度增长基于等级基准战力（固定值），避免复利指数爆炸
-        //   2. 每年年初根据本宗当前战力，重新校准各宗门战力至合理范围
-        //   3. 校准采用追赶机制（移动 30% 差距），避免突变，保持平滑
-        //   4. 各等级宗门保持不同战力区间，让玩家每个阶段都有可挑战的对手
-        {
-          // 各等级基准战力（用于月度线性增长）
-          const levelBaseCombat: Record<SectLevel, number> = {
-            founding: 200,
-            known: 1000,
-            famous: 5000,
-            dominant: 25000,
-            eternal: 100000,
-          };
-          const levelGrowthMul: Record<SectLevel, number> = {
-            founding: 1.0,
-            known: 1.5,
-            famous: 2.5,
-            dominant: 4.0,
-            eternal: 6.0,
-          };
-          // 年份加速：平滑增长，每 20 年增长因子翻倍，难度递增更自然
-          const yearMul = 1 + year * 0.05;
-          // 各等级宗门相对本宗战力的目标倍率范围
-          // 玩家每个阶段都有对应的可挑战对手，而非全部碾压或被碾压
-          const levelTargetRange: Record<SectLevel, [number, number]> = {
-            founding: [0.3, 0.8],    // 弱于本宗，可附庸
-            known: [0.5, 1.5],       // 与本宗相当
-            famous: [1.0, 3.0],      // 强于本宗，需努力
-            dominant: [2.0, 5.0],    // 远强于本宗，大敌
-            eternal: [4.0, 10.0],    // 终局威胁
-          };
-          // 本宗当前战力（用于年度校准）
-          const playerCombatPower = calculateSectCombatPower(
-            finalDisciples, currentBuildings, schoolBonuses,
-          ).totalPower;
-          refreshedOtherSects = refreshedOtherSects.map(s => {
-            const baseMul = levelGrowthMul[s.level] ?? 1.0;
-            const base = levelBaseCombat[s.level] ?? 200;
-            // 附庸宗门被压榨，增长效率仅 30%
-            const vassalMul = s.diplomaticStatus === 'vassal' ? 0.3 : 1.0;
-            // 同盟宗门交流密切，增长略快（+20%）
-            const allyMul = s.diplomaticStatus === 'ally' ? 1.2 : 1.0;
-            // 月度增长 = 基准战力 × 3% × 系数 × 年份加速，下限 10
-            const growth = Math.max(
-              10,
-              Math.floor(base * 0.03 * baseMul * vassalMul * allyMul * yearMul),
-            );
-            let newPower = s.combatPower + growth;
-            // 每年年初重新校准：向基于本宗战力的目标范围靠拢
-            if (month === 1) {
-              const [minMul, maxMul] = levelTargetRange[s.level] ?? [0.5, 1.0];
-              const targetMin = Math.floor(playerCombatPower * minMul);
-              const targetMax = Math.max(targetMin + 1, Math.floor(playerCombatPower * maxMul));
-              const target = targetMin + Math.floor(Math.random() * (targetMax - targetMin));
-              // 向目标追赶 30% 的差距，平滑过渡
-              const diff = target - newPower;
-              newPower = newPower + Math.floor(diff * 0.3);
-              // 最低保底 10
-              newPower = Math.max(10, newPower);
-            }
-            return { ...s, combatPower: newPower };
-          });
-        }
-
-        }
-
         // 大比自动触发（仅在每年1月检查，三频率独立判断）
         const FREQUENCIES: TournamentFrequency[] = ['yearly', 'every5years', 'every10years'];
         const sectTournamentResults = { ...state.lastSectTournamentResults };
@@ -3862,7 +3410,7 @@ export const useGameStore = create<GameState>()(
                 frequency: freq,
                 config: freqConfig,
                 disciples: finalDisciples,
-                otherSects: refreshedOtherSects,
+                otherSects: nextWorldBase.sects ?? [],
                 date: { year, month },
               });
               sectTournamentResults[freq] = result;
@@ -3917,7 +3465,7 @@ export const useGameStore = create<GameState>()(
             const freqConfig = state.interSectTournamentConfig[freq];
             if (shouldTournamentTrigger(freq, freqConfig, year, month, interSectYears[freq])
               && hasEligible(freqConfig.division)
-              && refreshedOtherSects.length > 0) {
+              && (nextWorldBase.sects?.length ?? 0) > 0) {
               // 宗门间大比：奖励固定随机生成，不由玩家配置
               const generatedRewards = generateInterSectRewards(freq, year);
               const interConfig = { ...freqConfig, rewards: generatedRewards };
@@ -3926,9 +3474,20 @@ export const useGameStore = create<GameState>()(
                 frequency: freq,
                 config: interConfig,
                 disciples: finalDisciples,
-                otherSects: refreshedOtherSects,
+                otherSects: nextWorldBase.sects ?? [],
                 date: { year, month },
               });
+              // 大比外交后果：参赛宗门好感 + 交手记录写回 worldState.sects（方案二 · 唯一事实源）。
+              const beforeFavor = new Map((nextWorldBase.sects ?? []).map(sect => [sect.id, sect.favorability]));
+              nextWorldBase = applyTournamentDiplomacy(nextWorldBase, result, { year, month });
+              const favorGained = (nextWorldBase.sects ?? []).filter(sect => (beforeFavor.get(sect.id) ?? sect.favorability) !== sect.favorability);
+              if (favorGained.length > 0) {
+                tournamentNotifs.push(createNotification(
+                  'info', '大比扬名·四方观感',
+                  `${favorGained.map(sect => `「${sect.name}」好感 ${Math.round(beforeFavor.get(sect.id) ?? 0)}→${Math.round(sect.favorability)}`).join('、')}。好感达 45 可议互不侵犯，达 65 可议互通门人。`,
+                  { year, month },
+                ));
+              }
               interSectTournamentResults[freq] = result;
               interSectYears[freq] = year;
               if (result.ourRank === 1) counterDelta.tournamentChampion_inter = (counterDelta.tournamentChampion_inter || 0) + 1;
@@ -4971,7 +4530,7 @@ export const useGameStore = create<GameState>()(
         for (const note of state.pendingLedgerNotes ?? []) {
           extraDrafts.push({ category: 'event', amount: 0, reason: note, source: 'manual' });
         }
-        const nextWorldState = observatoryWorld ?? worldResult.world;
+        const nextWorldState = nextWorldBase;
         // 本月贡献流水：从贡献日志中筛出结算月前一个月度窗口的条目。
         const monthContributionLogs = pendingContributionLogs;
         const waitingPromotion = finalDisciples.filter(d =>
@@ -5123,7 +4682,29 @@ export const useGameStore = create<GameState>()(
 
         // 普通人口与具名弟子共享本月口粮与原料事实：影子人口层负责普通人口演化与粮食供养，
         // 其专业原料变动由此回填主账；普通人口不产生也不扣除灵石（灵石只走建筑/任务/贸易等原有账）。
-        useReformStore.getState().advanceMonth({ year, month, spiritStones: finalSpiritStones, buildings: currentBuildings, foodStock: state.foodInventory, populationMode: 'active', namedPopulation: state.disciples.length });
+        // 每年正月：与 ally / friendly 的天下宗门会有人慕名来投（好感与互动换来的真实人口流入）。
+        const annualMigrants = month === 1 ? sectYearlyMigrants(nextWorldState) : [];
+        useReformStore.getState().advanceMonth({
+          year, month, spiritStones: finalSpiritStones, buildings: currentBuildings, foodStock: state.foodInventory,
+          populationMode: 'active', namedPopulation: state.disciples.length,
+          annualMigration: annualMigrants.length > 0 ? annualMigrants : undefined,
+        });
+        const migrationInTotal = annualMigrants.reduce((sum, item) => sum + item.count, 0);
+        if (migrationInTotal > 0) {
+          const migrantLabel = annualMigrants.map(item => `「${item.name}」${item.count} 人`).join('、');
+          newNotifications.push(createNotification(
+            'success', '宗门慕名来投',
+            `${migrantLabel}因与本宗交好，开春迁入山门成为普通成员（合计 +${migrationInTotal} 人，已并入人口组等待分工）。`,
+            { year, month },
+          ));
+          pendingSectHistory.push({
+            id: `annual-migrants-${year}`,
+            date: { year, month },
+            type: 'relation_action',
+            title: `${year} 年开春 · 四方来投`,
+            description: `${migrantLabel}慕名来投，合计 ${migrationInTotal} 人入籍本宗。`,
+          });
+        }
         const reformNow = useReformStore.getState();
         const economyResult = reformNow.lastEconomy;
         const econ = economyResult?.report;
@@ -5228,7 +4809,6 @@ export const useGameStore = create<GameState>()(
           claimedTasks: nextClaimedTasks,
           productionOrders: accProductionOrders,
           notifications: [...orderNotifs, ...trialNotifs, ...tournamentNotifs, ...newNotifications, ...state.notifications].slice(0, 50),
-          otherSects: refreshSectRelations(refreshedOtherSects, state.karma),
           trials: finalTrials,
           lastSectTournamentResults: sectTournamentResults,
           lastInterSectTournamentResults: interSectTournamentResults,
@@ -5285,10 +4865,6 @@ export const useGameStore = create<GameState>()(
         const finalState = get();
         const totalPower = calculateSectCombatPower(finalState.disciples, finalState.buildings, schoolBonuses).totalPower;
         syncLeaderboardScores(finalState.spiritStones, totalPower);
-        // 围攻战报：推入 uiStore 触发弹窗（由 SiegeReportModal 渲染）
-        if (pendingSiegeReport) {
-          useUIStore.getState().setSiegeReport(pendingSiegeReport);
-        }
       },
       
       dismissReport: () => {
@@ -5567,7 +5143,6 @@ export const useGameStore = create<GameState>()(
           specialMaterials: patch.specialMaterials ?? state.specialMaterials,
           disciples,
           buildings: referencedBuildings,
-          otherSects: patch.otherSects ?? state.otherSects,
           pillInventory: patch.pillInventory ?? state.pillInventory,
           artifactInventory: patch.artifactInventory ?? state.artifactInventory,
           talismanInventory: patch.talismanInventory ?? state.talismanInventory,
@@ -6483,7 +6058,14 @@ export const useGameStore = create<GameState>()(
         const state = get();
         const date = { year: state.year, month: state.month };
         const world = normalizeWorldState(state.worldState);
-        if (!world.powers.some(p => p.id === proposal.powerId)) return { ok: false, reason: '势力不存在' };
+        // 契约方既可是外部势力（powers），也可是天下宗门（world.sects，方案二并入同一事实源）。
+        const power = world.powers.find(p => p.id === proposal.powerId);
+        const sect = power ? undefined : (world.sects ?? []).find(s => s.id === proposal.powerId);
+        if (!power && !sect) return { ok: false, reason: '势力不存在' };
+        if (sect) {
+          const verdict = validateSectProposal(sect, proposal);
+          if (!verdict.ok) return { ok: false, reason: verdict.reason ?? '对方不愿签约' };
+        }
         // 交纳一次性签约代价：先校验全部资源，再原子扣除，避免只扣灵石。
         const resourceKeys = {
           spiritStones: 'spiritStones',
@@ -6530,7 +6112,8 @@ export const useGameStore = create<GameState>()(
         if (world.treaties.some(t => t.id === renewed.id)) {
           return { ok: false, reason: '本月已续签过该契约' };
         }
-        set({ worldState: withTreaties(world, [...world.treaties, renewed]) });
+        const renewedWorld = attachTreatyToPower(withTreaties(world, [...world.treaties, renewed]), renewed.parties[1], renewed.id);
+        set({ worldState: renewedWorld });
         return { ok: true, reason: '契约已续签' };
       },
       verifyIntel: (intelId, value) => {
@@ -7828,7 +7411,7 @@ export const useGameStore = create<GameState>()(
           frequency,
           config: freqConfig,
           disciples: state.disciples,
-          otherSects: state.otherSects,
+          otherSects: state.worldState?.sects ?? [],
           date: { year: state.year, month: state.month },
         });
 
@@ -7893,26 +7476,31 @@ export const useGameStore = create<GameState>()(
         if (!canManuallyHoldTournament(frequency, freqConfig, state.year, state.lastInterSectTournamentYears[frequency])) {
           return null;
         }
-        // 没有其他宗门就没有对手，不能办宗门大比
-        if (state.otherSects.length === 0) return null;
+        // 没有天下宗门就没有对手，不能办宗门大比
+        const world = normalizeWorldState(state.worldState);
+        const sects = world.sects ?? [];
+        if (sects.length === 0) return null;
         // 宗门间大比：奖励固定随机生成，不由玩家配置
         const generatedRewards = generateInterSectRewards(frequency, state.year);
         const interConfig = { ...freqConfig, rewards: generatedRewards };
+        const currentDate = { year: state.year, month: state.month };
         const result = runTournament({
           scope: 'inter-sect',
           frequency,
           config: interConfig,
           disciples: state.disciples,
-          otherSects: state.otherSects,
-          date: { year: state.year, month: state.month },
+          otherSects: sects,
+          date: currentDate,
         });
 
         const { newSpiritStones, newReputation, newPillInventory, newTalismanInventory, newArtifactInventory, newDisciples, contributionChanges, payout } =
           applyTournamentRewards(state, result, interConfig);
         result.payout = payout;
 
+        // 大比外交后果：参赛宗门好感与交手记录写回 worldState.sects（与自动大比同一规则）。
+        const nextWorld = applyTournamentDiplomacy(world, result, currentDate);
+
         // 构造贡献值流水记录
-        const currentDate = { year: state.year, month: state.month };
         const newLogs: ContributionLog[] = contributionChanges.map(c => ({
           id: generateId(), discipleId: c.discipleId, date: currentDate,
           type: 'tournament', amount: c.amount, balance: c.balance, description: c.description,
@@ -7946,6 +7534,7 @@ export const useGameStore = create<GameState>()(
           talismanInventory: newTalismanInventory,
           artifactInventory: newArtifactInventory,
           disciples: newDisciples,
+          worldState: nextWorld,
           notifications: [notif, ...state.notifications].slice(0, 50),
           contributionLogs: [...newLogs, ...state.contributionLogs].slice(0, 5000),
           tournamentHistory: [
@@ -7960,19 +7549,29 @@ export const useGameStore = create<GameState>()(
         });
         return result;
       },
-      setSectDiplomaticStatus: () => {
+      sendEnvoy: sectId => {
         const state = get();
-        const notif = createNotification('info', '外交入口已统一', '旧宗门外交已停用，请在“宗务·区域”中管理外部势力与契约。', { year: state.year, month: state.month });
-        set({ notifications: [notif, ...state.notifications].slice(0, 50) });
-        return;
+        if (state.spiritStones < ENVOY_COST) return { ok: false, reason: `灵石不足，遣使修好需 ${ENVOY_COST} 灵石` };
+        const world = normalizeWorldState(state.worldState);
+        const result = applyEnvoy(world, sectId, { year: state.year, month: state.month });
+        if (!result.ok) return { ok: false, reason: result.reason };
+        const sect = (result.world.sects ?? []).find(item => item.id === sectId);
+        const now = { year: state.year, month: state.month };
+        set({
+          worldState: result.world,
+          spiritStones: state.spiritStones - ENVOY_COST,
+          pendingLedgerNotes: [...(state.pendingLedgerNotes ?? []), `遣使修好${sect?.name ?? ''}：耗 ${ENVOY_COST} 灵石，好感 ${Math.round(sect?.favorability ?? 0)}`],
+          sectHistory: [{
+            id: `envoy-${sectId}-${now.year}`,
+            date: now,
+            type: 'relation_action' as const,
+            title: `遣使修好·${sect?.name ?? '天下宗门'}`,
+            description: `${result.reason}。${sect ? `如今${sect.name}视本宗为「${SectRelationNames[sect.relation]}」。` : ''}`,
+          }, ...state.sectHistory].slice(0, 200),
+          notifications: [createNotification('success', '遣使修好', result.reason, now), ...state.notifications].slice(0, 50),
+        });
+        return { ok: true, reason: result.reason };
       },
-      signSupplyContract: () => '旧宗门物资契约已停用，请使用区域面板中的正式契约。',
-      toggleSectTrade: () => false,
-      giftSpiritStonesToSect: () => ({ ok: false, reason: '旧宗门外交已停用，请使用区域面板。' }),
-      insultSect: () => undefined,
-      requestAlliance: () => ({ ok: false, reason: '旧宗门外交已停用，请使用区域面板。' }),
-      declareRivalry: () => ({ ok: false, reason: '旧宗门外交已停用，请使用区域面板。' }),
-      subjugateSect: () => ({ ok: false, reason: '旧宗门外交已停用，请使用区域面板。' }),
       // ===== 试炼系统 =====
       refreshTrials: () => {
         const state = get();
@@ -8414,7 +8013,7 @@ export const useGameStore = create<GameState>()(
         let totalPower: number;
         try {
           const slotBuildings = migrateLegacyStarterResidence(snapshot.buildings);
-          restored = { ...snapshot, refinedItems: snapshot.refinedItems ?? {}, ...restoreAscension(snapshot), disciples: normalizeDiscipleIdentities(snapshot.disciples.map(applyBackground)), recruitCandidates: snapshot.recruitCandidates.map(applyBackground), sectLedger: normalizeSectLedger(snapshot.sectLedger), buildings: slotBuildings, sectSpace: syncSpaceWithBuildings(normalizeSectSpace(snapshot.sectSpace), slotBuildings), factionState: normalizeFactionState(snapshot.factionState), politicalState: normalizePolitical(snapshot.politicalState, { year: snapshot.year ?? 1, month: snapshot.month ?? 1 }), worldState: normalizeWorldState(snapshot.worldState), historyState: normalizeHistoryState(snapshot.historyState), eventChains: normalizeChains(snapshot.eventChains), reportSettings: { monthly: false, quarterly: false, annual: false }, unsupportedSaveNotice: false, showMainMenu: false, gameStarted: true };
+          restored = { ...snapshot, otherSects: undefined, refinedItems: snapshot.refinedItems ?? {}, ...restoreAscension(snapshot), disciples: normalizeDiscipleIdentities(snapshot.disciples.map(applyBackground)), recruitCandidates: snapshot.recruitCandidates.map(applyBackground), sectLedger: normalizeSectLedger(snapshot.sectLedger), buildings: slotBuildings, sectSpace: syncSpaceWithBuildings(normalizeSectSpace(snapshot.sectSpace), slotBuildings), factionState: normalizeFactionState(snapshot.factionState), politicalState: normalizePolitical(snapshot.politicalState, { year: snapshot.year ?? 1, month: snapshot.month ?? 1 }), worldState: normalizeWorldState(snapshot.worldState, (snapshot as { otherSects?: unknown }).otherSects), historyState: normalizeHistoryState(snapshot.historyState), eventChains: normalizeChains(snapshot.eventChains), reportSettings: { monthly: false, quarterly: false, annual: false }, unsupportedSaveNotice: false, showMainMenu: false, gameStarted: true };
           totalPower = calculateSectCombatPower(restored.disciples, restored.buildings).totalPower;
         } catch {
           set({ unsupportedSaveNotice: true });

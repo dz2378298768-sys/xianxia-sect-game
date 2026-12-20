@@ -4,7 +4,8 @@ import type { Treaty } from '@/types/treaty';
  * 外交事实的单一派生来源。
  *
  * 旧 `otherSects.diplomaticStatus / relation` 已随旧外交月结一起停用，
- * 同盟、附庸这类概念现在只能由 worldState 里的契约（Treaty）承载。
+ * 同盟、附庸这类概念现在只能由 worldState 里的契约（Treaty）承载；
+ * 八家天下宗门已并入 `worldState.sects`，好感/关系由 `worldSects.ts` 派生。
  * 任务、事件、面板都从这里取数，避免同一概念出现两套结果。
  */
 

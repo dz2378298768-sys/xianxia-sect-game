@@ -11,7 +11,8 @@ import { RESOURCE_LABELS as RESOURCE_LABEL } from '@/domain/monthlySettlement';
 import { regionTagsText } from '@/domain/regionTags';
 import { FACILITY_BLUEPRINTS } from '@/domain/spacePlanning';
 import { EXPLORATION_REGIONS } from '@/data/exploration';
-import { SectAlignmentNames, SectRelationNames, SectLevelNames, DiplomaticStatusNames } from '@/types/game';
+import { SectAlignmentNames, SectRelationNames, SectLevelNames } from '@/types/game';
+import { ENVOY_COST, sectProposalCatalog, sectProposalMinFavor, validateSectProposal } from '@/domain/worldSects';
 import type { ExternalPower, RegionNode, WorldState } from '@/types/region';
 import {
   ATLAS_HEIGHT, ATLAS_NODES, ATLAS_WIDTH, ROADS, assignSectSeats, atlasPoint,
@@ -82,13 +83,17 @@ const WORLD_LORE: Record<string, { epithet: string; tale: string; sectRegion?: s
 };
 const RegionsView: React.FC<{ world: WorldState }> = ({ world }) => {
   const unlockedExplorationRegions = useGameStore(s => s.unlockedExplorationRegions);
-  const otherSects = useGameStore(s => s.otherSects);
+  const otherSects = useMemo(() => world.sects ?? [], [world]);
+  const year = useGameStore(s => s.year);
+  const sendEnvoy = useGameStore(s => s.sendEnvoy);
   const [selectedId, setSelectedId] = useState(world.sectRegionId ?? 'home');
   const [sectId, setSectId] = useState<string | null>(null);
+  const [envoyFeedback, setEnvoyFeedback] = useState('');
   const spiritStones = useGameStore(s => s.spiritStones);
   const investDev = useGameStore(s => s.investRegionDevelopment);
   const [devFeedback, setDevFeedback] = useState('');
   useEffect(() => { setDevFeedback(''); }, [selectedId]);
+  useEffect(() => { setEnvoyFeedback(''); }, [sectId]);
   // 其他宗门按里数升序落座：里数越小离山门越近，地图上的远近即数据里的远近
   const seated = useMemo(() => assignSectSeats(otherSects), [otherSects]);
   const seatBySectId = useMemo(() => new Map(seated.map(item => [item.sect.id, item.seat])), [seated]);
@@ -230,9 +235,25 @@ const RegionsView: React.FC<{ world: WorldState }> = ({ world }) => {
       </div>
       <p className="world-dossier-tale">{sect.description}</p>
       <div className="world-dossier-facts">
-        <div><small>宗门实力</small><b>弟子 {sect.discipleCount} 人 · 战力 {sect.combatPower.toLocaleString()}</b></div>
+        <div><small>宗门实力</small><b>弟子 {sect.discipleCount} 人 · 战力 {sect.combatPower.toLocaleString()} · 实力 {sect.strength}</b></div>
         <div><small>距本宗</small><b>{sect.distance.toLocaleString()} 里 · {distanceBand(sect.distance)}</b></div>
-        <div><small>与本宗往来</small><b>{DiplomaticStatusNames[sect.diplomaticStatus]} · {sect.tradeActive ? `通商中，已投入 ${sect.tradeInvestment} 灵石` : '未通商'}</b></div>
+        <div><small>门中人口</small><b>幼 {sect.population.child} · 青 {sect.population.youth} · 壮 {sect.population.adult} · 晚 {sect.population.elder}</b></div>
+        <div><small>往来记录</small><b>大比交手 {sect.encounters?.tournaments ?? 0} 次 · 曾负本宗 {sect.encounters?.lossesToSect ?? 0} 场 · 契约 {sect.treatyIds?.length ?? 0} 份</b></div>
+      </div>
+      <div className="world-dev-block">
+        <div className="world-dev-head">
+          <b>遣使修好 · {sect.name}</b>
+          <span>好感 {Math.round(sect.favorability)}/100 · {SectRelationNames[sect.relation]}</span>
+        </div>
+        <p className="world-dev-theme">每年可遣使一次，携薄礼往访：耗 {ENVOY_COST} 灵石，好感 +8。好感 45 可议互不侵犯，65 可议互通门人；结盟/友好宗门每年开春会慕名来投。</p>
+        <button
+          type="button"
+          className="world-dev-btn"
+          disabled={sect.lastEnvoysYear === year || spiritStones < ENVOY_COST}
+          onClick={() => { playClick(); const r = sendEnvoy(sect.id); setEnvoyFeedback(r.reason); }}
+        >{sect.lastEnvoysYear === year ? '今年已遣使' : `遣使修好（${ENVOY_COST} 灵石）`}</button>
+        {sect.lastEnvoysYear !== year && spiritStones < ENVOY_COST && <div className="world-dev-hint">灵石不足（需 {ENVOY_COST} 灵石，现有 {Math.floor(spiritStones)}）</div>}
+        {envoyFeedback && <div role="status" className="world-dev-feedback">{envoyFeedback}</div>}
       </div>
       {route ? <RouteStrip route={route} title="去程路线" /> : null}
       <button type="button" className="world-back-region" onClick={() => setSectId(null)}>返回{selected.name}</button>
@@ -416,11 +437,13 @@ const TreatiesView: React.FC<{ world: WorldState }> = ({ world }) => {
       <div className="text-xs text-stone-300">契约 · 收益、成本、期限与风险</div>
       {world.treaties.length === 0 && <div className="text-[11px] text-stone-500">尚无契约。可在下方提案中选择签订。</div>}
       {world.treaties.map(treaty => {
-        const power = world.powers.find(p => p.id === treaty.parties[1]);
+        const partnerName = world.powers.find(p => p.id === treaty.parties[1])?.name
+          ?? (world.sects ?? []).find(s => s.id === treaty.parties[1])?.name
+          ?? treaty.parties[1];
         return (
           <div key={treaty.id} className="rounded border border-stone-600 bg-stone-800/60 p-2.5 space-y-1">
             <div className="flex justify-between items-center">
-              <span className="text-sm text-amber-200">{power?.name ?? treaty.parties[1]} 契约</span>
+              <span className="text-sm text-amber-200">{partnerName} 契约</span>
               <span className={`text-[10px] ${treaty.breachState === 'valid' ? 'text-emerald-400' : 'text-rose-400'}`}>
                 {treaty.breachState === 'valid' ? '有效' : treaty.breachState === 'strained' ? '紧张' : treaty.breachState === 'breached' ? '破裂' : '到期'}
               </span>
@@ -456,6 +479,39 @@ const TreatiesView: React.FC<{ world: WorldState }> = ({ world }) => {
             >签订</button>
           </div>
         )))}
+      </div>
+      <div className="border-t border-stone-700 pt-2 space-y-2">
+        <div className="text-[11px] text-stone-400">天下宗门契约 · 需先遣使修好攒好感（互不侵犯 ≥45，互通门人 ≥65；敌对宗门拒谈）</div>
+        {(world.sects ?? []).map(sect => {
+          const proposals = sectProposalCatalog(sect);
+          return (
+            <div key={sect.id} className="space-y-1">
+              <div className="text-[11px] text-stone-400">
+                {sect.name} · 好感 {Math.round(sect.favorability)} · {SectRelationNames[sect.relation]}
+              </div>
+              {proposals.map(proposal => {
+                const verdict = validateSectProposal(sect, proposal);
+                const need = sectProposalMinFavor(proposal.id);
+                return (
+                  <div key={proposal.id} className="rounded border border-stone-700 bg-stone-900/40 p-2 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[11px] text-stone-300">{proposal.rationale}</div>
+                      <div className="text-[10px] text-stone-500">
+                        签约费 {proposal.upfrontCost.map(c => `${RESOURCE_LABEL[c.resourceId] ?? c.resourceId} ${c.amount}`).join('、') || '无'} · 期限 {proposal.durationMonths} 月 · 好感门槛 {need}
+                        {!verdict.ok && <span className="text-rose-300"> · {verdict.reason}</span>}
+                      </div>
+                    </div>
+                    <button
+                      className="shrink-0 px-2 py-0.5 text-[11px] rounded bg-emerald-700/60 hover:bg-emerald-600 text-stone-100 disabled:opacity-40"
+                      disabled={!verdict.ok}
+                      onClick={() => { playClick(); const r = signTreaty(proposal); setFeedback(r.reason); }}
+                    >签订</button>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })}
       </div>
       {feedback && <div className="text-[11px] text-amber-300">{feedback}</div>}
     </div>
