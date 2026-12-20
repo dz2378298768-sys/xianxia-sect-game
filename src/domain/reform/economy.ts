@@ -1,7 +1,7 @@
 import type { PopulationGroup } from './types';
 import type { Facility } from './facilities';
 import { assignPopulationToFacilities } from './facilities';
-import { prioritizeFoodLabor } from './laborRules';
+import { autoAssignIdleLabor, prioritizeFoodLabor } from './laborRules';
 import { populationTotal } from './population';
 
 export type ResourceType = 'food' | 'materials' | 'spiritStones';
@@ -89,7 +89,11 @@ export function settleEconomyMonth(input: {
   const foodPriority = input.prioritizeFood
     ? prioritizeFoodLabor(groups, input.facilities, input.stock.food, namedPopulation)
     : { groups, moved: 0, targetFarmers: 0 };
-  const settledGroups = foodPriority.groups;
+  // 挂机模式下，每月自动安排仍处于“待安排”的劳力；玩家已经手动指定的岗位不被覆盖。
+  const idleAssignment = input.prioritizeFood
+    ? autoAssignIdleLabor(foodPriority.groups, input.facilities, namedPopulation)
+    : { groups: foodPriority.groups, moved: 0 };
+  const settledGroups = idleAssignment.groups;
   const assignments = assignPopulationToFacilities(settledGroups, input.facilities);
   const workerCount = assignments.reduce((sum, assignment) => sum + assignment.assigned, 0);
   // 第三步：农业岗位先产粮入库，再供本月消费；粮仓不再必然单向枯竭。
@@ -160,7 +164,9 @@ export function settleEconomyMonth(input: {
       materialsDemand, materialsConsumed, materialsShortage, spiritStoneIncome, servantWages,
       farmWorkers: farmerCount, servantWorkers: servantWorkerCount, idleWorkers, workerCount,
       efficiency, healthBefore, healthAfter, moraleBefore, moraleAfter, warningMonthsOfFood,
-      explanations: foodPriority.moved > 0 ? [`粮仓低位，已将 ${foodPriority.moved} 名劳力临时转入农务`, ...warnings] : warnings,
+      explanations: idleAssignment.moved > 0
+        ? [`月结自动安排 ${idleAssignment.moved} 名待安排劳力；你手动指定的岗位不会被覆盖`, ...warnings]
+        : foodPriority.moved > 0 ? [`粮仓低位，已将 ${foodPriority.moved} 名劳力临时转入农务`, ...warnings] : warnings,
     },
   };
 }

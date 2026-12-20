@@ -3069,80 +3069,6 @@ button:disabled.is-pressing,
   background: rgba(212, 168, 87, 0.08);
 }
 
-.sect-name-btn-active {
-  background: rgba(212, 168, 87, 0.14);
-  box-shadow: 0 0 12px rgba(212, 168, 87, 0.25);
-}
-
-.sect-name-caret {
-  display: inline-flex;
-  align-items: center;
-  color: var(--gold-300);
-  opacity: 0.5;
-  transition: all 0.25s ease;
-  transform: rotate(0deg);
-}
-
-.sect-name-caret-open {
-  opacity: 1;
-  transform: rotate(90deg);
-}
-
-.sect-name-btn:hover .sect-name-caret {
-  opacity: 0.9;
-}
-
-.sect-info-backdrop {
-  background: rgba(5, 8, 17, 0.35);
-  backdrop-filter: blur(1px);
-  animation: sect-info-fade 0.2s ease-out;
-}
-
-@keyframes sect-info-fade {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-.sect-info-header {
-  background: linear-gradient(180deg, rgba(40, 30, 15, 0.5), transparent);
-}
-
-.sect-info-tab {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 12px;
-  font-family: 'LXGW WenKai', serif;
-  font-size: 13px;
-  color: var(--ink-300);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.sect-info-tab:hover {
-  color: var(--gold-200);
-  background: rgba(212, 168, 87, 0.08);
-}
-
-.sect-info-tab-active {
-  color: var(--gold-100);
-  background: rgba(212, 168, 87, 0.15);
-  border-color: rgba(212, 168, 87, 0.4);
-  box-shadow: 0 0 8px rgba(212, 168, 87, 0.2);
-}
-
-.sect-info-content {
-  color: var(--ink-100);
-}
-
-/* 宗门信息抽屉内的 OverviewPanel/EldersPanel 配色适配 */
-.sect-info-content .text-gold-gradient {
-  color: var(--gold-200);
-}
-
 /* ===== 天下宗门卡片 ===== */
 .world-sect-card {
   position: relative;
@@ -4110,72 +4036,6 @@ button:disabled.is-pressing,
   }
   .side-nav-label {
     font-size: 8px;
-  }
-}
-
-/* ========================================
-   宗门总览：顶部三栏布局
-   ======================================== */
-.sect-overview-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: 6px;
-  padding: 6px 4px;
-}
-
-.sect-overview-block {
-  background: rgba(20, 30, 45, 0.45);
-  border: 1px solid rgba(212, 168, 87, 0.2);
-  border-radius: 6px;
-  padding: 6px;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.sect-block-title {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-family: 'LXGW WenKai', serif;
-  font-size: 11px;
-  color: var(--gold-200);
-  margin-bottom: 4px;
-  padding-bottom: 3px;
-  border-bottom: 1px solid rgba(212, 168, 87, 0.15);
-}
-
-/* 横屏紧凑：宗门总览三栏更窄 */
-@media (orientation: landscape) and (max-height: 520px) {
-  .sect-overview-grid {
-    gap: 4px;
-    padding: 4px 3px;
-  }
-  .sect-overview-block {
-    padding: 4px;
-  }
-  .sect-block-title {
-    font-size: 10px;
-    margin-bottom: 3px;
-    padding-bottom: 2px;
-  }
-}
-
-/* 窄横屏：三栏改为纵向堆叠 */
-@media (orientation: landscape) and (max-height: 380px) {
-  .sect-overview-grid {
-    grid-template-columns: 1fr 1fr 1fr;
-    gap: 3px;
-  }
-  .sect-overview-block {
-    padding: 3px;
-  }
-}
-
-/* 极窄屏：三栏改为单列 */
-@media (max-width: 360px) {
-  .sect-overview-grid {
-    grid-template-columns: 1fr;
   }
 }
 
@@ -8360,16 +8220,6 @@ button:disabled.is-pressing,
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.58), inset 1px 0 0 rgba(245, 230, 184, 0.06);
 }
 
-.game-layout-desktop .sect-info-backdrop { z-index: 60; }
-.game-layout-desktop .sect-info-backdrop + div {
-  left: 202px !important;
-  right: 316px !important;
-  top: calc(var(--hud-h, 84px) + 12px) !important;
-  bottom: 14px !important;
-  z-index: 61;
-  border: 1px solid var(--panel-edge);
-  border-radius: 0;
-}
 
 /* ---------- 紧凑横屏：机要匣退到右侧窄栏 ---------- */
 .event-feed-compact {

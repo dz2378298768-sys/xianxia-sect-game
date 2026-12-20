@@ -21,9 +21,6 @@ export interface PanelView {
 // 移动端任务与异闻浮层开关
 export type MobileSidePanel = 'stats' | 'tasks' | null;
 
-// 宗门信息抽屉的标签页
-export type SectInfoTab = 'overview' | 'elders';
-
 interface UIState {
   activePanel: PanelType | null;  // null 代表山景主视图
   selectedDiscipleId: string | null;
@@ -31,9 +28,6 @@ interface UIState {
   showNotifications: boolean;
   sidebarCollapsed: boolean;
   mobileSidePanel: MobileSidePanel;
-  // 左上角"修仙宗门"抽屉
-  sectInfoOpen: boolean;
-  sectInfoTab: SectInfoTab;
   showShop: boolean;
   showOpeningGuide: boolean;
   eventHistoryOpen: boolean;
@@ -48,9 +42,6 @@ interface UIState {
   toggleNotifications: () => void;
   toggleSidebar: () => void;
   setMobileSidePanel: (panel: MobileSidePanel) => void;
-  setSectInfoOpen: (open: boolean) => void;
-  toggleSectInfo: () => void;
-  setSectInfoTab: (tab: SectInfoTab) => void;
   toggleShop: () => void;
   setShopOpen: (open: boolean) => void;
   setShowOpeningGuide: (open: boolean) => void;
@@ -67,8 +58,6 @@ export const useUIStore = create<UIState>((set) => ({
   showNotifications: false,
   sidebarCollapsed: false,
   mobileSidePanel: null,
-  sectInfoOpen: false,
-  sectInfoTab: 'overview',
   showShop: false,
   showOpeningGuide: false,
   eventHistoryOpen: false,
@@ -82,9 +71,6 @@ export const useUIStore = create<UIState>((set) => ({
   toggleNotifications: () => set(state => ({ showNotifications: !state.showNotifications })),
   toggleSidebar: () => set(state => ({ sidebarCollapsed: !state.sidebarCollapsed })),
   setMobileSidePanel: (panel) => set(state => ({ mobileSidePanel: state.mobileSidePanel === panel ? null : panel })),
-  setSectInfoOpen: (open) => set({ sectInfoOpen: open }),
-  toggleSectInfo: () => set({ sectInfoOpen: !useUIStore.getState().sectInfoOpen }),
-  setSectInfoTab: (tab) => set({ sectInfoTab: tab }),
   toggleShop: () => set({ showShop: !useUIStore.getState().showShop }),
   setShopOpen: (open) => set({ showShop: open }),
   setShowOpeningGuide: (open) => set({ showOpeningGuide: open }),

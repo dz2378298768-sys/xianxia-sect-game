@@ -25,7 +25,7 @@ export const TopBar: React.FC = () => {
     disciples, buildings, herbInventory, ironInventory, paperInventory,
     spiritStoneHistory, pendingEvents, openEvent,
   } = useGameStore();
-  const { sectInfoOpen, toggleSectInfo, setShopOpen } = useUIStore();
+  const { requestView, setShopOpen } = useUIStore();
   const lastEconomy = useReformStore(s => s.lastEconomy);
   const population = useReformStore(s => s.population);
   // laborOverview 每次调用都返回新对象：不能在 selector 里直接算，
@@ -85,9 +85,9 @@ export const TopBar: React.FC = () => {
         <div className={`relative ${isPortrait ? 'px-2 py-1' : 'px-1.5 py-1'}`}>
           <div className="flex items-center justify-between gap-2 whitespace-nowrap">
             <button
-              className={`flex items-center gap-1.5 sect-name-btn min-w-0 ${sectInfoOpen ? 'sect-name-btn-active' : ''}`}
-              onClick={toggleSectInfo}
-              title="查看宗门信息"
+              className="flex items-center gap-1.5 sect-name-btn min-w-0"
+              onClick={() => requestView({ panel: 'sect', tab: 'overview' })}
+              title="查看宗门总览"
             >
               <div className="topbar-emblem topbar-emblem-compact shrink-0">
                 <span className="font-display text-xs">宗</span>
@@ -133,8 +133,8 @@ export const TopBar: React.FC = () => {
     <div className="relative z-30 shrink-0 topbar-root command-topbar">
       <div className="command-topbar-inner">
         <button
-          className={`command-identity ${sectInfoOpen ? 'is-active' : ''}`}
-          onClick={toggleSectInfo}
+          className="command-identity"
+          onClick={() => requestView({ panel: 'sect', tab: 'overview' })}
           title="打开宗门总览"
         >
           {crest}

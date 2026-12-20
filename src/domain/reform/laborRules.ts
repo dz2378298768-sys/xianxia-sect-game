@@ -113,6 +113,45 @@ export function prioritizeFoodLabor(
   return { groups: nextGroups, moved, targetFarmers };
 }
 
+/**
+ * 挂机默认分工：每月结算时只接管“待安排”劳力，不覆盖玩家手动指定的岗位。
+ * 先补足基础口粮所需农务，再把剩余闲人送进杂役堂赚取灵石。
+ */
+export function autoAssignIdleLabor(
+  groups: PopulationGroup[],
+  facilities: { id: string; jobSlots?: { jobType: string; capacity: number }[] }[],
+  namedPopulation = 0,
+): { groups: PopulationGroup[]; moved: number } {
+  const farm = facilities.find(entry => entry.jobSlots?.some(slot => slot.jobType === 'farming'));
+  const servant = facilities.find(entry => entry.jobSlots?.some(slot => slot.jobType === 'servant_work'));
+  let nextGroups = groups;
+  let moved = 0;
+  const population = groups.reduce((sum, group) => sum + populationTotal(group), 0) + Math.max(0, Math.floor(namedPopulation));
+  const farmCapacity = farm?.jobSlots?.filter(slot => slot.jobType === 'farming').reduce((sum, slot) => sum + Math.max(0, slot.capacity), 0) ?? 0;
+  const servantCapacity = servant?.jobSlots?.filter(slot => slot.jobType === 'servant_work').reduce((sum, slot) => sum + Math.max(0, slot.capacity), 0) ?? 0;
+  let farmWorkers = jobWorkers(groups, 'farming', farm?.id);
+  const servantWorkers = jobWorkers(groups, 'servant_work', servant?.id);
+  const targetFarmers = Math.min(farmCapacity, Math.max(1, Math.ceil(population * 0.6 / STARTING_FOOD_PER_FARMER)));
+  const moveIdle = (target: 'farming' | 'servant_work', facilityId: string | undefined, remainingRef: { value: number }) => {
+    if (!facilityId || remainingRef.value <= 0) return;
+    for (const group of nextGroups) {
+      if (remainingRef.value <= 0 || group.assignedJobType !== 'unassigned') continue;
+      const available = eligibleLabor(group);
+      if (available <= 0) continue;
+      const result = movePopulationJob(nextGroups, group.id, target, Math.min(available, remainingRef.value), facilityId);
+      if (result.moved > 0) {
+        nextGroups = result.groups;
+        moved += result.moved;
+        remainingRef.value -= result.moved;
+      }
+    }
+  };
+  moveIdle('farming', farm?.id, { value: Math.max(0, targetFarmers - farmWorkers) });
+  farmWorkers = jobWorkers(nextGroups, 'farming', farm?.id);
+  moveIdle('servant_work', servant?.id, { value: Math.max(0, servantCapacity - servantWorkers) });
+  return { groups: nextGroups, moved };
+}
+
 export function jobWorkers(groups: PopulationGroup[], jobType: string, facilityId?: string): number {
   return groups.reduce((sum, group) => {
     if (group.assignedJobType !== jobType) return sum;

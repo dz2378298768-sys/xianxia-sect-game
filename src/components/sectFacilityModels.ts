@@ -7,7 +7,7 @@ import type { FacilityPlacement } from '@/types/space';
  * 只负责"长什么样"；落位、停用变暗、点击拾取仍由 SectThreeScene 统一处理。
  */
 
-export type ModelKey = 'temple' | 'disciple' | 'house';
+export type ModelKey = 'temple' | 'house';
 export type Models = Partial<Record<ModelKey, THREE.Object3D>>;
 
 export interface FacilityKit {

@@ -70,8 +70,11 @@ export const ReformOverviewPanel: React.FC = () => {
   const laborByGroup = new Map<string, number>();
   for (const group of population) {
     const eligible = group.ageBands.adult + Math.floor(group.ageBands.youth / 2);
-    const facilityId = group.assignedFacilityId ?? (group.assignedJobType === 'farming' ? 'farm:main' : group.assignedJobType === 'servant_work' ? 'workshop:main' : undefined);
-    const building = facilityId ? buildings.find(entry => entry.id === facilityId && entry.status === 'active') : undefined;
+    const requestedFacilityId = group.assignedFacilityId ?? (group.assignedJobType === 'farming' ? 'farm:main' : group.assignedJobType === 'servant_work' ? 'workshop:main' : undefined);
+    const expectedType = group.assignedJobType === 'farming' ? 'spirit_farm' : group.assignedJobType === 'servant_work' ? 'servant_hall' : undefined;
+    // 旧档用 farm:main/workshop:main，新建筑用真实实例 ID；两者都映射到当前第一座同类建筑。
+    const building = requestedFacilityId ? (buildings.find(entry => entry.id === requestedFacilityId && entry.status === 'active')
+      ?? (expectedType ? buildings.find(entry => entry.type === expectedType && entry.status === 'active') : undefined)) : undefined;
     const capacity = building ? Math.max(0, building.laborSlots ?? building.discipleCapacity ?? 0) : 0;
     laborByGroup.set(group.id, group.assignedJobType && building ? Math.min(eligible, capacity) : 0);
   }
@@ -91,11 +94,23 @@ export const ReformOverviewPanel: React.FC = () => {
       <section className="panel-section border-[var(--gold-dark)]/40 bg-[rgba(212,168,87,0.04)]">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h3 className="panel-section-title mb-1">宗门人口与岗位</h3>
-            <p className="text-[10px] leading-relaxed text-[var(--ink-400)]">普通成员与具名弟子共同组成宗门人口；岗位、口粮和居所按同一份名册结算。</p>
+            <h3 className="panel-section-title mb-1">人口治理 · 先做这三步</h3>
+            <p className="text-[10px] leading-relaxed text-[var(--ink-400)]">这里管的是“普通人口怎么养活、怎么上工”，不是给弟子排战斗队。具名弟子会自动计入总人口，但不会占用普通人口调班。</p>
           </div>
           <span className="seal-badge shrink-0">第{year}年</span>
         </div>
+        <div className="mt-2 grid gap-1.5 text-[10px] md:grid-cols-3">
+          <div className={`rounded border px-2 py-1.5 ${labor.farming >= Math.min(labor.farmSlots, Math.max(1, Math.ceil(totalPopulation * .6))) ? 'border-[var(--jade-dark)]/40 bg-[rgba(96,176,133,0.08)]' : 'border-[var(--gold-dark)]/35 bg-black/10'}`}>
+            <b className="text-[var(--ink-100)]">1 · 先保口粮</b><br /><span className="text-[var(--ink-400)]">把一部分普通人调到“农田”。粮不够，其他经营都会失速。</span>
+          </div>
+          <div className="rounded border border-[var(--gold-dark)]/35 bg-black/10 px-2 py-1.5">
+            <b className="text-[var(--ink-100)]">2 · 再安排闲人</b><br /><span className="text-[var(--ink-400)]">“待安排”不会产出；调到“杂役堂”才会带来灵石收入。</span>
+          </div>
+          <div className="rounded border border-[var(--gold-dark)]/35 bg-black/10 px-2 py-1.5">
+            <b className="text-[var(--ink-100)]">3 · 最后看容量</b><br /><span className="text-[var(--ink-400)]">人口超过居所或岗位上限，就去升级建筑，不必反复点人。</span>
+          </div>
+        </div>
+        <p className="mt-2 text-[10px] text-[var(--gold-100)]">当前一句话：{labor.idle > 0 ? `还有 ${labor.idle} 人待安排，优先点“整组接工”赚取灵石。` : labor.farming < Math.min(labor.farmSlots, Math.max(1, Math.ceil(totalPopulation * .6))) ? '农田人手偏少，先把一组人调去务农。' : sectTotalPopulation > housing ? '人口已超过居所容量，先升级或新建居所。' : '人口安排正常，可以去看生产与弟子培养。'}</p>
       </section>
 
       <section className="panel-section">
@@ -145,8 +160,8 @@ export const ReformOverviewPanel: React.FC = () => {
                   <div className="text-[11px]">
                     <b className="text-[var(--ink-100)]">{group.identity === 'mortal' ? '凡民' : group.identity === 'servant' ? '普通杂役' : group.identity === 'outer' ? '普通外门' : '普通成员'}</b>
                     <span className="ml-2 text-[var(--ink-400)]">{size}人 · {workers}名可工作 · {groupLabor}名在岗 · {jobName}</span>
-                    {job === 'farming' && <span className="ml-2 text-[var(--jade-light)]">预计产粮 +{groupLabor * STARTING_FOOD_PER_FARMER}/月</span>}
-                    {job === 'servant_work' && <span className="ml-2 text-[var(--gold-100)]">收入 +{groupLabor * 3}/月 · 工钱 −{(groupLabor * STARTING_ORDINARY_WAGE_PER_WORKER).toFixed(1)}</span>}
+                    {job === 'farming' && <span className="ml-2 text-[var(--jade-light)]">自动产粮 +{groupLabor * STARTING_FOOD_PER_FARMER}/月</span>}
+                    {job === 'servant_work' && <span className="ml-2 text-[var(--gold-100)]">预计赚取 +{groupLabor * 3}/月 · 自动工钱 −{(groupLabor * STARTING_ORDINARY_WAGE_PER_WORKER).toFixed(1)}</span>}
                   </div>
                   <div className="flex items-center gap-1">
                     {job !== 'farming' && <button className="btn-secondary !px-1.5 !py-0.5 text-[9px]" onClick={() => move('farming')}>调1人务农</button>}

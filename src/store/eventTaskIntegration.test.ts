@@ -70,6 +70,28 @@ describe('随机事件与任务 · store 集成', () => {
     expect(state.reportView).toBe('quarterly');
   });
 
+  it('新局默认季/年报不自动弹窗：机要房红点提示，时间不被打断', () => {
+    useGameStore.getState().newGame('测试宗');
+    useGameStore.setState({
+      gameStarted: true,
+      showMainMenu: false,
+      year: 1, month: 3,
+      reportView: null,
+      activeEventId: null,
+      pendingEvents: [],
+    });
+    // 新局默认三项自动弹出全关
+    expect(useGameStore.getState().reportSettings).toEqual({ monthly: false, quarterly: false, annual: false });
+    useGameStore.getState().nextMonth(); // 结算第 3 月，季末
+    const state = useGameStore.getState();
+    expect(state.quarterlyReport).not.toBeNull(); // 季报照常生成
+    expect(state.reportView).toBeNull();          // 但不弹窗挡住机要房
+    expect(state.unreadReports.quarterly).toBe(true); // 红点提示可点开
+    // 玩家主动点开仍能看
+    useGameStore.getState().openReport('quarterly');
+    expect(useGameStore.getState().reportView).toBe('quarterly');
+  });
+
   it('事件结算真实发放资源与物品', () => {
     useGameStore.setState({
       spiritStones: 5000,

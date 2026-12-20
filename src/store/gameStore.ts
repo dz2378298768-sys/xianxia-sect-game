@@ -907,7 +907,10 @@ const createInitialState = () => {
     showReport: false,
     reportView: null,
     unreadReports: { monthly: false, quarterly: false, annual: false },
-    reportSettings: { monthly: false, quarterly: true, annual: true },
+    // 报告一律不自动弹窗：季/年报的全屏遮罩会盖住机要房与沙盘，打断推进时间。
+    // 月结只标 unreadReports 红点，玩家在机要房「报告」或账本里主动点开。
+    // 想在弹窗里手动开启自动弹出，可在报告弹窗底部的铃铛开关设置。
+    reportSettings: { monthly: false, quarterly: false, annual: false },
     reportHistory: [],
     quarterlyReport: null,
     annualReport: null,
@@ -8412,7 +8415,7 @@ export const useGameStore = create<GameState>()(
         let restored;
         let totalPower: number;
         try {
-          restored = { ...snapshot, refinedItems: snapshot.refinedItems ?? {}, ...restoreAscension(snapshot), disciples: normalizeDiscipleIdentities(snapshot.disciples.map(applyBackground)), recruitCandidates: snapshot.recruitCandidates.map(applyBackground), sectLedger: normalizeSectLedger(snapshot.sectLedger), sectSpace: syncSpaceWithBuildings(normalizeSectSpace(snapshot.sectSpace), snapshot.buildings), factionState: normalizeFactionState(snapshot.factionState), politicalState: normalizePolitical(snapshot.politicalState, { year: snapshot.year ?? 1, month: snapshot.month ?? 1 }), worldState: normalizeWorldState(snapshot.worldState), historyState: normalizeHistoryState(snapshot.historyState), eventChains: normalizeChains(snapshot.eventChains), unsupportedSaveNotice: false, showMainMenu: false, gameStarted: true };
+          restored = { ...snapshot, refinedItems: snapshot.refinedItems ?? {}, ...restoreAscension(snapshot), disciples: normalizeDiscipleIdentities(snapshot.disciples.map(applyBackground)), recruitCandidates: snapshot.recruitCandidates.map(applyBackground), sectLedger: normalizeSectLedger(snapshot.sectLedger), sectSpace: syncSpaceWithBuildings(normalizeSectSpace(snapshot.sectSpace), snapshot.buildings), factionState: normalizeFactionState(snapshot.factionState), politicalState: normalizePolitical(snapshot.politicalState, { year: snapshot.year ?? 1, month: snapshot.month ?? 1 }), worldState: normalizeWorldState(snapshot.worldState), historyState: normalizeHistoryState(snapshot.historyState), eventChains: normalizeChains(snapshot.eventChains), reportSettings: { monthly: false, quarterly: false, annual: false }, unsupportedSaveNotice: false, showMainMenu: false, gameStarted: true };
           totalPower = calculateSectCombatPower(restored.disciples, restored.buildings).totalPower;
         } catch {
           set({ unsupportedSaveNotice: true });

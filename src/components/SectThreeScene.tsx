@@ -6,6 +6,8 @@ import { blueprintById, parseRoadCell, roadCellId, REGION_GRID, ROAD_SUBDIV } fr
 import type { SectPlot, FacilityPlacement, RoadSegment, Decoration } from '@/types/space';
 import { buildFacilityModel, type Models, type ModelKey } from './sectFacilityModels';
 import { buildDecorationModel } from './sectDecorModels';
+import { buildWalker } from './sectWalkerModel';
+import { GAIT, blendPose, idlePose, walkPose } from '@/domain/walkCycle';
 
 /** 一位归位英灵在山景中的投影：功绩档位决定光的大小与颜色 */
 export interface SpiritProjection {
@@ -39,10 +41,11 @@ interface SceneProps {
   neighborRegions?: { regionName: string; buildings: string[] }[];
 }
 
-// CC0: mint.gg/free-3d-models/{low-poly-chinese-temple,anime-wuxia-swordsman}, Grab3D package LICENSE.txt.
+// CC0: mint.gg/free-3d-models/{low-poly-chinese-temple}, Grab3D package LICENSE.txt.
+// 弟子不再加载 mint-anime-wuxia-swordsman/model.glb：那是整块无骨骼网格，无法迈步；
+// 改由 sectWalkerModel.ts 现场拼出带髋/膝/踝、肩/肘关节的分件人偶。
 const paths: Record<ModelKey, string> = {
   temple: 'models/mint-low-poly-chinese-temple/model.glb',
-  disciple: 'models/mint-anime-wuxia-swordsman/model.glb',
   house: 'models/grab3d-tea-house/tea-house-front-light.glb',
 };
 type Model = ModelKey;
@@ -190,6 +193,31 @@ function facility(p: FacilityPlacement, models: Models, long: boolean) {
   return group;
 }
 
+/** 把相邻道路小格之间的碎线段接成长路线，弟子才能沿着神道多走几格再折返。 */
+function chainRoutes(segments: THREE.Vector3[][]): THREE.Vector3[][] {
+  const used = segments.map(() => false);
+  const same = (a: THREE.Vector3, b: THREE.Vector3) => a.distanceToSquared(b) < 1e-6;
+  const routes: THREE.Vector3[][] = [];
+  for (let s = 0; s < segments.length; s++) {
+    if (used[s]) continue;
+    used[s] = true;
+    const route = [...segments[s]];
+    for (let grew = true; grew;) {
+      grew = false;
+      for (let k = 0; k < segments.length; k++) {
+        if (used[k]) continue;
+        const [p, q] = segments[k];
+        if (same(p, route[route.length - 1])) { route.push(q); used[k] = true; grew = true; }
+        else if (same(q, route[route.length - 1])) { route.push(p); used[k] = true; grew = true; }
+        else if (same(q, route[0])) { route.unshift(p); used[k] = true; grew = true; }
+        else if (same(p, route[0])) { route.unshift(q); used[k] = true; grew = true; }
+      }
+    }
+    routes.push(route);
+  }
+  return routes;
+}
+
 /** 功绩档位 → 灵光色 / 核心半径，竹青→古铜金→亮金逐级升辉 */
 const SPIRIT_TIER_COLOR = [0xbfe6cf, 0xf0cf7a, 0xffe09a];
 const SPIRIT_TIER_RADIUS = [0.085, 0.12, 0.165];
@@ -266,33 +294,83 @@ function settlement(parent: THREE.Group, { plots, placements, roads = [], decora
   }
   // 闲逛弟子只落在道路小格与没有装饰的空地上，不站进花木石碑里
   const anchors: THREE.Vector3[] = [...roadAnchors, ...plots.filter(p => !p.occupiedBy && !p.roadId && !decoratedPlots.has(p.id)).map(position)];
+  const routes = chainRoutes(paths);
   const count = Math.min(12, discipleCount, Math.ceil(Math.sqrt(discipleCount) * 1.6));
   const walkers: ((time: number) => void)[] = [];
   for (let i = 0; i < count; i++) {
-    const tone = i < count * workingCount / discipleCount ? 0xffdfae : 0xb6d8ec;
-    const person = models.disciple ? instance(models.disciple, .64, .42, .42, tone) : new THREE.Group();
-    if (!models.disciple) {
-      mesh(person, new THREE.CylinderGeometry(.07, .15, .42, 8), 0x355565, 0, .22, 0);
-      mesh(person, new THREE.SphereGeometry(.09, 8, 6), 0xe5b888, 0, .52, 0);
-      mesh(person, new THREE.SphereGeometry(.087, 8, 6), 0x302b27, 0, .58, -.015);
-    }
-    parent.add(person);
-    const path = paths[i % paths.length];
-    if (path && i < paths.length * 2) {
-      const [a, b] = path;
+    const working = i < count * workingCount / Math.max(1, discipleCount);
+    const rig = buildWalker(working);
+    // 脚下软影：贴地椭圆，随朝向转动；步态里的屈膝与落脚由人偶关节完成
+    const shadow = new THREE.Mesh(
+      new THREE.CircleGeometry(.135, 16).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0x1a2a1e, transparent: true, opacity: .24, depthWrite: false }),
+    );
+    shadow.position.y = .011;
+    shadow.scale.set(.95, 1, .62);
+    shadow.renderOrder = 1;
+    parent.add(shadow);
+    parent.add(rig.root);
+    const route = routes[i % routes.length];
+    if (route) {
+      // 沿路线往返：匀速走 → 到端点停半步转身 → 原路返回
+      const cum = [0];
+      for (let k = 1; k < route.length; k++) cum.push(cum[k - 1] + route[k].distanceTo(route[k - 1]));
+      const total = cum[cum.length - 1] || 1;
+      const speed = .34 + (i % 4) * .022;
+      const sample = (d: number, forward: boolean) => {
+        let k = 0;
+        while (k < cum.length - 2 && d > cum[k + 1]) k++;
+        const len = cum[k + 1] - cum[k] || 1;
+        const t = Math.min(1, Math.max(0, (d - cum[k]) / len));
+        const a = route[k], b = route[k + 1];
+        return {
+          x: a.x + (b.x - a.x) * t,
+          z: a.z + (b.z - a.z) * t,
+          heading: Math.atan2(b.x - a.x, b.z - a.z) + (forward ? 0 : Math.PI),
+        };
+      };
+      let dist = ((i * .37) % 1) * total;
+      let dir = i % 2 ? -1 : 1;
+      let yaw = sample(dist, dir > 0).heading;
+      let blend = 0, phase = i * 1.9, wait = 0, last = -1;
       const move = (time: number) => {
-        const phase = time * .57 + i * 2.4;
-        person.position.lerpVectors(a, b, .5 + .46 * Math.sin(phase));
-        person.position.y = .042 + .014 * Math.abs(Math.sin(time * 6));
-        person.rotation.y = Math.atan2(b.x - a.x, b.z - a.z) + (Math.cos(phase) < 0 ? Math.PI : 0);
+        const dt = last < 0 ? 0 : Math.min(.05, Math.max(0, time - last));
+        last = time;
+        if (wait > 0) wait = Math.max(0, wait - dt);
+        else {
+          dist += dir * speed * dt;
+          if (dist >= total) { dist = total; dir = -1; wait = .42; }
+          else if (dist <= 0) { dist = 0; dir = 1; wait = .42; }
+        }
+        const at = sample(dist, dir > 0);
+        // 最短角差缓动转身，掉头时先原地转过来再迈步
+        let turn = at.heading - yaw;
+        turn = ((turn + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+        yaw += turn * Math.min(1, dt * 8);
+        const target = wait > 0 ? 0 : 1;
+        blend += (target - blend) * Math.min(1, dt * 7);
+        // 步频跟速度走：起步/停下时步幅从驻足姿态平滑过渡
+        phase += dt * (Math.PI * 2 / GAIT.cycleSeconds) * blend;
+        rig.apply(blendPose(idlePose(time), walkPose(phase), blend));
+        rig.root.position.set(at.x, 0, at.z);
+        rig.root.rotation.y = yaw;
+        shadow.position.set(at.x, .011, at.z);
+        shadow.rotation.y = yaw;
       };
       move(0);
       walkers.push(move);
     } else {
       const anchor = anchors[i % anchors.length];
-      if (anchor) person.position.copy(anchor).add(new THREE.Vector3(.6 * Math.cos(i * 2.4), .04, .55 * Math.sin(i * 2.4)));
-      else person.position.set(-4.25, 0, i * .72 - 4);
-      person.rotation.y = i * 2.4;
+      const x = anchor ? anchor.x + .6 * Math.cos(i * 2.4) : -4.25;
+      const z = anchor ? anchor.z + .55 * Math.sin(i * 2.4) : i * .72 - 4;
+      const yaw = i * 2.4;
+      rig.root.position.set(x, 0, z);
+      rig.root.rotation.y = yaw;
+      shadow.position.set(x, .011, z);
+      shadow.rotation.y = yaw;
+      const move = (time: number) => rig.apply(idlePose(time + i));
+      move(0);
+      walkers.push(move);
     }
   }
 

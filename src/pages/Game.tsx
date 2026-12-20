@@ -13,7 +13,6 @@ import { DisciplesPanel } from '@/components/DisciplesPanel';
 import { WarehousePanel } from '@/components/WarehousePanel';
 import { OverviewPanel } from '@/components/OverviewPanel';
 import { RulesPanel } from '@/components/RulesPanel';
-import { SectInfoDrawer } from '@/components/SectInfoDrawer';
 import { WorldPanel } from '@/components/WorldPanel';
 import { ActivitiesPanel } from '@/components/ActivitiesPanel';
 import { EventHistoryModal } from '@/components/EventHistoryModal';
@@ -492,7 +491,6 @@ const GameLayout: React.FC = () => {
       <div className="game-hud" ref={hudRef}>
         <TopBar />
       </div>
-      <SectInfoDrawer />
 
       {/* 核心内容区 */}
       <div className="flex-1 relative overflow-hidden min-h-0">

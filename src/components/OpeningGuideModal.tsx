@@ -106,7 +106,7 @@ export const OpeningGuideModal: React.FC = () => {
         </div>
         <div className="guide-card">
           <div className="guide-card-title"><SectIcon name="scroll" size={13} strokeWidth={1.9} />月报</div>
-          <p className="guide-card-text">每月结算弹出月报：收入、支出、弟子变化一目了然，是调经营的主要依据。</p>
+          <p className="guide-card-text">每月结算后，机要房「报告」会亮起红点；点开看收入、支出与弟子变化，是调经营的主要依据。报告不会自动弹出打断你。</p>
         </div>
         <div className="guide-card">
           <div className="guide-card-title"><SectIcon name="crystal" size={13} strokeWidth={1.9} />事件</div>
