@@ -15,6 +15,8 @@
 >
 > **2026-12-19 第三优先已完成** · 「温度与手感」：① 掌门牵线三动作——撮合良缘 / 调解宿怨 / 托付照拂（入口：弟子详情 → 经历 → 师承交友）；② 领地 → 弟子分配的批量勾选分配、批量撤回岗位与「一键补位」；③ ESLint 360 → **0 条**（0 error / 0 warning）。验证：`tsc`、`eslint .`、`npm run build` 通过；全量 **96 文件 / 823 项**通过；PC 1582×848 实机验收截图 `acceptance-shots/third-01..10*.png`，console 错误 0。
 >
+> **2026-12-21 政务账持续跟随弟子账（后续游戏过程也有联动）** · 玩家指出「不要光整理开局，后续游戏过程也要有体现」。实机诊断确认断点：开局差异化档案与派系联动只在 `hydrateFromGame` 首水合那一刻写入政务账，而该 action 带 `hydrated` 守卫只跑一次；后续招募走 `nameCandidate` 的 `createCharacter` 回调口径错乱（灵韵塞悟性、丢工巧/政治画像/师承好友、境界阶段洗成 early 再反覆盖弟子账），月结 `advanceMonth` 通篇不重投影——政务账是一张开局快照，越玩越脱节。修复：① **增量同步器** `syncOrganizationFromDisciples`（`domain/reform/characters.ts`）——只覆盖弟子账权威字段（境界/阶段/年龄/四项天赋/政治画像/好友），保留政务账自治字段（岗位/身份/忠诚/威望/野心/管理/传道/健康/关注度/履历），新弟子整条投影进来、离宗角色留在账上保政治连续性；② **师承保护**——Character 加 `mentorPinned`，玩家在派系面板手动任命/解除师承后钉住，月度同步不再覆盖；③ **统一口径**——抽出 `talentToAttributes` 供开局投影与后续同步共用，杜绝「同一天赋两种解释」；④ **接入三处**——招募确认后、月结 `advanceMonth` 后、新增 `syncFromDisciples` action（未水合时安全跳过）；⑤ **后来者也有脸**——`deriveRecruitTraits` 纯函数按天赋/潜力确定性派生境界阶段与满意度（不消耗随机数、长局基线不动），修掉招募确认里用政务账 early 反覆盖弟子账的 bug。实机：招募「后来者·青」后进入丹学派成员名单、人物关系页显示「师承：白芷汀/同门：沈砚舟」、推进一个月后仍在账。验证：`tsc`/eslint 0 条、新增 `syncOrganization.test.ts` 6 项 + `ongoingLinkageE2E.test.ts` 5 项、全量 **112 文件 / 950 项**通过（含 1200 月长局与数值审计无漂移）、`npm run build` 成功、实机脚本 `verify-ongoing-linkage.mjs` 断言通过、console 0 错误，截图 `ongoing-linkage-verify/`。`mentorPinned` 为可选字段，老档缺字段视为未钉住、行为兼容。
+>
 > **2026-12-21 玩家视角审视（新手首月走查）** · 以纯玩家身份清档走完开局→引导→五场景→坊市→弟子→任务→首月月报，修 3 处体验硬伤：① 引导「百余名弟子与杂役在册」与开局 10 弟子 + 90 劳力不符，改为动态真实数（`OpeningGuideModal.tsx`）；② 顶栏月净/口粮开局显示「—」是空锚点，改为「待结算」并加 tooltip（开山贺仪兜底 + 经济页预估入口）；③ **真 bug**：`captureFacts` 把 `herbInventory`（灵草 20）错当成口粮快照，与结算前 `foodInventory`（600）做差，账本凭空多出一条「口粮增加 580.00」假账（真实口粮变化 633−600=+33 只在顶栏正确显示）。修法：`SimulationStateLike` 加可选 `foodInventory`、`captureFacts` 优先读它并回退旧行为，`beforeFacts` 传入真实口粮；`afterFacts.food` 保持结算前值（此刻 `advanceMonth` 未跑、拿不到结算后值，填了反而错位），真实口粮变化由 `report.food` 呈现。另给顶栏人口加 tooltip、月报人口标注「（弟子）」，消除「宗门人口 100 vs 月报人口 10」的口径困惑。验证：`tsc`/eslint 0 条、相关单测 67 项通过、全量 **107 文件 / 918 项**通过、`npm run build` 成功、实机脚本 `verify-player-fixes.mjs` 三项全中、console 错误 0。截图 `player-review/fixes/01..03.png`。
 >
 > **2026-12-21 声望月增口径修正（玩家纠正）** · 玩家指出「声望不是每月只加 2，还有其他 buff 加成」——核对月结确认声望是四路叠加：自然增长（`calculateMonthlyReputationGrowth`，人数+战力，封顶 2/月）+ 建筑声望（讲经堂/藏经阁/山门基础产出 + 通天塔每级 +1，均乘 `buildingOutputMultiplier`）+ 订单交付奖励 + 英灵祠庇佑，另有异闻抉择/天灾吉凶一次性注入。旧面板只显示「自然增长 +2/月」，会把晋升误算成熬 45 个月。新增纯函数 `estimateReputationGrowth`（`utils/gameLogic.ts`，与月结同源公式，只算每月稳定产生的自然/建筑/英灵祠三路，订单与异闻不可预知故另行注明）并配 6 项单测；总览面板声望区改为「稳定月增 +N/月（自然 +a · 建筑 +b · 英灵祠 +c）」+「按此速度还需约 M 月」+「订单/异闻/天灾另有增减」说明。开局实测：旧 +2/月 → 新 **+7/月（自然 2 · 建筑 5 · 英灵祠 0）**，晋升预估从 45 月改为约 13 月。验证：`tsc`/eslint 0 条、全量 **107 文件 / 918 项**通过、`npm run build` 成功、实机脚本 `verify-reputation-growth.mjs` 断言通过、console 错误 0、截图 `player-review/reputation/01-*.png`。
@@ -354,7 +356,7 @@
 ```bash
 npm run check     # 类型检查（tsc -b --noEmit），0 错误
 npx eslint .      # 规范检查，0 错误 0 警告
-npm test          # 全量回归；2026-12-21 验证为 110 文件 / 939 项全过（串行单进程）
+npm test          # 全量回归；2026-12-21 验证为 112 文件 / 950 项全过（串行单进程）
 npm run build     # 生产构建成功
 ```
 

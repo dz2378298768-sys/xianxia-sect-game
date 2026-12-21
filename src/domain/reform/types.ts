@@ -89,6 +89,11 @@ export interface Character {
   originGroupId?: string;
   parentCharacterIds: string[];
   mentorId?: string;
+  /**
+   * 师承是否被玩家在派系面板手动钉住。true 时增量同步不再用弟子账的 master 覆盖，
+   * 保护「人物关系」页的手动任命不被月度重投影冲掉。老档无此字段视为 false。
+   */
+  mentorPinned?: boolean;
   /** 同门好友的角色 ID；与师父一同构成派系影响力的"关系"来源。 */
   friendIds?: string[];
   /**

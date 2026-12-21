@@ -96,3 +96,29 @@ export const STARTING_DISCIPLE_PROFILES: readonly StartingDiscipleProfile[] = [
     age: 20, satisfaction: 84, contributionPoints: 9, avatarSeed: 951,
   },
 ];
+
+/**
+ * 后续招募弟子的差异化派生（开局十人用固定档案，这里给「后来者」也留一张脸）。
+ *
+ * 纯确定性函数：只吃候选的天赋与potential评级，不消耗随机数——招募链路的随机流
+ * 一旦被扰动，1200 月长局红线会漂移。派生只覆盖「境界阶段」与「满意度」两项
+ * 开局档案里也做差异化的字段；天赋/姓名/性格/志向仍由 createInitialDisciple 随机生成。
+ */
+export function deriveRecruitTraits(input: {
+  realm: Realm;
+  talents: { rootBone: number; spiritRhythm: number; constitution: number; daoFate: number };
+  potentialMax: number;
+}): { realmStage: RealmStage; satisfaction: number } {
+  const main = Math.max(input.talents.rootBone, input.talents.spiritRhythm,
+    input.talents.constitution, input.talents.daoFate);
+  // 凡人没有境界阶段之分；有境界的苗子按「主天赋 + 潜在评级」给阶段梯队。
+  let realmStage: RealmStage = 'early';
+  if (input.realm !== 'mortal') {
+    const score = main * 0.7 + input.potentialMax * 0.3;
+    if (score >= 76) realmStage = 'late';
+    else if (score >= 55) realmStage = 'mid';
+  }
+  // 满意度全部 > 60 避开离宗线，随主天赋分档（70~79），与开局档案的「更满意层次」同语义。
+  const satisfaction = Math.min(79, 70 + Math.floor(main / 10));
+  return { realmStage, satisfaction };
+}

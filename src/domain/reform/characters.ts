@@ -1,6 +1,6 @@
 import type { Ambition, BackgroundStory, Disciple, Personality } from '@/types/disciple';
 import type { Faction } from '@/types/faction';
-import type { Character, CharacterAttributes } from './types';
+import type { Character, CharacterAttributes, ReformOrganizationState } from './types';
 
 export function createCharacter(input: Pick<Character, 'id' | 'name' | 'birthYear' | 'identity' | 'realm'> & {
   currentYear: number;
@@ -18,6 +18,21 @@ export function createCharacter(input: Pick<Character, 'id' | 'name' | 'birthYea
     attributes: { cultivation: 0, physique: 0, comprehension: 0, craft: 0, management: 0,
       teaching: 0, loyalty: 50, prestige: 0, ambition: 0, ...input.attributes },
     health: 'healthy', attention: 'roster', history: [],
+  };
+}
+
+/**
+ * 弟子四项隐藏天赋 → 政务角色属性的唯一映射口径。
+ * 开局投影与后续增量同步必须共用此函数，否则会出现「同一天赋两种解释」的口径漂移。
+ * 根骨→修为、体质→体魄、道缘→悟性、灵韵→工巧。
+ */
+export function talentToAttributes(t: Readonly<Disciple['hiddenTalents']>): Pick<CharacterAttributes,
+  'cultivation' | 'physique' | 'comprehension' | 'craft'> {
+  return {
+    cultivation: t.rootBone,
+    physique: t.constitution,
+    comprehension: t.daoFate,
+    craft: t.spiritRhythm,
   };
 }
 
@@ -102,13 +117,7 @@ export function adaptDiscipleToCharacter(
   const character = createCharacter({
     id: disciple.id, name: disciple.name, birthYear: currentYear - ageYears, currentYear,
     identity: disciple.status, realm: disciple.realm,
-    attributes: {
-      cultivation: t.rootBone,
-      physique: t.constitution,
-      // 道缘 → 悟性（丹学派）, 灵韵 → 工巧（营商派）：让天赋差异真正进入派系分流。
-      comprehension: t.daoFate,
-      craft: t.spiritRhythm,
-    },
+    attributes: talentToAttributes(t),
   });
   const mentorId = disciple.master ? nameToId?.get(disciple.master) : undefined;
   const friendIds = nameToId
@@ -134,4 +143,83 @@ export function buildDiscipleNameIndex(disciples: readonly Disciple[]): Map<stri
     if (disciple.name && !index.has(disciple.name)) index.set(disciple.name, disciple.id);
   }
   return index;
+}
+
+/**
+ * 增量同步：让政务角色账持续跟随弟子账演化，而不破坏政务系统自己的积累。
+ *
+ * 两本账的分工：
+ * - 弟子账负责「人」的成长：境界、年龄、四项天赋、性格志向背景、师承好友。
+ * - 政务账负责「官」的积累：岗位、身份、忠诚/威望/野心/管理/传道、健康、关注度、履历、治理指令。
+ *
+ * 因此只覆盖前者（由弟子账投影），后者原样保留。三名角色的存在让「后续招的弟子」
+ * 也能立刻获得完整政治画像，且开局弟子月月刷新——派系不再是一张开局快照。
+ *
+ * @param options.syncMentor 是否把弟子账 master 同步成 mentorId。玩家在派系面板手动
+ *   任命会钉住 mentorPinned，绝不覆盖。默认 true。
+ */
+export function syncOrganizationFromDisciples(
+  organization: ReformOrganizationState,
+  disciples: readonly Disciple[],
+  currentYear: number,
+  options: { syncMentor?: boolean } = {},
+): ReformOrganizationState {
+  const nameToId = buildDiscipleNameIndex(disciples);
+  const syncMentor = options.syncMentor !== false;
+  const characters: Record<string, Character> = {};
+  let changed = false;
+
+  for (const disciple of disciples) {
+    const existing = organization.characters[disciple.id];
+    if (!existing) {
+      // 新弟子（后续招募/事件/子女）——整条投影进政务账。
+      characters[disciple.id] = adaptDiscipleToCharacter(disciple, currentYear, nameToId);
+      changed = true;
+      continue;
+    }
+
+    // 权威字段：境界 / 阶段 / 年龄 / 生日 / 四项天赋 / 政治画像 / 好友。
+    const nextTalents = talentToAttributes(disciple.hiddenTalents);
+    const nextBias = derivePoliticalBias(disciple);
+    const nextFriendIds = (disciple.friends ?? [])
+      .map(name => nameToId.get(name))
+      .filter((id): id is string => !!id);
+    const mentorIdFromDisciple = disciple.master ? nameToId.get(disciple.master) : undefined;
+    const nextMentorId = syncMentor && !existing.mentorPinned
+      ? (mentorIdFromDisciple && mentorIdFromDisciple !== disciple.id ? mentorIdFromDisciple : undefined)
+      : existing.mentorId;
+
+    const merged: Character = {
+      ...existing,
+      realm: disciple.realm,
+      realmStage: disciple.realmStage,
+      age: Math.floor(disciple.age),
+      birthYear: currentYear - Math.floor(disciple.age),
+      attributes: {
+        ...existing.attributes,
+        ...nextTalents,
+      },
+      politicalBias: nextBias,
+      friendIds: nextFriendIds,
+      mentorId: nextMentorId,
+    };
+    characters[disciple.id] = merged;
+    // 粗粒度判变：只要权威字段之一不同就认定变化，供上层决定是否 set。
+    if (merged.realm !== existing.realm || merged.realmStage !== existing.realmStage
+      || merged.age !== existing.age || merged.birthYear !== existing.birthYear
+      || merged.mentorId !== existing.mentorId
+      || (Object.keys(nextTalents) as (keyof typeof nextTalents)[]).some(k => nextTalents[k] !== existing.attributes[k])
+      || JSON.stringify(nextBias) !== JSON.stringify(existing.politicalBias ?? {})
+      || JSON.stringify(nextFriendIds) !== JSON.stringify(existing.friendIds ?? [])) {
+      changed = true;
+    }
+  }
+
+  // 政务账里已不在弟子账的角色（离宗/身故/遣散）：保留原样，不擅自删除——
+  // 他们的履历、继任资格与历史叙事仍属于宗门档案，删除会破坏政治连续性。
+  for (const [id, character] of Object.entries(organization.characters)) {
+    if (!(id in characters)) characters[id] = character;
+  }
+
+  return changed ? { ...organization, characters } : organization;
 }

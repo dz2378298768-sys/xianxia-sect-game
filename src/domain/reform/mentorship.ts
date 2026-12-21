@@ -40,6 +40,8 @@ export function appointMentor(
   characters[apprenticeId] = {
     ...apprentice,
     mentorId,
+    // 玩家手动任命钉住师承，月度增量同步不再用弟子账的 master 覆盖。
+    mentorPinned: true,
     history: [...apprentice.history, { id: `mentor:${apprenticeId}:${mentorId}:${date.year}-${date.month}`, date: { ...date }, type: 'mentorship', summary: `拜 ${mentor.name} 为师`, importance: 'major' }],
   };
   if (previousMentor && characters[previousMentor]) {
@@ -52,5 +54,6 @@ export function clearMentor(state: ReformOrganizationState, apprenticeId: string
   const apprentice = state.characters[apprenticeId];
   if (!apprentice) throw new Error('徒弟角色不存在');
   if (!apprentice.mentorId) return state;
-  return { ...state, characters: { ...state.characters, [apprenticeId]: { ...apprentice, mentorId: undefined } } };
+  // 手动解除同样钉住：避免月度同步又按弟子账的 master 把师父接回来。
+  return { ...state, characters: { ...state.characters, [apprenticeId]: { ...apprentice, mentorId: undefined, mentorPinned: true } } };
 }

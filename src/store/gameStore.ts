@@ -8,7 +8,7 @@ import { useReformStore, candidateAge, validReformSnapshot } from '@/store/refor
 import { WORLD_TICKS_PER_MONTH, useClockStore } from '@/store/clockStore';
 import type { Disciple, PromotionRules, Realm } from '@/types/disciple';
 import { DiscipleStatusNames, RealmNames, RealmOrder, RealmStageOrder, getRealmDisplay } from '@/types/disciple';
-import { STARTING_DISCIPLE_PROFILES } from '@/data/startingDisciples';
+import { STARTING_DISCIPLE_PROFILES, deriveRecruitTraits } from '@/data/startingDisciples';
 import type { Building, BuildingType, ProductionTarget } from '@/types/building';
 import { BuildingTypeNames, getAvailableSlots } from '@/types/building';
 import { RESIDENCE_TYPES } from '@/types/building';
@@ -4737,6 +4737,9 @@ export const useGameStore = create<GameState>()(
           populationMode: 'active', namedPopulation: state.disciples.length,
           annualMigration: annualMigrants.length > 0 ? annualMigrants : undefined,
         });
+        // 政务账持续跟随弟子账：本月突破的境界、新结的师承好友、新增弟子都投影进派系账，
+        // 让「后续游戏过程」里的差异化与派系联动持续生效，而不只是开局快照。
+        useReformStore.getState().syncFromDisciples(finalDisciples, year);
         const migrationInTotal = annualMigrants.reduce((sum, item) => sum + item.count, 0);
         if (migrationInTotal > 0) {
           const migrantLabel = annualMigrants.map(item => `「${item.name}」${item.count} 人`).join('、');
@@ -6546,7 +6549,15 @@ export const useGameStore = create<GameState>()(
             if ((t.rootBone >= rule.minRootBone && t.spiritRhythm >= rule.minSpiritRhythm && t.constitution >= rule.minConstitution && t.daoFate >= rule.minDaoFate) || Math.max(t.rootBone, t.spiritRhythm, t.constitution, t.daoFate) >= rule.exceptionalThreshold) break;
             preview = createInitialDisciple('servant', realm, state.sectLevel);
           }
-          return { ...preview, age: candidateAge(candidate), id: candidate.id, name: candidate.displayName, assignedBuilding: null, contributionPoints: 0, joinDate: date };
+          // 后来者也有脸：按天赋/潜力派生境界阶段与满意度，不消耗随机数（长局随机流不变）。
+          const traits = deriveRecruitTraits({
+            realm, talents: preview.hiddenTalents, potentialMax: candidate.potentialRange.max,
+          });
+          return {
+            ...preview, realmStage: traits.realmStage, satisfaction: traits.satisfaction,
+            age: candidateAge(candidate), id: candidate.id, name: candidate.displayName,
+            assignedBuilding: null, contributionPoints: 0, joinDate: date,
+          };
         });
         if (!candidates.length) return { candidates };
         set({
@@ -6612,9 +6623,10 @@ export const useGameStore = create<GameState>()(
         }
         const accepted = useReformStore.getState().nameCandidate(candidate.id, newDisciple.name, state.year, newDisciple.hiddenTalents);
         if (!accepted.ok) return accepted;
-        const character = useReformStore.getState().organization.characters[accepted.characterId!];
-        newDisciple.age = character.age;
-        newDisciple.realmStage = character.realmStage;
+        // 后续招募的弟子立刻以弟子账权威投影进政务账：四项天赋统一口径、政治画像、
+        // 境界阶段、师承好友一次到位。修复了旧路径「灵韵塞悟性、丢工巧/画像/师承、
+        // 把阶段洗成 early 再反覆盖弟子账」的断桥。人口守恒仍由 nameCandidate 负责。
+        useReformStore.getState().syncFromDisciples([...state.disciples, newDisciple], state.year);
 
         const joinNotif = createNotification(
           'success', '新弟子加入',

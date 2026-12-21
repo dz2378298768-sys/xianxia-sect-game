@@ -7,7 +7,7 @@ import type { AnnualMigrationInflow, AnnualPopulationReport, Candidate, Candidat
 import { populationTotal, populationTotals, validatePopulationGroup } from '@/domain/reform/population';
 import { applyAnnualMigration, createStandardPopulation, normalizePopulationGroups, STARTING_POPULATION_BASELINE } from '@/domain/reform/settlement';
 import { canDemoteCharacter, createEmptyCandidateRoster, demoteCharacterToCandidate, focusCandidate, generateAnnualCandidates, nameCandidate, returnCandidate } from '@/domain/reform/candidates';
-import { adaptDiscipleToCharacter, buildDiscipleNameIndex, createCharacter } from '@/domain/reform/characters';
+import { adaptDiscipleToCharacter, buildDiscipleNameIndex, createCharacter, syncOrganizationFromDisciples } from '@/domain/reform/characters';
 import { appointSuccessor, confirmLeadershipTransition, createGovernanceProfile, adoptMasterFromGame as adoptMasterFromGameDomain, clearMasterFromGame as clearMasterFromGameDomain, issueGovernanceCommand, executeGovernanceCommand, type GovernanceProfile, type GovernanceOutcome, type CommandPriority } from '@/domain/reform/governance';
 import { archiveCharacter, foundOrganization } from '@/domain/reform/organization';
 import { appointPosition, endPosition } from '@/domain/reform/positions';
@@ -33,6 +33,11 @@ interface ReformState {
   slotSnapshots: Record<number, ReformSnapshot>;
   hydrated: boolean;
   hydrateFromGame: (input: { year: number; month: number; spiritStones: number; disciples: Disciple[] }) => void;
+  /**
+   * 增量投影：让政务角色账持续跟随弟子账（新招弟子、境界成长、师承好友变化），
+   * 只覆盖弟子账权威字段，保留政务账自治字段与玩家手动任命的师承。
+   */
+  syncFromDisciples: (disciples: Disciple[], currentYear: number) => void;
   /** 玩家下达治理方针 → 掌门按自身风格执行（可能偏离）→ 结果进入后续筛选与月报。 */
   issueGovernanceDirective: (priority: CommandPriority, date: GameDate) => GovernanceOutcome | null;
   discoverRecruits: (date: GameDate, maxCandidates?: number) => Candidate[];
@@ -169,6 +174,13 @@ export const useReformStore = create<ReformState>()(persist((set, get) => ({
       hydrated: true,
       lastEconomy: settleEconomyMonth({ groups: population, facilities: createStandardFacilities(), stock: { food: 600, materials: 80, spiritStones: Math.max(0, input.spiritStones) }, namedPopulation: input.disciples.length }),
     });
+  },
+
+  syncFromDisciples: (disciples, currentYear) => {
+    const current = get();
+    if (!current.hydrated) return; // 尚未水合时不应从空账起步，交由 hydrateFromGame 处理
+    const next = syncOrganizationFromDisciples(current.organization, disciples, currentYear);
+    if (next !== current.organization) set({ organization: next });
   },
 
   discoverRecruits: (date, maxCandidates = 4) => {
