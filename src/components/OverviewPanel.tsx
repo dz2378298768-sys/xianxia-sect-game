@@ -1,7 +1,7 @@
 import { getTraditionRequirement } from '@/domain/sectContinuity';
 import React from 'react';
 import { useGameStore } from '@/store/gameStore';
-import { calculateSectCombatPower, getSchoolTalentBonuses, calculateMonthlyReputationGrowth } from '@/utils/gameLogic';
+import { calculateSectCombatPower, getSchoolTalentBonuses, estimateReputationGrowth } from '@/utils/gameLogic';
 import {
   SectLevelNames, SectLevelDescriptions, SectLevelReputationCap,
   SectLevelRequirementsMap, SectSchoolNames, SectSchoolDescriptions,
@@ -34,7 +34,7 @@ export const OverviewPanel: React.FC = () => {
     sectHistory,
     sectSchool, unlockedTalents, selectSchool, unlockTalent,
     sectFortune, activeCalamity, calamityWarnings, activeEffects,
-    priceMultipliers,
+    priceMultipliers, fallenDisciples,
   } = useGameStore();
 
   const { canPromote, nextLevel } = canPromoteSect();
@@ -47,9 +47,9 @@ export const OverviewPanel: React.FC = () => {
   const schoolBonuses = getSchoolTalentBonuses(sectSchool, unlockedTalents);
   const sectCombatPowerResult = calculateSectCombatPower(disciples, buildings, schoolBonuses);
   const sectCombatPower = sectCombatPowerResult.totalPower;
-  // 声望：当前等级上限、每月自然增长（与月末结算同一公式）、距下一阶段差额
+  // 声望：当前等级上限、每月可预期月增（与月末结算同源的四路构成）、距下一阶段差额
   const reputationCap = SectLevelReputationCap[sectLevel];
-  const repGrowth = calculateMonthlyReputationGrowth(disciples, sectCombatPower);
+  const repGrowth = estimateReputationGrowth({ disciples, buildings, fallenDisciples, schoolBonuses });
   const repGap = nextLevelReq ? Math.max(0, nextLevelReq.reputation - reputation) : 0;
   const repAtCap = reputation >= reputationCap;
   const lastNetIncome = useGameStore.getState().spiritStoneHistory.at(-1)?.netIncome ?? null;
@@ -172,15 +172,20 @@ export const OverviewPanel: React.FC = () => {
                 color="bg-amber-500/70"
               />
               <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-[var(--ink-400)] -mt-1 pl-1">
-                <span>自然增长 <span className="text-green-400 font-mono">+{repGrowth}/月</span></span>
+                <span>稳定月增 <span className="text-green-400 font-mono">+{repGrowth.stableTotal}/月</span>
+                  <span className="text-[var(--ink-500)]">（自然 +{repGrowth.natural} · 建筑 +{repGrowth.building} · 英灵祠 +{repGrowth.enshrinement}）</span>
+                </span>
                 <span>本级上限 <span className="text-amber-400 font-mono">{reputationCap}</span></span>
                 {repAtCap ? (
                   <span className="text-red-400">已达上限，需晋升才能继续增长</span>
                 ) : repGap > 0 ? (
-                  <span>距下一阶段还需 <span className="text-amber-400 font-mono">{repGap}</span></span>
+                  <span>按此速度还需 <span className="text-amber-400 font-mono">约 {Math.ceil(repGap / Math.max(1, repGrowth.stableTotal))} 月</span></span>
                 ) : (
                   <span className="text-green-400">下一阶段声望已达标</span>
                 )}
+              </div>
+              <div className="text-[9px] text-[var(--ink-500)] -mt-1 pl-1">
+                以上为每月稳定增长；订单交付、异闻抉择、天灾吉凶等还会额外增减声望
               </div>
               <RequirementBar
                 label="灵石"
@@ -251,7 +256,7 @@ export const OverviewPanel: React.FC = () => {
           <div className="py-4 text-center text-sm text-[var(--gold-300)]">
             已达宗门最高等级
             <div className="text-[10px] text-[var(--ink-400)] mt-1.5 font-normal">
-              声望 {Math.floor(reputation)} / {reputationCap} · 自然增长 <span className="text-green-400 font-mono">+{repGrowth}/月</span>
+              声望 {Math.floor(reputation)} · 稳定月增 <span className="text-green-400 font-mono">+{repGrowth.stableTotal}/月</span>
             </div>
           </div>
         )}

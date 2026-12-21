@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { autoAssignBuilding, autoAssignManagers, autoLearnTechniqueOnBreakthrough, generateBuildingEvents, processDiscipleDepartures, calculateSectCombatPower, calculateDiscipleCombatPower, calculateDiscipleCombatPowerBreakdown, getResidenceCultivationBonus, MAINTENANCE_COST_TABLE, getBuildingEffectMultiplier, getCultivationEffectBonus, scaleBuildingOutput, EFFECT_CULTIVATION_BONUS_ALL, EFFECT_CULTIVATION_BONUS_INNER } from './gameLogic';
+import { autoAssignBuilding, autoAssignManagers, autoLearnTechniqueOnBreakthrough, generateBuildingEvents, processDiscipleDepartures, calculateSectCombatPower, calculateDiscipleCombatPower, calculateDiscipleCombatPowerBreakdown, getResidenceCultivationBonus, MAINTENANCE_COST_TABLE, getBuildingEffectMultiplier, getCultivationEffectBonus, scaleBuildingOutput, estimateReputationGrowth, EFFECT_CULTIVATION_BONUS_ALL, EFFECT_CULTIVATION_BONUS_INNER } from './gameLogic';
 import type { SectActiveEffect, Notification } from '@/types/game';
 import { BUILDING_CONFIGS } from '@/data/buildings';
 import type { Building, BuildingType } from '@/types/building';
@@ -699,3 +699,81 @@ describe('临时宗门效果', () => {
     expect(scaleBuildingOutput(output, 1)).toBe(output);
   });
 });
+
+describe('estimateReputationGrowth — 声望月增三路构成', () => {
+  const emptyFallen = [];
+
+  it('空宗只有自然增长，稳定月增等于自然增长', () => {
+    const result = estimateReputationGrowth({
+      disciples: [], buildings: [], fallenDisciples: emptyFallen, schoolBonuses: {},
+    });
+    expect(result.natural).toBeGreaterThanOrEqual(1);
+    expect(result.building).toBe(0);
+    expect(result.enshrinement).toBe(0);
+    expect(result.stableTotal).toBe(result.natural + result.building + result.enshrinement);
+  });
+
+  it('自然增长封顶 2/月（人数再多也不超过）', () => {
+    const many = Array.from({ length: 60 }, (_, i) => makeDisciple({ id: `d${i}` }));
+    const result = estimateReputationGrowth({
+      disciples: many, buildings: [], fallenDisciples: emptyFallen, schoolBonuses: {},
+    });
+    expect(result.natural).toBe(2);
+  });
+
+  it('声望建筑产出计入建筑路，停用的建筑不计', () => {
+    const gate = makeBuilding('mountain_gate'); // baseOutput.reputation = 2
+    const lecture = makeBuilding('lecture_hall'); // baseOutput.reputation = 1
+    const active = estimateReputationGrowth({
+      disciples: [], buildings: [gate, lecture], fallenDisciples: emptyFallen, schoolBonuses: {},
+    });
+    expect(active.building).toBe(3); // 2 + 1
+
+    const closed = makeBuilding('mountain_gate', { status: 'closed' });
+    const onlyClosed = estimateReputationGrowth({
+      disciples: [], buildings: [closed], fallenDisciples: emptyFallen, schoolBonuses: {},
+    });
+    expect(onlyClosed.building).toBe(0);
+  });
+
+  it('通天塔每级 +1 声望', () => {
+    const tower = makeBuilding('skyscraper_tower', { level: 3 });
+    const result = estimateReputationGrowth({
+      disciples: [], buildings: [tower], fallenDisciples: emptyFallen, schoolBonuses: {},
+    });
+    expect(result.building).toBe(3);
+  });
+
+  it('英灵祠：有入祠英灵且建筑活跃时计入庇佑声望', () => {
+    const hall = makeBuilding('enshrinement_hall', { level: 1 });
+    const spirit = { ...makeFallenForTest(), enshrined: true, contribution: 1000 };
+    const result = estimateReputationGrowth({
+      disciples: [], buildings: [hall], fallenDisciples: [spirit], schoolBonuses: {},
+    });
+    expect(result.enshrinement).toBeGreaterThan(0);
+
+    const hallOff = makeBuilding('enshrinement_hall', { level: 1, status: 'closed' });
+    const off = estimateReputationGrowth({
+      disciples: [], buildings: [hallOff], fallenDisciples: [spirit], schoolBonuses: {},
+    });
+    expect(off.enshrinement).toBe(0);
+  });
+
+  it('三路叠加构成稳定月增（这就是面板该显示的完整数）', () => {
+    const gate = makeBuilding('mountain_gate');
+    const result = estimateReputationGrowth({
+      disciples: [], buildings: [gate], fallenDisciples: emptyFallen, schoolBonuses: {},
+    });
+    expect(result.stableTotal).toBe(result.natural + result.building + result.enshrinement);
+    expect(result.building).toBe(2);
+    // 关键回归：稳定月增必须大于"只有自然增长"的旧口径，不再误导成熬 45 个月
+    expect(result.stableTotal).toBeGreaterThan(result.natural);
+  });
+});
+
+function makeFallenForTest() {
+  return {
+    id: 'f1', name: '先师', status: 'inner', realm: 'qi', contribution: 1000,
+    age: 90, avatarSeed: 1, deathYear: 1, deathMonth: 1, enshrined: true,
+  } as import('@/types/enshrinement').FallenDisciple;
+}

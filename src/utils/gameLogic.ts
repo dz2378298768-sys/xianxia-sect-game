@@ -1,4 +1,6 @@
 import type { Disciple, HiddenTalents, Realm, DiscipleStatus, PromotionRules, RealmStage, DeducingBook, DiscipleBackpackItem, Personality, BackgroundStory, DisciplePreference } from '@/types/disciple';
+import type { FallenDisciple } from '@/types/enshrinement';
+import { getEnshrinementBonus } from '@/domain/enshrinement';
 import type { SectSchool } from '@/types/game';
 import { SCHOOL_TALENT_TREES, SectLevelOrder, ReputationGrowthConfig } from '@/types/game';
 import type { CombatPowerBreakdown, SectCombatSummary } from '@/types/combat';
@@ -1916,6 +1918,48 @@ export function calculateMonthlyReputationGrowth(disciples: Disciple[], totalCom
   const combatBonus = totalCombatPower * ReputationGrowthConfig.combatWeight;
   const growthMultiplier = Math.min(1 + discipleBonus + combatBonus, ReputationGrowthConfig.maxMultiplier);
   return Math.floor(ReputationGrowthConfig.baseGrowth * growthMultiplier);
+}
+
+/**
+ * 声望的「可预期月增」构成（与 nextMonth 结算同源）。
+ * 月结真实声望 = 自然增长 + 建筑声望 + 订单交付 + 英灵祠庇佑 + 异闻/天灾等一次性注入。
+ * 这里只算前三项中「每月稳定产生」的三路：自然增长、建筑声望、英灵祠；
+ * 订单交付与异闻/天灾不可提前预知，面板上另行注明，避免把不可预期的加成算进去。
+ */
+export interface ReputationGrowthBreakdown {
+  natural: number;      // 自然增长（人数 + 战力，封顶 2/月）
+  building: number;     // 声望建筑产出（讲经堂/藏经阁/山门等 + 通天塔每级）
+  enshrinement: number; // 英灵祠庇佑
+  stableTotal: number;  // 三路合计：每月可预期的稳定增长下限
+}
+
+export function estimateReputationGrowth(input: {
+  disciples: Disciple[];
+  buildings: Building[];
+  fallenDisciples: FallenDisciple[];
+  schoolBonuses: Record<string, number>;
+}): ReputationGrowthBreakdown {
+  const { disciples, buildings, fallenDisciples, schoolBonuses } = input;
+  const combat = calculateSectCombatPower(disciples, buildings, schoolBonuses).totalPower;
+  const natural = calculateMonthlyReputationGrowth(disciples, combat);
+
+  let building = 0;
+  buildings.forEach(b => {
+    if (b.status !== 'active') return;
+    const assigned = disciples.filter(d => b.assignedDisciples.includes(d.id));
+    const output = calculateBuildingOutput(b, assigned);
+    if (output.reputation > 0) building += Math.floor(output.reputation);
+    if (b.type === 'skyscraper_tower') building += b.level;
+  });
+
+  const hall = buildings.find(b => b.type === 'enshrinement_hall');
+  const enshrinement = getEnshrinementBonus(
+    fallenDisciples,
+    hall?.level ?? 0,
+    hall?.status === 'active',
+  ).reputationPerMonth;
+
+  return { natural, building, enshrinement, stableTotal: natural + building + enshrinement };
 }
 
 /**
