@@ -228,6 +228,9 @@ it('敌对势力经真实月结夺取山门，传人迁址后可再经营百年'
     expect(start).toMatchObject({ sectCollapsed: false, worldState: { sectRegionId: 'vein', sectExiled: false } });
     expect(start.disciples).toHaveLength(1);
     expect(start.disciples[0]).toMatchObject({ id: heir.id, identity: 'master' });
+    // 里程碑事件在重建当刻写入；sectHistory 是 200 条滚动窗口，
+    // 跨越 1200 个月后早期事件本就会被后续事件挤出，故在此刻断言写入。
+    expect(game.getState().sectHistory.some(entry => entry.title === '流亡传人重立山门')).toBe(true);
     for (let n = 1; n <= 1200; n++) {
       game.getState().nextMonth();
       const after = game.getState();
@@ -249,7 +252,6 @@ it('敌对势力经真实月结夺取山门，传人迁址后可再经营百年'
     });
     expect(new Set(annualReviews.map(period => period.year)).size).toBe(annualReviews.length);
     expect(final.worldState.regions.find(region => region.id === 'home')?.controlledBy).toBe('martial');
-    expect(game.getState().sectHistory.some(entry => entry.title === '流亡传人重立山门')).toBe(true);
   } finally { roll.mockRestore(); }
 });
 

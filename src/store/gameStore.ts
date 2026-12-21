@@ -7,7 +7,8 @@ import { useUIStore } from '@/store/uiStore';
 import { useReformStore, candidateAge, validReformSnapshot } from '@/store/reformStore';
 import { WORLD_TICKS_PER_MONTH, useClockStore } from '@/store/clockStore';
 import type { Disciple, PromotionRules, Realm } from '@/types/disciple';
-import { DiscipleStatusNames, RealmNames, RealmOrder, getRealmDisplay } from '@/types/disciple';
+import { DiscipleStatusNames, RealmNames, RealmOrder, RealmStageOrder, getRealmDisplay } from '@/types/disciple';
+import { STARTING_DISCIPLE_PROFILES } from '@/data/startingDisciples';
 import type { Building, BuildingType, ProductionTarget } from '@/types/building';
 import { BuildingTypeNames, getAvailableSlots } from '@/types/building';
 import { RESIDENCE_TYPES } from '@/types/building';
@@ -816,22 +817,32 @@ const createInitialState = () => {
 
   // 标准新局固定 10 名修炼苗子；其余 90 名普通成员保留在人口名册中。
   // 不为维持账目虚增具名弟子，也不占用普通成员的主要岗位。
-  const INITIAL_DISCIPLE_COUNT = 10;
+  // 2026-12-21：10 名苗子改用专属人物档案生成——姓名、境界梯队、天赋倾向、
+  // 性格、来历、志向、年龄、满意度各不相同，终结「全员炼气前期·杂役·100%」的
+  // 克隆军团观感。档案按境界从高到低排列，师承关系因此自然成立。
+  const INITIAL_DISCIPLE_COUNT = STARTING_DISCIPLE_PROFILES.length;
   for (let i = 0; i < INITIAL_DISCIPLE_COUNT; i++) {
-    const disciple = createInitialDisciple('servant', 'qi');
+    const profile = STARTING_DISCIPLE_PROFILES[i];
+    const disciple = createInitialDisciple('servant', profile.realm, 'founding', undefined, profile);
     disciples.push(disciple);
   }
-  
-  // 为初始弟子生成师承和好友关系
-  // 前两位弟子互为好友
+
+  // 为初始弟子生成师承和好友关系。
+  // 档案按境界梯队从高到低排列（掌事沈砚舟筑基，其后炼气后期/中期/前期），
+  // 但同一境界内仍有前/中/后之别，师傅判定要把境界阶段也算进去。
+  const realmRank = (d: Disciple) =>
+    RealmOrder.indexOf(d.realm) * 3 + RealmStageOrder.indexOf(d.realmStage);
+  // 前两位弟子互为好友（掌事与炼气后期的首席，亦师亦友）。
   if (disciples.length >= 2) {
     disciples[0].friends.push(disciples[1].name);
     disciples[1].friends.push(disciples[0].name);
   }
-  // 后面的弟子从前面选一位师傅（师傅境界必须严格高于徒弟，否则不分配师傅）
-  for (let i = 2; i < disciples.length; i++) {
+  // 每位弟子从前面选一位境界严格更高者拜师（含境界阶段比较），
+  // 找不到才留空——开局梯队保证除掌事外人人有师承。
+  // 从 i=1 开始：次高境界也要拜掌事为师，不能因为他们互为好友就漏掉。
+  for (let i = 1; i < disciples.length; i++) {
     const candidate = disciples.slice(0, i).find(
-      m => RealmOrder.indexOf(m.realm) > RealmOrder.indexOf(disciples[i].realm),
+      m => realmRank(m) > realmRank(disciples[i]),
     );
     if (candidate) {
       disciples[i].master = candidate.name;
@@ -841,12 +852,14 @@ const createInitialState = () => {
     } else {
       disciples[i].master = null;
     }
-    // 随机选一位好友
-    const friendIdx = randomInt(0, i - 1);
-    if (friendIdx !== i && !disciples[i].friends.includes(disciples[friendIdx].name)) {
-      disciples[i].friends.push(disciples[friendIdx].name);
-      if (!disciples[friendIdx].friends.includes(disciples[i].name)) {
-        disciples[friendIdx].friends.push(disciples[i].name);
+    // 前两位已互为好友，其余随机选一位同辈结交。
+    if (i >= 2) {
+      const friendIdx = randomInt(0, i - 1);
+      if (friendIdx !== i && !disciples[i].friends.includes(disciples[friendIdx].name)) {
+        disciples[i].friends.push(disciples[friendIdx].name);
+        if (!disciples[friendIdx].friends.includes(disciples[i].name)) {
+          disciples[friendIdx].friends.push(disciples[i].name);
+        }
       }
     }
   }

@@ -808,15 +808,34 @@ export function characterCultivationMultiplier(d: Disciple): number {
   return personality * (1 + background / 100);
 }
 
-export function createInitialDisciple(status: DiscipleStatus = 'servant', realm: Realm = 'mortal', sectLevel: SectLevel = 'founding', rootBone?: number): Disciple {
+/**
+ * 创建一个初始弟子。
+ *
+ * 前四个参数保持原有语义（大量既有测试与调用点依赖），第五个 profile 仅用于
+ * 开局 10 名具名弟子的差异化档案。传入 profile 时仍会走完全部随机调用，
+ * 再用档案值覆盖结果——这样不会扰动共享随机流，长局数值基线不受影响。
+ */
+export function createInitialDisciple(
+  status: DiscipleStatus = 'servant',
+  realm: Realm = 'mortal',
+  sectLevel: SectLevel = 'founding',
+  rootBone?: number,
+  profile?: import('@/data/startingDisciples').StartingDiscipleProfile,
+): Disciple {
   const spiritRoots = generateSpiritRoots();
   const constitution = getRandomConstitution();
-  
+
+  // 精确复刻原有随机调用次数：rootBone 参数存在时原本跳过第一次抽取。
+  // 开局 profile 分支不传 rootBone，因此仍走满四次；档案值只覆盖结果，不动随机流。
+  const rolledRootBone = rootBone === undefined ? generateTalentBySectLevel(sectLevel) : rootBone;
+  const rolledSpiritRhythm = generateTalentBySectLevel(sectLevel);
+  const rolledConstitution = generateTalentBySectLevel(sectLevel);
+  const rolledDaoFate = generateTalentBySectLevel(sectLevel);
   const hiddenTalents: HiddenTalents = {
-    rootBone: rootBone ?? generateTalentBySectLevel(sectLevel),
-    spiritRhythm: generateTalentBySectLevel(sectLevel),
-    constitution: generateTalentBySectLevel(sectLevel),
-    daoFate: generateTalentBySectLevel(sectLevel),
+    rootBone: profile ? profile.talents.rootBone : rolledRootBone,
+    spiritRhythm: profile ? profile.talents.spiritRhythm : rolledSpiritRhythm,
+    constitution: profile ? profile.talents.constitution : rolledConstitution,
+    daoFate: profile ? profile.talents.daoFate : rolledDaoFate,
     spiritRoots,
   };
   
@@ -825,10 +844,17 @@ export function createInitialDisciple(status: DiscipleStatus = 'servant', realm:
   const baseLifespan = 60 + Math.floor(hiddenTalents.constitution * 0.4) + (constitution.effects.lifespanBonus || 0);
   const maxAge = calculateLifespan(baseLifespan, realmIndex);
 
+  // 以下随机值与原本在对象字面量内各消费一次，提前取出以维持随机流总量不变；
+  // 开局档案存在时只覆盖结果，不影响后续月结的随机序列。
+  const rolledName = generateDiscipleName();
+  const rolledAge = status === 'mortal' ? randomInt(12, 18) : randomInt(16, 30);
+  const rolledContribution = randomInt(0, 30);
+  const rolledAvatarSeed = randomInt(1, 1000);
+
   const disciple: Disciple = {
     id: generateId(),
-    name: generateDiscipleName(),
-    age: status === 'mortal' ? randomInt(12, 18) : randomInt(16, 30),
+    name: profile ? profile.name : rolledName,
+    age: profile ? profile.age : rolledAge,
     maxAge,
     status,
     // 身份权威层：社会身份默认派生自待遇阶位，与 status/realm 三者独立存储。
@@ -836,16 +862,17 @@ export function createInitialDisciple(status: DiscipleStatus = 'servant', realm:
     identityHistory: [],
     tenures: [],
     realm,
-    realmStage: 'early',
+    realmStage: profile ? profile.realmStage : 'early',
     // 2026-08-04：凡人初始进度从"直接满"改为 0，使其需 6 个月修炼后才能突破
     // 其他境界仍按原设计保留 0~50% 随机初始进度（模拟已有修炼经历的弟子）
+    // 档案弟子按其阶段上限取初始进度，让"炼气后期"的马师姐确实已修到后期边缘。
     realmProgress: realm === 'mortal'
       ? 0
-      : randomInt(0, Math.floor(getStageBreakthroughRequired(realm, 'early') * 0.5)),
+      : randomInt(0, Math.floor(getStageBreakthroughRequired(realm, profile?.realmStage ?? 'early') * 0.5)),
     cultivationSpeed: 0, // 由 recomputeCultivationSpeed 按当前境界/根骨/灵根/体质重算
     hiddenTalents,
     talentDisplay,
-    contributionPoints: randomInt(0, 30),
+    contributionPoints: profile ? profile.contributionPoints : rolledContribution,
     assignedBuilding: status === 'servant' ? 'servant_hall' : null,
     managingBuilding: null,
     joinDate: { year: 1, month: 1 },
@@ -863,10 +890,10 @@ export function createInitialDisciple(status: DiscipleStatus = 'servant', realm:
     learningBook: null,
     deducingBook: null,
     buffs: [],
-    avatarSeed: randomInt(1, 1000),
+    avatarSeed: profile ? profile.avatarSeed : rolledAvatarSeed,
     constitutionId: constitution.id,
-    // 满意度系统 - 初始100%
-    satisfaction: 100,
+    // 满意度系统 - 开局档案弟子有差异（均 > 60，避开离宗线），其余沿用初始 100%
+    satisfaction: profile ? profile.satisfaction : 100,
     maxSatisfactionLossWork: 0,
     maxSatisfactionLossResidence: 0,
     // 战斗属性 - 基础值根据根骨、体质和境界计算
@@ -888,17 +915,32 @@ export function createInitialDisciple(status: DiscipleStatus = 'servant', realm:
     combatExperience: 0,
   };
 
-  // 生成弟子个性化数据
-  const personality = generatePersonality();
-  const background = generateBackground();
+  // 生成弟子个性化数据：先消费三次随机（维持随机流总量），档案弟子再覆盖结果。
+  const rolledPersonality = generatePersonality();
+  const rolledBackground = generateBackground();
+  const rolledAmbition = generateAmbition();
+  const personality = profile ? profile.personality : rolledPersonality;
+  const background = profile ? profile.background : rolledBackground;
   disciple.personality = personality;
   disciple.background = background;
   disciple.preferences = generatePreferences(personality, background);
-  disciple.ambition = generateAmbition();
+  disciple.ambition = profile ? profile.ambition : rolledAmbition;
 
   // 凡人基础速度由 0 改为 30（在引擎内），使其能累积修为突破到炼气。
   disciple.cultivationSpeed = recomputeCultivationSpeed(disciple);
-  return applyBackground(disciple);
+  const withBackground = applyBackground(disciple);
+  if (!profile) return withBackground;
+
+  // 档案弟子的四项天赋是设计稿的确定值：背景经历用于叙述与性格，
+  // 不再叠加随机背景加成，避免把「铁骨」「福星」等辨识标签冲平。
+  const restoredTalents: HiddenTalents = { ...hiddenTalents, spiritRoots: withBackground.hiddenTalents.spiritRoots };
+  const restored = {
+    ...withBackground,
+    hiddenTalents: restoredTalents,
+    talentDisplay: generateTalentDisplay(restoredTalents),
+  };
+  restored.cultivationSpeed = recomputeCultivationSpeed(restored);
+  return restored;
 }
 
 // ==================== 血脉系统：道侣子嗣 ====================

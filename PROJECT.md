@@ -19,6 +19,8 @@
 >
 > **2026-12-21 声望月增口径修正（玩家纠正）** · 玩家指出「声望不是每月只加 2，还有其他 buff 加成」——核对月结确认声望是四路叠加：自然增长（`calculateMonthlyReputationGrowth`，人数+战力，封顶 2/月）+ 建筑声望（讲经堂/藏经阁/山门基础产出 + 通天塔每级 +1，均乘 `buildingOutputMultiplier`）+ 订单交付奖励 + 英灵祠庇佑，另有异闻抉择/天灾吉凶一次性注入。旧面板只显示「自然增长 +2/月」，会把晋升误算成熬 45 个月。新增纯函数 `estimateReputationGrowth`（`utils/gameLogic.ts`，与月结同源公式，只算每月稳定产生的自然/建筑/英灵祠三路，订单与异闻不可预知故另行注明）并配 6 项单测；总览面板声望区改为「稳定月增 +N/月（自然 +a · 建筑 +b · 英灵祠 +c）」+「按此速度还需约 M 月」+「订单/异闻/天灾另有增减」说明。开局实测：旧 +2/月 → 新 **+7/月（自然 2 · 建筑 5 · 英灵祠 0）**，晋升预估从 45 月改为约 13 月。验证：`tsc`/eslint 0 条、全量 **107 文件 / 918 项**通过、`npm run build` 成功、实机脚本 `verify-reputation-growth.mjs` 断言通过、console 错误 0、截图 `player-review/reputation/01-*.png`。
 >
+> **2026-12-21 开局弟子「一人一面」** · 玩家要求把留白处理掉：开局 10 名弟子原本同一个模具连浇 10 次（`createInitialDisciple('servant','qi')`），全员炼气前期·杂役·满意度 100%、名字从同一批仙侠名随机抽，脸盲；且 10 人同境界导致师承判定「师傅境界须严格更高」全部落空，关系网是死的。修复：新增 `src/data/startingDisciples.ts` 十张专属档案（姓名姓氏全不同、境界阶段后期/中期/前期三档梯队、四项天赋各有所长、性格/志向/背景/年龄/满意度全部错开，满意度最低 72 稳过 60 离宗线）；`createInitialDisciple` 加可选第五参 profile，**精确复刻原有随机调用次数后再覆盖结果**（不扰动共享随机流、长局数值基线不动），档案弟子背景不二次加天赋以保住「铁骨/福星」标签；开局车间按档案生成并把师承判定改为含境界阶段比较、从 i=1 起次高也拜师。刻意**保持 10 人 servant 待遇档、大境界全为 qi**，不改月俸/治理收入/战力基线。验证：`tsc`/eslint 0 条、新增 `startingDisciples.test.ts` 8 项、全量 **109 文件 / 931 项**通过（含 1200 月长局与数值审计）、`npm run build` 成功、实机脚本 `verify-starting-disciples.mjs` 读到 10 姓名/3 境界档/7 人师承/10 档满意度全过线、console 0 错误，截图 `starting-disciples-verify/01-disciples-roster.png`。另修 `sectContinuity.test.ts` 一处脆弱断言：里程碑事件本写在 sectHistory 200 条滚动窗口，1200 月后早期事件本就会被挤出，断言时机由「1200 月后」改到「重建当刻」。
+>
 > **2026-12-21 读档自愈：旧存档石板路消失** · 玩家反馈 3D 沙盘「偶尔道路突然没有」（截图底栏显示路网已通 1/5、画面无石板）。根因是存档 `sectSpace.roads` 为空：石板路、弟子沿路行走、通路数三者都由同一份 roads 驱动，一空则齐失（通路只剩山门自己 = 1/N）。开局铺路 `seedInitialSettlement` 只在「开辟新宗」执行，读档路径 `normalizeSectSpace → syncSpaceWithBuildings` 原样保留空 roads 不补，故道路系统上线前的旧存档一路迁移过来始终无路。修复：新增 `spaceBridge.repairLoadedSettlement(space, rawSectSpace)`，用**原始存档是否存在 roads 字段**判定（而非规整后的空数组，避免误伤玩家主动拆光路），命中后复用 `seedInitialSettlement` 的守卫补铺；接入自动档恢复与卡槽读取两处读档路径。验证：`tsc`/eslint 0 条、新增 `roadRepair.test.ts` 5 项（旧档补铺 / 玩家拆光不补 / 缺 sectSpace 兜底 / 山门移位不误补 / 空宗不铺）、全量 **108 文件 / 923 项**通过、`npm run build` 成功、实机脚本 `verify-road-repair.mjs` 删存档 roads 字段后刷新 → 路网恢复 4 段 88 格、通路 9/9、console 错误 0，截图 `road-diagnose/repair/01-repaired.png`。
 >
 > **2026-12-21 文档—代码体检** · 修正 6 处过期口径：开山贺仪 90/50（原写 50/25）、质量基线 107 文件 / 902 项（原写 97/829）、`npm run check` 只做类型检查（规范另跑 `npx eslint .`）、§4.1 代码规模、PC 端真实输入路径已验收（原写"未完成"）、手机端 UI 明确搁置不列 P0；`worldBridge.ts` 一处错位注释已改。当时列为功能缺口的「天下自行演化」已于同日补齐，见下条。
@@ -350,7 +352,7 @@
 ```bash
 npm run check     # 类型检查（tsc -b --noEmit），0 错误
 npx eslint .      # 规范检查，0 错误 0 警告
-npm test          # 全量回归；2026-12-21 验证为 108 文件 / 923 项全过（串行单进程）
+npm test          # 全量回归；2026-12-21 验证为 109 文件 / 931 项全过（串行单进程）
 npm run build     # 生产构建成功
 ```
 
