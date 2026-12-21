@@ -139,7 +139,7 @@ export function advanceWorldMonth(input: WorldMonthlyInput): WorldMonthlyResult 
     }
   });
 
-  // 契约履约：读取世界状态中已签署契约。
+  // 商路月运量：先按区域兴修与连通性结算，再并入契约履约的资源变动。
   const routeDeltas: WorldMonthlyResult['resourceDelta'] = { spiritStones: 0, herbs: 0, iron: 0, paper: 0 };
   const tradeRoutes = world.tradeRoutes.map(route => {
     if (route.status !== 'active') return route;
