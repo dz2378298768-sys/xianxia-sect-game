@@ -1,4 +1,5 @@
 import type { Realm, RealmStage } from '@/types/disciple';
+import type { Faction } from '@/types/faction';
 
 export type CharacterStatus = 'active' | 'retired' | 'ascended' | 'departed' | 'deceased';
 
@@ -88,6 +89,13 @@ export interface Character {
   originGroupId?: string;
   parentCharacterIds: string[];
   mentorId?: string;
+  /** 同门好友的角色 ID；与师父一同构成派系影响力的"关系"来源。 */
+  friendIds?: string[];
+  /**
+   * 由弟子性格/志向/背景派生的派系立场倾向（0-100，可多立场）。
+   * 仅用于开局具名弟子的政治画像；老档角色无此字段时按属性推断，行为不变。
+   */
+  politicalBias?: Partial<Record<Faction['stance'], number>>;
   knownTalents: KnownTalent[];
   hiddenPotential?: PotentialProfile;
   attributes: CharacterAttributes;

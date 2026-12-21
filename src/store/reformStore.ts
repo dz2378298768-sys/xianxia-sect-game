@@ -7,7 +7,7 @@ import type { AnnualMigrationInflow, AnnualPopulationReport, Candidate, Candidat
 import { populationTotal, populationTotals, validatePopulationGroup } from '@/domain/reform/population';
 import { applyAnnualMigration, createStandardPopulation, normalizePopulationGroups, STARTING_POPULATION_BASELINE } from '@/domain/reform/settlement';
 import { canDemoteCharacter, createEmptyCandidateRoster, demoteCharacterToCandidate, focusCandidate, generateAnnualCandidates, nameCandidate, returnCandidate } from '@/domain/reform/candidates';
-import { adaptDiscipleToCharacter, createCharacter } from '@/domain/reform/characters';
+import { adaptDiscipleToCharacter, buildDiscipleNameIndex, createCharacter } from '@/domain/reform/characters';
 import { appointSuccessor, confirmLeadershipTransition, createGovernanceProfile, adoptMasterFromGame as adoptMasterFromGameDomain, clearMasterFromGame as clearMasterFromGameDomain, issueGovernanceCommand, executeGovernanceCommand, type GovernanceProfile, type GovernanceOutcome, type CommandPriority } from '@/domain/reform/governance';
 import { archiveCharacter, foundOrganization } from '@/domain/reform/organization';
 import { appointPosition, endPosition } from '@/domain/reform/positions';
@@ -119,7 +119,9 @@ function emptyOrganization(): ReformOrganizationState {
 
 function makeOrganization(disciples: Disciple[], year: number): ReformOrganizationState {
   const characters: Record<string, Character> = {};
-  disciples.forEach(disciple => { characters[disciple.id] = adaptDiscipleToCharacter(disciple, year); });
+  // 先建姓名索引，再投影：师承/好友在弟子层存的是姓名，政务层要的是角色 ID。
+  const nameToId = buildDiscipleNameIndex(disciples);
+  disciples.forEach(disciple => { characters[disciple.id] = adaptDiscipleToCharacter(disciple, year, nameToId); });
   const master = disciples.find(disciple => disciple.status === 'elder') ?? disciples[0];
   if (master) {
     const projected = characters[master.id];
@@ -411,7 +413,8 @@ export const useReformStore = create<ReformState>()(persist((set, get) => ({
 
   rebuildFromHeir: (heir, disciples, date) => {
     const current = get();
-    const projectedCharacters = Object.fromEntries(disciples.map(disciple => [disciple.id, adaptDiscipleToCharacter(disciple, date.year)]));
+    const nameToId = buildDiscipleNameIndex(disciples);
+    const projectedCharacters = Object.fromEntries(disciples.map(disciple => [disciple.id, adaptDiscipleToCharacter(disciple, date.year, nameToId)]));
     const allCharacters = { ...projectedCharacters, ...current.organization.characters };
     const projected = projectedCharacters[heir.id];
     const existingHeir = current.organization.characters[heir.id];

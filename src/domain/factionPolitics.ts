@@ -34,6 +34,22 @@ export function heldKeyPositions(state: ReformOrganizationState, memberIds: Set<
     .map(pos => `${pos.positionType}${pos.facilityId ? ':' + pos.facilityId : ''}`);
 }
 
+/**
+ * 关系分原始值：忠诚 + 同派系师承/好友加权。
+ * 抽成纯函数便于直接验证"师承好友确实加深凝聚力"，不受整数化与边际递减掩盖。
+ */
+export function relationTotalFromMembers(
+  members: Character[],
+  factionMemberIds: readonly string[],
+): number {
+  const memberIds = new Set(factionMemberIds);
+  return members.reduce((sum, c) => {
+    const mentorTie = c.mentorId && memberIds.has(c.mentorId) ? 25 : 0;
+    const friendTies = (c.friendIds ?? []).filter(id => memberIds.has(id)).length * 12;
+    return sum + c.attributes.loyalty + mentorTie + friendTies;
+  }, 0);
+}
+
 /** 计算派系影响力（0-100）。五项加权，各带边际递减。 */
 export function computeFactionInfluence(input: InfluenceInput): number {
   const { state, faction } = input;
@@ -43,7 +59,9 @@ export function computeFactionInfluence(input: InfluenceInput): number {
   const positionScore = diminishing(positions.length, 2, 6) / 6 * 25;
   const contributionTotal = members.reduce((s, c) => s + (input.contributionByCharacter?.[c.id] ?? 0), 0);
   const contributionScore = diminishing(contributionTotal, 300, 1200) / 1200 * 20;
-  const relationTotal = members.reduce((s, c) => s + c.attributes.loyalty, 0);
+  // 关系分：忠诚是基础，同派系内的师承与好友关系额外加权——
+  // 让「师父带徒弟、同窗结党」真正成为派系凝聚力的来源，而非面板上的一句空话。
+  const relationTotal = relationTotalFromMembers(members, faction.memberIds);
   const relationScore = diminishing(relationTotal, 200, 600) / 600 * 15;
   const resourceTotal = members.reduce((s, c) => s + (input.resourceSupportByCharacter?.[c.id] ?? 0), 0);
   const resourceScore = diminishing(resourceTotal, 200, 800) / 800 * 10;

@@ -33,19 +33,45 @@ function stableIndex(id: string, mod: number): number {
 
 const COUNCIL_POSITIONS = ['sect_master', 'acting_sect_master', 'elder', 'hall_master'];
 
-/** 从组织角色派生派系：按角色特质分流，最多 4 个，至少 2 名成员才成派。 */
+/**
+ * 单个角色的立场判定：属性硬倾向 > 性格/志向/背景软倾向 > 稳定哈希兜底。
+ *
+ * - 属性阈值沿用原口径（武修重体魄、丹学重悟性、营商重工巧、守成重忠诚），
+ *   保证老档角色（无 politicalBias）行为不变。
+ * - 有多个属性同时越线时，取 bias 更高者；无属性越线但有 bias 时，取 bias 最高者。
+ * - 都没有才用稳定哈希，避免成员增减导致全体漂移。
+ */
+const HARD_PRIORITY: Faction['stance'][] = ['martial', 'scholarly', 'mercantile', 'traditional'];
+const tieBreak = (a: Faction['stance'], b: Faction['stance']) =>
+  HARD_PRIORITY.indexOf(a) - HARD_PRIORITY.indexOf(b);
+
+export function resolveStance(c: ReformOrganizationState['characters'][string]): Faction['stance'] {
+  const hard = HARD_PRIORITY.filter(stance => {
+    if (stance === 'martial') return c.attributes.physique >= 70;
+    if (stance === 'scholarly') return c.attributes.comprehension >= 70;
+    if (stance === 'mercantile') return c.attributes.craft >= 70;
+    return c.attributes.loyalty >= 75;
+  });
+  const bias = c.politicalBias ?? {};
+  const score = (stance: Faction['stance']) => bias[stance] ?? 0;
+  if (hard.length > 0) {
+    // 同分时用原优先级打破，保证无 bias 老档与改动前完全一致。
+    return [...hard].sort((a, b) => score(b) - score(a) || tieBreak(a, b))[0];
+  }
+  const soft = STANCES.filter(stance => (bias[stance] ?? 0) > 0);
+  if (soft.length > 0) {
+    return [...soft].sort((a, b) => score(b) - score(a) || tieBreak(a, b))[0];
+  }
+  return STANCES[stableIndex(c.id, STANCES.length)];
+}
+
+/** 从组织角色派生派系：按角色特质分流，至少 2 名成员才成派。 */
 export function deriveFactions(state: ReformOrganizationState, date: GameDate): Faction[] {
   const active = Object.values(state.characters).filter(c => c.status === 'active');
   if (active.length < 2) return [];
   const buckets = new Map<Faction['stance'], string[]>();
   for (const c of active) {
-    // 用属性倾向 + 稳定哈希分流：武修重体魄，丹学重悟性，营商重工巧，守成重忠诚，其余革新。
-    let stance: Faction['stance'];
-    if (c.attributes.physique >= 70) stance = 'martial';
-    else if (c.attributes.comprehension >= 70) stance = 'scholarly';
-    else if (c.attributes.craft >= 70) stance = 'mercantile';
-    else if (c.attributes.loyalty >= 75) stance = 'traditional';
-    else stance = STANCES[stableIndex(c.id, STANCES.length)];
+    const stance = resolveStance(c);
     const list = buckets.get(stance) ?? [];
     list.push(c.id);
     buckets.set(stance, list);

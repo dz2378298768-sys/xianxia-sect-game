@@ -140,12 +140,13 @@ const Relations: React.FC = () => {
   if (activeChars.length === 0) return <div className="p-4 text-xs text-stone-400">尚无具名角色关系可展示。</div>;
   return (
     <div className="p-3 space-y-2">
-      <div className="text-[11px] text-stone-400">角色关系以师父与好友为基础，是派系影响力的来源之一。</div>
+      <div className="text-[11px] text-stone-400">同派系的师承与好友会加固派系凝聚力，直接计入影响力。立场则来自天赋体魄、性格与出身。</div>
       {activeChars.map(c => (
         <div key={c.id} className="rounded border border-stone-700/60 bg-stone-900/40 p-2 text-[11px]">
           <div className="text-amber-200">{c.name} <span className="text-stone-500">[{identityText(c.identity)}]</span></div>
           <div className="text-stone-400">忠诚 {c.attributes.loyalty} · 威望 {c.attributes.prestige} · 野心 {c.attributes.ambition}</div>
           {c.mentorId && <div className="text-stone-500">师承：{organization.characters[c.mentorId]?.name ?? c.mentorId}</div>}
+          {!!c.friendIds?.length && <div className="text-stone-500">同门：{c.friendIds.map(id => organization.characters[id]?.name ?? id).join('、')}</div>}
         </div>
       ))}
     </div>
