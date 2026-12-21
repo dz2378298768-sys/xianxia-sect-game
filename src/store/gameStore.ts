@@ -1951,7 +1951,7 @@ export const useGameStore = create<GameState>()(
         // 批次 A：结算前事实快照，用于 diff 出账本条目。
         const settlementDate = { year: state.year, month: state.month };
         const beforeFacts: SectFactsSnapshot = captureFacts(
-          state,
+          { ...state, foodInventory: Math.max(0, state.foodInventory) },
           30,
           Object.keys(useReformStore.getState().organization.characters ?? {}),
         );
@@ -4500,6 +4500,8 @@ export const useGameStore = create<GameState>()(
         });
 
         // ===== 批次 A：构造结算后事实并生成可解释账本 =====
+        // 口粮的真实月变化由人口经济层在 advanceMonth（本函数稍后）结算，写入 report.food 供顶栏与月报展示。
+        // 此处账本快照仍取结算前值：若填上结算后的库存数，会与 before 快照错位、凭空多出一条「口粮增加 XXX」的假账。
         const afterFacts: SectFactsSnapshot = {
           date: { year, month, day: 30 },
           resources: {

@@ -84,7 +84,7 @@ const SectMonthlyReport: React.FC = () => {
         </div>
         {sectLedger.summary && (
           <div className="text-right text-[11px] text-stone-400">
-            <div>人口 <b className="text-stone-200">{sectLedger.summary.population}</b></div>
+            <div title="此处只统计门下弟子；顶栏「宗门人口」另含普通劳力与家眷，两者口径不同">人口（弟子） <b className="text-stone-200">{sectLedger.summary.population}</b></div>
             <div>灵石 <b className="text-stone-200">{Math.floor(sectLedger.summary.spiritStones)}</b></div>
           </div>
         )}

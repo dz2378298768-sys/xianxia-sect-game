@@ -34,6 +34,8 @@ export interface SimulationStateLike {
   herbInventory?: number;
   ironInventory?: number;
   paperInventory?: number;
+  /** 口粮库存（人口经济层的 food）。旧调用方不传时回退到 herbInventory，保持历史行为。 */
+  foodInventory?: number;
   specialMaterials?: Record<string, number>;
 }
 
@@ -54,7 +56,7 @@ export function captureFacts(
     date: { year: state.year, month: state.month, day },
     resources: {
       spiritStones: state.spiritStones,
-      food: state.herbInventory ?? 0,
+      food: state.foodInventory ?? state.herbInventory ?? 0,
       materials: state.ironInventory ?? 0,
       herbInventory: state.herbInventory ?? 0,
       ironInventory: state.ironInventory ?? 0,

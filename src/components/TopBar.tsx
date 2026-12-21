@@ -149,16 +149,40 @@ export const TopBar: React.FC = () => {
             <span className="resource-label">声望</span>
             <b>{Math.floor(reputation).toLocaleString()}</b>
           </div>
-          <div className="resource-cell">
-            <span className="resource-label">月净</span>
-            <b className={(lastNet ?? 0) < 0 ? 'is-danger' : 'is-good'}>
-              {lastNet === null ? '—' : `${lastNet >= 0 ? '+' : ''}${Math.round(lastNet)}`}
-            </b>
-          </div>
-          <div className="resource-cell">
-            <span className="resource-label">宗门人口</span>
-            <b>{totalPopulation}</b>
-          </div>
+          <Tooltip position="bottom" content={(
+            <div className="space-y-1 text-[11px] min-w-[190px]" style={{ color: '#e8dcc0' }}>
+              <div className="mb-1 font-medium">灵石月净</div>
+              {lastNet === null ? (
+                <>
+                  <div style={{ color: 'rgba(232,220,192,0.6)' }}>首次月结完成后显示上月净额。</div>
+                  <div>开山首年有「开山贺仪」兜底：前 6 月每月 +90、后 6 月每月 +50 灵石。</div>
+                  <div style={{ color: 'rgba(232,220,192,0.6)' }}>点此打开「宗门 → 经济」可看当前建筑与岗位的实时预估。</div>
+                </>
+              ) : (
+                <div>上月净额 {lastNet >= 0 ? '+' : ''}{Math.round(lastNet)} 灵石；点此打开「宗门 → 经济」看明细与实时预估。</div>
+              )}
+            </div>
+          )}>
+            <div className="resource-cell">
+              <span className="resource-label">月净</span>
+              <b className={(lastNet ?? 0) < 0 ? 'is-danger' : 'is-good'}>
+                {lastNet === null ? '待结算' : `${lastNet >= 0 ? '+' : ''}${Math.round(lastNet)}`}
+              </b>
+            </div>
+          </Tooltip>
+          <Tooltip position="bottom" content={(
+            <div className="space-y-1 text-[11px] min-w-[200px]" style={{ color: '#e8dcc0' }}>
+              <div className="mb-1 font-medium">宗门人口 {totalPopulation}</div>
+              <div className="flex justify-between"><span style={{ color: 'rgba(232,220,192,0.6)' }}>普通劳力/家眷</span><span>{ordinaryPopulation} 人</span></div>
+              <div className="flex justify-between"><span style={{ color: 'rgba(232,220,192,0.6)' }}>门下弟子</span><span>{disciples.length} 名</span></div>
+              <div className="pt-1 text-[9px]" style={{ color: 'rgba(232,220,192,0.5)' }}>此处是两者合计。月报「人口」只统计门下弟子（{disciples.length}），口径不同并非漏记。</div>
+            </div>
+          )}>
+            <div className="resource-cell">
+              <span className="resource-label">宗门人口</span>
+              <b>{totalPopulation}</b>
+            </div>
+          </Tooltip>
           <div className="resource-cell">
             <span className="resource-label">殿宇</span>
             <b>{activeBuildings}<i>/{buildings.length}</i></b>
@@ -190,7 +214,7 @@ export const TopBar: React.FC = () => {
             <div className="resource-cell">
               <span className="resource-label">口粮</span>
               <b className={(foodNet ?? 0) < 0 ? 'is-danger' : 'is-good'}>
-                {foodStock === null ? '—' : `${foodStock}${foodNet === null ? '' : ` (${foodNet >= 0 ? '+' : ''}${foodNet.toFixed(0)})`}`}
+                {foodStock === null ? '待结算' : `${foodStock}${foodNet === null ? '' : ` (${foodNet >= 0 ? '+' : ''}${foodNet.toFixed(0)})`}`}
               </b>
             </div>
           </Tooltip>

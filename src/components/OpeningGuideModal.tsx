@@ -3,6 +3,8 @@ import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { useUIStore } from '@/store/uiStore';
 import { useGameStore } from '@/store/gameStore';
+import { useReformStore } from '@/store/reformStore';
+import { populationTotal } from '@/domain/reform/population';
 import { SectIcon } from '@/components/icons/SectIcons';
 import { DISCIPLE_STIPEND_BASE } from '@/domain/balance';
 
@@ -27,6 +29,8 @@ export const OpeningGuideModal: React.FC = () => {
   const spiritStones = useGameStore(s => s.spiritStones);
   const reputation = useGameStore(s => s.reputation);
   const discipleCount = useGameStore(s => s.disciples.length);
+  const population = useReformStore(s => s.population);
+  const ordinaryPopulation = population.reduce((sum, group) => sum + populationTotal(group), 0);
   const [step, setStep] = useState(0);
 
   // 引导期间由 Modal 统一暂停时间：开局不会边看说明边掉月结算
@@ -48,7 +52,7 @@ export const OpeningGuideModal: React.FC = () => {
     // 第 1 步：目标与核心循环
     <div className="space-y-3">
       <p className="text-[12.5px] text-[var(--ink-200)] leading-relaxed">
-        你接手的是一座初立的小宗：山门刚成，百余名弟子与杂役在册，百业待兴。
+        你接手的是一座初立的小宗：山门刚成，门下 {discipleCount} 名弟子、{ordinaryPopulation} 名普通劳力在册，百业待兴。
         在宗务查看下次晋升条件，<b className="text-[var(--gold-200)]">把宗门一路晋升成仙门大宗</b>——弟子可以飞升离宗，宗门由后辈继续经营。
       </p>
 
