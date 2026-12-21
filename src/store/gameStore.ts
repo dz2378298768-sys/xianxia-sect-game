@@ -82,7 +82,9 @@ import { generateTrials } from '@/utils/worldGenerator';import {
   ENVOY_COST,
   applyEnvoy,
   applyTournamentDiplomacy,
+  mediateSectConflict,
   sectYearlyMigrants,
+  SECT_MEDIATION_COST,
   validateSectProposal,
 } from '@/domain/worldSects';
 import type { TournamentConfig, TournamentResult, TournamentFrequency, FrequencyTournamentConfig, TournamentHistoryEntry } from '@/types/tournament';
@@ -516,6 +518,8 @@ export interface GameState {
   renewTreaty: (treatyId: string) => { ok: boolean; reason: string };
   /** 天下宗门：遣使修好（每年一次，耗 20 灵石，好感 +8）。 */
   sendEnvoy: (sectId: string) => { ok: boolean; reason: string };
+  /** 出面调停两宗交兵或对峙：耗 60 灵石，改宗门之间的关系，不影响玩家好感。 */
+  mediateSectRelation: (aId: string, bId: string) => { ok: boolean; reason: string };
   /** 批次 D：投入灵石核实情报，披露真实数值。 */
   verifyIntel: (intelId: string, value: number) => { ok: boolean; reason: string };
   /** 批次 E：可追溯历史节点、事件链、年度/十年摘要与多结局。 */
@@ -3244,6 +3248,31 @@ export const useGameStore = create<GameState>()(
             type: 'sect_promote',
             title: `${goalEvent.goalTitle}·${goalEvent.kind === 'completed' ? '功成' : goalEvent.kind === 'failed' ? '破裂' : `第${goalEvent.stage}阶段`}`,
             description: goalEvent.text,
+          });
+        }
+
+        // 天下宗门自主演化：交兵/结盟/停战与年末天下年报 → 通知 + 宗门历史。
+        // 贸易与寻常往来只写两宗关系，不打扰玩家；本宗与各家好感不受影响。
+        for (const sectEvent of worldResult.sectEvents) {
+          if (sectEvent.kind !== 'conflict' && sectEvent.kind !== 'alliance' && sectEvent.kind !== 'truce' && sectEvent.kind !== 'annual') continue;
+          const title = sectEvent.kind === 'conflict' ? '天下宗门·交兵'
+            : sectEvent.kind === 'alliance' ? '天下宗门·结盟'
+              : sectEvent.kind === 'truce' ? '天下宗门·罢兵' : '天下宗门·年报';
+          // ID 由事件本身派生：既不消耗 Math.random（避免扰动固定种子长局），也保证同一事件不重复弹。
+          newNotifications.push({
+            id: `sect-event-${sectEvent.id}`,
+            type: sectEvent.kind === 'conflict' ? 'warning' : 'info',
+            title,
+            content: sectEvent.text,
+            read: false,
+            timestamp: currentDate,
+          });
+          pendingSectHistory.push({
+            id: `sect-world-${sectEvent.id}`,
+            date: currentDate,
+            type: 'relation_action' as const,
+            title,
+            description: sectEvent.text,
           });
         }
 
@@ -7569,6 +7598,32 @@ export const useGameStore = create<GameState>()(
             description: `${result.reason}。${sect ? `如今${sect.name}视本宗为「${SectRelationNames[sect.relation]}」。` : ''}`,
           }, ...state.sectHistory].slice(0, 200),
           notifications: [createNotification('success', '遣使修好', result.reason, now), ...state.notifications].slice(0, 50),
+        });
+        return { ok: true, reason: result.reason };
+      },
+      mediateSectRelation: (aId, bId) => {
+        const state = get();
+        if (state.spiritStones < SECT_MEDIATION_COST) {
+          return { ok: false, reason: `灵石不足，出面调停需 ${SECT_MEDIATION_COST} 灵石` };
+        }
+        const now = { year: state.year, month: state.month };
+        const world = normalizeWorldState(state.worldState);
+        const a = world.sects?.find(sect => sect.id === aId);
+        const b = world.sects?.find(sect => sect.id === bId);
+        const result = mediateSectConflict(world, aId, bId, now);
+        if (!result.ok) return { ok: false, reason: result.reason };
+        set({
+          worldState: result.world,
+          spiritStones: state.spiritStones - SECT_MEDIATION_COST,
+          pendingLedgerNotes: [...(state.pendingLedgerNotes ?? []), `调停两宗·${a?.name ?? ''}与${b?.name ?? ''}：耗 ${SECT_MEDIATION_COST} 灵石`],
+          sectHistory: [{
+            id: `sect-mediation-${aId}-${bId}-${now.year}-${now.month}`,
+            date: now,
+            type: 'relation_action' as const,
+            title: `调停两宗·${a?.name ?? ''}与${b?.name ?? ''}`,
+            description: result.reason,
+          }, ...state.sectHistory].slice(0, 200),
+          notifications: [createNotification('success', '调停两宗', result.reason, now), ...state.notifications].slice(0, 50),
         });
         return { ok: true, reason: result.reason };
       },

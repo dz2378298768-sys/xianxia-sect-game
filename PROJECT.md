@@ -15,7 +15,9 @@
 >
 > **2026-12-19 第三优先已完成** · 「温度与手感」：① 掌门牵线三动作——撮合良缘 / 调解宿怨 / 托付照拂（入口：弟子详情 → 经历 → 师承交友）；② 领地 → 弟子分配的批量勾选分配、批量撤回岗位与「一键补位」；③ ESLint 360 → **0 条**（0 error / 0 warning）。验证：`tsc`、`eslint .`、`npm run build` 通过；全量 **96 文件 / 823 项**通过；PC 1582×848 实机验收截图 `acceptance-shots/third-01..10*.png`，console 错误 0。
 >
-> **2026-12-21 文档—代码体检** · 修正 6 处过期口径：开山贺仪 90/50（原写 50/25）、质量基线 107 文件 / 902 项（原写 97/829）、`npm run check` 只做类型检查（规范另跑 `npx eslint .`）、§4.1 代码规模、PC 端真实输入路径已验收（原写"未完成"）、手机端 UI 明确搁置不列 P0；`worldBridge.ts` 一处错位注释已改。**仍存功能缺口**：§1.7「天下自行演化」写的"邻宗/盟友/宿敌按月推演核心人物、供需和行动"尚未实现——现状是世界 **6 家势力**按月行动，天下 **8 家宗门**只有好感、契约、大比外交与年度迁入，没有宗门自己的核心人物、供需与月度行动。
+> **2026-12-21 文档—代码体检** · 修正 6 处过期口径：开山贺仪 90/50（原写 50/25）、质量基线 107 文件 / 902 项（原写 97/829）、`npm run check` 只做类型检查（规范另跑 `npx eslint .`）、§4.1 代码规模、PC 端真实输入路径已验收（原写"未完成"）、手机端 UI 明确搁置不列 P0；`worldBridge.ts` 一处错位注释已改。当时列为功能缺口的「天下自行演化」已于同日补齐，见下条。
+>
+> **2026-12-21 天下自行演化（宗门自长 + 宗门间往来）已完成** · 8 家天下宗门现在每月按供需微调门人、实力与战力，年末写编年纪要并推「天下宗门·年报」；两宗之间按稳定种子推演互市、结盟、对峙与交兵（`worldState.sectRelations` 是唯一事实源，档位由互视数值与停战年份派生），每月最多两对互动、同一对每年一次。玩家可在宗门档案出面调停交兵/对峙（耗 60 灵石、互视 +35、战事即日止息，改的是两宗之间而非玩家好感）；契约页「天下大势」汇总显著往来。验证：`tsc`/eslint 0 条、全量 **107 文件 / 912 项**通过、`npm run build` 成功、PC 实机脚本 `verify-sect-evolution.mjs` 走完新局→过 12 月→年报与纪要→交兵→调停扣费→契约页→刷新持久化，console 错误 0。长局 1200 月红线保持 -217（阈值 -300），未因新演化退化。
 >
 > **2026-12-20 外交方案二已完成（天下宗门并入世界）** · 8 家天下宗门（`otherSects`）并入 `worldState.sects` 成为唯一事实源（`WorldSect extends OtherSect`：好感派生关系、人口金字塔、实力、大比交手记录、契约登记）；新增 `domain/worldSects.ts`（遣使修好、好感门槛契约、大比外交、年度迁入）；`gameStore.sendEnvoy`；区域山海图档案显示好感/关系/实力/逐龄人口/交手记录并可遣使；契约页新增「天下宗门契约」段（互不侵犯 ≥45、互通门人 ≥65，敌对拒谈）；每年正月友好/结盟宗门有人慕名来投并计入人口月报 `migration_in`；旧顶层 `otherSects` 读档迁入并剥离旧外交死字段，旧 `LEGACY_OTHER_SECTS_RULES` / 旧外交 action / `refreshSectRelations` 删除。验证：`tsc` 0 错、`eslint .` 0 条、全量 **107 文件 / 902 项**通过、`npm run build` 成功、PC 实机脚本（山海图名录 8 家 → 遣使 → 签契约 → 月结履约 → 年度迁入 → 大比 → 刷新持久化）无 console 错误。
 
@@ -148,7 +150,7 @@
 | 候选筛选与具名化 | 已落地 | `reform/candidates.ts` + 年度测灵；具名化与招募同价同门槛 |
 | 掌门与继任 | 已落地 | `succession.ts` + `sectContinuity.ts`；掌门死亡/退位只触发继任 |
 | 治理与派系政治 | 已落地 | `factionPolitics` + `politicalIncidents` + `FactionPanel`；满意度进入统一修正层 |
-| 外交与契约 | 已落地（2026-12-20 方案二） | `worldState` + `advanceWorldMonth` + `treatySystem` + `tribute`；**8 家天下宗门并入 `worldState.sects`** 作为唯一事实源（`WorldSect`：好感派生关系、人口金字塔、实力、大比交手、契约登记）：遣使修好（每年一次，20 灵石，好感 +8）、好感门槛契约（互不侵犯 ≥45 / 互通门人 ≥65，敌对拒谈）、大比外交（夺魁 +5、二三名 +3、未入三甲不涨不扣，记录交手与败场）、年度迁入（友好/结盟宗门每年正月迁入 `1 + ⌊弟子数×2%⌋` 人并入人口组）；旧顶层 `otherSects` 读档迁入并剥离旧外交字段 |
+| 外交与契约 | 已落地（2026-12-20 方案二，2026-12-21 补自主演化） | `worldState` + `advanceWorldMonth` + `treatySystem` + `tribute`；**8 家天下宗门并入 `worldState.sects`** 作为唯一事实源（`WorldSect`：好感派生关系、人口金字塔、实力、大比交手、契约登记）：遣使修好（每年一次，20 灵石，好感 +8）、好感门槛契约（互不侵犯 ≥45 / 互通门人 ≥65，敌对拒谈）、大比外交（夺魁 +5、二三名 +3、未入三甲不涨不扣，记录交手与败场）、年度迁入（友好/结盟宗门每年正月迁入 `1 + ⌊弟子数×2%⌋` 人并入人口组）。**宗门自长**：每月按供需调门人（供需 50 时约 +0.5%/月）、实力与战力，年末写近 10 年纪要并推年报。**宗门间往来**：`worldState.sectRelations` 成对记录互视，档位由数值派生；推演互市/结盟/对峙/交兵（每月 ≤2 对、同对每年一次），玩家可调停（60 灵石、互视 +35、即日罢兵）。旧顶层 `otherSects` 读档迁入并剥离旧外交字段 |
 | 探索与试炼 | 已落地 | `exploration.ts` + `ExplorationModal` + `dispatchDiscipleToTrial` |
 | 宗门大比 | 已落地 | `TournamentPanel`；赛程/三甲/历届榜单/战力预告 |
 | 英灵祠 | 已落地 | `domain/enshrinement.ts` + 6 项测试；容量 Lv1=2 / Lv2=4 / Lv3=6 |
@@ -191,7 +193,7 @@
 |---|---|---|
 | 时间与推进 | `clockStore` / `gameStore.nextMonth` | 月报、历史、账本 |
 | 资源与生产 | `gameStore`：`spiritStones`、材料、`disciples`、`buildings` | 账本、空间层（只解释停摆与容量） |
-| 外交与外部势力 | `worldState` + `advanceWorldMonth`（天下宗门即 `worldState.sects`） | 旧 `otherSects` 顶层副本与旧外交字段**不产生任何结果**；读档时迁入 `sects` 并剥离 |
+| 外交与外部势力 | `worldState` + `advanceWorldMonth`；天下宗门即 `worldState.sects`，两宗往来即 `worldState.sectRelations` | 旧 `otherSects` 顶层副本与旧外交字段**不产生任何结果**；读档时迁入 `sects` 并剥离；宗门关系档位不得另存可漂移状态 |
 | 空间规划 | `sectSpace`（地块、放置、容量） | 建筑（落成才创建，拆除即销毁） |
 | 人口与角色 | 普通成员与重点人物共用一份名册和排班。`reformStore` 负责人口变动与候选 | 农田、堂口、修行、床位按同一名册核算，资源仅入账一次 |
 | 派系与政治 | `reformStore.organization` | `factionState` / `politicalState` 是派生 |
@@ -301,13 +303,13 @@
 
 | 路径 | 说明 | 规模 |
 |---|---|---|
-| `src/store/` | 状态与动作 | `gameStore.ts` 9243 行（状态、动作与月结；动作数持续增长，以代码为准） |
+| `src/store/` | 状态与动作 | `gameStore.ts` 9298 行（状态、动作与月结；动作数持续增长，以代码为准） |
 | `src/domain/` | 纯规则模块 | 65 个模块（不含测试），其中 `reform/` 15 个 |
 | `src/utils/gameLogic.ts` | 生成、结算、事件核心逻辑 | 3348 行 |
 | `src/components/` | 59 个组件文件（tsx） | 最大 `DisciplesPanel` 2470 行 |
 | `src/data/` | 配置数据 | 13 个（建筑、物品、事件、探索、任务……），不含测试 |
 | `src/types/` | 类型域 | 25 个 |
-| `src/index.css` | 全部样式 | 10254 行 |
+| `src/index.css` | 全部样式 | 10257 行 |
 | `docs/` | 游戏介绍 | 仅 `游戏介绍.md`（对外介绍） |
 
 > 上表规模为 2026-12-20 实测值，属**易漂移项**；精确数字永远以代码为准，不作红线。
@@ -342,7 +344,7 @@
 ```bash
 npm run check     # 类型检查（tsc -b --noEmit），0 错误
 npx eslint .      # 规范检查，0 错误 0 警告
-npm test          # 全量回归；2026-12-20 验证为 107 文件 / 902 项全过（串行单进程）
+npm test          # 全量回归；2026-12-21 验证为 107 文件 / 912 项全过（串行单进程）
 npm run build     # 生产构建成功
 ```
 
@@ -365,6 +367,7 @@ npm run build     # 生产构建成功
 | `src/store/longRun1200.sim.test.ts` | 全游戏 store 1200 月 × 3 种子 × 对照组/掌柜组：无 NaN 与负库存，对照组的灵石躺赢基线 vs 掌柜组三条出口的压制效果 |
 | `src/domain/discipleRelations.test.ts` + `src/store/thirdPriorityE2E.test.ts` | 撮合 / 调解 / 托付：成功率与 12 月冷却、失败成好友、双向清宿怨与满意度、托付 6 月修炼 +15% 与期满入账本；真实 store 全链路 6 项 |
 | `src/domain/discipleAllocation.test.ts` + `src/store/thirdPriorityE2E.test.ts` | 批量分配 / 批量撤回 / 一键补位：身份门槛、满员与重复逐条跳过、居所不被自动分配、空岗统计与补位 |
+| `src/domain/worldSects.test.ts` + `src/store/worldE2E.test.ts`（天下自行演化段） | 供需驱动门人/实力月度演化、年末纪要与年报、两宗关系档位派生与读档规整、交兵/结盟/停战推演、玩家调停改两宗关系且不动玩家好感、旧档缺字段补全 |
 
 ### 5.2 已建立的排查习惯
 

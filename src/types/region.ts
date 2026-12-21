@@ -89,6 +89,47 @@ export interface WorldSectPopulation {
   elder: number;
 }
 
+/** 天下宗门之间一次互动的性质；与玩家发起的遣使/契约分开记账。 */
+export type SectInteractionKind = 'trade' | 'conflict' | 'alliance' | 'truce' | 'drift' | 'mediation' | 'annual';
+
+/** 两宗关系档位：永远由 pair.favor 与停战年份派生，不单独存字段。 */
+export type SectPairStatus = 'alliance' | 'friendly' | 'neutral' | 'rivalry' | 'war';
+
+/** 天下宗门两两关系（唯一事实源的一对条目；a/b 按字典序排列，避免双向账）。 */
+export interface SectPairRelation {
+  a: string;
+  b: string;
+  /** -100..100，正为交好，负为交恶。 */
+  favor: number;
+  /** 战事至哪一年（含）结束；到期自动停战。 */
+  warUntilYear?: number;
+  /** 每对宗门每年最多自行互动一次。 */
+  lastEventYear?: number;
+  /** 玩家出面调停的年份（与宗门自行互动分开冷却，避免刚交兵就锁住调停入口）。 */
+  lastMediatedYear?: number;
+  lastEvent?: { date: GameDate; kind: SectInteractionKind; text: string };
+}
+
+/** 一家他宗的年度纪要（12 月写入，留最近 10 年）。 */
+export interface WorldSectAnnualRecord {
+  year: number;
+  population: number;
+  populationDelta: number;
+  strength: number;
+  strengthDelta: number;
+  supply: number;
+  note: string;
+}
+
+/** 世界月结产出的天下宗门事件，供通知、宗门历史与年报使用。 */
+export interface SectEvent {
+  id: string;
+  date: GameDate;
+  kind: SectInteractionKind;
+  text: string;
+  sectIds: string[];
+}
+
 /**
  * 天下宗门（方案二）：并入 worldState 的 8 家他宗，与 6 家外部势力共同构成唯一外交事实源。
  * 好感度 `favorability`（0-100）驱动关系档位、契约门槛、年度迁入与大比切磋后果。
@@ -99,6 +140,13 @@ export interface WorldSect extends OtherSect {
   population: WorldSectPopulation;
   /** 综合实力 0-100：由门人规模、战力与等级折算（展示与结算说明用）。 */
   strength: number;
+  /** 供需 0-100：>50 有结余，<50 吃紧；按月微调并影响门人增减与实力走向。 */
+  supply: number;
+  /** 上月人口与实力，用于档案展示走势（旧档缺省按当前值）。 */
+  previousPopulation?: number;
+  previousStrength?: number;
+  /** 最近 10 年年度纪要（人口/实力/供需变化与当年大事）。 */
+  chronicle?: WorldSectAnnualRecord[];
   /** 最近一次遣使修好的年份（每年至多一次；null/缺省表示未遣使过）。 */
   lastEnvoysYear?: number | null;
   /** 大比交手记录：参赛次数、败给本宗次数、最近交手年份。 */
@@ -116,6 +164,8 @@ export interface WorldState {
   powers: ExternalPower[];
   /** 天下宗门名册（大比、契约、遣使、迁入共用这一份事实源）。 */
   sects?: WorldSect[];
+  /** 天下宗门两两关系（结盟/交好/对峙/交兵，档案与调停共用这一份事实源）。 */
+  sectRelations?: SectPairRelation[];
   /** 已签署的契约（有效/到期/破裂均保留历史）。 */
   treaties: Treaty[];
   intel: IntelRecord[];
@@ -144,7 +194,7 @@ export interface TradeRoute {
 }
 
 export function createEmptyWorld(): WorldState {
-  return { regions: [], powers: [], treaties: [], intel: [], actions: [], relationLog: [], tradeRoutes: [], powerGoals: [], regionDevelopments: {} };
+  return { regions: [], powers: [], treaties: [], intel: [], actions: [], relationLog: [], tradeRoutes: [], powerGoals: [], regionDevelopments: {}, sectRelations: [] };
 }
 
 /** 规整区域兴修等级表：只保留合法区域、等级取整并限制在 0~3。 */
@@ -179,6 +229,7 @@ export function normalizeWorld(value: unknown): WorldState {
     powers: powers.length ? powers : defaultPowers(),
     // 天下宗门由 worldBridge 负责补齐/迁移旧档；这里只保留结构合法的条目。
     sects: Array.isArray(w.sects) ? w.sects.filter(isWorldSectLike) : [],
+    sectRelations: Array.isArray(w.sectRelations) ? w.sectRelations.filter(isSectPairLike) : [],
     treaties: Array.isArray(w.treaties) ? w.treaties : [],
     intel: Array.isArray(w.intel) ? w.intel : [],
     actions: Array.isArray(w.actions) ? w.actions : [],
@@ -220,6 +271,12 @@ function isWorldSectLike(p: unknown): p is WorldSect {
   const x = p as Partial<WorldSect>;
   return typeof x.id === 'string' && typeof x.name === 'string' && typeof x.alignment === 'string'
     && typeof x.relation === 'string' && typeof x.favorability === 'number';
+}
+
+function isSectPairLike(p: unknown): p is SectPairRelation {
+  if (!p || typeof p !== 'object') return false;
+  const x = p as Partial<SectPairRelation>;
+  return typeof x.a === 'string' && typeof x.b === 'string' && typeof x.favor === 'number' && Number.isFinite(x.favor);
 }
 
 /** 区域默认图：中土四境 + 外围四地，共八处。带资源标签、危险度与连线。 */

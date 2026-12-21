@@ -2,13 +2,19 @@ import { describe, expect, it } from 'vitest';
 import {
   ENVOY_FAVOR,
   SECT_EXCHANGE_MIN_FAVOR,
+  SECT_MEDIATION_COST,
+  SECT_MEDIATION_FAVOR,
   SECT_PACT_MIN_FAVOR,
+  advanceWorldSects,
   applyEnvoy,
   applyTournamentDiplomacy,
   generateWorldSects,
   improveSectRelation,
+  mediateSectConflict,
+  normalizeSectPairRelations,
   normalizeWorldSects,
   relationFromFavorability,
+  sectPairStatus,
   sectPopulationPyramid,
   sectProposalCatalog,
   sectProposalMinFavor,
@@ -238,5 +244,96 @@ describe('年度迁入：交好宗门慕名来投', () => {
       { sectId: 'a', name: '甲宗', count: 1 + Math.floor(100 * 0.02) },
       { sectId: 'b', name: '乙宗', count: 1 + Math.floor(50 * 0.02) },
     ]);
+  });
+});
+
+describe('天下自行演化：宗门自长与两两往来', () => {
+  it('供需驱动门人与实力月度变化，走势与人口金字塔同步写回', () => {
+    const a = sect({ id: 'a', name: '甲宗', discipleCount: 100, supply: 90, strength: 30 });
+    const b = sect({ id: 'b', name: '乙宗', discipleCount: 100, supply: 20, strength: 30 });
+    const result = advanceWorldSects(worldWith([a, b]), { year: 1, month: 2 });
+    const sects = result.world.sects!;
+    expect(sects[0].discipleCount).toBeGreaterThan(100);
+    expect(sects[1].discipleCount).toBeLessThanOrEqual(100);
+    expect(sects[0].previousPopulation).toBe(100);
+    expect(sects[0].previousStrength).toBe(30);
+    expect(sects[0].population).toEqual(sectPopulationPyramid(sects[0].discipleCount));
+    expect(sects.every(s => s.supply >= 5 && s.supply <= 100 && s.strength >= 5 && s.strength <= 100)).toBe(true);
+    expect(sects.every(s => Number.isFinite(s.combatPower) && s.combatPower >= 10)).toBe(true);
+  });
+
+  it('12 月为每家写年度纪要，并产出一条天下年报事件', () => {
+    const result = advanceWorldSects(worldWith([sect({ id: 'a' }), sect({ id: 'b' })]), { year: 1, month: 12 });
+    expect(result.events.some(event => event.kind === 'annual')).toBe(true);
+    const record = result.world.sects![0].chronicle![0];
+    expect(record.year).toBe(1);
+    expect(record.population).toBe(result.world.sects![0].discipleCount);
+    expect(record.supply).toBe(result.world.sects![0].supply);
+    expect(record.note).toBeTruthy();
+  });
+
+  it('两宗档位由互视与停战年份派生，读档规整去重、排序并钳制', () => {
+    const date = { year: 1, month: 1 };
+    expect(sectPairStatus(undefined, date)).toBe('neutral');
+    expect(sectPairStatus({ a: 'a', b: 'b', favor: 70 }, date)).toBe('alliance');
+    expect(sectPairStatus({ a: 'a', b: 'b', favor: 40 }, date)).toBe('friendly');
+    expect(sectPairStatus({ a: 'a', b: 'b', favor: -40 }, date)).toBe('rivalry');
+    expect(sectPairStatus({ a: 'a', b: 'b', favor: -80 }, date)).toBe('war');
+    expect(sectPairStatus({ a: 'a', b: 'b', favor: -40, warUntilYear: 1 }, { year: 2, month: 1 })).toBe('rivalry');
+    const sects = [sect({ id: 'a' }), sect({ id: 'b' }), sect({ id: 'c' })];
+    const raw = [
+      { a: 'b', b: 'a', favor: 999 },
+      { a: 'a', b: 'b', favor: 20 },
+      { a: 'a', b: 'missing', favor: 50 },
+      { a: 'c', b: 'c', favor: 50 },
+    ];
+    const pairs = normalizeSectPairRelations(raw, sects);
+    expect(pairs).toHaveLength(1);
+    expect(pairs[0]).toMatchObject({ a: 'a', b: 'b', favor: 100 });
+  });
+
+  it('交兵：互视极低的两宗按月推演出战事、结怨并折损实力', () => {
+    const world = worldWith([sect({ id: 'a', name: '甲宗', strength: 50 }), sect({ id: 'b', name: '乙宗', strength: 40 })]);
+    world.sectRelations = [{ a: 'a', b: 'b', favor: -80, warUntilYear: 3 }];
+    const result = advanceWorldSects(world, { year: 2, month: 10 });
+    expect(result.events.find(event => event.kind === 'conflict')?.text).toContain('交兵');
+    const pair = result.world.sectRelations![0];
+    expect(pair.favor).toBe(-88);
+    expect(pair.warUntilYear).toBe(3);
+    expect(pair.lastEventYear).toBe(2);
+    expect(result.world.sects!.some(item => item.strength < 50)).toBe(true);
+  });
+
+  it('结盟互市提升供需；停战年份过后自动罢兵并回升互视', () => {
+    const allyWorld = worldWith([sect({ id: 'a' }), sect({ id: 'b' })]);
+    allyWorld.sectRelations = [{ a: 'a', b: 'b', favor: 70 }];
+    const ally = advanceWorldSects(allyWorld, { year: 2, month: 10 });
+    expect(ally.events.some(event => event.kind === 'alliance')).toBe(true);
+    expect(ally.world.sects!.every(item => item.supply >= 50)).toBe(true);
+
+    const truceWorld = worldWith([sect({ id: 'a' }), sect({ id: 'b' })]);
+    truceWorld.sectRelations = [{ a: 'a', b: 'b', favor: -40, warUntilYear: 1 }];
+    const truce = advanceWorldSects(truceWorld, { year: 2, month: 10 });
+    expect(truce.events.some(event => event.kind === 'truce')).toBe(true);
+    expect(truce.world.sectRelations![0].favor).toBe(-25);
+    expect(truce.world.sectRelations![0].warUntilYear).toBeUndefined();
+  });
+
+  it('调停改两宗关系、清战事，不动玩家好感，且同年不可重复', () => {
+    const world = worldWith([sect({ id: 'a', name: '甲宗', favorability: 50 }), sect({ id: 'b', name: '乙宗', favorability: 50 })]);
+    world.sectRelations = [{ a: 'a', b: 'b', favor: -80, warUntilYear: 1 }];
+    const beforeFavor = world.sects!.map(item => item.favorability);
+    const result = mediateSectConflict(world, 'a', 'b', { year: 1, month: 3 });
+    expect(result.ok).toBe(true);
+    expect(result.reason).toContain('罢兵');
+    expect(SECT_MEDIATION_COST).toBe(60);
+    expect(result.world.sectRelations![0].favor).toBe(-80 + SECT_MEDIATION_FAVOR);
+    expect(result.world.sectRelations![0].warUntilYear).toBeUndefined();
+    expect(result.world.sects!.map(item => item.favorability)).toEqual(beforeFavor);
+    expect(result.world.relationLog).toHaveLength(2);
+    const again = mediateSectConflict(result.world, 'a', 'b', { year: 1, month: 4 });
+    expect(again.ok).toBe(false);
+    expect(again.reason).toContain('今年');
+    expect(mediateSectConflict(result.world, 'a', 'b', { year: 2, month: 1 }).ok).toBe(true);
   });
 });

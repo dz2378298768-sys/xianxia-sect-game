@@ -12,8 +12,11 @@ import { regionTagsText } from '@/domain/regionTags';
 import { FACILITY_BLUEPRINTS } from '@/domain/spacePlanning';
 import { EXPLORATION_REGIONS } from '@/data/exploration';
 import { SectAlignmentNames, SectRelationNames, SectLevelNames } from '@/types/game';
-import { ENVOY_COST, sectProposalCatalog, sectProposalMinFavor, validateSectProposal } from '@/domain/worldSects';
-import type { ExternalPower, RegionNode, WorldState } from '@/types/region';
+import {
+  ENVOY_COST, SECT_MEDIATION_COST, SECT_PAIR_STATUS_NAMES,
+  sectPairStatus, sectProposalCatalog, sectProposalMinFavor, validateSectProposal,
+} from '@/domain/worldSects';
+import type { ExternalPower, RegionNode, SectPairRelation, WorldSect, WorldState } from '@/types/region';
 import {
   ATLAS_HEIGHT, ATLAS_NODES, ATLAS_WIDTH, ROADS, assignSectSeats, atlasPoint,
   distanceBand, nodeLabel, pctOf, pixelPoint, travelRoute,
@@ -85,19 +88,31 @@ const RegionsView: React.FC<{ world: WorldState }> = ({ world }) => {
   const unlockedExplorationRegions = useGameStore(s => s.unlockedExplorationRegions);
   const otherSects = useMemo(() => world.sects ?? [], [world]);
   const year = useGameStore(s => s.year);
+  const month = useGameStore(s => s.month);
   const sendEnvoy = useGameStore(s => s.sendEnvoy);
+  const mediateSectRelation = useGameStore(s => s.mediateSectRelation);
   const [selectedId, setSelectedId] = useState(world.sectRegionId ?? 'home');
   const [sectId, setSectId] = useState<string | null>(null);
   const [envoyFeedback, setEnvoyFeedback] = useState('');
+  const [mediationFeedback, setMediationFeedback] = useState('');
   const spiritStones = useGameStore(s => s.spiritStones);
   const investDev = useGameStore(s => s.investRegionDevelopment);
   const [devFeedback, setDevFeedback] = useState('');
   useEffect(() => { setDevFeedback(''); }, [selectedId]);
-  useEffect(() => { setEnvoyFeedback(''); }, [sectId]);
+  useEffect(() => { setEnvoyFeedback(''); setMediationFeedback(''); }, [sectId]);
   // 其他宗门按里数升序落座：里数越小离山门越近，地图上的远近即数据里的远近
   const seated = useMemo(() => assignSectSeats(otherSects), [otherSects]);
   const seatBySectId = useMemo(() => new Map(seated.map(item => [item.sect.id, item.seat])), [seated]);
   const sect = otherSects.find(item => item.id === sectId);
+  const relatedPairs = useMemo(() => {
+    if (!sect) return [];
+    return (world.sectRelations ?? [])
+      .filter(pair => pair.a === sect.id || pair.b === sect.id)
+      .map(pair => ({ pair, other: otherSects.find(item => item.id === (pair.a === sect.id ? pair.b : pair.a)) }))
+      .filter((item): item is { pair: SectPairRelation; other: WorldSect } => !!item.other)
+      .sort((x, y) => x.pair.favor - y.pair.favor)
+      .slice(0, 5);
+  }, [world.sectRelations, sect, otherSects]);
   const sectSeat = sectId ? seatBySectId.get(sectId) : undefined;
   const mapRegions = useMemo(() => {
     const existingIds = new Set(world.regions.map(region => region.id));
@@ -254,6 +269,42 @@ const RegionsView: React.FC<{ world: WorldState }> = ({ world }) => {
         >{sect.lastEnvoysYear === year ? '今年已遣使' : `遣使修好（${ENVOY_COST} 灵石）`}</button>
         {sect.lastEnvoysYear !== year && spiritStones < ENVOY_COST && <div className="world-dev-hint">灵石不足（需 {ENVOY_COST} 灵石，现有 {Math.floor(spiritStones)}）</div>}
         {envoyFeedback && <div role="status" className="world-dev-feedback">{envoyFeedback}</div>}
+      </div>
+      <div className="world-dev-block">
+        <div className="world-dev-head">
+          <b>天下往来 · {sect.name}</b>
+          <span>供需 {Math.round(sect.supply ?? 50)}/100 · 实力 {sect.strength}（上月 {sect.previousStrength ?? sect.strength}）</span>
+        </div>
+        <p className="world-dev-theme">他宗每月自行增减门人、升降实力，也会与其他宗门互市、结盟或交兵。两家交兵或对峙时，本宗可出面调停；调停只改他们彼此的关系，不耗玩家好感。</p>
+        <div className="world-dossier-facts">
+          <div><small>门人走势</small><b>上月 {sect.previousPopulation ?? sect.discipleCount} → 本月 {sect.discipleCount} 人</b></div>
+          <div><small>实力走势</small><b>{sect.previousStrength ?? sect.strength} → {sect.strength}</b></div>
+          <div><small>近年纪要</small><b>{(sect.chronicle ?? []).slice(-2).reverse().map(entry => `${entry.year}年 ${entry.populationDelta >= 0 ? '+' : ''}${entry.populationDelta}人 · ${entry.note}`).join('；') || '暂无年报'}</b></div>
+        </div>
+        {relatedPairs.length === 0 ? (
+          <p className="world-dev-theme">目前尚无往来记录。天下宗门会自行结盟、互市或交兵，过些月份再来看。</p>
+        ) : (
+          <div className="world-sect-pairs">
+            {relatedPairs.map(({ pair, other }) => {
+              const status = sectPairStatus(pair, { year, month });
+              const canMediate = (status === 'war' || status === 'rivalry') && pair.lastMediatedYear !== year && spiritStones >= SECT_MEDIATION_COST;
+              return <div key={`${pair.a}-${pair.b}`} className="world-sect-pair">
+                <span>{other.name} · {SECT_PAIR_STATUS_NAMES[status]}（互视 {Math.round(pair.favor)}）</span>
+                {(status === 'war' || status === 'rivalry') && <button
+                  type="button"
+                  className="world-dev-btn"
+                  disabled={!canMediate}
+                  onClick={() => { playClick(); const r = mediateSectRelation(sect.id, other.id); setMediationFeedback(r.reason); }}
+                >{pair.lastMediatedYear === year ? '今年已调停' : `调停（${SECT_MEDIATION_COST} 灵石）`}</button>}
+              </div>;
+            })}
+          </div>
+        )}
+        {spiritStones < SECT_MEDIATION_COST && relatedPairs.some(({ pair }) => {
+          const status = sectPairStatus(pair, { year, month });
+          return status === 'war' || status === 'rivalry';
+        }) && <div className="world-dev-hint">灵石不足（调停需 {SECT_MEDIATION_COST} 灵石，现有 {Math.floor(spiritStones)}）</div>}
+        {mediationFeedback && <div role="status" className="world-dev-feedback">{mediationFeedback}</div>}
       </div>
       {route ? <RouteStrip route={route} title="去程路线" /> : null}
       <button type="button" className="world-back-region" onClick={() => setSectId(null)}>返回{selected.name}</button>
@@ -431,10 +482,28 @@ const TreatiesView: React.FC<{ world: WorldState }> = ({ world }) => {
   const signTreaty = useGameStore(s => s.signTreaty);
   const renewTreaty = useGameStore(s => s.renewTreaty);
   const [feedback, setFeedback] = useState('');
+  const notablePairs = (world.sectRelations ?? [])
+    .map(pair => ({ pair, status: sectPairStatus(pair, { year, month }) }))
+    .filter(item => item.status === 'war' || item.status === 'alliance' || item.status === 'rivalry')
+    .sort((x, y) => Math.abs(y.pair.favor) - Math.abs(x.pair.favor))
+    .slice(0, 6);
 
   return (
     <div className="p-3 space-y-3">
       <div className="text-xs text-stone-300">契约 · 收益、成本、期限与风险</div>
+      <div className="border-t border-stone-700 pt-2 space-y-1">
+        <div className="text-[11px] text-stone-400">天下大势 · 宗门之间的结盟与交兵（在「区域」点开宗门档案可调停）</div>
+        {notablePairs.length === 0
+          ? <div className="text-[11px] text-stone-500">暂无显著往来；各家宗门各自修行。</div>
+          : notablePairs.map(({ pair, status }) => {
+            const a = (world.sects ?? []).find(sect => sect.id === pair.a)?.name ?? pair.a;
+            const b = (world.sects ?? []).find(sect => sect.id === pair.b)?.name ?? pair.b;
+            return <div key={`${pair.a}-${pair.b}`} className="text-[11px] text-stone-300">
+              {a} ↔ {b}：{SECT_PAIR_STATUS_NAMES[status]}（互视 {Math.round(pair.favor)}）
+              {pair.lastEvent?.text && <span className="text-stone-500"> · {pair.lastEvent.text}</span>}
+            </div>;
+          })}
+      </div>
       {world.treaties.length === 0 && <div className="text-[11px] text-stone-500">尚无契约。可在下方提案中选择签订。</div>}
       {world.treaties.map(treaty => {
         const partnerName = world.powers.find(p => p.id === treaty.parties[1])?.name

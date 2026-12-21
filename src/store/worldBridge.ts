@@ -1,6 +1,6 @@
 import type { GameDate } from '@/domain/reform/types';
 import type { LedgerDraft } from '@/domain/ledger';
-import type { WorldState } from '@/types/region';
+import type { SectEvent, WorldState } from '@/types/region';
 import type { GovernancePolicyId } from '@/types/politics';
 import { createEmptyWorld, normalizeWorld, defaultPowers, defaultRegions } from '@/types/region';
 import type { Treaty } from '@/types/treaty';
@@ -8,7 +8,7 @@ import { normalizeTreaties, treatyActive } from '@/types/treaty';
 import {
   resolveAction, applyRelationDelta, explainAction, shouldAct, actionTendency,
 } from '@/domain/externalForces';
-import { normalizeWorldSects, sectRelationNumeric } from '@/domain/worldSects';
+import { advanceWorldSects, normalizeSectPairRelations, normalizeWorldSects, sectRelationNumeric } from '@/domain/worldSects';
 import { connected, setControl } from '@/domain/regionGraph';
 import { fulfillTreaty } from '@/domain/treatySystem';
 import { resourceLabel } from '@/domain/monthlySettlement';
@@ -30,13 +30,15 @@ export function createEmptyWorldState(): WorldState {
     powers: defaultPowers(),
     tradeRoutes: [],
     sects: normalizeWorldSects(undefined, undefined),
+    sectRelations: [],
   };
 }
 
 /** 读档：优先用世界内的 sects；旧档顶层 otherSects 迁移进 worldState；缺失则按新局生成八家。 */
 export function normalizeWorldState(value: unknown, legacySects?: unknown): WorldState {
   const world = normalizeWorld(value);
-  return { ...world, sects: normalizeWorldSects(world.sects, legacySects) };
+  const sects = normalizeWorldSects(world.sects, legacySects);
+  return { ...world, sects, sectRelations: normalizeSectPairRelations(world.sectRelations, sects) };
 }
 
 /** 由存档中的契约字段规整出安全数组（契约单独持久化在 world.treaties 兼容字段）。 */
@@ -68,6 +70,8 @@ export interface WorldMonthlyResult {
   resourceDelta: Record<'spiritStones' | 'herbs' | 'iron' | 'paper', number>;
   /** 本月势力长期目标的阶段推进 / 达成 / 破裂事件（供通知、宗门历史使用）。 */
   goalEvents: PowerGoalEvent[];
+  /** 本月天下宗门自主演化与两两互动（交兵/结盟/停战/年报），供通知与宗门历史使用。 */
+  sectEvents: SectEvent[];
 }
 
 /** 稳定伪随机：由年月+势力序号派生 0-1，避免依赖 Math.random。 */
@@ -94,7 +98,9 @@ function resourceKey(resourceId: string): 'spiritStones' | 'herbs' | 'iron' | 'p
 export function advanceWorldMonth(input: WorldMonthlyInput): WorldMonthlyResult {
   const drafts: LedgerDraft[] = [];
   const warnings: string[] = [];
-  let world = input.world;
+  // 天下宗门先自己过日子：供需/门人/实力按月演化，两两关系推演贸易、结盟、对峙或交兵。
+  const sectEvolution = advanceWorldSects(input.world, input.date);
+  let world = sectEvolution.world;
 
   // 汇总当前所有有效契约的安全感：它是真实防御力，压制敌对势力的冲突/施压行动。
   const sectSecurity = world.treaties.reduce((sum, treaty) => {
@@ -227,7 +233,7 @@ export function advanceWorldMonth(input: WorldMonthlyInput): WorldMonthlyResult 
     });
   }
 
-  return { world, drafts, warnings, resourceDelta, goalEvents: goalResult.events };
+  return { world, drafts, warnings, resourceDelta, goalEvents: goalResult.events, sectEvents: sectEvolution.events };
 }
 
 /** 用规整后的契约覆盖世界状态。 */

@@ -10252,3 +10252,6 @@ button:disabled.is-pressing,
 .world-dev-hint { color: #8a3022; font-size: 10.5px; }
 .world-dev-done { color: #3f5a30; font-weight: 600; font-size: 11px; }
 .world-dev-feedback { color: #2f5a24; font-weight: 600; font-size: 11px; }
+.world-sect-pairs { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; }
+.world-sect-pair { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 6px; border-left: 2px solid #b08a4a; background: rgba(242, 232, 206, .55); font: 11px 'Noto Serif SC', serif; color: #443c31; }
+.world-sect-pair .world-dev-btn { padding: 3px 8px; font-size: 10.5px; }

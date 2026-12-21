@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ENVOY_COST, sectProposalCatalog } from '@/domain/worldSects';
+import { ENVOY_COST, SECT_MEDIATION_COST, sectProposalCatalog } from '@/domain/worldSects';
 import { useGameStore, mergeSavedGame } from './gameStore';
 import { CURRENT_SAVE_FORMAT_VERSION } from '@/utils/saveSlots';
 import { useReformStore } from './reformStore';
@@ -424,5 +424,74 @@ describe('方案二：天下宗门并入 worldState.sects 成为真实互动实�
     } else {
       expect(favorDelta).toBe(0);
     }
+  });
+});
+
+describe('天下自行演化：宗门自长、两宗往来与玩家调停', () => {
+  beforeEach(() => {
+    useGameStore.getState().newGame('天下宗');
+    useReformStore.getState().resetForNewGame(10);
+    useClockStore.getState().reset();
+  });
+
+  it('过月后每家宗门自行演化，门人/实力旧值留作走势', () => {
+    const before = useGameStore.getState().worldState.sects![0];
+    useGameStore.getState().nextMonth();
+    const after = useGameStore.getState().worldState.sects![0];
+    expect(after.previousPopulation).toBe(before.discipleCount);
+    expect(after.previousStrength).toBe(before.strength);
+    expect(after.supply).toBeGreaterThanOrEqual(5);
+    expect(after.supply).toBeLessThanOrEqual(100);
+    expect(after.discipleCount).toBeGreaterThanOrEqual(1);
+    expect(after.strength).toBeGreaterThanOrEqual(5);
+    expect(after.strength).toBeLessThanOrEqual(100);
+    expect(useGameStore.getState().worldState.sects).toHaveLength(8);
+  });
+
+  it('年末写年度纪要并推天下年报，通知与宗门历史同步', () => {
+    useGameStore.setState({ year: 1, month: 12, notifications: [], sectHistory: [] });
+    useGameStore.getState().nextMonth();
+    const after = useGameStore.getState();
+    expect(after.year).toBe(2);
+    expect(after.month).toBe(1);
+    expect(after.worldState.sects!.every(sect => sect.chronicle?.some(record => record.year === 1))).toBe(true);
+    expect(after.notifications.some(n => n.title === '天下宗门·年报')).toBe(true);
+    expect(after.sectHistory.some(entry => entry.title === '天下宗门·年报')).toBe(true);
+  });
+
+  it('两宗交兵时玩家可调停：扣 60 灵石、罢兵、改互视，同年不可重复', () => {
+    const world = useGameStore.getState().worldState;
+    const [a, b] = world.sects!;
+    const pair = a.id < b.id
+      ? { a: a.id, b: b.id, favor: -80, warUntilYear: 3 }
+      : { a: b.id, b: a.id, favor: -80, warUntilYear: 3 };
+    useGameStore.setState({
+      worldState: { ...world, sectRelations: [pair] },
+      spiritStones: 1000,
+      notifications: [],
+      sectHistory: [],
+    });
+    const result = useGameStore.getState().mediateSectRelation(a.id, b.id);
+    expect(result.ok).toBe(true);
+    const after = useGameStore.getState();
+    expect(after.spiritStones).toBe(1000 - SECT_MEDIATION_COST);
+    expect(after.worldState.sectRelations![0].favor).toBe(-45);
+    expect(after.worldState.sectRelations![0].warUntilYear).toBeUndefined();
+    expect(after.worldState.relationLog).toHaveLength(world.relationLog.length + 2);
+    expect(after.notifications.some(n => n.title === '调停两宗')).toBe(true);
+    expect(after.sectHistory.some(entry => entry.title.includes('调停两宗'))).toBe(true);
+
+    const again = useGameStore.getState().mediateSectRelation(a.id, b.id);
+    expect(again.ok).toBe(false);
+    expect(useGameStore.getState().spiritStones).toBe(1000 - SECT_MEDIATION_COST);
+  });
+
+  it('旧档缺供需/纪要/两宗关系字段时规整补全，不崩也不漂移', () => {
+    const world = useGameStore.getState().worldState;
+    const stripped = (world.sects ?? []).map(({ supply: _supply, chronicle: _chronicle, previousPopulation: _pp, previousStrength: _ps, ...rest }) => rest);
+    const normalized = normalizeWorldState({ ...world, sects: stripped, sectRelations: undefined });
+    expect(normalized.sects).toHaveLength(8);
+    expect(normalized.sects!.every(sect => sect.supply === 50 && sect.chronicle?.length === 0)).toBe(true);
+    expect(normalized.sectRelations).toEqual([]);
   });
 });
