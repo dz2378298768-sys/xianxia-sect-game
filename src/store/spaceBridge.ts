@@ -55,6 +55,22 @@ export function normalizeSectSpace(value: unknown): SectSpaceState {
   return normalizeSpaceState(value);
 }
 
+/**
+ * 读档自愈：旧存档（道路系统上线前创建）里没有 sectSpace.roads 字段，
+ * 规整后 roads 会是空数组，导致石板路整片消失、弟子不沿路走、通路数骤降为 1/N。
+ * 开局铺路只在「开辟新宗」时执行，读档路径不会补，所以必须在读档时自愈一次。
+ *
+ * 判定用「原始存档是否存在 roads 字段」而非「规整后 roads 是否为空」：
+ * 后者无法区分「旧档从没铺过路」与「玩家主动拆光了路」，前者只命中前者，
+ * 绝不误补玩家亲手拆掉的路网。命中后复用 seedInitialSettlement 的守卫（山门在开局位、
+ * 尚无装饰）再铺，双重保险。
+ */
+export function repairLoadedSettlement(space: SectSpaceState, rawSectSpace: unknown): SectSpaceState {
+  const raw = rawSectSpace as { roads?: unknown } | null | undefined;
+  if (raw && Array.isArray(raw.roads)) return space; // 存档明确记录了路网（含玩家拆光后的空数组），尊重之
+  return seedInitialSettlement(space);
+}
+
 export interface SpaceSettlementInput {
   date: GameDate;
   space: SectSpaceState;

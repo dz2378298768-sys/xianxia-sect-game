@@ -135,6 +135,7 @@ import { createOrderOffers, normalizeOrders, materialsAvailable, consumeMaterial
 import {
   createEmptySectSpace,
   normalizeSectSpace,
+  repairLoadedSettlement,
   seedInitialSettlement,
   spaceToLedgerDrafts,
   tryPlaceFacility,
@@ -1469,9 +1470,12 @@ export function mergeSavedGame(saved: unknown, current: GameState): GameState {
     useClockStore.getState().restoreSnapshot(snapshot.clockSnapshot);
     // 旧档起始外门居所补床（Lv1/10 床 → Lv10/100 床），并把空间设施容量同步到建筑事实。
     const restoredBuildings = migrateLegacyStarterResidence(sanitizeBuildings(snapshot.buildings));
-    const restoredSpace = syncSpaceWithBuildings(
-      normalizeSectSpace((snapshot as { sectSpace?: unknown }).sectSpace),
-      restoredBuildings,
+    const restoredSpace = repairLoadedSettlement(
+      syncSpaceWithBuildings(
+        normalizeSectSpace((snapshot as { sectSpace?: unknown }).sectSpace),
+        restoredBuildings,
+      ),
+      (snapshot as { sectSpace?: unknown }).sectSpace,
     );
     return {
       ...current,
@@ -8070,7 +8074,7 @@ export const useGameStore = create<GameState>()(
         let totalPower: number;
         try {
           const slotBuildings = migrateLegacyStarterResidence(snapshot.buildings);
-          restored = { ...snapshot, otherSects: undefined, refinedItems: snapshot.refinedItems ?? {}, ...restoreAscension(snapshot), disciples: normalizeDiscipleIdentities(snapshot.disciples.map(applyBackground)), recruitCandidates: snapshot.recruitCandidates.map(applyBackground), sectLedger: normalizeSectLedger(snapshot.sectLedger), buildings: slotBuildings, sectSpace: syncSpaceWithBuildings(normalizeSectSpace(snapshot.sectSpace), slotBuildings), factionState: normalizeFactionState(snapshot.factionState), politicalState: normalizePolitical(snapshot.politicalState, { year: snapshot.year ?? 1, month: snapshot.month ?? 1 }), worldState: normalizeWorldState(snapshot.worldState, (snapshot as { otherSects?: unknown }).otherSects), historyState: normalizeHistoryState(snapshot.historyState), eventChains: normalizeChains(snapshot.eventChains), reportSettings: { monthly: false, quarterly: false, annual: false }, unsupportedSaveNotice: false, showMainMenu: false, gameStarted: true };
+          restored = { ...snapshot, otherSects: undefined, refinedItems: snapshot.refinedItems ?? {}, ...restoreAscension(snapshot), disciples: normalizeDiscipleIdentities(snapshot.disciples.map(applyBackground)), recruitCandidates: snapshot.recruitCandidates.map(applyBackground), sectLedger: normalizeSectLedger(snapshot.sectLedger), buildings: slotBuildings, sectSpace: repairLoadedSettlement(syncSpaceWithBuildings(normalizeSectSpace(snapshot.sectSpace), slotBuildings), snapshot.sectSpace), factionState: normalizeFactionState(snapshot.factionState), politicalState: normalizePolitical(snapshot.politicalState, { year: snapshot.year ?? 1, month: snapshot.month ?? 1 }), worldState: normalizeWorldState(snapshot.worldState, (snapshot as { otherSects?: unknown }).otherSects), historyState: normalizeHistoryState(snapshot.historyState), eventChains: normalizeChains(snapshot.eventChains), reportSettings: { monthly: false, quarterly: false, annual: false }, unsupportedSaveNotice: false, showMainMenu: false, gameStarted: true };
           totalPower = calculateSectCombatPower(restored.disciples, restored.buildings).totalPower;
         } catch {
           set({ unsupportedSaveNotice: true });

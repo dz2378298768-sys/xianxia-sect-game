@@ -19,6 +19,8 @@
 >
 > **2026-12-21 声望月增口径修正（玩家纠正）** · 玩家指出「声望不是每月只加 2，还有其他 buff 加成」——核对月结确认声望是四路叠加：自然增长（`calculateMonthlyReputationGrowth`，人数+战力，封顶 2/月）+ 建筑声望（讲经堂/藏经阁/山门基础产出 + 通天塔每级 +1，均乘 `buildingOutputMultiplier`）+ 订单交付奖励 + 英灵祠庇佑，另有异闻抉择/天灾吉凶一次性注入。旧面板只显示「自然增长 +2/月」，会把晋升误算成熬 45 个月。新增纯函数 `estimateReputationGrowth`（`utils/gameLogic.ts`，与月结同源公式，只算每月稳定产生的自然/建筑/英灵祠三路，订单与异闻不可预知故另行注明）并配 6 项单测；总览面板声望区改为「稳定月增 +N/月（自然 +a · 建筑 +b · 英灵祠 +c）」+「按此速度还需约 M 月」+「订单/异闻/天灾另有增减」说明。开局实测：旧 +2/月 → 新 **+7/月（自然 2 · 建筑 5 · 英灵祠 0）**，晋升预估从 45 月改为约 13 月。验证：`tsc`/eslint 0 条、全量 **107 文件 / 918 项**通过、`npm run build` 成功、实机脚本 `verify-reputation-growth.mjs` 断言通过、console 错误 0、截图 `player-review/reputation/01-*.png`。
 >
+> **2026-12-21 读档自愈：旧存档石板路消失** · 玩家反馈 3D 沙盘「偶尔道路突然没有」（截图底栏显示路网已通 1/5、画面无石板）。根因是存档 `sectSpace.roads` 为空：石板路、弟子沿路行走、通路数三者都由同一份 roads 驱动，一空则齐失（通路只剩山门自己 = 1/N）。开局铺路 `seedInitialSettlement` 只在「开辟新宗」执行，读档路径 `normalizeSectSpace → syncSpaceWithBuildings` 原样保留空 roads 不补，故道路系统上线前的旧存档一路迁移过来始终无路。修复：新增 `spaceBridge.repairLoadedSettlement(space, rawSectSpace)`，用**原始存档是否存在 roads 字段**判定（而非规整后的空数组，避免误伤玩家主动拆光路），命中后复用 `seedInitialSettlement` 的守卫补铺；接入自动档恢复与卡槽读取两处读档路径。验证：`tsc`/eslint 0 条、新增 `roadRepair.test.ts` 5 项（旧档补铺 / 玩家拆光不补 / 缺 sectSpace 兜底 / 山门移位不误补 / 空宗不铺）、全量 **108 文件 / 923 项**通过、`npm run build` 成功、实机脚本 `verify-road-repair.mjs` 删存档 roads 字段后刷新 → 路网恢复 4 段 88 格、通路 9/9、console 错误 0，截图 `road-diagnose/repair/01-repaired.png`。
+>
 > **2026-12-21 文档—代码体检** · 修正 6 处过期口径：开山贺仪 90/50（原写 50/25）、质量基线 107 文件 / 902 项（原写 97/829）、`npm run check` 只做类型检查（规范另跑 `npx eslint .`）、§4.1 代码规模、PC 端真实输入路径已验收（原写"未完成"）、手机端 UI 明确搁置不列 P0；`worldBridge.ts` 一处错位注释已改。当时列为功能缺口的「天下自行演化」已于同日补齐，见下条。
 >
 > **2026-12-21 天下自行演化（宗门自长 + 宗门间往来）已完成** · 8 家天下宗门现在每月按供需微调门人、实力与战力，年末写编年纪要并推「天下宗门·年报」；两宗之间按稳定种子推演互市、结盟、对峙与交兵（`worldState.sectRelations` 是唯一事实源，档位由互视数值与停战年份派生），每月最多两对互动、同一对每年一次。玩家可在宗门档案出面调停交兵/对峙（耗 60 灵石、互视 +35、战事即日止息，改的是两宗之间而非玩家好感）；契约页「天下大势」汇总显著往来。验证：`tsc`/eslint 0 条、全量 **107 文件 / 918 项**通过、`npm run build` 成功、PC 实机脚本 `verify-sect-evolution.mjs` 走完新局→过 12 月→年报与纪要→交兵→调停扣费→契约页→刷新持久化，console 错误 0。长局 1200 月红线保持 -217（阈值 -300），未因新演化退化。
@@ -348,7 +350,7 @@
 ```bash
 npm run check     # 类型检查（tsc -b --noEmit），0 错误
 npx eslint .      # 规范检查，0 错误 0 警告
-npm test          # 全量回归；2026-12-21 验证为 107 文件 / 918 项全过（串行单进程）
+npm test          # 全量回归；2026-12-21 验证为 108 文件 / 923 项全过（串行单进程）
 npm run build     # 生产构建成功
 ```
 
@@ -372,6 +374,7 @@ npm run build     # 生产构建成功
 | `src/domain/discipleRelations.test.ts` + `src/store/thirdPriorityE2E.test.ts` | 撮合 / 调解 / 托付：成功率与 12 月冷却、失败成好友、双向清宿怨与满意度、托付 6 月修炼 +15% 与期满入账本；真实 store 全链路 6 项 |
 | `src/domain/discipleAllocation.test.ts` + `src/store/thirdPriorityE2E.test.ts` | 批量分配 / 批量撤回 / 一键补位：身份门槛、满员与重复逐条跳过、居所不被自动分配、空岗统计与补位 |
 | `src/domain/worldSects.test.ts` + `src/store/worldE2E.test.ts`（天下自行演化段） | 供需驱动门人/实力月度演化、年末纪要与年报、两宗关系档位派生与读档规整、交兵/结盟/停战推演、玩家调停改两宗关系且不动玩家好感、旧档缺字段补全 |
+| `src/store/roadRepair.test.ts` | 读档自愈：旧存档缺 roads 字段时补铺开局路网、玩家主动拆光空路不误补、缺 sectSpace 兜底、山门移位/空宗不铺 |
 
 ### 5.2 已建立的排查习惯
 
