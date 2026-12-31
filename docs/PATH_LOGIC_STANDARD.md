@@ -42,11 +42,17 @@
 | `disciple.managingBuilding` | `buildings[].id` | 为 null 或指向其实际担任堂主的建筑 |
 | `disciple.onTrialId` | `trials[].id` | 为 null 或指向 in_progress 的试炼 |
 | `disciple.assignedBuilding` ⇄ `building.assignedDisciples` | 同一事实两字段 | 任一删除实体时必须两字段一起清（且 `managerId ↔ managerLocked` 成对清） |
-| `trial.assignedDiscipleId` | `disciples[].id` | 弟子离开时该试炼必须回到 `available` |
+| `trial.assignedDiscipleId` | `disciples[].id` | 弟子离开时该试炼必须回到 `available`（普通）或移除/复位并释放探索区域锁（探索），不得留下无人在途却 `in_progress` 的试炼 |
+| `disciple.masterId` | `disciples[].id` | 师父离场时徒弟的 `masterId` 必须清空（或同次月结无条件清洗；注意 `autoAssignMasters` 在无核心/长老时不得提前 return 跳过清洗） |
+| `disciple.daoPartnerId` | `disciples[].id` | 配偶离场时另一方 `daoPartnerId` 必须解除，不得永久悬挂影响再婚/道侣配对 |
+| `disciple.friendIds` | `disciples[].id` | 好友离场时必须从所有幸存者的 `friendIds` 数组中移除该 ID |
+| `pendingEncounters[].trialId` | `trials[].id` 且在途 | 取消/结束/领队离场导致试炼失效时，关联的未处理遭遇必须同步清除，不得留下能白拿奖励、零受伤的「幽灵遭遇」 |
+| `reformStore.organization.positions[].characterId` | `organization.characters` 且未离场 | 角色降层（`retired`）或逐出时，其未结束职位（`!endedAt`）必须写入 `endedAt` 结束任期 |
+| `reformStore.organization.leadership.currentMasterCharacterId` | 在册未离场掌门 | 掌门不可被直接逐出（须先禅让/另立）；掌门交接时此指针与主线 `identity:'master'` 同步更新 |
 | `wish.discipleId` / `order.buildingId` / `pendingEvent.targetDiscipleId` | 对应实体 | 实体消失时读取方必须有"已不在/已失效"的安全分支 |
 | `space.placements[].facilityId` ⇄ `buildings[].id` | 一一对应 | 建筑与放置必须一一对应，不得有悬空放置 |
 
-**删除实体的铁律**（本轮补的点）：`removeDisciple` 类动作（逐出 / 事件放行 / 死亡 / 叛逃 / 飞升 / 降格）必须一次性清理：`assignedDisciples`、`managerId + managerLocked`（走 `clearManager`）、`managingBuilding`、进行中的试炼、被关注列表、`followedDiscipleIds`。**只清一半就是 B 类不变式破坏**——本轮事件 D06 放行堂主弟子后 `managerId` 仍指着已不存在的弟子且 `managerLocked:true`，就是这类。
+**删除实体的铁律**（2026-12-31 第四册升级）：`removeDisciple` 类动作（手动逐出 `kickDisciple` / 降层 `demoteReformCharacter` / 事件放行 / 死亡 / 叛逃 / 飞升 / 流亡重建筛选）**必须统一走唯一离场管线**（`src/domain/departure.ts`，阶段 3 落地），一次性清理：`assignedDisciples`、`managerId + managerLocked`（走 `clearManager`）、`managingBuilding`、`masterId`、`daoPartnerId`、`friendIds`、进行中试炼与区域占用、`pendingEncounters`、被关注列表、`followedDiscipleIds`，以及 `reformStore` 的在任职位任期（结束任期）与掌门指针。**只清一半就是 B 类不变式破坏**——过去只抽查「事件 D06 放行」单一路径，导致 `kickDisciple` / `demoteReformCharacter` 漏清关系与任期，必须用「全离场动作 × 全引用字段」笛卡尔积测试钉死（见第四册契约 1 与 `src/store/runtimeIntegrityGuards.test.ts`）。**掌门不可被直接逐出**（2026-12-31 定案：返回明确原因，UI 禁用并提示先禅让）。
 
 ## 四、逻辑闭环判定
 
@@ -100,3 +106,4 @@ grep -rn "前往\|可随时\|自动\|将自动" src/components --include=*.tsx |
 2. 用 §六 grep 全仓扫同模式；新增的数据表/物品/事件必须先过 §五.1 探针。
 3. `PROJECT.md` §5.1 质量基线追加对应防线行。
 4. 当日项目日志记录：断了哪段路、根因、修复点、回归用例名。
+5. 涉及「删除/离场实体断引用链」与「在途单据/遭遇外键悬挂」的，按第四册 `docs/RUNTIME_INTEGRITY_STANDARD.md` 契约 1 补齐笛卡尔积离场矩阵测试（跨阶段修复可用 `it.fails` 台账挂账，修好摘标）。

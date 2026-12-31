@@ -86,6 +86,8 @@ grep -rn "EventStateView\|toEventView\|applyEventEffects" src --include=*.ts | g
 
 ## 六、反例库（见一次记一条，只增不删）
 
+> 本表专收**字段口径/契约/值源映射**类反例；离场引用、账本守恒、持久化容错、跨 Store 水合与准入价格类的反例库登记在第四册 `docs/RUNTIME_INTEGRITY_STANDARD.md` §五（含误报撤回库，同样只增不删），两册交叉查阅。
+
 | 日期 | 反例 | 违约条款 | 修法 | 守卫 |
 |---|---|---|---|---|
 | 2026-12-31 | `requiredResidenceTypeMap` 用 `Record<string, string>` 手写、漏 `servant` | §二.2 | 改用 `requiredResidenceTypeOf`（全键 `Record<DiscipleStatus, BuildingType>`） | 身份全键守卫 |

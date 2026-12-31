@@ -2,6 +2,8 @@
 
 > **这份文件是唯一真相源。** 当它与其他任何文档冲突时，以本文件为准。
 >
+> **2026-12-31 运行时完整性标准立项（阶段 0 · 立旗，业务代码未改）** · 全仓专家级排查实锤 15 个旧防线漏掉的 bug（死档/配额崩溃/无限刷新、订单双入账、幽灵掌门/任期、离场悬挂、兑换改价等），复盘出「规则写了但只抽查单一路径、行囊回收共用但关系/单据没共用、账本只查自洽不查余额守恒、跨账水合挂 UI 面板、模糊测试 oracle 太窄」五大结构缺口。本阶段按用户拍板定案（①掌门不可直接逐出需先禅让；②仓库/成品贡献兑换改固定标准单价；③修 bug 致长局基线漂移查实后重标并记档）新建第四册 **`docs/RUNTIME_INTEGRITY_STANDARD.md`**（6 条运行时/跨账契约、15 例反例库与误报撤回库），第一册透镜由 10 条扩至 **15 条**、第二册引用表补 7 类外键，§3 增 3.9–3.12 定案红线（按阶段 1–5 落地），新增 `src/store/runtimeIntegrityGuards.test.ts` 共 **24 条已知缺陷台账**（默认 `it.fails` 保持套件全绿，修好自动报「Expect test to fail」提醒摘标；`KNOWN_BUGS_STRICT=1` 可一键验伤，阶段 0 已实测 24/24 均因目标断言失败）。业务修复分阶段任务 #23–#28 推进。
+>
 > **2026-12-14 阶段五历史快照（不是当前待办，现状见 §2.1 与 §6）** · 失地后携传人重建已有可操作闭环基础（选择传人与安全落点、人口保留、有限库存、旧产业与商路失去、掌门任命及人物留档）；历史/账本回看入口和领域级 1200 月模拟存在。第五阶段仍未完成：全游戏 store 1200 月联动、世界兴衰汇总、经济供养长期压力、横竖屏真实操作验收尚未通过。主游戏既有 120 月诊断的 3 个固定种子均出现负灵石。移动端 UI 仍需做完整验收。
 >
 > **2026-12-13 第一阶段基础进度** · PC 端已接入百人开局、普通成员统一排班与粮食/劳务结算。经济长局尚未通过校准：旧版 120 月脚本仍出现负灵石，不把旧红线视为新规则已达标。
@@ -307,6 +309,30 @@
 > 本节即**现行视觉唯一规范**；色值同时落在 `src/index.css` 的 `--ui-*` 变量中。
 > 旧《UI设计规范》「夜色墨金」深色版与 `docs/specs/12-UI视觉设计规范.md` 均已作废并删除（2026-12-19），禁止按旧版改回深色面板。
 
+### 3.9 离场唯一管线与掌门保护（2026-12-31 定案；阶段 3 落地，落地前由 `it.fails` 锁定目标态）
+
+- **掌门不可被直接逐出山门**：`identity === 'master'` 或治理层 `currentMasterCharacterId` 的弟子，`kickDisciple` 必须返回 `{ ok:false, reason }`（先禅让/另立掌门后方可逐出），UI 驱逐按钮禁用并说明。
+- **离场只过一道门**：逐出、降层、死亡、叛逃、飞升、事件移除等全部收口到 `src/domain/departure.ts` 统一清理岗位/居所/堂主、`masterId`/`daoPartnerId`/`friendIds`、在途试炼（释放探索区域锁）与关联 `pendingEncounters`、`followedDiscipleIds`、`reformStore` 在任职位任期（写 `endedAt`）与掌门指针，行囊统一走 `reclaimDisciplesInventory`。
+- **反例禁犯**：在 action 里手写 `disciples.filter(x => x.id !== id)` 后只顺手清一处 `assignedDisciples` 就交差。
+
+### 3.10 月结账本单一入账与逐月守恒（2026-12-31 定案；阶段 2 落地）
+
+- 灵石收入/支出只走一个入账通道，禁止同一笔奖金既直接加余额又 push 进收入明细；天灾/连锁事件等一次性收支也必须入明细。
+- 正常结算月份恒成立：`期末灵石 − 期初灵石 === 月报收入合计 − 支出合计 === 历史曲线末条 netIncome（顶栏月净）`；月报存数组快照不存引用；破产判定与 `monthsConsecutiveNegative` 落库用同一个完整明细月净。
+- **基线处置定案**：修复双入账/离场清理导致长局灵石或派系数值基线漂移时，确认变化来自 bug 修复后**重新标定基线并在本文档记档**，不为凑旧数字保留漏洞。
+
+### 3.11 存档输出契约与持久化容错（2026-12-31 定案；阶段 1 落地）
+
+- 自动档恢复（`mergeSavedGame`）与手动槽恢复对非空数组/对象字段全量兜底（从初始状态自动派生校验清单），不透传 `null`/`undefined`；恢复已开始的存档时 `showMainMenu` 必须为 `false`，玩家能在仅有自动档时继续游戏，开辟新宗写入所选槽位。
+- 任何 localStorage 读写失败（含 `QuotaExceededError`）不得向业务调用方抛异常；自动档 storage catch 后不得二次裸写重抛；手动保存失败必须如实提示玩家。`GameClock` 循环体异常不得导致下一帧丢注册；`ErrorBoundary` 必须提供「回主菜单」与「清坏自动档」逃生口。
+
+### 3.12 跨账状态驱动同步与准入同源（2026-12-31 定案；阶段 3/4 落地）
+
+- `reformStore` 水合与跨账同步跟随 `gameStore` 动作触发（`newGame` 后立即完成水合并覆盖在册弟子），不依赖打开 `ReformOverviewPanel`；`newGame`/`loadFromSlot` 重置临时 `uiStore` 弹窗；仍挂载弹窗的时钟锁不被 `reset`/`restoreSnapshot` 偷清。
+- 派遣试炼/探索资格（含 `ADULT_AGE`、`onTrialId`、`isBreakingThrough`、`isLearningSecret`）store 与 UI 调同一个 `domain` 纯函数；玩家动作失败必须展示非空 `reason`（禁 `if (!r.ok){}` 静默关窗）。
+- 弟子兑换原材料与成品的贡献成本按**固定标准单价**由 store 计算，UI 只选数量不可改总价；入参先过 `Number.isFinite`/整数校验，禁 `NaN` 穿透。
+- 详细契约与验收表见第四册 `docs/RUNTIME_INTEGRITY_STANDARD.md`。
+
 ---
 
 ## 4. 架构地图
@@ -330,8 +356,8 @@
 
 | store | 职责 | 不许做的事 |
 |---|---|---|
-| `gameStore` | 资源、弟子、建筑、月结、存档、超过百个玩家动作 | 不单独持有普通人口排班事实 |
-| `reformStore` | 普通人口演化、候选、角色、岗位分配与人口经济报告 | 人口组岗位为普通成员唯一主业来源；建筑容量过滤后再形成有效在岗，避免越岗虚增产出 |
+| `gameStore` | 资源、弟子、建筑、月结、存档、超过百个玩家动作；弟子离场与 `reformStore` 同步的唯一发起方（离场管线阶段 3 落地） | 不单独持有普通人口排班事实；不绕过离场管线直接删弟子列表 |
+| `reformStore` | 普通人口演化、候选、角色、岗位分配与人口经济报告；接收 `gameStore` 生命周期内的水合与离场同步 | 人口组岗位为普通成员唯一主业来源；建筑容量过滤后再形成有效在岗，避免越岗虚增产出；不由 UI 面板承担首次水合职责（阶段 3 落地） |
 | `clockStore` | 日/时间相位、暂停与倍速 | 不持有游戏事实 |
 
 ### 4.3 存档模型
@@ -360,7 +386,7 @@
 ```bash
 npm run check     # 类型检查（tsc -b --noEmit），0 错误
 npx eslint .      # 规范检查，0 错误 0 警告
-npm test          # 全量回归；2026-12-31 移除广告与变现后验证为 135 文件 / 1120 项全过（串行单进程）
+npx vitest run --no-file-parallelism   # 全量串行回归；2026-12-31 阶段 0 立旗后为 136 文件 / 1144 项全过（含 24 项 it.fails 已知缺陷挂账，单进程串行）
 npm run build     # 生产构建成功
 ```
 
@@ -401,6 +427,7 @@ npm run build     # 生产构建成功
 | `src/domain/discipleMigration.test.ts` + `src/store/discipleSaveMigration.test.ts` | 人物关系旧档规整（阶段 3，7+3 项）：姓名→ID（重名第一个胜出、查无此人丢弃、自指/脏值过滤、旧键剥离、幂等）；`mergeSavedGame` 后重名不串，同名两位师傅的修炼加成只认 `masterId` 指向者 |
 | `src/domain/buildingSlimmingGuards.test.ts` + `src/store/buildingSaveRefresh.test.ts` | Building 真瘦身守卫与读档剥离（4+3 项）：编译期 `Extract<keyof Building, 14 副本键> = never` 反证、开局/建造/升降级实例纯净断言、`stripLegacyBuildingCopies` 幂等不改入参；自动档 `mergeSavedGame` 与手动档 `loadFromSlot` 均剥离 14 个旧副本字段且不升版本不拒档、实例状态保留、临时改 `BUILDING_CONFIGS` 立即生效 |
 | `src/store/noAdsMonetizationGuards.test.ts` | 无广告/无变现守卫（4 项）：编译期与运行期保证 `GameState` 无 `adRewardTotal`/`grantAdReward`；`mergeSavedGame` 与 `loadFromSlot` 剥离旧档 `adRewardTotal`（不升版本不拒档、不改灵石）；静态核查 `AndroidManifest.xml`（无 `MockAdActivity` 与 8 项广告专属权限，保留 `INTERNET` 与 TapTap 登录）、`app/build.gradle`（无 Dirichlet/穿山甲/优量汇依赖，保留 tap-login/tap-compliance）、ProGuard 无广告 keep、`DirichletAd.java`/`MockAdActivity.java` 不存在、`SectApp` 无广告初始化 |
+| `src/store/runtimeIntegrityGuards.test.ts` | 运行时与跨账完整性台账（第四册标准机器守卫，当前 **24 项**对应 15 个实锤 Bug）：阶段 0 以 `it.fails` 挂账目标行为（修好自动报 `Expect test to fail` 提醒摘标；`KNOWN_BUGS_STRICT=1` 切严格验伤模式），随阶段 1–5 逐步摘标转为正式 `it`：全字段容器兜底、配额容错不抛、`GameClock` finally 保帧、`ErrorBoundary` 逃生口、月报净额=余额变动、掌门保护与新开局自动水合、职位任期/关系/试炼遭遇离场清理、探索学秘籍禁派、兑换固定单价与 NaN 拦截、试炼候选成年过滤、符箓按钮禁用、弹窗锁保留与跨档 UI 重置、ESC 栈顶派发、原生 `exitApp` |
 | `src/domain/derivedStateGuards.test.ts` | 派生不落盘与停用字段守卫（阶段 4→5d，6 项）：`Disciple` 无 `talentDisplay` 字段、grep 禁止业务代码读写 `.talentDisplay`（白名单仅 gameStore 剥离函数）、`deriveTalentDisplay` 现算随天赋变化、旧档落盘值读档丢弃、`OtherSect` 九旧外交字段已到期移除（不再存在于类型） |
 | `src/domain/contractGuards.test.ts` | 类型卫生与数值表归位守卫（路线图阶段 1，11 项）：同名导出声明全仓唯一（`SectIdentity` 派生别名白名单 + `Exclude` 写法）、`src/types` 不得再含 `Record<…, number>` 数值表、迁出表可从 data 模块导入、功法书只在 `data/books.ts`、取名去重（撞名换名、全占满加后缀、未传集合时随机流不变）与调用点静态检查 |
 | `src/domain/dataContract.test.ts` | 数据契约守卫（`docs/DATA_CONTRACT_STANDARD.md` 第三册，21 项）：身份→居所映射闭集全键、成年年龄单一数字字面量、居所类型数组单一主人；**建筑文案数字 ⟷ 配置/常量**——维护费表唯一来源（无 `baseMaintenanceCost` 副本）且文案「维护约 N 灵石起」= `computeMaintenance`、产出/贡献文案 = `baseOutput`/`BUILDING_CONTRIBUTION_BONUS`、讲经堂/演武场/居所/洞府/英灵祠/山门/阵堂/观星台/百草庐/招贤馆/藏经阁/通天塔全部数值由常量算出后与文案比对；**`eventFlag` 必须已在 `EVENT_FLAG_DURATIONS` 注册**；**`toEventView` 投影键与 `EventStateView` 类型键齐全一致，且全量 26 字段经哨兵值逐一断言取自权威字段 + `canTriggerEvent` 端到端触发反证** |

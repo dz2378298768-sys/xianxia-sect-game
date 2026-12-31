@@ -1,0 +1,177 @@
+# 运行时与跨账完整性标准（第四册 · 权威）
+
+> 立规日期：2026-12-31（阶段 0 立项初稿；随阶段 1–5 落地逐条转为「现行强制红线」）
+>
+> 定位：前三册分别管「怎么找」（`docs/BUG_HUNTING_STANDARD.md`）、「东西通不通」（`docs/PATH_LOGIC_STANDARD.md`）、「字段与口径谁说了算」（`docs/DATA_CONTRACT_STANDARD.md`）。本册管**运行时的四大事故高发区**：人怎么离场、钱怎么入账、账与账怎么同步、环境出错时怎么扛住。
+
+## 零、立规复盘：为什么「标准全绿」漏掉了 2026-12-31 那 15 个 bug
+
+2026-12-31 全仓专家级排查在测试基线 135 文件 / 1120 项全绿的前提下，实锤了 15 个玩家可触发的 bug（3 个致命级、3 个严重账权错、4 个逻辑漏洞、5 个交互故障，部分互相组合）。复盘发现不是「没有规则」，而是现有防线存在五个结构性缺口：
+
+1. **规则只写了文字，机器测试只抽查了单一路径**：第二册早已规定「删除弟子时必须清试炼、清堂主」，但 `pathIntegrityFixes.test.ts` 只测了「事件 D06 放行堂主」一个格子；`kickDisciple`、`demoteReformCharacter` 各写各的删人 `filter`，各自漏清一半。
+2. **行囊回收共用了，社会关系与在途业务没有**：`reclaimDisciplesInventory` + `mergeDepartureInventories` 在 4 处离场动作里重复粘贴（人走物留统一了），但 `masterId` / `daoPartnerId` / `friendIds` / `trials` / `pendingEncounters` / `reformStore.positions` 没有统一出口。
+3. **查账只查「账本自洽」和「无 NaN」，没查「钱包变化 === 账本净额」**：订单奖励走「直接加余额」和「进收入表统一加余额」两条通道各加一次；天灾/连锁事件直接改余额不进明细；月报引用外部数组导致后段 push 改数据；破产判定与连续亏损落库用两套公式。
+4. **跨账同步挂在 UI 面板 `useEffect` 上**：`reformStore` 的水合由 `ReformOverviewPanel` 挂载触发，`!hydrated` 时同步器静默跳过；玩家不开政务面板，派系月结一直拿空组织跑。
+5. **模糊测试判定标准（oracle）太窄 + 写盘/循环无容错**：`fuzzSchema` 只手写检查十几个数值字段，24 个非空对象/数组字段塞 `null` 原样透传；自动档 persist 写满 `QuotaExceededError` 直接抛给业务调用方（内存半更新），`GameClock` 下一帧调度写在函数末尾导致一次异常永久停走。UI 候选人列表和 store 资格判断各抄一份过滤条件，漏抄字段无测试报警。
+
+---
+
+## 一、六条契约（新红线）
+
+> 落地状态说明：以下为**已定案契约**。阶段 1–5 完成对应业务改造前，由 `src/store/runtimeIntegrityGuards.test.ts` 中以 `it.fails` 锁定的目标行为用例代表其「目标态」，不得把尚未落地的契约冒充为已达成状态（与 `PROJECT.md` 顶部诚实口径一致）。
+
+### 契约 1 · 离场唯一管线与掌门保护（防「幽灵人 / 幽灵单 / 幽灵职」）
+
+1. **唯一离场入口**：任何让弟子从 `disciples` 消失的业务动作——手动逐出（`kickDisciple`）、降层（`demoteReformCharacter`）、死亡结算、叛逃/低满意流失、事件移除弟子、飞升离宗、流亡重建筛选等——对「清理引用与关联单据」这一步，必须收口到统一离场模块 `src/domain/departure.ts`（纯函数计算 `disciples` / `buildings` / `trials` / `pendingEncounters` / 行囊库存补丁 + `reformStore` 离场指令），禁止在 action 内各自手写 `state.disciples.filter(x => x.id !== id)` 了事。
+2. **离场必清引用全集**（双向/外键全清）：
+   - 建筑侧：`assignedDisciples` 移除、`clearManager`（`managerId` + `managerLocked`）、弟子侧 `assignedBuilding` / `managingBuilding` 置空；
+   - 关系侧：其他人的 `masterId`（同时为师父 `apprenticeIds` 去反向清理，若适用）、`daoPartnerId`、`friendIds`、清理/重置指向已离场者的师承指派与传承指针；
+   - 业务侧：在途 `trials`（普通试炼回 `available` 并清 `assignedDiscipleId/progress`，探索试炼移除或复位以释放区域占用锁，随行弟子 `onTrialId` 一并解除）、`pendingEncounters` 中属于这些试炼的未处理遭遇、`followedDiscipleIds`、相关 `wishes`/`entrustments` 的失效引用；
+   - 政务侧（`reformStore`）：`organization.positions` 中该角色的在任职位必须写 `endedAt`（不得留下永不结束的任期）；若该角色为 `leadership.currentMasterCharacterId` 则不得直接删人（见第 3 条）。
+3. **掌门保护（2026-12-31 用户拍板定案）**：掌门**不可被直接逐出山门**。`kickDisciple` 对满足以下任一条件的弟子返回 `{ ok: false, reason: '掌门之位不可轻废，请先禅让或另立掌门' }`（非掌门不得删人）：
+   - `disciple.identity === 'master'`；或
+   - 其 ID 为 `reformStore.organization.leadership.currentMasterCharacterId`。
+   UI（`DisciplesPanel`）驱逐按钮同步禁用并给出说明；传位/禅让后原掌门身份转为非掌门才可逐出。
+4. **行囊回收继续统一**：沿用 `reclaimDisciplesInventory` + `mergeDepartureInventories`，并入离场管线统一产出库存补丁，人走物留、不凭空蒸发。
+
+### 契约 2 · 账本单一入账通道与逐月守恒（防「白嫖双份 / 三套账 / 破产口径漂移」）
+
+1. **灵石只过一条入账通道**：月结中每一笔灵石收入或支出，**要么**只写明细（`spiritStoneIncome` / `spiritStoneExpense`）由汇总统一增减余额，**要么**直接改余额的同时必须写明细——严禁同一笔收益既 `spiritStones += X` 又 push 进 `spiritStoneIncome`（订单奖励双倍入账即此反例）。
+2. **明细与总账同归一**：天灾（`calamity.effects.spiritStoneChange`）、连锁事件（`chainEvent.effects.spiritStoneChange`）等一次性收支必须作为独立明细行（如「天灾冲击」「连锁事件」）写入 `spiritStoneExpense` / `spiritStoneIncome`，保证下式在**非破产/正常结算月份**恒成立：
+   `期末灵石 − 期初灵石 === 收入合计 − 支出合计`（如存在破产罚没等特例，须单列「破产结算调整」明细行使等式闭环，不允许有隐形加减项）。
+3. **月报存快照、不存引用**：`generateMonthlyReport`（或月结落库处）写入 `monthlyReport.spiritStoneIncome` / `spiritStoneExpense` 时必须做数组切片拷贝（`[...list]` 与元素拷贝），且月报必须在**全部收支明细生成完毕之后**生成，或在全部明细生成后统一构造月报快照——禁止先建月报再后续 push 共享数组。
+4. **四处同源**：顶栏「月净」（`spiritStoneHistory` 末条 `netIncome`）、月报弹窗净收益、历史曲线 tooltip、`monthsConsecutiveNegative` 累计与 `checkSectCollapse` 破产判定的净额口径，必须使用同一个已对齐的月净额；先算完整明细净额，再判破产与连续亏损，最后统一落库。
+5. **进度完成判定禁止裸浮点累加等号陷阱**：试炼进度用 `startMonth + durationMonths` 或已结算月数计数判定完成（或容差 `>= 100 - 1e-6`），不依赖多次小数相加后精确 `>= 100`。
+
+### 契约 3 · 存档输出契约与持久化容错（防「坏档死循环 / 配额满连锁崩」）
+
+1. **恢复层输出类型契约**：
+   - `mergeSavedGame` 与 `loadFromSlot`（手动槽恢复）对所有**非可选、非空容器字段**（数组与普通对象）都必须保证恢复结果类型与初始状态一致——不得靠手抄 `safeArray` 名单漏项。实现方式：从 `createInitialState()` 自动派生「非空数组键集合 / 非空普通对象键集合」，逐项做 `Array.isArray` / `isPlainObject` 校验兜底（对缺失或错误类型的值回退到当前安全默认对象），排除明确拒档的骨架字段（`disciples` / `buildings` / `settlementGuard`）。
+   - `settlementGuard` 等骨架门槛拒档时必须整档干净降级（`reject()` 返回完整初始态 + `unsupportedSaveNotice`），不得半新半旧。
+2. **UI 临时态不作为存档恢复事实**：
+   - `showMainMenu` 属于会话导航态：自动档恢复（`mergeSavedGame`）恢复出「游戏已开始」的进度时，`showMainMenu` 必须为 `false`（玩家重新打开网页应直接回到上次宗门，而不是撞上一个「继续游戏」灰掉的主菜单）。
+   - `uiStore` 的临时弹窗开关（`showShop`、`activePanel`、`showNotifications`、`showNotifications` 面板态、`siegeReport` 等）在 `newGame` 与 `loadFromSlot` 时显式重置（新开局引导 `showOpeningGuide` 按新开局既定设计单独处理）。
+3. **写盘失败绝不外抛**：
+   - `gameStore` 自定义 persist storage 的 `setItem` 在捕获写入异常（含 `QuotaExceededError`、序列化异常）后**不得再次裸调 `storage.setItem` 兜底重抛**；捕获后吞掉写盘异常并记录一次节流提示/告警标记（可写入非持久化运行时变量或 console.warn），保证 zustand persist 的 `set` 链不向外抛错、内存状态完整一致。
+   - `src/utils/saveSlots.ts` 的 `saveToSlot` / `deleteSlot` 改为返回 `{ ok: true } | { ok: false; reason: string }`（返回结构不破坏忽略返回值的旧调用方），`getSlots` / `readRawSlots` / `loadFromSlot` 把 `storage.getItem` 纳入 `try/catch`（`getLocalStorage()` 获取失败也安全返回空/失败结构），**任何读写异常均不外抛**。
+   - `gameStore.saveToSlot` action 与 `SystemMenu` 的 `handleSave` 必须接收并处理 `{ ok: false, reason }`：保存失败明确 toast「保存失败：存储空间不足…」，不得显示「已保存」。
+4. **崩溃恢复有逃生口**：`ErrorBoundary` 除「重新载入」外，必须提供：
+   - **返回主菜单**（仅切内存态 `showMainMenu: true`，不写坏自动档）；
+   - **清除损坏自动档并回主菜单**（`localStorage.removeItem('sect-game-save')` + `removeItem` 政务持久缓存或复位后跳转主菜单/刷新），玩家在坏档导致的无限刷新循环中能自救且可保留手动槽。
+
+### 契约 4 · 后台循环容错与弹窗暂停锁生命周期（防「时钟猝停 / 弹窗照走时」）
+
+1. **rAF / 定时循环永不丢下一帧**：`GameClock.tsx`（及任何 `requestAnimationFrame` / `setInterval` 驱动器）循环体内业务调用（`advance`、`nextMonth`、`tickWorldEvents` 等）必须包在 `try/catch` 中，下一帧 `requestAnimationFrame(loop)` 必须在 `finally` 块中注册。捕获异常时自动置时钟暂停（或进入保护性暂停）并给出可见提示，绝不允许静默无限抛错，也绝不允许静默永久停走。
+2. **弹窗锁与弹窗生命周期一致，不被 reset 偷清**：`clockStore` 的 `pauseForModal` / `resumeForModal` 继续按 `id` 协调（`useModalPause` 以 `useId()` 保证每实例唯一 id）；但 `reset()` 与 `restoreSnapshot()` **不得直接清空仍被挂载弹窗持有的锁字典**：
+   - 若仍存活弹窗锁存在，`reset()` 之后 `paused` 必须保持 `true`；
+   - `restoreSnapshot()` 保持读档后 `paused: true`（等待玩家手动继续），且保留仍挂载弹窗的锁——这样玩家点击「继续」（`setPaused(false)` / `togglePause`）时，`hasModalLock()` 仍强制 `paused = true`，直到最后一个弹窗真正卸载释放锁（`useModalPause` 卸载清理调用 `resumeForModal`）。
+   - 这样既防「上一局死弹窗残留锁卡死新局」（新开局/读档若关闭旧 UI 弹窗，旧弹窗 `useEffect` 卸载自然释放对应锁；跨档 `uiStore` 已同步清空），又防「弹窗还开着，锁却没了」。
+
+### 契约 5 · 准入同源、失败回音与价格收归（防「候选骗点 / 静默失败 / 0 价白嫖」）
+
+1. **资格只有一份**：派遣试炼、外出探索（领队与随行助手分别判定）等资格判断抽为 `src/domain/` 纯函数（如 `canDispatchTrial(disciple, trial)`、`canExplore(disciple, opts)`），包含完整且一致的规则（`age >= ADULT_AGE`、`!onTrialId`、`!isBreakingThrough`、`!isLearningSecret`、探索额外区域解锁/在途区域检查）。store action 与 UI 候选人 filter **共同调用这些函数**，UI 不再手写第二份过滤条件。
+2. **失败必有回音**：
+   - 玩家点击触发的动作若返回 `{ ok: false, reason }`，`reason` 必须非空且说明人话；
+   - UI 回调中遇到 `!r.ok` **禁止空分支（含只写 `/* should not happen */` 的空块）并照常关闭选择弹窗**——必须将 `r.reason` 展示给玩家（toast / 内联错误提示 / 通知），只在 `r.ok` 时关闭派遣弹窗；
+   - 业务拒绝条件在 store 中不得以「静默裸 `return`」处理玩家可见的操作（如遭遇符箓无加成时应由 UI 提前禁用按钮并展示原因；若 store 也保留防御分支，返回结构或状态必须可观测，不得假死）。
+3. **兑换贡献价格收归 store（2026-12-31 用户拍板定案：固定标准单价）**：
+   - 弟子从宗门仓库兑换原材料（`exchangeMaterialByDisciple`）与成品（`exchangeItemByDisciple`），消耗的贡献值**由 store 内部按固定标准单价计算**（复用/收敛现有 `referencePrice` 参考价公式为 `src/domain/` 共享纯函数，不再依赖 UI 输入框）。
+   - UI（`WarehousePanel`）展示「标准单价 × 数量 = 总贡献」，玩家只能选择数量，**移除可任意填写总价/贡献单价的手动输入框**（或改为只读合计展示）。
+   - store 对所有数量、价格、数量计算结果先校验 `Number.isFinite` 与整数性（数量 ≥1 整数，标准单价为正整数或 ≥0 整数按配方规定），杜绝 `x < NaN` 为 `false` 穿透校验导致 `contributionPoints` 变 `NaN` 或负数成本倒赚贡献。
+4. **符箓按钮与可用性一致**：`ExplorationModal` 的「消耗 1 张xx」按钮绑定 `disabled`：当该符箓对所选选项无法提供任何正向战术收益（如成功率加成 >0 但被 0.95 封顶导致 `boosted <= choice.successChance` 且无其他收益）时禁用并明示「成功率已达上限」；注意**回春符等 `successChance` 加成为 0 但提供免伤/草药收益的辅助符仍须可用**，禁用条件不能一刀切误伤辅助符。文案改为明确说明「点下方带符按钮才消耗符箓，点普通选项不用符」。
+
+### 契约 6 · 跨 Store 同步状态驱动（防「不开面板就不同步」）
+
+1. **同步跟着 store 状态走，不跟着 UI 面板走**：`newGame` / `resetGame` / `loadFromSlot` 等状态切换动作必须在 store action 内直接完成 `reformStore` 的初始化与投影（`newGame` 后 `reformStore.hydrated === true`，`organization.characters` 覆盖全部开局弟子，`leadership.currentMasterCharacterId` 指向开局掌门，政治/治理画像就绪），使玩家**不打开 `ReformOverviewPanel`** 直接月结时，`advancePoliticalMonth` 也能拿到非空的 `organization` 与正确的 `leaderAffinity`。`ReformOverviewPanel` 的 `useEffect` 仅做幂等兜底同步，不再是首次水合的必要条件。
+2. **离场同步同一入口**：`reformStore` 的弟子投影同步、`positions` 任期结束、掌门交接均随主 store 离场管线/离场动作即时执行；`syncFromDisciples` 不得在 `!hydrated` 时无声跳过后留下脏账（未水合状态只允许出现在持久化缓存尚未 hydrate 的极短窗口，由 `persist` onRehydrateStorage 或显式初始化收口）。
+
+---
+
+## 二、分阶段落地路线（任务 #23–#28）
+
+| 阶段 | 任务 ID | 业务改造范围（覆盖 bug 编号） | 本阶段摘标转正式 `it` 的测试组 | 基线风险与处置 |
+|---|---|---|---|---|
+| **阶段 0 · 立旗** | #23 | 不改业务逻辑；落本标准文档、扩写第一册/第二册/项目书红线；建 24 条 `knownBug` 台账测试 | （全部以 `it.fails` 挂账；严格模式验证 24/24 因目标断言失败） | 零玩法影响；测试基线 +1 文件 +24 项（`it.fails` 计为通过项，文档如实标注） |
+| **阶段 1 · 保命** | #24 | Bug #1、#2、#3（主菜单/槽位/自动档继续；persist 与 `saveSlots` 配额容错；`GameClock` try/finally；`mergeSavedGame` 全字段类型兜底；`ErrorBoundary` 逃生口） | 「Bug #1」「Bug #2」「Bug #3」三组共 8 条 | 低，不动月结数值 |
+| **阶段 2 · 钱账一致** | #25 | Bug #4（订单去双入账、月报快照、意外收支入明细、破产/连续赤字月数同口径） | 「Bug #4」1 条，另在阶段内补逐月随机守恒测试 | 去双份白嫖使灵石下降，长局灵石基线重标并记档（用户已定案同意） |
+| **阶段 3 · 离场与跨账** | #26 | Bug #5、#6、#7、#8、#13（唯一离场管线 `domain/departure.ts`、掌门保护、官职任期结束、关系/试炼/遭遇清理、`newGame`/`loadFromSlot` 内聚水合与 `uiStore` 重置、弹窗锁保留） | 「Bug #5」「#6」「#7」「#8」「#13」五组共 10 条 | 新开局即水合治理层使派系政治从第 1 月起按真实掌门倾向推演，长局/派系基线需校准重标 |
+| **阶段 4 · 准入与价格** | #27 | Bug #9、#10、#11、#12（共享资格函数接入 store+UI、失败 reason 展示、贡献固定单价收归与 NaN 拦截、符箓按钮 `disabled` 与文案） | 「Bug #9」「#10」「#11」「#12」四组共 6 条 | 低 |
+| **阶段 5 · 交互与收口** | #28 | Bug #14、#15（ESC 浮层栈只关栈顶、原生 `exitApp`）；升级 `fuzzSchema` 为全字段自动遍历健康检查；全套文档与 `PROJECT.md` 基线销账 | 「Bug #14」「#15」2 条；本文件台账清零（24 条全部转为普通 `it` 正向回归） | 低 |
+
+每阶段独立执行全套验证（`npx tsc --noEmit` → `npx eslint .` → `npx vitest run --no-file-parallelism` → `npm run build`），通过后单独提交推送并确认 GitHub Android 构建工作流成功。
+
+---
+
+## 三、先红后绿台账机制（`it.fails` + `KNOWN_BUGS_STRICT`）
+
+1. 台账位置：`src/store/runtimeIntegrityGuards.test.ts`。
+2. 默认运行（CI/全量回归模式）：`knownBug(name, fn)` 展开为 `it.fails(name, fn)`。
+   - 当前代码未修 → 测试内部断言失败 → Vitest 判为「预期失败（通过）」，套件全绿。
+   - 业务 bug 被修好 → 测试内部断言通过 → Vitest 判为失败并抛出 `Expect test to fail` → **开发者必须当场把该用例的 `knownBug(...)` 改为普通 `it(...)`**。
+3. 严格验伤模式：设置环境变量 `KNOWN_BUGS_STRICT=1` 运行本文件，`knownBug` 展开为普通 `it`，直接暴露每一条未修复用例的真实失败信息，用于新立台账验收与阶段内验伤：
+   - Windows Git Bash：`KNOWN_BUGS_STRICT=1 npx vitest run src/store/runtimeIntegrityGuards.test.ts --no-file-parallelism`
+4. 台账清零定义：任务 #28 完成时，`knownBug` 辅助函数本身从测试文件中删除，24 条用例全部成为普通 `it` 永久正向回归。
+
+---
+
+## 四、快速 grep 模板（改前先跑）
+
+> 纪律：**`head -N` 只用于抽样浏览前 N 条，绝不许拿「被 `head` 截断后没看到」当作「全仓不存在该函数/导出」的证据**；下「不存在」结论必须看完整输出或用 `grep -c` 计数确认。
+
+```bash
+# 1. 绕过离场管线的删人写法（阶段 3 落地后业务代码应为 0，白名单仅 domain/departure.ts）
+grep -rn "disciples\.filter\|disciples\.filter" src/store/gameStore.ts
+grep -rn "id !== discipleId\|id !== targetId\|id !== characterId\|id !== fallenId" src/store/gameStore.ts
+
+# 2. 月结直接增减余额变量（检查每笔是否同时入明细或属于统一汇总，防双通道入账）
+grep -nE "spiritStones \+=|spiritStones -=|finalSpiritStones \+=|finalSpiritStones -=" src/store/gameStore.ts
+
+# 3. 静默失败分支（玩家动作拒绝后 UI 空块）
+grep -rnE "if\s*\(\s*!\s*r\.ok\s*\)\s*\{" src/components src/pages
+grep -rn "should not happen" src/components src/pages
+
+# 4. 贡献兑换手动输入入口（阶段 4 后应为 0）
+grep -nE "matContrib|inputContribution|花费贡献（手动|需花贡献（手动" src/components/WarehousePanel.tsx
+
+# 5. 时钟与弹窗锁清理点
+grep -n "modalPauseLocks\|delete modalPauseLocks" src/store/clockStore.ts
+grep -n "requestAnimationFrame" src/components/GameClock.tsx
+
+# 6. 全局 ESC 监听（所有监听必须接入浮层栈顶判断）
+grep -rn "'Escape'" src/components src/pages --include=*.tsx
+```
+
+---
+
+## 五、首批反例库（只增不删）
+
+### 5.1 正例实锤（15 个已确认 Bug → 台账映射）
+
+| Bug # | 现象与复现 | 根因位置（阶段 0 基线行号，仅作追溯参考） | 为什么旧测试没拦住 | 负责阶段 |
+|---|---|---|---|---|
+| #1 | 返回主菜单 → 自动档写入 `showMainMenu:true` → 手动槽为空时主菜单「继续游戏」禁用 → 重开覆盖进度；「开辟新宗」选的 `newSlotIndex` 被 `confirmNewGame` 丢弃 | `gameStore.ts` `returnToMenu`；`MainMenu.tsx:218` `onStartNew(name)`、`:327` `disabled={savedCount===0}`；`Game.tsx` `onStartNew` | 存档测试只验快照数值不验主菜单交互链；槽位选中只测 UI state 没测落盘 | 阶段 1 |
+| #2 | localStorage 配额满 → persist 先改内存后抛 `QuotaExceededError`、自定义 storage catch 内二次裸写重抛 → `newGame`/`nextMonth` 半更新异常；`GameClock` rAF 在末尾注册，异常后永久停走 | `gameStore.ts:9526–9542` storage；`GameClock.tsx` `loop`；`saveSlots.ts:62`（getItem 在 try 外）、`:91`（setItem 无 catch） | node 测试环境 persist 退化为 noopStorage 永远不抛错，无配额满注入测试；rAF 无异常单测 | 阶段 1 |
+| #3 | 坏档 `spiritStoneHistory: null` 被 merge 原样透传 → `TopBar` 读 `.length` 白屏 → `ErrorBoundary` 只有刷新 → 刷新重新 hydrate 同一坏档无限循环 | `gameStore.ts:1553` `mergeSavedGame`（手抄 `safeArray` 漏项）；`ErrorBoundary.tsx`（只有 reload）；`TopBar.tsx:44` | `fuzzSchema.healthIssues` 只手写查十几个数值字段，未按 `GameState` 全量容器字段自动派生检查；merge 不崩就算过 | 阶段 1 |
+| #4 | 1000 灵石订单完成余额实涨 +2000；同月月报净收益 +1008、顶栏月净 +2008；天灾扣钱不进明细；破产判定与落库连续赤字月数口径不一 | `gameStore.ts:2292` 与 `:2295` 双重入账、`:3413` 汇总、`:4341/:4385` 直接改余额、`:4305` vs `:4866` 两套 `monthsNeg`；`gameLogic.ts:1518` 存数组引用 | `numericAudit`/`fuzzPlay` 查非负与无 NaN，未断言 `期末-期初 === 收入-支出` | 阶段 2 |
+| #5 | 掌门可被 `kickDisciple` 直接逐出，`reformStore` 掌门指针月结后仍指向已删弟子（status 仍 active）；新开局不开政务面板则 `reformStore.hydrated` 一直 `false`、角色表为空 | `gameStore.ts:5851` `kickDisciple`；`reformStore.ts:431` `resetForNewGame` 置 `hydrated:false`、`:181` `!hydrated` 跳过；`ReformOverviewPanel.tsx:39` | 掌门保护未写入测试；store 集成测试总手动调 `hydrateFromGame` 或在面板挂载下跑，掩盖了不水合分支 | 阶段 3 |
+| #6 | 任命管事后降层或驱逐，`reformStore.organization.positions` 仍有 `endedAt` 为空的任期 | `reformStore.ts:612–640` `demoteCharacterToRoster` 只改 character status；`gameStore.ts:5851` 不碰 positions | 职位测试只测任命成功与主动结束 `endCharacterPosition`，未测离场联动 | 阶段 3 |
+| #7 | 驱逐弟子后其他人 `masterId`、`daoPartnerId`、`friendIds` 悬空；无核心/长老时 `autoAssignMasters` 提前 return 跳过清洗 | `gameStore.ts:5851`；`gameLogic.ts:171` `if (masters.length === 0) return disciples;` | 离场测试只查建筑 manager 与行囊，未查三类社交外键；师徒清洗测试只造了有大师的数组 | 阶段 3 |
+| #8 | 探索领队被逐后试炼仍 `in_progress` 数月锁死区域「该区域已有探索队」；期间照刷遭遇，`resolveExplorationEncounter` 不查弟子存在，照常发灵石/材料而失败零伤害 | `gameStore.ts:1849` `resolveExplorationEncounter`、`:3848` 遭遇生成未查弟子、`:1787` 区域在途锁；`kickDisciple` 未调取消逻辑 | `cancelTrial` 有测试但驱逐未走 `cancelTrial` 语义；遭遇结算测试只用活着的弟子 | 阶段 3 |
+| #9 | 正在学秘籍（`isLearningSecret`）的弟子可被派去探索（领队和助手都行），普通试炼却拒绝 | `gameStore.ts:1775–1791` `initiateExploration` 与 `WorldPanel.tsx:225` 漏 `isLearningSecret` | 普通试炼测了闭关禁派，探索测试只测未成年/在途/突破 | 阶段 4 |
+| #10 | 仓库兑换「花费贡献」自由输入填 0 → 0 贡献白拿材料/成品；store 传负数倒赚贡献、传 `NaN` 使贡献变 `NaN` | `WarehousePanel.tsx:208`（`matContrib`）、`:959`（`inputContribution`）；`gameStore.ts:9185` `exchangeMaterialByDisciple`、`:8818` `exchangeItemByDisciple` | 兑换测试只传正常正价格，未传 0/负数/NaN 攻击参数；UI 把价格当玩家自由参数 | 阶段 4 |
+| #11 | 普通试炼候选列表含未成年弟子，点了之后 store 返回未成年拒派，UI `if (!r.ok) {}` 静默关弹窗 | `WorldPanel.tsx:47` `TrialCard` 无 `ADULT_AGE`、`:159–162` 吞 `!r.ok` | store 拒未成年有覆盖但 UI 候选过滤无对称测试；源码含注释 `should not happen` 未被视为红旗 | 阶段 4 |
+| #12 | 基础成功率 ≥95% 时「消耗符箓」黄按钮仍亮可点，点击后 `boosted <= choice.successChance` 静默 return，界面毫无反应；文案误导 | `ExplorationModal.tsx:117,158–166` 无 `disabled`；`gameStore.ts:1885` | 逻辑层测了「不浪费符」，UI 层未测「不可用选项按钮必须禁用」 | 阶段 4 |
+| #13 | 弹窗开着时触发 `reset` 或 `restoreSnapshot` 后玩家点继续 → 时钟锁已被清空，弹窗未关时间照跑；`newGame`/`loadFromSlot` 残留 `uiStore.showShop` 等弹窗跨档 | `clockStore.ts` `reset`、`restoreSnapshot` 清 `modalPauseLocks`；`gameStore.ts` `loadFromSlot` 未清 `uiStore` | 时钟快照测试只测 `paused` 数值恢复，没测「恢复后玩家点继续 + 未关弹窗」组合 | 阶段 3 |
+| #14 | 弹窗叠在侧面板上或多层弹窗并存时按一次 ESC，所有 `window` 监听同时响应，把弹窗和底层 `activePanel` 一起关掉 | `Modal.tsx:38–45` window ESC 直调 `onClose`；`Game.tsx:374–382` window ESC 不查是否有浮层打开 | 无浮层栈层级测试；单个组件测试测不出多监听并发触发 | 阶段 5 |
+| #15 | Android 主菜单点「离开此界」确认后无反应 | `MainMenu.tsx:358` `window.close()` | 退出逻辑无平台分支测试 | 阶段 5 |
+
+### 5.2 排查中撤回的误报（作为「什么不算 Bug」的反面教材）
+
+以下线索在深挖后证实不成立或不具玩家可达性，已从修复清单永久剔除，登记在此防止后人重复报功：
+
+1. **试炼进度 `12` 个月浮点累加得 `99.99999999999999` 多拖 1 月**：算术模拟确实存在（`durationMonths = 12/36` 时多 1 月），但随机普通试炼时长区间只有 `[1,2]/[2,3]/[3,4]/[4,6]`，探索 `baseDurationMonths` 为 `1/2/3/6`，正常游玩不生成 12/36 月单 → **不可达，不报**。契约 2.5 仅作为防御性编码习惯建议，不立独立 bug 项。
+2. **回春符等 `successChance = 0` 符箓会被 `boosted <= successChance` 误拒**：误读了代码块嵌套——`if (boosted <= ...)` 位于 `if ((tactic.successChance ?? 0) > 0)` **内部**，纯免伤符跳过该内层判断、正常生效 → **撤回**。
+3. **`placeSectFacility` 建造白嫖不扣灵石**：只读到 5930 行就下结论，实际 `gameStore.ts:5951` 有 `spiritStones: s.spiritStones - buildCost` → **误报撤回**。
+4. **`useRedeemCode` 在 store 中不存在**：因 grep 管道 `head -20` 截断在 `domain/tribute.ts` 前而漏看了 `gameStore.ts` 内的定义 → **误报撤回**，并立规矩「禁拿 `head` 截断结果证明不存在」。
+5. **手搓试炼夹具写错字段名 `duration` 导致 `progress = NaN`**：真实字段为 `durationMonths`，`dispatchDiscipleToTrial` 创建的单据字段齐全 → **探针夹具伪象，非游戏 bug**。
+6. **弟子掌门身份与开局 `status: 'servant'` 混淆**：开局 10 名弟子待遇档均为 `servant`（设计定案），治理层掌门由 `reformStore` leadership 桥维护，不可把「`status` 是 `servant`」误报成「宗门无掌门」；真正的 bug 是**掌门被逐后治理层指针不更新**（Bug #5）。
