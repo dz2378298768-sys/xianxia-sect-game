@@ -20,10 +20,10 @@
 
 | # | 必须成立 | 违反后果 | 典型实例（本轮已修） |
 |---|---|---|---|
-| 1 | 任何一个被写入 `specialMaterials` 的键名都必须在 `SPECIAL_MATERIAL_MAP` 中存在 | 仓库面板按 `SPECIAL_MATERIAL_MAP` 遍历，查不到 → 仓库看不见、无价格、赠不了、卖不出，却计入材料总数 | 事件给的「玄铁精 / 秘境灵晶 / 商队奇珍 / 古修遗宝 / 灵羽」 |
-| 2 | 每个 `SPECIAL_MATERIALS` 项在 `SHOP_ITEMS` 中有 `material:<名>` 条目（可买可卖），且至少被一个配方引用；只做事件奖励的材料也必须能在仓库出售 | 不能卖、卖价为 0 | 同上（已映射为已定义材料） |
-| 3 | 每个 `PILL` / `ARTIFACT` / `TALISMAN` 都有 `x:<type>` 成品条目与 `x_recipe:<type>` 配方条目；每个 `BEAST` 有 `beast:<type>` 条目 | 买不到 / 解锁不了 | —（全绿） |
-| 4 | 配方里出现的每个材料名，要么在 `BASIC_MATERIALS`，要么在 `SPECIAL_MATERIAL_MAP` 且在商店有售 | 幽灵配方无法开工 | —（全绿） |
+| 1 | 任何写入 `specialMaterials` 的键名都必须 ∈ `SPECIAL_RESOURCE_IDS`（`types/resource.ts` 注册表，即 `SPECIAL_MATERIALS` 的键集）；基础材料只住 `herbInventory/ironInventory/paperInventory` 标量，不进 `specialMaterials` | 仓库面板按 `MATERIAL_NAMES` / `SPECIAL_MATERIALS` 遍历，查不到 → 仓库看不见、无价格、赠不了、卖不出，却计入材料总数 | 事件给的「玄铁精 / 秘境灵晶 / 商队奇珍 / 古修遗宝 / 灵羽」（已映射为已定义 `ResourceId`） |
+| 2 | 每个 `ResourceId` 在 `SHOP_ITEMS` 中有恰好一件 `materialId` 条目（基础 + 特殊共 23 件，可买可卖），且至少被一个配方引用；只做事件奖励的材料也必须能在仓库出售 | 不能卖、卖价为 0 | 同上（已映射为已定义材料） |
+| 3 | 每个 `PILL` / `ARTIFACT` / `TALISMAN` 都有 `x:<type>` 成品条目与 `x_recipe:<type>` 配方条目；每个 `BEAST` 有 `beast:<type>` 条目（运行时实体 ID 一律 `newId(prefix)`） | 买不到 / 解锁不了 | —（全绿） |
+| 4 | 配方 `materials[].resourceId` 必须 ∈ `RESOURCE_IDS`（`BASIC_RESOURCE_IDS ∪ SPECIAL_RESOURCE_IDS`）且在商店有售；库存读写统一走 `domain/resources.ts`（`getMaterialCount` / `withMaterial`），业务代码不得再用中文材料名当键 | 幽灵配方无法开工；中文名写错静默失败 | —（全绿） |
 | 5 | 配置声明字段（`unlocked`、`sellPrice`、`contributionCost`、`materials`）必须与运行时一致；`unlocked:true` ⇔ 开局即在解锁表中 | 玩家按配置认知操作，实际不可用 | `foundation_pill / detox_pill / qi_gathering_pill / ice_talisman / ward_talisman` 写着 `unlocked:true` 却不在开局解锁表 |
 | 6 | 上品（`refinedItems`）键的前缀必须等于持有物的种类（`pill:<type>` / `talisman:<type>`）；按 kind 查键时不得硬编码成另一种 kind | 永远命中不到、上品被判定为不存在 | 赠予/兑换里对符箓也查 `pill:${itemType}` |
 | 7 | 界面给出的每个可选项，提交给 store 时必须完整传入（选项不能丢）；store 侧也必须能被该选项触发 | 玩家选了没反应（静默失败） | 上品符箓只列普通库存、仅剩上品时无处可用（已补） |
@@ -64,19 +64,19 @@
 ## 五、执行手段（每轮按顺序）
 
 1. **程序化路径探针**（首选）：写一个 vitest 遍历全部配置并把 §二 §三 判定表全部断言掉——即 `src/store/pathIntegrityFixes.test.ts` 的 7 条骨架（幽灵材料 / 商店买卖往返 / 物品五段路径 / unlocked 配置一致 / 事件删除堂主 / 上品符箓可用与不可误扣 / 事件替换不回归）。新配置、新物品、新事件一进来必须先过这套探针。
-2. **对局模拟**：推进 ≥ 24 个月，每月断言：`specialMaterials` 的所有键 ∈ `SPECIAL_MATERIAL_MAP`；`refinedItems` 所有键匹配 `^(pill|talisman):` 且类型存在；所有 `building.managerId` ∈ `disciples`；`disciple.assignedBuilding` ∈ `buildings` 或 null。
-3. **grep 扫描**（模板见 §六）：找 `specialMaterials` / `refinedItems` 的每一处写入、每一个硬编码前缀、每一处 `removeDisciple`。
+2. **对局模拟**：推进 ≥ 24 个月，每月断言：`specialMaterials` 的所有键 ∈ `SPECIAL_RESOURCE_IDS`（= `SPECIAL_MATERIALS` 键集）；弟子背包 `kind:'material'` 的 `itemType` ∈ `RESOURCE_IDS`；`refinedItems` 所有键匹配 `^(pill|talisman):` 且类型存在；所有 `building.managerId` ∈ `disciples`；`disciple.assignedBuilding` ∈ `buildings` 或 null。
+3. **grep 扫描**（模板见 §六）：找 `specialMaterials` / `refinedItems` 的每一处写入、每一个硬编码前缀、每一处删弟子入口（须统一走 `domain/departure.ts`）。
 4. **实机走查**：买入 → 仓库看到 → 赠送/兑换 → 使用/卖出 → 数量归零。至少抽查一条完整闭环。
 
 ## 六、grep 模板
 
 ```bash
-# 1. 所有授予特殊材料的地方（键名必须可枚举）
-grep -rn "specialMaterial" src --include=*.ts --include=*.tsx | grep -v test
-grep -rn "specialMaterials\[" src/store/gameStore.ts | head -40
+# 1. 所有授予特殊材料的地方（resourceId 必须 ∈ SPECIAL_RESOURCE_IDS；中文名只允许在 resourceMigration.ts）
+grep -rn "specialMaterial\|resourceId:" src --include=*.ts --include=*.tsx | grep -v test
+grep -rn "specialMaterials\[" src/store/gameStore.ts | grep -v test
 
-# 2. 上品/特殊键前缀硬编码
-grep -rn '"pill:\|`pill:\|talisman:\|`talisman:' src --include=*.ts --include=*.tsx | grep -v test
+# 2. 上品/背包旧前缀硬编码（业务代码不得再出现 material: 前缀，只认 kind:'material' + ResourceId）
+grep -rn '"pill:\|`pill:\|talisman:\|`talisman:\|material:' src --include=*.ts --include=*.tsx | grep -v test
 
 # 3. 事件/任务/探索里的物品 id 与配方解锁
 grep -rn "addPill\|addArtifact\|addTalisman\|addBeast\|unlockRecipe\|unlockPillRecipes\|unlockArtifactRecipes\|unlockTalismanRecipes" src/data src/store src/domain | grep -v test
@@ -106,4 +106,4 @@ grep -rn "前往\|可随时\|自动\|将自动" src/components --include=*.tsx |
 2. 用 §六 grep 全仓扫同模式；新增的数据表/物品/事件必须先过 §五.1 探针。
 3. `PROJECT.md` §5.1 质量基线追加对应防线行。
 4. 当日项目日志记录：断了哪段路、根因、修复点、回归用例名。
-5. 涉及「删除/离场实体断引用链」与「在途单据/遭遇外键悬挂」的，按第四册 `docs/RUNTIME_INTEGRITY_STANDARD.md` 契约 1 补齐笛卡尔积离场矩阵测试（跨阶段修复可用 `it.fails` 台账挂账，修好摘标）。
+5. 涉及「删除/离场实体断引用链」与「在途单据/遭遇外键悬挂」的，按第四册 `docs/RUNTIME_INTEGRITY_STANDARD.md` 契约 1 补齐笛卡尔积离场矩阵测试（现行一律写永久正向 `it` 回归；`it.fails` 台账已于阶段 5 清零退役）。

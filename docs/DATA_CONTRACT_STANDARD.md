@@ -115,7 +115,7 @@ grep -rn "EventStateView\|toEventView\|applyEventEffects" src --include=*.ts | g
 | 2026-12-31 | 运行时 ID 无前缀（`generateId()` 各处裸用）、组件层用 `Date.now()` 手拼 `road:`/`facility:`/`decor:` ID | §二.3 | 阶段 5c：`newId(prefix)` 唯一出口（`generateId` 私有），全仓替换并清零 `Date.now()` 拼接 | `idGuards.test.ts` |
 | 2026-12-31 | 材料伪装成法器住进背包（`kind:'artifact' + 'material:<中文名>'`），业务层到处拆前缀/查中文名；政务物资 `resourceId` 与材料 `ResourceId` 混用（`herbs` vs `herb`） | §二.2 + §二.3 + §二.8 | 阶段 5d：`DiscipleBackpackItem` 五类判别联合 + 独立 `kind:'material'`（itemType `ResourceId`），旧档 `normalizeBackpackItems` 读档升级；政务物资独立 `TributeResourceId` + `TRIBUTE_TO_MATERIAL_ID` 显式映射 | `backpackItemGuards.test.ts`、`politicsResourceGuards.test.ts`、`resourceMigration.test.ts`、`materialSaveMigration.test.ts` |
 
-## 七、已知欠账（先记账，下轮收口）
+## 七、历史欠账台账（绝大多数已销账，仅留追溯）
 
 - `eventFlag` 已有注册表 + 首个消费点（`ascension_buff` → 通天塔渡劫胜率），后续新增标记必须同时在 `EVENT_FLAG_DURATIONS` 注册并在对应系统接消费点（守卫会在漏注册时红）；
 - `deriveFacilityRuleFromBuilding` 的 `maintenance` 已收口为月维护（阶段 5b）：调用方直接传 `computeMaintenance(type, level)`，函数内不再做二次折算；新增设施规则一律走 `standardFacilityRule` / `deriveFacilityRuleFromBuilding`；
@@ -134,4 +134,3 @@ grep -rn "EventStateView\|toEventView\|applyEventEffects" src --include=*.ts | g
 | 字段 | 位置 | 停用原因 | 移除期限 |
 |---|---|---|---|
 | `baseFavorability` / `karmaFavorApplied` / `diplomaticStatus` / `tradeActive` / `tradeFavorBonus` / `tradeInvestment` / `combatPowerAtTradeStart` / `truceUntilYear` / `lastInteractionYear` | `OtherSect`（`types/game.ts`） | 旧外交月结已停用，唯一驱动数值是 `favorability` | ✅ 阶段 5d（`44492c6`）已到期：类型字段与 `DiplomaticStatus/DiplomaticStatusNames` 删除，读档 `toWorldSect` 只挑现行字段剥离；守卫 `derivedStateGuards.test.ts` + `legacySectFields.test.ts` |
-6. **ID 规范**：运行时 `generateId()` 无前缀、组件层手拼 `Date.now()` ID、静态配置五种风格并存；成文与统一在阶段 5。

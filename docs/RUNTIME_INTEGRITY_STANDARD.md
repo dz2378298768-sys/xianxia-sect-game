@@ -1,6 +1,6 @@
 # 运行时与跨账完整性标准（第四册 · 权威）
 
-> 立规日期：2026-12-31（阶段 0–5 于同日全部落地销账，24 条台账清零转为永久正向回归；阶段 6 成因入典、阶段 7–8 第二轮 6 条清零亦于同日闭环）
+> 立规日期：2026-12-31（阶段 0–5 于同日全部落地销账，24 条台账清零转为永久正向回归；阶段 6 成因入典、阶段 7–8 第二轮 6 条清零、阶段 9 第三轮纪元闸门补强亦于同日闭环）
 >
 > 定位：前三册分别管「怎么找」（`docs/BUG_HUNTING_STANDARD.md`）、「东西通不通」（`docs/PATH_LOGIC_STANDARD.md`）、「字段与口径谁说了算」（`docs/DATA_CONTRACT_STANDARD.md`）。本册管**运行时的四大事故高发区**：人怎么离场、钱怎么入账、账与账怎么同步、环境出错时怎么扛住。
 
@@ -32,7 +32,7 @@
 
 ---
 
-## 一、六条契约（新红线）
+## 一、八条契约（新红线）
 
 > 落地状态说明：以下均为**现行强制契约**，阶段 1–5 已全部落地并通过全套验证。历史台账曾由 `src/store/runtimeIntegrityGuards.test.ts` 以 `it.fails` 锁定目标态，现已 **24/24 摘标转为普通 `it` 永久正向回归**，`knownBug` 辅助函数正式删除。契约 6 第 2 条的 `!hydrated` 极短持久化窗口保留显式跳过语义，已如实注记。
 
@@ -185,8 +185,10 @@ grep -rnE "pillInventory\.some|learnedTechnique|learnedBattles\.length|spiritSto
 grep -nE "spiritStones \+=|reputation \+=|if \(!auto\)" src/store/gameStore.ts
 
 # 9. R3 状态缺位：系统菜单读档必须调用 loadFromSlot；自绘弹窗必须接入浮层栈
+#    阶段 7 后 setShowSavePicker(false) 已由 closeSavePicker() 取代（关闭前先读档），第一行应为 0
 grep -rn "setShowSavePicker(false)" src/components/SystemMenu.tsx
-grep -rn "system-modal-backdrop" src/components
+grep -rn "loadFromSlot(" src/components/SystemMenu.tsx
+grep -rn "useOverlayModal(" src/components/SystemMenu.tsx
 
 # 10. R4 清单手抄：月结外所有手动灵石收支必须同步写入 pendingLedgerNotes
 grep -n "spiritStones:" src/store/gameStore.ts
@@ -241,3 +243,15 @@ grep -n "spiritStones:" src/store/gameStore.ts
 | #6 | 兑换码 +1000、任务奖励、商店买卖、建造/降级退款、装备保养等手动灵石收支漏写 `pendingLedgerNotes`，月报解释性缺口 | `gameStore.ts:4757, 6490-8016` | R4 清单手抄 | 契约 8.2 | 阶段 8 |
 
 **已排除的纸老虎（防止重复报功）**：Capacitor Android `BridgeWebChromeClient.java` 已实现 `onJsAlert`/`onJsConfirm`/`onJsPrompt`，17 处 `alert/confirm` 非原生失效；60 个月月结余额变化与月报净额 100% 一致；升级→降级零套利；39 个任务奖励与文案一致；57 条事件无重复 id、无悬空引用、默认选项全部命中、赌博概率范围合理。
+
+### 5.4 第三轮实锤（阶段 9 清零：新代码 + 组合技视角）
+
+> 发现方式：换「刚修完的阶段 7–8 新代码 + 系统组合技」视角只读复查，静态审读 + `vite-node` 内存动态探针（同月 newGame / resetGame / loadFromSlot、离场×试炼/探索、多付费事件连环超时、手动收支备注逐笔审计）。
+
+| 条目 | 现象与复现 | 位置 | 成因 | 处置 |
+|---|---|---|---|---|
+| 实锤 1（机制性） | 契约 8.2 差额记账的 `autoLedgerEpoch` 闸门失效：`bumpAutoLedgerEpoch()` 发生在 `set` 之前，包装器在 `set` 入口取 `beforeEpoch` 永远看不见递增；唯一防线只剩「月份相等」。实测同月 `newGame('6666')` 注入假备注「+8008」、普通新开局「+995」、同月读档（存档 992 → 兑换码 1992 → 读档）注入「-1000」进已读档案 | `gameStore.ts` set 包装器、`bumpAutoLedgerEpoch` 三处 | R4 清单手抄（机制绕过） | 阶段 9 修正为 `autoLedgerLastSeenEpoch`「上次所见纪元」识别整局切换并跳过自动记账；4 条正向回归见 `rootCauseGuards.test.ts`「整局切换纪元闸门」组 |
+| 观察项 A | `claimTaskReward` 灵石/声望加法未走非负闸门（当前奖励全为正，无实害） | `gameStore.ts` `claimTaskReward` | R2 快路径特权（字面） | 阶段 9 改走 `boundedResourceChange` |
+| 观察项 B | `initiateExploration` 盘缠扣除无具名备注，被自动兜底成「兑换/任务/坊市等手工往来」错文案 | `gameStore.ts` `initiateExploration` | R4 清单手抄 | 阶段 9 写具名备注「探索「XX」盘缠：耗 X 灵石」 |
+
+**第三轮排除项**：离场×探索在途（试炼移除、助手 `onTrialId` 清除）、离场×普通试炼（回 `available`、进度清零、无幽灵引用）、多个全付费事件连环超时作废（灵石不动、双双作废）、赌局失败 `{spiritStones:-100}`（`applyEventEffects` 收尾 `Math.max(0, ...)` 钳制）、新三件套 `resourceGuards`/`learnBookEligibility`/`useOverlayModal`、手动收支备注逐笔审计（购入/售出/兑换码每笔恰好 1 条且金额一致）全部干净。

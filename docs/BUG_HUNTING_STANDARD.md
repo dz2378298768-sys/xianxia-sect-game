@@ -51,7 +51,7 @@
 1. **静态扫描**：grep 十五条透镜对应的模式（见 §五 检查清单）；`tsc --noEmit`、`eslint` 之外，写一次性 node/vitest 交叉校验脚本跑数据表。
 2. **对局模拟**：vitest 驱动真实 store（固定种子）推进 ≥ 24 个月，逐月断言不变量：无幽灵引用、无重复计数、无负库存/NaN、账本之和 === 余额变化。存量 `fuzz*` 已覆盖部分，新增检查项直接复用。
 3. **实机走查**：Playwright 启动 dev server，至少走一遍"新局 → 建堂 → 派工 → 月结 → 读月报 → 读档"主循环，把界面上关键数字与 store 快照逐项比对。
-4. **先红后绿**：每个确认 bug 先写失败测试（证明旧代码确实错），再修，再跑全量；修完用同模式 grep 全仓找同类。分批跨阶段修复时，已确认但未轮到本阶段修的 bug 用 `it.fails` 台账锁定（见第四册 §三），修好一条摘一条 `.fails`。
+4. **先红后绿**：每个确认 bug 先写失败测试（证明旧代码确实错），再修，再跑全量；修完用同模式 grep 全仓找同类。分批跨阶段修复时曾使用 `it.fails` 台账锁定目标态（历史机制，已于阶段 5 清零退役，见第四册 §三）；**现行做法是每条确认 bug 直接写永久正向 `it` 回归**，不再新增 `.fails` 挂账。
 5. **检索与探针纪律**（2026-12-31 补，血泪教训）：
    - **禁止拿 `| head -N` 截断后的结果下「某函数/导出不存在」的结论**——`head` 只能用来抽样看前 N 条；下「零匹配」结论必须看完整输出或用 `grep -c` 核对计数。典型案例：曾因 `grep -n "redeem" | head` 截断在 `domain/tribute.ts` 前，误报 `gameStore.ts` 里的 `useRedeemCode` 不存在。
    - **临时探针夹具先核对真实字段名与类型**：写假 `Trial` / 订单前先读真实 interface 或调真实创建 action，字段名写错（如 `duration` 代替 `durationMonths`）会造出 `NaN` 伪象误报。验证「已排除误报」同样重要。
@@ -120,7 +120,7 @@ grep -nE "matContrib|inputContribution" src/components/WarehousePanel.tsx
 
 ## 六、防复发（每个修复必须做）
 
-1. 在 `src/store/` 或对应 `domain/` 留一条**能复现原 bug 的测试**（永久的，不是临时脚本）；跨阶段批次先用 `it.fails` 挂账（模板见 `src/store/runtimeIntegrityGuards.test.ts` 与第四册 §三），修好后摘 `.fails` 转为正式 `it`。
+1. 在 `src/store/` 或对应 `domain/` 留一条**能复现原 bug 的永久正向 `it` 回归**（不是临时脚本，也不再新增 `it.fails` 挂账；历史台账模板留档见第四册 §三，`runtimeIntegrityGuards.test.ts` 24 条已全部转为普通 `it`）。
 2. 用同模式 grep 全仓扫同类问题，一起修（不拿 `head` 截断结果下无匹配结论）。
 3. 在 `PROJECT.md` §5.1 质量基线表追加一行（若属新防线），在 `docs/DATA_CONTRACT_STANDARD.md` / 第四册反例库登记案例（只增不删）。
 4. 在当日项目日志记录：透镜编号、根因、修复文件、验证方式。
