@@ -117,10 +117,11 @@
 1. **浮层与全局能力只有唯一入口**：任何弹窗（含 `SystemMenu` 的存档/兑换/设置自绘弹窗）必须复用共享浮层原语 `overlayStack`（`Modal.tsx` 或等价 hook）入栈/出栈，ESC 仅栈顶响应；「读取存档」必须调用 store 的 `loadFromSlot(slotIndex)`，不得出现只关闭弹窗的空按钮；原生退出统一走 `appExit.ts`。
 2. **手动收支留痕不能靠逐 action 手抄**：月结之外每一笔手动灵石收支，必须在同一 action 内向 `pendingLedgerNotes` 写入可读说明，使当月月报的「期初 + 收入 − 支出 = 期末」可被玩家逐项核对；实现方式收敛到统一记账原语按前后差额自动生成备注，机器守卫扫描月结外 `spiritStones` 变更点，禁止「改余额但不留备注」的新增写法。
 3. **落地模块（阶段 7–8）**：`hooks/useOverlayModal.ts` 统一入/出栈与 ESC 栈顶派发（`Modal.tsx` 与 `SystemMenu.tsx` 的三个自绘弹窗共用），系统菜单「读取」调用 `loadFromSlot`；`gameStore` 在 persist 工厂内包装 `set`，配合 `autoLedgerEpoch` 对同月内未具名的手动余额变化自动补「月内其他收支」备注，兑换码/任务奖励/坊市买卖/装备保养另写具名说明。
+4. **整局切换纪元闸门（阶段 9 补强）**：`bumpAutoLedgerEpoch`（`newGame` / `loadFromSlot` / `resetGame`）发生在 `set` 之前，包装器若只在 set 入口比对「set 内纪元」就永远看不见递增——唯一防线只剩「月份相等」，同月新开局/读档的余额差会被误记成「月内其他收支」假备注。修正为包装器维护 `autoLedgerLastSeenEpoch`（上次经过包装器所见的纪元）：**纪元 ≠ 上次所见 ⇒ 本笔 set 属于整局切换，跳过自动记账**。正向回归见 `rootCauseGuards.test.ts`「整局切换纪元闸门」组（同月 newGame / resetGame / loadFromSlot 三路 + 探索盘缠具名备注）。
 
 ---
 
-## 二、分阶段落地路线（任务 #23–#31）
+## 二、分阶段落地路线（任务 #23–#31，阶段 9 增补 #33）
 
 | 阶段 | 任务 ID | 业务改造范围（覆盖 bug 编号） | 本阶段摘标转正式 `it` 的测试组 | 基线风险与处置 |
 |---|---|---|---|---|
@@ -133,6 +134,7 @@
 | **阶段 6 · 成因入典** ✅ | #29 | 不改业务逻辑；把第二轮 6 条新 bug 与首轮 15 条的共性抽象为 **R1–R5 成因分类学**，落为本册 §零·2、契约 7/8、grep 模板与 §5.3 反例矩阵 | 新增成因与契约文字红线；业务修复由阶段 7–8 承担 | 零玩法影响、零数值漂移；CI #48 success |
 | **阶段 7 · 手感止血** ✅ | #30 | 新 Bug #2（月中变故/分支抉择下限钳制 + UI 余额禁用同源）、新 Bug #1（`SystemMenu` 真读档 + 自绘弹窗入浮层栈）、新 Bug #3（藏经阁放行自动替换） | 新增 `domain/rootCauseGuards.test.ts` 7 条 + 交互契约读档守卫；141 文件 / 1179 项全过 | 仅修非法负数与失效入口，不改正常月结公式；1200 月基线零漂移；CI #49 success |
 | **阶段 8 · 口径与账本收口** ✅ | #31 | 新 Bug #4（事件弹窗认上品丹）、新 Bug #5（超时结算不跳 `canAffordChoice`、全付费事件安全作废）、新 Bug #6（手动收支差额自动入 `pendingLedgerNotes` + 具名备注 + 源码守卫）；销账与 `PROJECT.md` 基线更新 | `rootCauseGuards.test.ts` 扩至 12 条；6 条全部清零；**141 文件 / 1183 项全过** | 1200 月基线零漂移（180,685 / 180,839 / 180,787；2,440 / 2,310 / 2,370），无需重标；CI #50 success |
+| **阶段 9 · 纪元闸门补强** ✅ | #33 | 第三轮只读复查实锤 1 条：契约 8.2 的 `autoLedgerEpoch` 闸门失效（bump 在 set 前、包装器不可见），同月 newGame/读档余额差被误记成「月内其他收支」假备注；修正为 `autoLedgerLastSeenEpoch`「上次所见纪元」识别整局切换并跳过自动记账。观察项一并收口：`claimTaskReward` 声望/灵石改走 `boundedResourceChange`，探索盘缠写具名备注 | `rootCauseGuards.test.ts` 扩至 16 条（新增「整局切换纪元闸门」组 4 条：同月 newGame / resetGame / loadFromSlot / 盘缠具名备注） | 零数值改动（只拦假账备注与契约字面合规），1200 月基线零漂移 |
 
 每阶段独立执行全套验证（`npx tsc --noEmit` → `npx eslint .` → `npx vitest run --no-file-parallelism` → `npm run build`），通过后单独提交推送并确认 GitHub Android 构建工作流成功。
 

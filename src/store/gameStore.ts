@@ -1769,6 +1769,10 @@ export function mergeSavedGame(saved: unknown, current: GameState): GameState {
  */
 let autoLedgerEpoch = 0;
 function bumpAutoLedgerEpoch(): void { autoLedgerEpoch += 1; }
+/** 上一次经过包装器的 set 所见的纪元；bump（新开局/读档/重置）发生在 set 之前，
+ *  因此「纪元 ≠ 上次所见」即代表本笔 set 属于整局切换，必须跳过自动记账，
+ *  否则同月新开局/读档的余额差会被误记成「月内其他收支」假备注。 */
+let autoLedgerLastSeenEpoch = 0;
 
 export const useGameStore = create<GameState>()(
   persist(
@@ -1778,11 +1782,16 @@ export const useGameStore = create<GameState>()(
       const set: typeof rawSet = (partial, replace) => {
         const before = get();
         const beforeNotes = before.pendingLedgerNotes?.length ?? 0;
-        const beforeEpoch = autoLedgerEpoch;
+        const entryEpoch = autoLedgerEpoch;
         const beforeMonth = before.year * 12 + before.month;
         rawSet(partial, replace);
         const after = get();
-        if (beforeEpoch !== autoLedgerEpoch) return;
+        // 整局切换识别：bump 在两次 set 之间递增过 → 本笔 set 是新开局/读档/重置本身或其伴随调用
+        if (entryEpoch !== autoLedgerLastSeenEpoch) {
+          autoLedgerLastSeenEpoch = entryEpoch;
+          return;
+        }
+        autoLedgerLastSeenEpoch = entryEpoch;
         if (!after.gameStarted || after.showMainMenu) return;
         if (after.year * 12 + after.month !== beforeMonth) return;
         const delta = after.spiritStones - before.spiritStones;
@@ -1979,6 +1988,8 @@ export const useGameStore = create<GameState>()(
           spiritStones: state.spiritStones - cost,
           trials: [...state.trials, newTrial],
           disciples: updatedDisciples,
+          // 盘缠是月内手动支出：写具名备注，避免落入「月内其他收支」的错文案自动备注
+          ...(cost > 0 ? { pendingLedgerNotes: [...(state.pendingLedgerNotes ?? []), `探索「${region.name}」盘缠：耗 ${cost} 灵石`].slice(-40) } : {}),
           notifications: [
             createNotification('info', '探索出发', `弟子 ${disciple.name} 启程前往「${region.name}」探索，预计 ${region.baseDurationMonths} 个月后返回。`, { year: state.year, month: state.month }),
             ...state.notifications,
@@ -5597,8 +5608,8 @@ export const useGameStore = create<GameState>()(
         if (r.unlockPillRecipes?.length) descs.push('解锁丹方');
 
         set({
-          spiritStones: state.spiritStones + (r.spiritStones || 0),
-          reputation: state.reputation + (r.reputation || 0),
+          spiritStones: boundedResourceChange(state.spiritStones, r.spiritStones || 0),
+          reputation: boundedResourceChange(state.reputation, r.reputation || 0),
           // 宗门贡献按弟子贡献点发放（上游已移除宗门总贡献字段）
           disciples: r.contribution
             ? state.disciples.map(d => ({

@@ -204,6 +204,70 @@ describe('契约 8.2 · 手动灵石收支自动记账（成因 R4 / 新 Bug #6�
   });
 });
 
+describe('契约 8.2 · 整局切换纪元闸门（阶段 9 / 第三轮实锤）', () => {
+  it('同月 newGame 不把上局余额差记成「月内其他收支」假备注', () => {
+    // 上局：兑换码后灵石 2000、备注已有内容
+    useGameStore.getState().useRedeemCode('xiuxian');
+    expect((useGameStore.getState().pendingLedgerNotes ?? []).length).toBeGreaterThan(0);
+    // 同月（第 1 年第 1 月）开新局：余额差不得泄漏成假账
+    useGameStore.getState().newGame('干净新局');
+    const s = useGameStore.getState();
+    expect(s.year).toBe(1);
+    expect(s.month).toBe(1);
+    expect(s.pendingLedgerNotes ?? []).toHaveLength(0);
+  });
+
+  it('同月 resetGame 同样不注入假备注', () => {
+    useGameStore.getState().useRedeemCode('xiuxian');
+    useGameStore.getState().resetGame();
+    expect(useGameStore.getState().pendingLedgerNotes ?? []).toHaveLength(0);
+  });
+
+  it('同月读档不把读档差额记成假备注，备注与存档时逐条一致', () => {
+    // node 环境无 window：临时挂内存 localStorage，跑完即拆
+    const mem = new Map<string, string>();
+    (globalThis as Record<string, unknown>).window = {
+      localStorage: {
+        getItem: (k: string) => mem.get(k) ?? null,
+        setItem: (k: string, v: string) => void mem.set(k, String(v)),
+        removeItem: (k: string) => void mem.delete(k),
+        clear: () => void mem.clear(),
+        key: (i: number) => Array.from(mem.keys())[i] ?? null,
+        get length() { return mem.size; },
+      },
+    };
+    try {
+      const st = useGameStore.getState();
+      // 出发探索 → 具名盘缠备注入账（1 条）
+      const gov = (st as unknown as { currentMasterCharacterId?: string }).currentMasterCharacterId;
+      const leader = st.disciples.find(d => d.identity !== 'master' && d.id !== gov && d.age >= 16 && d.status !== 'mortal');
+      expect(st.initiateExploration('outer', leader!.id, true).ok).toBe(true);
+      const savedNotes = useGameStore.getState().pendingLedgerNotes ?? [];
+      expect(savedNotes.some(n => n.includes('盘缠'))).toBe(true);
+      expect(useGameStore.getState().saveToSlot(0).ok).toBe(true);
+      // 存档后再大额变动余额，制造「同月读档差额」
+      useGameStore.getState().useRedeemCode('xiuxian');
+      expect(useGameStore.getState().loadFromSlot(0)).toBe(true);
+      const after = useGameStore.getState();
+      expect(after.spiritStones).toBe(992); // 1000 - 8 盘缠，读档差额不记账
+      expect(after.pendingLedgerNotes ?? []).toEqual(savedNotes);
+    } finally {
+      delete (globalThis as Record<string, unknown>).window;
+    }
+  });
+
+  it('探索盘缠写具名备注，不再落入「月内其他收支」错文案兜底', () => {
+    const st = useGameStore.getState();
+    const gov = (st as unknown as { currentMasterCharacterId?: string }).currentMasterCharacterId;
+    const leader = st.disciples.find(d => d.identity !== 'master' && d.id !== gov && d.age >= 16 && d.status !== 'mortal');
+    expect(st.initiateExploration('outer', leader!.id, true).ok).toBe(true);
+    const notes = useGameStore.getState().pendingLedgerNotes ?? [];
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toContain('盘缠');
+    expect(notes[0]).not.toContain('月内其他收支');
+  });
+});
+
 describe('成因防线源码守卫（R1 / R2 / R3 / R4）', () => {
   const read = (p: string) => readFileSync(join(process.cwd(), p), 'utf-8');
 
@@ -215,6 +279,9 @@ describe('成因防线源码守卫（R1 / R2 / R3 / R4）', () => {
     const store = read('src/store/gameStore.ts');
     expect(store).toContain('boundedResourceChange(');
     expect(store).toContain('autoLedgerEpoch');
+    // 阶段 9：整局切换必须经「上次所见纪元」识别，禁止退化回只比对 set 内纪元
+    expect(store).toContain('autoLedgerLastSeenEpoch');
+    expect(store).toContain('entryEpoch !== autoLedgerLastSeenEpoch');
     expect(store).not.toContain('spiritStones += ev.effects.spiritStoneChange');
     expect(store).not.toContain('spiritStones: state.spiritStones + (spiritStoneChange');
     expect(store).not.toContain('if (!auto)');
