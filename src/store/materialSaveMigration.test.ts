@@ -18,13 +18,15 @@ describe('阶段 2 材料读档规整（旧中文键 → ResourceId）', () => {
   function buildLegacySnapshot() {
     const state = useGameStore.getState();
     const first = state.disciples[0];
+    // 旧档：材料伪装成 artifact + `material:` 前缀（阶段 5d 起升级为 kind='material'）
+    const legacyBackpack = [
+      { kind: 'artifact', itemType: 'material:寿元花', quantity: 2 },
+      { kind: 'artifact', itemType: 'material:灵铁', quantity: 1 },
+      { kind: 'artifact', itemType: 'material:spirit_jade', quantity: 1 },
+    ] as unknown as Disciple['backpack'];
     const legacyDisciple: Disciple = {
       ...first,
-      backpack: [
-        { kind: 'artifact', itemType: 'material:寿元花', quantity: 2 },
-        { kind: 'artifact', itemType: 'material:灵铁', quantity: 1 },
-        { kind: 'artifact', itemType: 'material:spirit_jade', quantity: 1 }, // 已是新格式：保持不动
-      ],
+      backpack: legacyBackpack,
     };
     const legacyTrial: Trial = {
       id: 'legacy-trial',
@@ -84,13 +86,14 @@ describe('阶段 2 材料读档规整（旧中文键 → ResourceId）', () => {
     expect(restored.herbInventory).toBe(20);
   });
 
-  it('背包 material:<旧名> 条目归一为 material:<ResourceId>，新格式条目保持不变', () => {
+  it('背包 material:<旧名> 条目升级为 kind=material + ResourceId（含新格式条目）', () => {
     const restored = mergeSavedGame(buildLegacySnapshot(), useGameStore.getState());
     const first = restored.disciples[0];
+    expect(first.backpack?.map(b => b.kind)).toEqual(['material', 'material', 'material']);
     expect(first.backpack?.map(b => b.itemType)).toEqual([
-      'material:longevity_flower',
-      'material:iron',
-      'material:spirit_jade',
+      'longevity_flower',
+      'iron',
+      'spirit_jade',
     ]);
     expect(first.backpack?.map(b => b.quantity)).toEqual([2, 1, 1]);
   });

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  normalizeBackpackMaterialItemType,
+  normalizeBackpackItems,
   normalizeMaterialRewardList,
   normalizeSavedSpecialMaterials,
   resolveLegacyResourceKey,
@@ -51,12 +51,45 @@ describe('材料旧键规整层（阶段 2 读档映射）', () => {
     expect(normalizeSavedSpecialMaterials('bad')).toEqual({ specialMaterials: {}, basicExtras: {} });
   });
 
-  it('normalizeBackpackMaterialItemType：旧中文名/别名统一成 material:<ResourceId>，幂等', () => {
-    expect(normalizeBackpackMaterialItemType('material:寿元花')).toBe('material:longevity_flower');
-    expect(normalizeBackpackMaterialItemType('material:灵铁')).toBe('material:iron');
-    expect(normalizeBackpackMaterialItemType('material:spirit_jade')).toBe('material:spirit_jade');
-    expect(normalizeBackpackMaterialItemType('material:不存在')).toBe('material:不存在');
-    expect(normalizeBackpackMaterialItemType('foundation_pill')).toBe('foundation_pill');
+  it('normalizeBackpackItems：旧档 material: 前缀材料升级为 kind=material + ResourceId，其余四类校验合并', () => {
+    expect(normalizeBackpackItems([
+      { kind: 'artifact', itemType: 'material:寿元花', quantity: 2 },
+      { kind: 'artifact', itemType: 'material:灵铁', quantity: 1 },
+      { kind: 'material', itemType: 'spirit_jade', quantity: 1 },
+      { kind: 'material', itemType: 'material:spirit_jade', quantity: 2 }, // 新旧写法同物品合并
+      { kind: 'pill', itemType: 'recovery_pill', quantity: 3 },
+      { kind: 'talisman', itemType: 'fire_talisman', quantity: 2.9 },
+      { kind: 'artifact', itemType: 'flying_sword', quantity: 1 },
+      { kind: 'beast', itemType: 'spirit_fox', quantity: 1 },
+    ])).toEqual([
+      { kind: 'material', itemType: 'longevity_flower', quantity: 2 },
+      { kind: 'material', itemType: 'iron', quantity: 1 },
+      { kind: 'material', itemType: 'spirit_jade', quantity: 3 },
+      { kind: 'pill', itemType: 'recovery_pill', quantity: 3 },
+      { kind: 'talisman', itemType: 'fire_talisman', quantity: 2 },
+      { kind: 'artifact', itemType: 'flying_sword', quantity: 1 },
+      { kind: 'beast', itemType: 'spirit_fox', quantity: 1 },
+    ]);
+  });
+
+  it('normalizeBackpackItems：未知材料键按灵草兜底；未知品类/脏条目丢弃；幂等', () => {
+    expect(normalizeBackpackItems([
+      { kind: 'artifact', itemType: 'material:不存在的材料', quantity: 2 },
+      { kind: 'pill', itemType: 'not_a_pill', quantity: 1 },
+      { kind: 'artifact', itemType: 'material:灵草', quantity: 0 },
+      { kind: 'beast', itemType: 'spirit_fox', quantity: -3 },
+      { kind: 'unknown_kind', itemType: 'x', quantity: 1 },
+      { kind: 'pill', itemType: 'recovery_pill', quantity: '很多' },
+      null,
+      'bad',
+    ])).toEqual([{ kind: 'material', itemType: 'herb', quantity: 2 }]);
+    expect(normalizeBackpackItems('bad')).toEqual([]);
+    expect(normalizeBackpackItems(undefined)).toEqual([]);
+    const once = normalizeBackpackItems([
+      { kind: 'artifact', itemType: 'material:寿元花', quantity: 2 },
+      { kind: 'pill', itemType: 'recovery_pill', quantity: 1 },
+    ]);
+    expect(normalizeBackpackItems(once)).toEqual(once);
   });
 
   it('normalizeMaterialRewardList：旧 {name,amount} 与新 {resourceId,amount} 都收敛成 {resourceId,amount}', () => {

@@ -19,6 +19,7 @@ import { TalismanTypeNames } from '@/types/talisman';
 import { BeastTypeNames } from '@/types/beast';
 import { PillTypeNames } from '@/types/pill';
 import type { PillType } from '@/types/pill';
+import { getMaterialName } from '@/types/resource';
 import { PILL_CONFIGS } from '@/data/pills';
 import { recruitHallFundCost, recruitHallLevel } from '@/domain/specialBuildings';
 import {
@@ -2092,22 +2093,20 @@ export const DisciplesPanel: React.FC = () => {
                       {selectedDisciple.backpack && selectedDisciple.backpack.length > 0 ? (
                         <div className="space-y-1.5">
                           {selectedDisciple.backpack.map((bp: DiscipleBackpackItem, i: number) => {
-                            // 原材料使用特殊存储格式：kind='artifact'，itemType 前缀为 "material:"
-                            const isMaterial = bp.kind === 'artifact' && String(bp.itemType).startsWith('material:');
-                            const materialRealName = isMaterial ? String(bp.itemType).slice('material:'.length) : '';
+                            // 阶段 5d：背包是判别联合——原材料独立 kind='material'（itemType 即 ResourceId）
                             let itemName: string;
                             let kindLabel: string;
                             let kindColor: string;
-                            if (isMaterial) {
-                              itemName = materialRealName;
+                            if (bp.kind === 'material') {
+                              itemName = getMaterialName(bp.itemType);
                               kindLabel = '材';
                               kindColor = 'text-emerald-300';
                             } else {
                               itemName =
-                                bp.kind === 'pill' ? (PillTypeNames as Record<string, string>)[bp.itemType] :
-                                bp.kind === 'artifact' ? (ArtifactTypeNames as Record<string, string>)[bp.itemType] :
-                                bp.kind === 'talisman' ? (TalismanTypeNames as Record<string, string>)[bp.itemType] :
-                                (BeastTypeNames as Record<string, string>)[bp.itemType];
+                                bp.kind === 'pill' ? PillTypeNames[bp.itemType] :
+                                bp.kind === 'artifact' ? ArtifactTypeNames[bp.itemType] :
+                                bp.kind === 'talisman' ? TalismanTypeNames[bp.itemType] :
+                                BeastTypeNames[bp.itemType];
                               kindLabel =
                                 bp.kind === 'pill' ? '丹' : bp.kind === 'artifact' ? '器' : bp.kind === 'talisman' ? '符' : '兽';
                               kindColor =

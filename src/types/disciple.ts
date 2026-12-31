@@ -2,6 +2,7 @@ import type { ArtifactType } from '@/types/artifact';
 import type { TalismanType } from '@/types/talisman';
 import type { BeastType } from '@/types/beast';
 import type { PillType } from '@/types/pill';
+import type { ResourceId } from '@/types/resource';
 
 /** 弟子性格特质 */
 export type Personality =
@@ -132,12 +133,20 @@ export interface DisciplePreference {
   dislikedTechniqueTypes?: string[];
 }
 
-// 弟子背包物品：记录弟子个人持有的丹药/法器/符箓/灵兽
-export interface DiscipleBackpackItem {
-  kind: 'pill' | 'artifact' | 'talisman' | 'beast';
-  itemType: string;   // PillType | ArtifactType | TalismanType | BeastType
-  quantity: number;
-}
+// 弟子背包物品（阶段 5d 收口）：按 kind 判别的联合类型。
+// 原材料不再伪装成 kind='artifact' + `material:` 前缀（旧档由读档层 normalizeBackpackItems 升级），
+// 而是独立的 kind='material'，itemType 直接是 ResourceId；其余四类的 itemType 各自对应其类型表。
+export type DiscipleBackpackItem =
+  | { kind: 'pill'; itemType: PillType; quantity: number }
+  | { kind: 'artifact'; itemType: ArtifactType; quantity: number }
+  | { kind: 'talisman'; itemType: TalismanType; quantity: number }
+  | { kind: 'beast'; itemType: BeastType; quantity: number }
+  | { kind: 'material'; itemType: ResourceId; quantity: number };
+
+/** 背包物品类别（含原材料） */
+export type DiscipleBackpackKind = DiscipleBackpackItem['kind'];
+/** 可归还宗门装备仓库的四类背包物品（原材料走库存标量/特殊材料，另行结算） */
+export type EquipmentBackpackKind = Exclude<DiscipleBackpackKind, 'material'>;
 
 export type DiscipleStatus = 'mortal' | 'servant' | 'outer' | 'inner' | 'core' | 'elder';
 

@@ -6,7 +6,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { useUIStore } from '@/store/uiStore';
 import { useReformStore, candidateAge, validReformSnapshot } from '@/store/reformStore';
 import { WORLD_TICKS_PER_MONTH, useClockStore } from '@/store/clockStore';
-import type { Disciple, PromotionRules, Realm } from '@/types/disciple';
+import type { Disciple, PromotionRules, Realm, DiscipleBackpackKind, EquipmentBackpackKind } from '@/types/disciple';
 import { DiscipleStatusNames, RealmNames, RealmOrder, RealmStageOrder, getRealmDisplay } from '@/types/disciple';
 import { STARTING_DISCIPLE_PROFILES, deriveRecruitTraits } from '@/data/startingDisciples';
 import type { Building, BuildingType, ProductionTarget } from '@/types/building';
@@ -100,9 +100,9 @@ import {
 import { SHOP_ITEMS } from '@/data/shop';
 import { calcRecipeMaterialContribution } from '@/data/specialMaterials';
 import type { MaterialAmount, ResourceId, SpecialResourceId } from '@/types/resource';
-import { getMaterialName } from '@/types/resource';
+import { getMaterialName, isResourceId } from '@/types/resource';
 import { getMaterialCount, withMaterial } from '@/domain/resources';
-import { normalizeBackpackMaterialItemType, normalizeMaterialRewardList, normalizeSavedSpecialMaterials, resolveLegacyResourceKey } from '@/domain/resourceMigration';
+import { normalizeBackpackItems, normalizeMaterialRewardList, normalizeSavedSpecialMaterials } from '@/domain/resourceMigration';
 import { normalizeSavedDiscipleRelations } from '@/domain/discipleMigration';
 import { refreshBuildingFromConfig } from '@/domain/buildingConfigRefresh';
 import {
@@ -574,10 +574,10 @@ export interface GameState {
   ) => { ok: boolean; reason?: string };
   equipItem: (discipleId: string, slot: 'artifact' | 'talisman' | 'beast', type: string) => boolean;
   unequipItem: (discipleId: string, slot: 'artifact' | 'talisman' | 'beast') => void;
-  // 弟子背包：从宗门仓库转移物品到弟子背包
-  giveItemToDisciple: (discipleId: string, kind: 'pill' | 'artifact' | 'talisman' | 'beast', itemType: string, quantity?: number) => { ok: boolean; reason?: string };
-  // 弟子背包：从弟子背包取回物品到宗门仓库
-  takeItemFromDisciple: (discipleId: string, kind: 'pill' | 'artifact' | 'talisman' | 'beast', itemType: string, quantity?: number) => { ok: boolean; reason?: string };
+  // 弟子背包：从宗门仓库转移物品到弟子背包（仅四类装备品；原材料走兑换/奖励）
+  giveItemToDisciple: (discipleId: string, kind: EquipmentBackpackKind, itemType: string, quantity?: number) => { ok: boolean; reason?: string };
+  // 弟子背包：从弟子背包取回物品到宗门仓库（含 kind='material' 原材料归还库存）
+  takeItemFromDisciple: (discipleId: string, kind: DiscipleBackpackKind, itemType: string, quantity?: number) => { ok: boolean; reason?: string };
   // 弟子用贡献兑换原材料（基础或特殊），从宗门仓库转移到弟子背包
   exchangeMaterialByDisciple: (discipleId: string, resourceId: ResourceId, quantity: number, contributionCost: number) => { ok: boolean; reason?: string };
   // 试炼系统
@@ -1135,12 +1135,15 @@ function applyTournamentRewards(
     : championDisciple;
 
   // 实物奖赏打进获奖弟子的行囊：山门大比扣的是宗门库存，必须真的给到人
-  const giveToPrize = (kind: 'pill' | 'artifact' | 'talisman', itemType: string, qty: number) => {
+  const giveToPrize = (kind: EquipmentBackpackKind, itemType: string, qty: number) => {
     if (!prizeDisciple || qty <= 0) return;
+    // 与读档同源的校验入口构造背包条目，杜绝手拼非法 itemType
+    const entry = normalizeBackpackItems([{ kind, itemType, quantity: qty }])[0];
+    if (!entry) return;
     const backpack = prizeDisciple.backpack ? [...prizeDisciple.backpack] : [];
-    const existing = backpack.find(i => i.kind === kind && i.itemType === itemType);
+    const existing = backpack.find(i => i.kind === entry.kind && i.itemType === entry.itemType);
     if (existing) existing.quantity += qty;
-    else backpack.push({ kind, itemType, quantity: qty });
+    else backpack.push(entry);
     prizeDisciple.backpack = backpack;
   };
 
@@ -1573,16 +1576,11 @@ export function mergeSavedGame(saved: unknown, current: GameState): GameState {
     const savedMaterials = normalizeSavedSpecialMaterials((snapshot as { specialMaterials?: unknown }).specialMaterials);
     // 阶段 3 读档规整：人物关系旧档按姓名存 → 按 ID 存（重名归首个，找不到的丢弃；旧键剥离）
     const savedRelations = normalizeSavedDiscipleRelations(snapshot.disciples);
+    // 读档规整（阶段 5d）：弟子背包统一成按 kind 判别的联合类型——
+    // 旧档伪装成 artifact + `material:` 前缀的原材料升级为 kind='material' + ResourceId。
     const restoredDisciples = sanitizeDisciples(normalizeDiscipleIdentities(savedRelations.disciples)).map(d =>
-      d.backpack?.length
-        ? {
-            ...d,
-            backpack: d.backpack.map(b =>
-              b.kind === 'artifact' && typeof b.itemType === 'string' && b.itemType.startsWith('material:')
-                ? { ...b, itemType: normalizeBackpackMaterialItemType(b.itemType) }
-                : b,
-            ),
-          }
+      Array.isArray(d.backpack)
+        ? { ...d, backpack: normalizeBackpackItems(d.backpack) }
         : d,
     );
     const restoredTrials = safeArray<Trial>(snapshot.trials).map(trial => {
@@ -9149,6 +9147,7 @@ export const useGameStore = create<GameState>()(
         const state = get();
         const disciple = state.disciples.find(d => d.id === discipleId);
         if (!disciple) return { ok: false, reason: '弟子不存在' };
+        if (quantity < 1) return { ok: false, reason: '数量必须大于 0' };
         let invKey: 'pillInventory' | 'artifactInventory' | 'talismanInventory' | 'beastInventory' | null = null;
         if (kind === 'pill') invKey = 'pillInventory';
         else if (kind === 'artifact') invKey = 'artifactInventory';
@@ -9157,20 +9156,24 @@ export const useGameStore = create<GameState>()(
         if (!invKey) return { ok: false, reason: '未知物品类型' };
         const item = state[invKey].find(i => i.type === itemType);
         if (!item || item.quantity < quantity) return { ok: false, reason: '物品库存不足' };
+        // 与读档同源的校验入口构造背包条目（仓库命中已保证 itemType 合法）
+        const entry = normalizeBackpackItems([{ kind, itemType, quantity }])[0];
+        if (!entry) return { ok: false, reason: '未知物品类型' };
+        const key = invKey;
 
         set(state => {
           const nextDisciples = state.disciples.map(d => {
             if (d.id !== discipleId) return d;
             const bp = d.backpack ? [...d.backpack] : [];
-            const existing = bp.find(b => b.kind === kind && b.itemType === itemType);
+            const existing = bp.find(b => b.kind === entry.kind && b.itemType === entry.itemType);
             if (existing) {
               existing.quantity += quantity;
             } else {
-              bp.push({ kind, itemType, quantity });
+              bp.push({ ...entry });
             }
             return { ...d, backpack: bp };
           });
-          return { ...adjustInventoryInState(state, invKey!, itemType, -quantity), disciples: nextDisciples };
+          return { ...adjustInventoryInState(state, key, itemType, -quantity), disciples: nextDisciples };
         });
         return { ok: true };
       },
@@ -9180,53 +9183,51 @@ export const useGameStore = create<GameState>()(
         const state = get();
         const disciple = state.disciples.find(d => d.id === discipleId);
         if (!disciple) return { ok: false, reason: '弟子不存在' };
+        if (quantity < 1) return { ok: false, reason: '数量必须大于 0' };
         const bpItem = disciple.backpack?.find(b => b.kind === kind && b.itemType === itemType);
         if (!bpItem || bpItem.quantity < quantity) return { ok: false, reason: '弟子背包物品不足' };
 
-        // 判断是否为原材料：kind='artifact' 且 itemType 前缀 "material:"
-        const isMaterial = kind === 'artifact' && String(itemType).startsWith('material:');
-        const materialId = isMaterial ? resolveLegacyResourceKey(String(itemType).slice('material:'.length)) : null;
-        if (isMaterial && !materialId) return { ok: false, reason: '未知材料' };
-
-        if (!isMaterial) {
-          let invKey: 'pillInventory' | 'artifactInventory' | 'talismanInventory' | 'beastInventory' | null = null;
-          if (kind === 'pill') invKey = 'pillInventory';
-          else if (kind === 'artifact') invKey = 'artifactInventory';
-          else if (kind === 'talisman') invKey = 'talismanInventory';
-          else if (kind === 'beast') invKey = 'beastInventory';
-          if (!invKey) return { ok: false, reason: '未知物品类型' };
-
+        // 阶段 5d：原材料直接是 kind='material' + ResourceId，不再解析旧前缀/中文名
+        if (kind === 'material') {
+          if (!isResourceId(itemType)) return { ok: false, reason: '未知材料' };
+          const materialId = itemType;
           set(state => {
+            const patch: Partial<GameState> = { ...withMaterial(state, materialId, quantity) };
             const nextDisciples = state.disciples.map(d => {
               if (d.id !== discipleId) return d;
-              const bp = (d.backpack || []).map(b => {
-                if (b.kind === kind && b.itemType === itemType) {
-                  return { ...b, quantity: b.quantity - quantity };
-                }
-                return b;
-              }).filter(b => b.quantity > 0);
-              return { ...d, backpack: bp };
-            });
-            return { ...adjustInventoryInState(state, invKey!, itemType, quantity), disciples: nextDisciples };
-          });
-        } else {
-          // 原材料：返回到对应基础/特殊材料库存
-          set(state => {
-            const patch: Partial<GameState> = {};
-            if (materialId) Object.assign(patch, withMaterial(state, materialId, quantity));
-            const nextDisciples = state.disciples.map(d => {
-              if (d.id !== discipleId) return d;
-              const bp = (d.backpack || []).map(b => {
-                if (b.kind === kind && b.itemType === itemType) {
-                  return { ...b, quantity: b.quantity - quantity };
-                }
-                return b;
-              }).filter(b => b.quantity > 0);
+              const bp = (d.backpack || []).map(b =>
+                b.kind === 'material' && b.itemType === materialId
+                  ? { ...b, quantity: b.quantity - quantity }
+                  : b,
+              ).filter(b => b.quantity > 0);
               return { ...d, backpack: bp };
             });
             return { ...patch, disciples: nextDisciples };
           });
+          return { ok: true };
         }
+
+        let invKey: 'pillInventory' | 'artifactInventory' | 'talismanInventory' | 'beastInventory' | null = null;
+        if (kind === 'pill') invKey = 'pillInventory';
+        else if (kind === 'artifact') invKey = 'artifactInventory';
+        else if (kind === 'talisman') invKey = 'talismanInventory';
+        else if (kind === 'beast') invKey = 'beastInventory';
+        if (!invKey) return { ok: false, reason: '未知物品类型' };
+        const key = invKey;
+
+        set(state => {
+          const nextDisciples = state.disciples.map(d => {
+            if (d.id !== discipleId) return d;
+            const bp = (d.backpack || []).map(b => {
+              if (b.kind === kind && b.itemType === itemType) {
+                return { ...b, quantity: b.quantity - quantity };
+              }
+              return b;
+            }).filter(b => b.quantity > 0);
+            return { ...d, backpack: bp };
+          });
+          return { ...adjustInventoryInState(state, key, itemType, quantity), disciples: nextDisciples };
+        });
         return { ok: true };
       },
 
@@ -9241,7 +9242,6 @@ export const useGameStore = create<GameState>()(
         // 库存校验口径统一走 getMaterialCount
         if (getMaterialCount(state, resourceId) < quantity) return { ok: false, reason: '仓库原材料不足' };
         const displayName = getMaterialName(resourceId);
-        const bpItemType = `material:${resourceId}`;
 
         set(state => {
           const newBalance = (disciple.contributionPoints || 0) - contributionCost;
@@ -9249,15 +9249,15 @@ export const useGameStore = create<GameState>()(
           // 扣减原材料库存
           const statePatch: Partial<GameState> = { ...withMaterial(state, resourceId, -quantity) };
 
-          // 添加到弟子背包：用 kind='artifact' 存为特殊背包项目以复用现有 backpack 展示
+          // 阶段 5d：原材料用独立 kind='material' 入包，itemType 直接是 ResourceId，不再伪装成法器
           const nextDisciples = state.disciples.map(d => {
             if (d.id !== discipleId) return d;
             const bp = d.backpack ? [...d.backpack] : [];
-            const existing = bp.find(b => b.kind === 'artifact' && b.itemType === bpItemType);
+            const existing = bp.find(b => b.kind === 'material' && b.itemType === resourceId);
             if (existing) {
               existing.quantity += quantity;
             } else {
-              bp.push({ kind: 'artifact', itemType: bpItemType, quantity });
+              bp.push({ kind: 'material', itemType: resourceId, quantity });
             }
             return { ...d, ...disciplePatch, backpack: bp };
           });

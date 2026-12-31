@@ -26,7 +26,6 @@ import type { ArtifactInventory, ArtifactType } from '@/types/artifact';
 import type { TalismanInventory, TalismanType } from '@/types/talisman';
 import type { BeastInventory, BeastType } from '@/types/beast';
 import type { SpecialResourceId } from '@/types/resource';
-import { resolveLegacyResourceKey } from '@/domain/resourceMigration';
 import { getDiscipleSpecialty, specialtyMatchesBuilding } from '@/domain/specialty';
 import { deriveIdentityFromStatus } from '@/domain/identityAuthority';
 import { AMBITION_EFFECTS, BACKGROUND_EFFECTS, BreakthroughData, PERSONALITY_CULTIVATION_MULT, PERSONALITY_DEFECTION_MULT, PERSONALITY_FRIEND_MULT } from '@/data/discipleGrowth';
@@ -2387,7 +2386,7 @@ export interface DiscipleDepartureResult {
     beasts: Record<string, number>;
     /** 归还丹药 */
     pills: Record<string, number>;
-    /** 归还原材料 material:xxx（键为 SpecialResourceId） */
+    /** 归还原材料（键为 SpecialResourceId；对应背包 kind='material'） */
     specialMaterials: Partial<Record<SpecialResourceId, number>>;
     herbs: number;
     iron: number;
@@ -2482,8 +2481,19 @@ function transferEquipToHeirOrWarehouse(
       }
       inventoryReport.beasts[type] = (inventoryReport.beasts[type] || 0) + 1;
     },
-    /** 处理弟子背包（pill/artifact/talisman/beast 及特殊原材料） */
+    /**
+     * 处理弟子背包（pill/artifact/talisman/beast/material）。
+     * 阶段 5d：原材料以 kind='material' 直接携带 ResourceId，不再有旧前缀/中文键解析。
+     */
     backpackItem(item: DiscipleBackpackItem) {
+      if (item.kind === 'material') {
+        const id = item.itemType;
+        if (id === 'herb') { inventoryReport.herbs += item.quantity; return; }
+        if (id === 'iron') { inventoryReport.iron += item.quantity; return; }
+        if (id === 'paper') { inventoryReport.paper += item.quantity; return; }
+        inventoryReport.specialMaterials[id] = (inventoryReport.specialMaterials[id] ?? 0) + item.quantity;
+        return;
+      }
       if (heir && item.kind === 'pill') {
         // 丹药直接加进继承人突破加成（不进背包，简单处理避免背包爆仓）
         heir.breakthroughBonus = (heir.breakthroughBonus || 0) + item.quantity * 2;
@@ -2498,20 +2508,6 @@ function transferEquipToHeirOrWarehouse(
         inventoryReport.talismans[item.itemType] = (inventoryReport.talismans[item.itemType] || 0) + item.quantity;
       } else if (item.kind === 'beast') {
         inventoryReport.beasts[item.itemType] = (inventoryReport.beasts[item.itemType] || 0) + item.quantity;
-      }
-    },
-    /** 处理 material:前缀的原材料条目（backpack 里写的是 material:<ResourceId>，旧档可能是中文名） */
-    rawMaterial(materialKey: string, qty: number) {
-      const key = materialKey.startsWith('material:') ? materialKey.slice('material:'.length) : materialKey;
-      const id = resolveLegacyResourceKey(key);
-      if (id === 'herb') { inventoryReport.herbs += qty; return; }
-      if (id === 'iron') { inventoryReport.iron += qty; return; }
-      if (id === 'paper') { inventoryReport.paper += qty; return; }
-      if (id) {
-        inventoryReport.specialMaterials[id] = (inventoryReport.specialMaterials[id] ?? 0) + qty;
-      } else {
-        // 未知材料 → 当作灵草兜底
-        inventoryReport.herbs += qty;
       }
     },
   };
@@ -3330,15 +3326,10 @@ export function processDiscipleDepartures(
         (result.inventoryReport.beasts[dep.equippedBeast] || 0) + 1;
     }
 
-    // 背包
+    // 背包（含 kind='material' 原材料，统一由 backpackItem 结算）
     if (dep.backpack) {
       for (const bi of dep.backpack) {
-        // 兼容 backpack 中包含 material:xxx（原材料用 kind + itemType = material:xxx）
-        if ((bi.kind as string) === 'material' || (bi.itemType && bi.itemType.startsWith('material:'))) {
-          transfer.rawMaterial(bi.itemType, bi.quantity);
-        } else {
-          transfer.backpackItem(bi);
-        }
+        transfer.backpackItem(bi);
       }
     }
 
@@ -3467,11 +3458,7 @@ export function reclaimDisciplesInventory(
     transfer.equipTalisman(d.equippedTalisman as TalismanType | null | undefined);
     transfer.equipBeast(d.equippedBeast as BeastType | null | undefined);
     for (const bi of d.backpack ?? []) {
-      if ((bi.kind as string) === 'material' || (bi.itemType && bi.itemType.startsWith('material:'))) {
-        transfer.rawMaterial(bi.itemType, bi.quantity);
-      } else {
-        transfer.backpackItem(bi);
-      }
+      transfer.backpackItem(bi);
     }
   }
   return report;

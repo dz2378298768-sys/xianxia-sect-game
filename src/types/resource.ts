@@ -81,6 +81,13 @@ export function isBasicResourceId(id: ResourceId): id is BasicResourceId {
   return (BASIC_RESOURCE_IDS as readonly string[]).includes(id);
 }
 
+const RESOURCE_ID_SET: ReadonlySet<string> = new Set<string>(RESOURCE_IDS);
+
+/** 运行时判定字符串是否为合法 ResourceId（背包/存档等 string 入口收口用） */
+export function isResourceId(id: string): id is ResourceId {
+  return RESOURCE_ID_SET.has(id);
+}
+
 export function getMaterialName(id: ResourceId): string {
   return MATERIAL_NAMES[id];
 }
