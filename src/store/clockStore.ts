@@ -63,7 +63,7 @@ interface ClockState {
   getSnapshot: () => ClockSnapshot;
   /**
    * 从快照恢复时钟；读档后一律停在原时点并暂停，等待玩家继续。
-   * 会清空运行时弹窗锁，避免上一局残留的锁把新局时间卡死。
+   * 弹窗锁属于仍挂载的弹窗实例，不在此处偷清（其卸载/关闭时会自行 release）。
    */
   restoreSnapshot: (snapshot: unknown) => void;
   /**
@@ -98,18 +98,17 @@ export const useClockStore = create<ClockState>()((set, get) => ({
   },
   resetMonth: () => set({ monthElapsed: 0 }),
   reset: () => {
-    for (const key of Object.keys(modalPauseLocks)) delete modalPauseLocks[key];
-    pausedBeforeModalLocks = false;
-    set({ ...initial });
+    // 契约 4：仍挂载弹窗持有的锁不因重开/reset 失效，避免时钟在弹窗未关时偷跑；锁释放前保持暂停
+    if (!hasModalLock()) pausedBeforeModalLocks = false;
+    set({ ...initial, paused: hasModalLock() ? true : initial.paused });
   },
   getSnapshot: () => {
     const s = get();
     return { speed: s.speed, paused: s.paused, monthElapsed: s.monthElapsed, tickElapsed: s.tickElapsed };
   },
   restoreSnapshot: (snapshot) => {
-    // 弹窗锁是运行时状态，读档时清空；否则上一局残留锁会让新局永久暂停
-    for (const key of Object.keys(modalPauseLocks)) delete modalPauseLocks[key];
-    pausedBeforeModalLocks = false;
+    // 契约 4：不偷清仍挂载弹窗的锁；弹窗卸载/关闭释放最后一把锁后按 pausedBeforeModalLocks 恢复
+    if (!hasModalLock()) pausedBeforeModalLocks = false;
     // 合法快照落到保存时的精确时点；非法数据或旧档缺字段退回初始相位并暂停
     const safe: ClockSnapshot = validClockSnapshot(snapshot) ? snapshot : { ...initial };
     set({

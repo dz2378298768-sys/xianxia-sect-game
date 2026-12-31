@@ -20,7 +20,7 @@
 
 > 落地状态说明：以下为**已定案契约**。阶段 1–5 完成对应业务改造前，由 `src/store/runtimeIntegrityGuards.test.ts` 中以 `it.fails` 锁定的目标行为用例代表其「目标态」，不得把尚未落地的契约冒充为已达成状态（与 `PROJECT.md` 顶部诚实口径一致）。
 
-### 契约 1 · 离场唯一管线与掌门保护（防「幽灵人 / 幽灵单 / 幽灵职」）
+### 契约 1 · 离场唯一管线与掌门保护（防「幽灵人 / 幽灵单 / 幽灵职」）【✅ 阶段 3 已落地】
 
 1. **唯一离场入口**：任何让弟子从 `disciples` 消失的业务动作——手动逐出（`kickDisciple`）、降层（`demoteReformCharacter`）、死亡结算、叛逃/低满意流失、事件移除弟子、飞升离宗、流亡重建筛选等——对「清理引用与关联单据」这一步，必须收口到统一离场模块 `src/domain/departure.ts`（纯函数计算 `disciples` / `buildings` / `trials` / `pendingEncounters` / 行囊库存补丁 + `reformStore` 离场指令），禁止在 action 内各自手写 `state.disciples.filter(x => x.id !== id)` 了事。
 2. **离场必清引用全集**（双向/外键全清）：
@@ -59,7 +59,7 @@
    - **返回主菜单**（仅切内存态 `showMainMenu: true`，不写坏自动档）；
    - **清除损坏自动档并回主菜单**（`localStorage.removeItem('sect-game-save')` + `removeItem` 政务持久缓存或复位后跳转主菜单/刷新），玩家在坏档导致的无限刷新循环中能自救且可保留手动槽。
 
-### 契约 4 · 后台循环容错与弹窗暂停锁生命周期（防「时钟猝停 / 弹窗照走时」）
+### 契约 4 · 后台循环容错与弹窗暂停锁生命周期（防「时钟猝停 / 弹窗照走时」）【✅ 第 1 条阶段 1、第 2 条阶段 3 已落地】
 
 1. **rAF / 定时循环永不丢下一帧**：`GameClock.tsx`（及任何 `requestAnimationFrame` / `setInterval` 驱动器）循环体内业务调用（`advance`、`nextMonth`、`tickWorldEvents` 等）必须包在 `try/catch` 中，下一帧 `requestAnimationFrame(loop)` 必须在 `finally` 块中注册。捕获异常时自动置时钟暂停（或进入保护性暂停）并给出可见提示，绝不允许静默无限抛错，也绝不允许静默永久停走。
 2. **弹窗锁与弹窗生命周期一致，不被 reset 偷清**：`clockStore` 的 `pauseForModal` / `resumeForModal` 继续按 `id` 协调（`useModalPause` 以 `useId()` 保证每实例唯一 id）；但 `reset()` 与 `restoreSnapshot()` **不得直接清空仍被挂载弹窗持有的锁字典**：
@@ -94,7 +94,7 @@
 | **阶段 0 · 立旗** | #23 | 不改业务逻辑；落本标准文档、扩写第一册/第二册/项目书红线；建 24 条 `knownBug` 台账测试 | （全部以 `it.fails` 挂账；严格模式验证 24/24 因目标断言失败） | 零玩法影响；测试基线 +1 文件 +24 项（`it.fails` 计为通过项，文档如实标注） |
 | **阶段 1 · 保命** | #24 | Bug #1、#2、#3（主菜单/槽位/自动档继续；persist 与 `saveSlots` 配额容错；`GameClock` try/finally；`mergeSavedGame` 全字段类型兜底；`ErrorBoundary` 逃生口） | 「Bug #1」「Bug #2」「Bug #3」三组共 7 条 | 低，不动月结数值 |
 | **阶段 2 · 钱账一致** | #25 | Bug #4（订单去双入账、月报快照、意外收支入明细、破产/连续赤字月数同口径） | 「Bug #4」1 条（已摘标）+ 新增 `monthlyLedgerConservation.test.ts` 4 条正向守恒测试 | 去双份白嫖使灵石下降，长局灵石基线重标并记档（用户已定案同意） |
-| **阶段 3 · 离场与跨账** | #26 | Bug #5、#6、#7、#8、#13（唯一离场管线 `domain/departure.ts`、掌门保护、官职任期结束、关系/试炼/遭遇清理、`newGame`/`loadFromSlot` 内聚水合与 `uiStore` 重置、弹窗锁保留） | 「Bug #5」「#6」「#7」「#8」「#13」五组共 8 条 | 新开局即水合治理层使派系政治从第 1 月起按真实掌门倾向推演，长局/派系基线需校准重标 |
+| **阶段 3 · 离场与跨账** ✅ | #26 | Bug #5、#6、#7、#8、#13（唯一离场管线 `domain/departure.ts`、掌门保护、官职任期结束、关系/试炼/遭遇清理、`newGame`/`loadFromSlot` 内聚水合与 `uiStore` 重置、弹窗锁保留）——**已落地** | 「Bug #5」「#6」「#7」「#8」「#13」五组共 8 条（已全部摘标）+ 新增 `departure.test.ts` 8 条正向测试 | 1200 月实测基线零漂移（180,685 / 180,839 / 180,787）；`populationWiring` 单组旧档断言修正为扣除已水合具名人口（总人口仍守恒 100） |
 | **阶段 4 · 准入与价格** | #27 | Bug #9、#10、#11、#12（共享资格函数接入 store+UI、失败 reason 展示、贡献固定单价收归与 NaN 拦截、符箓按钮 `disabled` 与文案） | 「Bug #9」「#10」「#11」「#12」四组共 6 条 | 低 |
 | **阶段 5 · 交互与收口** | #28 | Bug #14、#15（ESC 浮层栈只关栈顶、原生 `exitApp`）；升级 `fuzzSchema` 为全字段自动遍历健康检查；全套文档与 `PROJECT.md` 基线销账 | 「Bug #14」「#15」2 条；本文件台账清零（24 条全部转为普通 `it` 正向回归） | 低 |
 

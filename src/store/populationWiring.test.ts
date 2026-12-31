@@ -61,7 +61,13 @@ describe('开局人口接线', () => {
 
     const restored = useReformStore.getState().population;
     expect(restored.length).toBe(3);
-    expect(restored.reduce((sum, group) => sum + populationTotal(group), 0)).toBe(100);
+    // 旧档单一凡民组的 100 是「含具名人口的总人口」。newGame 现在立即水合治理层，
+    // snapshot.organization.characters 已含开局具名弟子，普通组应切出 100 - 具名数，
+    // 加上具名人数后全宗总人口仍守恒为 100（此前能拿到 100 普通组恰因 Bug #5 未水合）。
+    const namedCount = Object.keys(snapshot.organization.characters).length;
+    const abstractRestored = restored.reduce((sum, group) => sum + populationTotal(group), 0);
+    expect(abstractRestored).toBe(100 - namedCount);
+    expect(abstractRestored + namedCount).toBe(100);
     expect(restored.some(group => group.identity === 'servant')).toBe(true);
     expect(restored.some(group => group.identity === 'outer')).toBe(true);
   });

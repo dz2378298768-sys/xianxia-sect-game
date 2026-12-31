@@ -309,11 +309,14 @@
 > 本节即**现行视觉唯一规范**；色值同时落在 `src/index.css` 的 `--ui-*` 变量中。
 > 旧《UI设计规范》「夜色墨金」深色版与 `docs/specs/12-UI视觉设计规范.md` 均已作废并删除（2026-12-19），禁止按旧版改回深色面板。
 
-### 3.9 离场唯一管线与掌门保护（2026-12-31 定案；阶段 3 落地，落地前由 `it.fails` 锁定目标态）
+### 3.9 离场唯一管线与掌门保护（2026-12-31 定案；✅ 阶段 3 已落地）
 
 - **掌门不可被直接逐出山门**：`identity === 'master'` 或治理层 `currentMasterCharacterId` 的弟子，`kickDisciple` 必须返回 `{ ok:false, reason }`（先禅让/另立掌门后方可逐出），UI 驱逐按钮禁用并说明。
 - **离场只过一道门**：逐出、降层、死亡、叛逃、飞升、事件移除等全部收口到 `src/domain/departure.ts` 统一清理岗位/居所/堂主、`masterId`/`daoPartnerId`/`friendIds`、在途试炼（释放探索区域锁）与关联 `pendingEncounters`、`followedDiscipleIds`、`reformStore` 在任职位任期（写 `endedAt`）与掌门指针，行囊统一走 `reclaimDisciplesInventory`。
 - **反例禁犯**：在 action 里手写 `disciples.filter(x => x.id !== id)` 后只顺手清一处 `assignedDisciples` 就交差。
+
+> **阶段 3 落地记档（2026-12-31）**：新增纯函数模块 `src/domain/departure.ts`（`planDiscipleDepartures` / `planReformDepartures` / `isMasterProtectedDisciple` / `pickDepartureInventories`），统一收口手动逐出（`kickDisciple`）、降层（`demoteReformCharacter`）、自然寿终/叛逃（`nextMonth` 内，行囊已结算故 `reclaimInventory:false` 防双收）、事件移除（`resolveEvent` 传离场者移除前快照回收装备）、飞升（通天塔挑战成功）五条离场主路径与流亡重建外键清理；清理面覆盖岗位/堂主 `managerLocked`、`masterId`/`apprenticeIds`/`daoPartnerId`/`rivalId`/`friendIds`/`designatedHeirId`、在途试炼（探索移除释放区域锁、普通试炼复位并解随行 `onTrialId`）、`pendingEncounters`/`followedDiscipleIds`/`wishes`/`entrustments` 与政务任期 `endedAt`/归档/掌门指针。UI 驱逐按钮对掌门禁用并明示原因，二次确认失败不关框。`newGame`/`resetGame`/`loadFromSlot` 在 store 内即时水合治理层并重置临时 `uiStore` 弹窗；`clockStore.reset`/`restoreSnapshot` 保留仍挂载弹窗锁。`populationWiring.test.ts` 旧档单组测试预期由 100 普通人口改为「100 − 已水合具名数 = 普通组」，因旧预期恰依赖 Bug #5 未水合状态；全宗总人口（普通组 + 具名）仍守恒 100。
+> **长局基线核对（1200 月 × 3 种子）**：本阶段后单独实测，对照组期末灵石 180,685 / 180,839 / 180,787、掌柜组 2,440 / 2,310 / 2,370，与阶段 2 重标定基线完全一致、零漂移（百年内未灭宗、无 NaN、掌柜组仍远低于对照组 80% 红线），无需重标数值。
 
 ### 3.10 月结账本单一入账与逐月守恒（2026-12-31 定案；✅ 阶段 2 已落地）
 
@@ -329,9 +332,9 @@
 - 自动档恢复（`mergeSavedGame`）与手动槽恢复对非空数组/对象字段全量兜底（从初始状态自动派生校验清单），不透传 `null`/`undefined`；恢复已开始的存档时 `showMainMenu` 必须为 `false`，玩家能在仅有自动档时继续游戏，开辟新宗写入所选槽位。
 - 任何 localStorage 读写失败（含 `QuotaExceededError`）不得向业务调用方抛异常；自动档 storage catch 后不得二次裸写重抛；手动保存失败必须如实提示玩家。`GameClock` 循环体异常不得导致下一帧丢注册；`ErrorBoundary` 必须提供「回主菜单」与「清坏自动档」逃生口。
 
-### 3.12 跨账状态驱动同步与准入同源（2026-12-31 定案；阶段 3/4 落地）
+### 3.12 跨账状态驱动同步与准入同源（2026-12-31 定案；跨账水合/UI/锁部分 ✅ 阶段 3 已落地；准入与定价阶段 4 落地）
 
-- `reformStore` 水合与跨账同步跟随 `gameStore` 动作触发（`newGame` 后立即完成水合并覆盖在册弟子），不依赖打开 `ReformOverviewPanel`；`newGame`/`loadFromSlot` 重置临时 `uiStore` 弹窗；仍挂载弹窗的时钟锁不被 `reset`/`restoreSnapshot` 偷清。
+- 【✅ 阶段 3 已落地】`reformStore` 水合与跨账同步跟随 `gameStore` 动作触发（`newGame` 后立即完成水合并覆盖在册弟子），不依赖打开 `ReformOverviewPanel`；`newGame`/`loadFromSlot` 重置临时 `uiStore` 弹窗；仍挂载弹窗的时钟锁不被 `reset`/`restoreSnapshot` 偷清。
 - 派遣试炼/探索资格（含 `ADULT_AGE`、`onTrialId`、`isBreakingThrough`、`isLearningSecret`）store 与 UI 调同一个 `domain` 纯函数；玩家动作失败必须展示非空 `reason`（禁 `if (!r.ok){}` 静默关窗）。
 - 弟子兑换原材料与成品的贡献成本按**固定标准单价**由 store 计算，UI 只选数量不可改总价；入参先过 `Number.isFinite`/整数校验，禁 `NaN` 穿透。
 - 详细契约与验收表见第四册 `docs/RUNTIME_INTEGRITY_STANDARD.md`。
@@ -389,7 +392,7 @@
 ```bash
 npm run check     # 类型检查（tsc -b --noEmit），0 错误
 npx eslint .      # 规范检查，0 错误 0 警告
-npx vitest run --no-file-parallelism   # 全量串行回归；2026-12-31 阶段 2 后为 137 文件 / 1148 项全过（8 项已摘标转正式回归，新增 4 项账本正向守恒测试，含 16 项 it.fails 已知缺陷挂账，单进程串行）
+npx vitest run --no-file-parallelism   # 全量串行回归；2026-12-31 阶段 3 后为 138 文件 / 1156 项全过（16 项台账已摘标转正式回归，另新增 4 项账本守恒 + 8 项离场管线正向测试，含 8 项 it.fails 已知缺陷挂账，单进程串行）
 npm run build     # 生产构建成功
 ```
 
@@ -431,6 +434,7 @@ npm run build     # 生产构建成功
 | `src/domain/buildingSlimmingGuards.test.ts` + `src/store/buildingSaveRefresh.test.ts` | Building 真瘦身守卫与读档剥离（4+3 项）：编译期 `Extract<keyof Building, 14 副本键> = never` 反证、开局/建造/升降级实例纯净断言、`stripLegacyBuildingCopies` 幂等不改入参；自动档 `mergeSavedGame` 与手动档 `loadFromSlot` 均剥离 14 个旧副本字段且不升版本不拒档、实例状态保留、临时改 `BUILDING_CONFIGS` 立即生效 |
 | `src/store/noAdsMonetizationGuards.test.ts` | 无广告/无变现守卫（4 项）：编译期与运行期保证 `GameState` 无 `adRewardTotal`/`grantAdReward`；`mergeSavedGame` 与 `loadFromSlot` 剥离旧档 `adRewardTotal`（不升版本不拒档、不改灵石）；静态核查 `AndroidManifest.xml`（无 `MockAdActivity` 与 8 项广告专属权限，保留 `INTERNET` 与 TapTap 登录）、`app/build.gradle`（无 Dirichlet/穿山甲/优量汇依赖，保留 tap-login/tap-compliance）、ProGuard 无广告 keep、`DirichletAd.java`/`MockAdActivity.java` 不存在、`SectApp` 无广告初始化 |
 | `src/store/monthlyLedgerConservation.test.ts` | 月结账本正向守恒（阶段 2 新增，4 项）：混合订单/试炼/正负连锁连续 6 月逐月断言「余额变动=月报净额=历史净额」与连续赤字同源；月报与季报快照独立不改写；第 6 个赤字月准点破产；源码守卫禁直改 `spiritStones` 与单次 `checkSectCollapse` |
+| `src/domain/departure.test.ts` | 离场唯一管线正向守卫（阶段 3 新增，8 项）：逐出/死亡/叛逃/飞升四类离场 × 全量引用矩阵（关系/岗位/试炼/遭遇/心愿/托付/行囊不双收不污染原对象）、掌门保护双口径、库存袋提取、漏挂 `positionIds` 的任期强结与掌门归档、禁手写 `disciples.filter` 赋值删人源码守卫 |
 | `src/store/runtimeIntegrityGuards.test.ts` | 运行时与跨账完整性台账（第四册标准机器守卫，共 24 条对应 15 个实锤 Bug；截至阶段 2 已摘标 8 条、剩 16 条挂账）：阶段 0 以 `it.fails` 挂账目标行为（修好自动报 `Expect test to fail` 提醒摘标；`KNOWN_BUGS_STRICT=1` 切严格验伤模式），随阶段 1–5 逐步摘标转为正式 `it`：全字段容器兜底、配额容错不抛、`GameClock` finally 保帧、`ErrorBoundary` 逃生口、月报净额=余额变动、掌门保护与新开局自动水合、职位任期/关系/试炼遭遇离场清理、探索学秘籍禁派、兑换固定单价与 NaN 拦截、试炼候选成年过滤、符箓按钮禁用、弹窗锁保留与跨档 UI 重置、ESC 栈顶派发、原生 `exitApp` |
 | `src/domain/derivedStateGuards.test.ts` | 派生不落盘与停用字段守卫（阶段 4→5d，6 项）：`Disciple` 无 `talentDisplay` 字段、grep 禁止业务代码读写 `.talentDisplay`（白名单仅 gameStore 剥离函数）、`deriveTalentDisplay` 现算随天赋变化、旧档落盘值读档丢弃、`OtherSect` 九旧外交字段已到期移除（不再存在于类型） |
 | `src/domain/contractGuards.test.ts` | 类型卫生与数值表归位守卫（路线图阶段 1，11 项）：同名导出声明全仓唯一（`SectIdentity` 派生别名白名单 + `Exclude` 写法）、`src/types` 不得再含 `Record<…, number>` 数值表、迁出表可从 data 模块导入、功法书只在 `data/books.ts`、取名去重（撞名换名、全占满加后缀、未传集合时随机流不变）与调用点静态检查 |

@@ -11,6 +11,8 @@ import { DiscipleStatus, DiscipleStatusNames, RealmNames, RealmOrder, SpiritRoot
 import type { Realm, Disciple, DiscipleBackpackItem, Ambition, Personality } from '@/types/disciple';
 import { SectIdentityNames } from '@/types/disciple';
 import { resolveIdentity, deriveIdentityFromStatus } from '@/domain/identityAuthority';
+import { useReformStore } from '@/store/reformStore';
+import { isMasterProtectedDisciple, MASTER_DIRECT_KICK_REASON } from '@/domain/departure';
 import { BuildingTypeNames } from '@/types/building';
 import type { ContributionLogType } from '@/types/game';
 
@@ -405,6 +407,8 @@ export const DisciplesPanel: React.FC = () => {
   }, [disciples, statusFilter, realmFilter, followOnly, followedDiscipleIds, sortBy]);
 
   const selectedDisciple = disciples.find(d => d.id === selectedDiscipleId);
+  const reformMasterCharacterId = useReformStore(st => st.organization.leadership.currentMasterCharacterId);
+  const isSelectedKickProtected = !!selectedDisciple && isMasterProtectedDisciple(selectedDisciple, reformMasterCharacterId);
   const apprenticeList = selectedDisciple
     ? disciples.filter(d => d.masterId === selectedDisciple.id)
     : [];
@@ -969,13 +973,16 @@ export const DisciplesPanel: React.FC = () => {
                         </button>
                       </Tooltip>
                     )}
-                    <Tooltip content={`将${selectedDisciple.name}逐出宗门`} position="bottom">
+                    <Tooltip content={isSelectedKickProtected ? MASTER_DIRECT_KICK_REASON : `将${selectedDisciple.name}逐出宗门`} position="bottom">
                       <button
                         type="button"
-                        title={`将${selectedDisciple.name}逐出宗门`}
-                        aria-label={`将${selectedDisciple.name}逐出宗门`}
-                        className="flex h-9 w-9 items-center justify-center rounded-md border border-red-500/40 text-red-300 transition-colors hover:bg-red-500/10"
-                        onClick={() => setKickConfirm(true)}
+                        disabled={isSelectedKickProtected}
+                        title={isSelectedKickProtected ? MASTER_DIRECT_KICK_REASON : `将${selectedDisciple.name}逐出宗门`}
+                        aria-label={isSelectedKickProtected ? '掌门不可直接逐出' : `将${selectedDisciple.name}逐出宗门`}
+                        className={isSelectedKickProtected
+                          ? 'flex h-9 w-9 cursor-not-allowed items-center justify-center rounded-md border border-sect-jade/15 text-sect-jade/30'
+                          : 'flex h-9 w-9 items-center justify-center rounded-md border border-red-500/40 text-red-300 transition-colors hover:bg-red-500/10'}
+                        onClick={() => { if (!isSelectedKickProtected) setKickConfirm(true); }}
                       >
                         <LogOut size={16} />
                       </button>
@@ -1044,7 +1051,8 @@ export const DisciplesPanel: React.FC = () => {
                       type="button"
                       className="h-8 shrink-0 rounded border border-red-500/60 px-2.5 text-[10px] text-red-200 hover:bg-red-500/15"
                       onClick={() => {
-                        kickDisciple(selectedDisciple.id);
+                        const r = kickDisciple(selectedDisciple.id);
+                        if (!r.ok) return;
                         setKickConfirm(false);
                         setSelectedDiscipleId(null);
                       }}

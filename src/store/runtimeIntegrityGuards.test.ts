@@ -228,7 +228,7 @@ describe('运行时与跨账完整性守卫（已知缺陷分阶段台账）', (
 
   // ===== #5 掌门可被直接逐出 & 新开局治理层未水合（阶段 3 · 任务 #26） =====
   describe('Bug #5 · 掌门离场保护与治理层状态驱动水合', () => {
-    knownBug('直接 kickDisciple 治理层掌门被拒绝并给出原因，掌门与治理层指针均不丢失', () => {
+    it('直接 kickDisciple 治理层掌门被拒绝并给出原因，掌门与治理层指针均不丢失', () => {
       useGameStore.getState().newGame('掌门保护宗');
       const s = useGameStore.getState();
       useReformStore.getState().hydrateFromGame({
@@ -254,7 +254,7 @@ describe('运行时与跨账完整性守卫（已知缺陷分阶段台账）', (
       expect(useGameStore.getState().disciples.some(d => d.id === target2.id)).toBe(true);
     });
 
-    knownBug('newGame 后不打开任何 UI 面板，治理层立即完成水合并覆盖全部在册弟子与有效掌门', () => {
+    it('newGame 后不打开任何 UI 面板，治理层立即完成水合并覆盖全部在册弟子与有效掌门', () => {
       useGameStore.getState().newGame('自动水合宗');
       const rs = useReformStore.getState();
       const ds = useGameStore.getState().disciples;
@@ -268,7 +268,7 @@ describe('运行时与跨账完整性守卫（已知缺陷分阶段台账）', (
 
   // ===== #6 降层/驱逐留下永不结束的官职任期（阶段 3 · 任务 #26） =====
   describe('Bug #6 · 官职任期离场闭环', () => {
-    knownBug('demoteReformCharacter 降层后，该角色不再有任何未结束的在任职位', () => {
+    it('demoteReformCharacter 降层后，该角色不再有任何未结束的在任职位', () => {
       useGameStore.getState().newGame('降层任期宗');
       const s = useGameStore.getState();
       useReformStore.getState().hydrateFromGame({
@@ -289,7 +289,7 @@ describe('运行时与跨账完整性守卫（已知缺陷分阶段台账）', (
       expect(lingering).toHaveLength(0);
     });
 
-    knownBug('kickDisciple 逐出担任治理层职位的非掌门角色后，其职位任期同步结束', () => {
+    it('kickDisciple 逐出担任治理层职位的非掌门角色后，其职位任期同步结束', () => {
       useGameStore.getState().newGame('驱逐任期宗');
       const s = useGameStore.getState();
       useReformStore.getState().hydrateFromGame({
@@ -313,7 +313,7 @@ describe('运行时与跨账完整性守卫（已知缺陷分阶段台账）', (
 
   // ===== #7 驱逐后关系网悬挂（阶段 3 · 任务 #26） =====
   describe('Bug #7 · 离场关系引用清理', () => {
-    knownBug('kickDisciple 后无 masterId / daoPartnerId / friendIds 指向已逐出弟子', () => {
+    it('kickDisciple 后无 masterId / daoPartnerId / friendIds 指向已逐出弟子', () => {
       useGameStore.getState().newGame('关系清理宗');
       const ds = useGameStore.getState().disciples;
       const target = ds[ds.length - 1];
@@ -339,11 +339,15 @@ describe('运行时与跨账完整性守卫（已知缺陷分阶段台账）', (
 
   // ===== #8 探索领队被逐后试炼挂起锁区域、残留遭遇单（阶段 3 · 任务 #26） =====
   describe('Bug #8 · 在途试炼离场收尾', () => {
-    knownBug('探索领队被逐后立即释放区域锁、取消在途试炼并清理其未处理遭遇单', () => {
+    it('探索领队被逐后立即释放区域锁、取消在途试炼并清理其未处理遭遇单', () => {
       useGameStore.getState().newGame('探索离场宗');
       const s0 = useGameStore.getState();
-      const leader = s0.disciples.find(d => d.age >= ADULT_AGE) || s0.disciples[0];
-      const replacement = s0.disciples.find(d => d.id !== leader.id && d.age >= ADULT_AGE) || s0.disciples[1];
+      const govMasterId = useReformStore.getState().organization.leadership.currentMasterCharacterId;
+      // 掌门按定案不可直接逐出，本用例专门验证「非掌门探索领队」离场后的区域锁释放
+      const kickable = (d: typeof s0.disciples[number]) => d.identity !== 'master' && d.id !== govMasterId;
+      const leader = s0.disciples.find(d => kickable(d) && d.age >= ADULT_AGE) || s0.disciples.find(kickable)!;
+      const replacement = s0.disciples.find(d => kickable(d) && d.id !== leader.id && d.age >= ADULT_AGE)
+        || s0.disciples.find(d => kickable(d) && d.id !== leader.id)!;
       // 确保两人满足出发条件
       useGameStore.setState(st => ({
         unlockedExplorationRegions: Array.from(new Set([...st.unlockedExplorationRegions, 'outer'])),
@@ -518,7 +522,7 @@ describe('运行时与跨账完整性守卫（已知缺陷分阶段台账）', (
 
   // ===== #13 时钟弹窗锁在 reset/restore 后失效 + 跨档 uiStore 残留（阶段 3 · 任务 #26） =====
   describe('Bug #13 · 弹窗暂停锁生命周期与跨档 UI 清理', () => {
-    knownBug('reset 与 restoreSnapshot 后，仍挂载未关闭的弹窗锁依然约束时钟，不能被 setPaused(false) 绕过', () => {
+    it('reset 与 restoreSnapshot 后，仍挂载未关闭的弹窗锁依然约束时钟，不能被 setPaused(false) 绕过', () => {
       useClockStore.getState().setPaused(false);
       // reset 场景：弹窗开着时 reset 不能把时钟变成未暂停状态
       useClockStore.getState().pauseForModal('rb-test-m1');
@@ -538,7 +542,7 @@ describe('运行时与跨账完整性守卫（已知缺陷分阶段台账）', (
       expect(useClockStore.getState().paused).toBe(false);
     });
 
-    knownBug('newGame 与 loadFromSlot 清理跨档临时 UI 弹窗（showShop / activePanel / siegeReport 等不跨档残留）', () => {
+    it('newGame 与 loadFromSlot 清理跨档临时 UI 弹窗（showShop / activePanel / siegeReport 等不跨档残留）', () => {
       const backing = new Map<string, string>();
       const fakeLocalStorage = {
         get length() { return backing.size; },
