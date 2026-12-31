@@ -1,6 +1,6 @@
 # 运行时与跨账完整性标准（第四册 · 权威）
 
-> 立规日期：2026-12-31（阶段 0 立项，阶段 1–5 于同日全部落地销账；24 条台账已清零转为永久正向回归）
+> 立规日期：2026-12-31（阶段 0–5 于同日全部落地销账，24 条台账清零转为永久正向回归；阶段 6 成因入典、阶段 7–8 第二轮 6 条清零亦于同日闭环）
 >
 > 定位：前三册分别管「怎么找」（`docs/BUG_HUNTING_STANDARD.md`）、「东西通不通」（`docs/PATH_LOGIC_STANDARD.md`）、「字段与口径谁说了算」（`docs/DATA_CONTRACT_STANDARD.md`）。本册管**运行时的四大事故高发区**：人怎么离场、钱怎么入账、账与账怎么同步、环境出错时怎么扛住。
 
@@ -104,17 +104,19 @@
 1. **同步跟着 store 状态走，不跟着 UI 面板走**：`newGame` / `resetGame` / `loadFromSlot` 等状态切换动作必须在 store action 内直接完成 `reformStore` 的初始化与投影（`newGame` 后 `reformStore.hydrated === true`，`organization.characters` 覆盖全部开局弟子，`leadership.currentMasterCharacterId` 指向开局掌门，政治/治理画像就绪），使玩家**不打开 `ReformOverviewPanel`** 直接月结时，`advancePoliticalMonth` 也能拿到非空的 `organization` 与正确的 `leaderAffinity`。`ReformOverviewPanel` 的 `useEffect` 仅做幂等兜底同步，不再是首次水合的必要条件。
 2. **离场同步同一入口**：`reformStore` 的弟子投影同步、`positions` 任期结束、掌门交接均随主 store 离场管线/离场动作即时执行；`syncFromDisciples` 不得在 `!hydrated` 时无声跳过后留下脏账（未水合状态只允许出现在持久化缓存尚未 hydrate 的极短窗口，由 `persist` onRehydrateStorage 或显式初始化收口）。
 
-### 契约 7 · 判定同源、收支闸门与边界不变量（防 R1 / R2 / R5）【阶段 7–8 落地】
+### 契约 7 · 判定同源、收支闸门与边界不变量（防 R1 / R2 / R5）【✅ 阶段 7–8 已落地】
 
 1. **判定只有一份，UI 不自带规则**：事件选项可负担性（普通丹 + 上品开光丹双通道）、功法/战技学习替换资格、派遣/探索/兑换资格、符箓可用性、驱逐掌门保护，一律收口在 `src/domain/` 纯函数；UI 候选过滤与按钮 `disabled` **必须调用同一函数**并把返回的 `reason` 展示给玩家。严禁 UI 直接读 `pillInventory.some` / `learnedTechnique` / `spiritStones >=` 自造第二套判定。
 2. **所有资源增减过闸门**：月中建筑变故、分支抉择、天灾连锁、任务奖励、商店买卖、超时结算等一切 `spiritStones` / `reputation` 变更，统一经带下限钳制（`Math.max(0, ...)`）的数值闸门；**任何路径都不允许把宗门灵石或声望扣成负数**。月结之外的手动收支同时按契约 8 留痕。
 3. **`auto` 不是免检通行证**：事件超时回退默认项时，`resolveEvent` 仍须执行 `canAffordChoice`；当默认项与所有其他选项都负担不起时，不得「照常结算白拿收益」，应安全作废该超时事件并给玩家可见提示。事件配置不得出现「全部选项均需付费」却无兜底的设计，确有全付费事件时必须有超时跳过分支。
 4. **不变量进机器守卫**：`runtimeIntegrityGuards.test.ts` 固定覆盖「低余额（灵石 5）连跑月中事件/分支抉择/超时结算不出现负余额、不出现零支出获收益」「不可负担选项 UI 禁用与 store 拒绝同源」等边界用例；探针式边界扫描纳入回归而非一次性手工检查。
+5. **落地模块（阶段 7–8）**：`domain/resourceGuards.ts`（`boundedResourceChange` / `getResourceAffordability`）、`domain/learnBookEligibility.ts`（`getLearnBookAvailability`，store 与 `LibraryPanel` 共用含自动替换）、`domain/eventEngine.ts::canAffordChoice`（`EventModal` 同源认上品开光丹）、`expireEvents` 全付费安全作废分支与 `resolveEvent` 取消 `if (!auto)` 免检；`domain/rootCauseGuards.test.ts` 固定覆盖低余额、上品丹与 W06 超时白拿边界。
 
-### 契约 8 · 全局能力单一注册中心与差额记账（防 R3 / R4）【阶段 7–8 落地】
+### 契约 8 · 全局能力单一注册中心与差额记账（防 R3 / R4）【✅ 阶段 7–8 已落地】
 
 1. **浮层与全局能力只有唯一入口**：任何弹窗（含 `SystemMenu` 的存档/兑换/设置自绘弹窗）必须复用共享浮层原语 `overlayStack`（`Modal.tsx` 或等价 hook）入栈/出栈，ESC 仅栈顶响应；「读取存档」必须调用 store 的 `loadFromSlot(slotIndex)`，不得出现只关闭弹窗的空按钮；原生退出统一走 `appExit.ts`。
-2. **手动收支留痕不能靠逐 action 手抄**：月结之外每一笔手动灵石收支，必须在同一 action 内向 `pendingLedgerNotes` 写入可读说明，使当月月报的「期初 + 收入 − 支出 = 期末」可被玩家逐项核对；长期方向为收敛到统一记账原语按前后差额自动生成备注，机器守卫扫描月结外 `spiritStones` 变更点，禁止「改余额但不留备注」的新增写法。
+2. **手动收支留痕不能靠逐 action 手抄**：月结之外每一笔手动灵石收支，必须在同一 action 内向 `pendingLedgerNotes` 写入可读说明，使当月月报的「期初 + 收入 − 支出 = 期末」可被玩家逐项核对；实现方式收敛到统一记账原语按前后差额自动生成备注，机器守卫扫描月结外 `spiritStones` 变更点，禁止「改余额但不留备注」的新增写法。
+3. **落地模块（阶段 7–8）**：`hooks/useOverlayModal.ts` 统一入/出栈与 ESC 栈顶派发（`Modal.tsx` 与 `SystemMenu.tsx` 的三个自绘弹窗共用），系统菜单「读取」调用 `loadFromSlot`；`gameStore` 在 persist 工厂内包装 `set`，配合 `autoLedgerEpoch` 对同月内未具名的手动余额变化自动补「月内其他收支」备注，兑换码/任务奖励/坊市买卖/装备保养另写具名说明。
 
 ---
 
@@ -128,9 +130,9 @@
 | **阶段 3 · 离场与跨账** ✅ | #26 | Bug #5、#6、#7、#8、#13（唯一离场管线 `domain/departure.ts`、掌门保护、官职任期结束、关系/试炼/遭遇清理、`newGame`/`loadFromSlot` 内聚水合与 `uiStore` 重置、弹窗锁保留）——**已落地** | 「Bug #5」「#6」「#7」「#8」「#13」五组共 8 条（已全部摘标）+ 新增 `departure.test.ts` 8 条正向测试 | 1200 月实测基线零漂移（180,685 / 180,839 / 180,787）；`populationWiring` 单组旧档断言修正为扣除已水合具名人口（总人口仍守恒 100） |
 | **阶段 4 · 准入与价格** ✅ | #27 | Bug #9、#10、#11、#12（共享资格函数 `dispatchEligibility.ts` 接入 store+UI、失败 reason 内联展示且不关窗、贡献固定单价 `contributionPricing.ts` 收归与 NaN/非整数/负数拦截、符箓 `getTalismanUseAvailability` 同源禁用与文案）——**已落地** | 「Bug #9」「#10」「#11」「#12」四组共 6 条（已全部摘标）+ 新增 `accessAndPricing.test.ts` 8 条正向测试；剩余挂账仅阶段 5 的 2 条 | 1200 月实测基线零漂移（对照 180,685 / 180,839 / 180,787，掌柜 2,440 / 2,310 / 2,370） |
 | **阶段 5 · 交互与收口** ✅ | #28 | Bug #14、#15（`overlayStack.ts` 浮层栈只关栈顶、`GameLayout` 让位；原生 `@capacitor/app` `exitApp` + Android 插件注册与 `appExit.ts` 降级）；升级 `fuzzSchema` 为全量容器自动派生 + 非有限数递归扫描健康检查，并补齐 `mergeSavedGame` 全类型与嵌套 NaN 兜底；全套文档与 `PROJECT.md` 基线销账 | 「Bug #14」「#15」2 条已摘标；`knownBug` 辅助函数与 `STRICT` 常量已删除，**24 条全部为普通 `it`、零 `it.fails` 挂账**；另新增 `interactionContracts.test.ts` 5 条 + `fuzzSchema` 专项 2 条正向测试 | 1200 月实测基线零漂移（180,685 / 180,839 / 180,787；2,440 / 2,310 / 2,370） |
-| **阶段 6 · 成因入典** | #29 | 不改业务逻辑；把第二轮 6 条新 bug 与首轮 15 条的共性抽象为 **R1–R5 成因分类学**，落为本册 §零·2、契约 7/8、grep 模板与 §5.3 反例矩阵 | 新增成因与契约文字红线；业务修复由阶段 7–8 承担 | 零玩法影响、零数值漂移 |
-| **阶段 7 · 手感止血** | #30 | 新 Bug #2（月中变故/分支抉择下限钳制 + UI 余额禁用同源）、新 Bug #1（`SystemMenu` 真读档 + 自绘弹窗入浮层栈）、新 Bug #3（藏经阁放行自动替换） | 新增边界余额、读档/浮层、自动替换正向回归测试 | 仅修非法负数与失效入口，不改正常月结公式；长局基线复核 |
-| **阶段 8 · 口径与账本收口** | #31 | 新 Bug #4（事件弹窗认上品丹）、新 Bug #5（超时结算不跳 `canAffordChoice`、全付费事件安全作废）、新 Bug #6（手动灵石收支全量入 `pendingLedgerNotes` + 源码守卫）；销账与 `PROJECT.md` 基线更新 | 补充 `runtimeIntegrityGuards.test.ts` 与账本备注测试，6 条全部清零 | 修白拿漏洞可能使边界路径灵石下降，按用户定案 3 查实原因后复核并重标基线 |
+| **阶段 6 · 成因入典** ✅ | #29 | 不改业务逻辑；把第二轮 6 条新 bug 与首轮 15 条的共性抽象为 **R1–R5 成因分类学**，落为本册 §零·2、契约 7/8、grep 模板与 §5.3 反例矩阵 | 新增成因与契约文字红线；业务修复由阶段 7–8 承担 | 零玩法影响、零数值漂移；CI #48 success |
+| **阶段 7 · 手感止血** ✅ | #30 | 新 Bug #2（月中变故/分支抉择下限钳制 + UI 余额禁用同源）、新 Bug #1（`SystemMenu` 真读档 + 自绘弹窗入浮层栈）、新 Bug #3（藏经阁放行自动替换） | 新增 `domain/rootCauseGuards.test.ts` 7 条 + 交互契约读档守卫；141 文件 / 1179 项全过 | 仅修非法负数与失效入口，不改正常月结公式；1200 月基线零漂移；CI #49 success |
+| **阶段 8 · 口径与账本收口** ✅ | #31 | 新 Bug #4（事件弹窗认上品丹）、新 Bug #5（超时结算不跳 `canAffordChoice`、全付费事件安全作废）、新 Bug #6（手动收支差额自动入 `pendingLedgerNotes` + 具名备注 + 源码守卫）；销账与 `PROJECT.md` 基线更新 | `rootCauseGuards.test.ts` 扩至 12 条；6 条全部清零；**141 文件 / 1183 项全过** | 1200 月基线零漂移（180,685 / 180,839 / 180,787；2,440 / 2,310 / 2,370），无需重标；CI #50 success |
 
 每阶段独立执行全套验证（`npx tsc --noEmit` → `npx eslint .` → `npx vitest run --no-file-parallelism` → `npm run build`），通过后单独提交推送并确认 GitHub Android 构建工作流成功。
 
@@ -225,7 +227,7 @@ grep -n "spiritStones:" src/store/gameStore.ts
 
 ### 5.3 第二轮实锤（6 条新 Bug → 成因 → 契约映射）
 
-> 发现方式：玩家动线 + 边界拷问，静态扫描 + `vite-node` 内存动态探针（余额 5、60 月月结、W06 超时、D04 上品丹、升降级套利、39 任务奖励）。均在阶段 7–8 清零。
+> 发现方式：玩家动线 + 边界拷问，静态扫描 + `vite-node` 内存动态探针（余额 5、60 月月结、W06 超时、D04 上品丹、升降级套利、39 任务奖励）。**6 条已于阶段 7–8 全部清零**，正向回归见 `src/domain/rootCauseGuards.test.ts` 与 `src/utils/interactionContracts.test.ts`。
 
 | 新 Bug | 现象与动态复现 | 位置 | 成因 | 红线契约 | 负责阶段 |
 |---|---|---|---|---|---|

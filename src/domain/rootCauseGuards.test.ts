@@ -7,7 +7,10 @@ import { createInitialDisciple } from '@/utils/gameLogic';
 import type { BookConfig, BookTier, BookType } from '@/data/books';
 import type { LearningBook } from '@/types/disciple';
 import type { ChoiceEvent } from '@/types/game';
-import { useGameStore } from '@/store/gameStore';
+import { toEventView, useGameStore } from '@/store/gameStore';
+import { canAffordChoice } from '@/domain/eventEngine';
+import { GAME_EVENT_MAP } from '@/data/events';
+import { SHOP_ITEMS } from '@/data/shop';
 
 beforeEach(() => {
   useGameStore.getState().newGame('守卫测试宗');
@@ -141,15 +144,79 @@ describe('契约 7.1 · 藏经阁学习资格单一真相源（R1 / 新 Bug #3�
   });
 });
 
-describe('成因防线源码守卫（R1 / R2 / R3）', () => {
+describe('契约 7.1 / 7.3 · 事件上品丹与超时付费边界（新 Bug #4 / #5）', () => {
+  it('D04 仅持有上品回灵丹时，UI 同源判定与 store 结算均认定可负担并扣除上品', () => {
+    useGameStore.setState({
+      pillInventory: [],
+      refinedItems: { 'pill:recovery_pill': 1 },
+      pendingEvents: [{ eventId: 'D04', triggeredAt: { year: 1, month: 1 }, expiresAt: 999 }],
+      activeEventId: 'D04',
+    });
+    const state = useGameStore.getState();
+    const choice = GAME_EVENT_MAP.D04.choices.find(c => c.id === 'b')!;
+    expect(canAffordChoice(toEventView(state), choice).ok).toBe(true);
+    const r = state.resolveEvent('D04', 'b', false);
+    expect(r.ok).toBe(true);
+    expect(useGameStore.getState().refinedItems?.['pill:recovery_pill']).toBe(0);
+  });
+
+  it('W06 全付费事件超时且付不起时安全作废，不零支出白拿精铁', () => {
+    useGameStore.setState({
+      spiritStones: 50,
+      activeEventId: null,
+      pendingEvents: [{ eventId: 'W06', triggeredAt: { year: 1, month: 1 }, expiresAt: 0 }],
+    });
+    const before = useGameStore.getState().specialMaterials?.refined_steel ?? 0;
+    const forced = useGameStore.getState().resolveEvent('W06', 'b', true);
+    expect(forced.ok).toBe(false);
+    expect(useGameStore.getState().spiritStones).toBe(50);
+
+    useGameStore.getState().expireEvents();
+    const after = useGameStore.getState();
+    expect(after.spiritStones).toBe(50);
+    expect(after.specialMaterials?.refined_steel ?? 0).toBe(before);
+    expect(after.pendingEvents.some(p => p.eventId === 'W06')).toBe(false);
+    expect(after.notifications.some(n => n.title.includes('商队来访'))).toBe(true);
+  });
+});
+
+describe('契约 8.2 · 手动灵石收支自动记账（成因 R4 / 新 Bug #6）', () => {
+  it('兑换码、坊市买卖写具名备注；未具名的手动支出由差额闸门自动兜底', () => {
+    expect(useGameStore.getState().useRedeemCode('xiuxian').ok).toBe(true);
+    expect((useGameStore.getState().pendingLedgerNotes ?? []).some(n => n.includes('兑换码'))).toBe(true);
+
+    const shop = useGameStore.getState().buyShopItem(SHOP_ITEMS[0].id);
+    expect(shop.success).toBe(true);
+    expect((useGameStore.getState().pendingLedgerNotes ?? []).some(n => n.includes('坊市购入'))).toBe(true);
+
+    const before = (useGameStore.getState().pendingLedgerNotes ?? []).length;
+    expect(useGameStore.getState().buyFood(2).success).toBe(true);
+    const notes = useGameStore.getState().pendingLedgerNotes ?? [];
+    expect(notes.length).toBeGreaterThan(before);
+    expect(notes[notes.length - 1]).toContain('月内其他收支');
+  });
+
+  it('月结把手工备注并入月报后清空待记队列', () => {
+    useGameStore.getState().useRedeemCode('xiuxian');
+    expect((useGameStore.getState().pendingLedgerNotes ?? []).length).toBeGreaterThan(0);
+    useGameStore.getState().nextMonth();
+    expect((useGameStore.getState().pendingLedgerNotes ?? []).length).toBe(0);
+  });
+});
+
+describe('成因防线源码守卫（R1 / R2 / R3 / R4）', () => {
   const read = (p: string) => readFileSync(join(process.cwd(), p), 'utf-8');
 
   it('UI 与 store 调用同源纯函数，不再手抄判定或裸加减', () => {
     expect(read('src/components/ChoiceEventModal.tsx')).toContain('getResourceAffordability(');
     expect(read('src/components/LibraryPanel.tsx')).toContain('getLearnBookAvailability(');
+    expect(read('src/components/EventModal.tsx')).toContain('canAffordChoice(');
+    expect(read('src/components/EventModal.tsx')).not.toContain('pillInventory.some(');
     const store = read('src/store/gameStore.ts');
     expect(store).toContain('boundedResourceChange(');
+    expect(store).toContain('autoLedgerEpoch');
     expect(store).not.toContain('spiritStones += ev.effects.spiritStoneChange');
     expect(store).not.toContain('spiritStones: state.spiritStones + (spiritStoneChange');
+    expect(store).not.toContain('if (!auto)');
   });
 });

@@ -1763,9 +1763,43 @@ export function mergeSavedGame(saved: unknown, current: GameState): GameState {
   }
 }
 
+/**
+ * 手动灵石收支自动记账纪元（契约 8.2 / 成因 R4 清单手抄）。
+ * 新开局、读档、重置时递增，避免把整局切换误记成「月内其他收支」。
+ */
+let autoLedgerEpoch = 0;
+function bumpAutoLedgerEpoch(): void { autoLedgerEpoch += 1; }
+
 export const useGameStore = create<GameState>()(
   persist(
-    (set, get) => ({
+    (rawSet, get) => {
+      // 所有 action 的 set 均经此包装：同月内余额变化且 action 未自行写 pendingLedgerNotes 时，
+      // 自动按前后差额补一条可解释备注。新增手动收支 action 不再依赖手抄备注清单。
+      const set: typeof rawSet = (partial, replace) => {
+        const before = get();
+        const beforeNotes = before.pendingLedgerNotes?.length ?? 0;
+        const beforeEpoch = autoLedgerEpoch;
+        const beforeMonth = before.year * 12 + before.month;
+        rawSet(partial, replace);
+        const after = get();
+        if (beforeEpoch !== autoLedgerEpoch) return;
+        if (!after.gameStarted || after.showMainMenu) return;
+        if (after.year * 12 + after.month !== beforeMonth) return;
+        const delta = after.spiritStones - before.spiritStones;
+        if (!Number.isFinite(delta)) return;
+        const rounded = Math.round(delta);
+        if (rounded === 0) return;
+        const notes = after.pendingLedgerNotes ?? [];
+        if (notes.length > beforeNotes) return;
+        rawSet({
+          pendingLedgerNotes: [
+            ...notes,
+            `月内其他收支：${rounded > 0 ? '+' : ''}${rounded} 灵石（兑换/任务/坊市等手工往来）`,
+          ].slice(-40),
+        });
+      };
+
+      return {
       ...createInitialState(),
       
       startGame: () => {
@@ -1773,6 +1807,7 @@ export const useGameStore = create<GameState>()(
       },
       
       resetGame: () => {
+        bumpAutoLedgerEpoch();
         const initial = createInitialState();
         set(initial);
         // 具名弟子是人口的一部分：从杂役组扣出，保证「人口组 + 具名」= 开局总人口
@@ -1783,6 +1818,7 @@ export const useGameStore = create<GameState>()(
       },
       
       newGame: (sectName?: string) => {
+        bumpAutoLedgerEpoch();
         const trimmedName = sectName && sectName.trim() ? sectName.trim() : '修仙宗门';
         const newState = createInitialState();
         useReformStore.getState().resetForNewGame(newState.disciples.length);
@@ -2082,6 +2118,7 @@ export const useGameStore = create<GameState>()(
         set({
           spiritStones: state.spiritStones + reward,
           redeemCodeUsed: true,
+          pendingLedgerNotes: [...(state.pendingLedgerNotes ?? []), `兑换码「xiuxian」：获 ${reward} 灵石`].slice(-40),
           notifications: [
             createNotification('success', '兑换成功', `输入兑换码获得 ${reward} 灵石`, currentDate),
             ...state.notifications,
@@ -5346,10 +5383,9 @@ export const useGameStore = create<GameState>()(
         const choice = config.choices.find(c => c.id === choiceId) ?? config.choices[0];
 
         const view = toEventView(state);
-        if (!auto) {
-          const afford = canAffordChoice(view, choice);
-          if (!afford.ok) return { ok: false, reason: afford.reason };
-        }
+        // 契约 7.3 / 新 Bug #5：auto 不是免检通行证，超时结算同样必须可负担
+        const afford = canAffordChoice(view, choice);
+        if (!afford.ok) return { ok: false, reason: afford.reason };
 
         const resolution = applyEventEffects(view, config, choice, pending.targetDiscipleId, Math.random);
         const patch = resolution.patch;
@@ -5503,9 +5539,21 @@ export const useGameStore = create<GameState>()(
           const preferred = config.choices.find(c => c.id === config.defaultChoiceId) ?? config.choices[0];
           // 超时自动结算不应逼玩家破财：默认项负担不起时，退而选择第一个可负担项
           const view = toEventView(get());
-          const chosen = canAffordChoice(view, preferred).ok
-            ? preferred
-            : (config.choices.find(c => canAffordChoice(view, c).ok) ?? preferred);
+          const firstAffordable = config.choices.find(c => canAffordChoice(view, c).ok);
+          const chosen = canAffordChoice(view, preferred).ok ? preferred : firstAffordable;
+          if (!chosen) {
+            // 全部选项均需付费且都付不起（如 W06 全付费商队）：安全作废，绝不零支出白拿收益
+            set(s => ({
+              pendingEvents: s.pendingEvents.filter(x => x !== p),
+              notifications: [createNotification(
+                'warning',
+                `${config.title}·已错过`,
+                '宗门灵石与丹药不足以成交，这次机缘便随岁月散去了。',
+                { year: s.year, month: s.month },
+              ), ...s.notifications].slice(0, 50),
+            }));
+            continue;
+          }
           get().resolveEvent(p.eventId, chosen.id, true);
         }
       },
@@ -5567,6 +5615,9 @@ export const useGameStore = create<GameState>()(
           unlockedArtifactRecipes,
           unlockedTalismanRecipes,
           claimedTasks: { ...state.claimedTasks, [taskId]: { year: state.year, month: state.month } },
+          pendingLedgerNotes: r.spiritStones
+            ? [...(state.pendingLedgerNotes ?? []), `任务「${task.title}」奖励：+${r.spiritStones} 灵石`].slice(-40)
+            : (state.pendingLedgerNotes ?? []),
           notifications: [
             createNotification('success', '任务完成', `「${task.title}」奖励已领取：${descs.join('、') || '无'}`, { year: state.year, month: state.month }),
             ...state.notifications,
@@ -8340,6 +8391,7 @@ export const useGameStore = create<GameState>()(
           disciples: state.disciples.map(d => d.id === discipleId
             ? { ...d, equipmentWear: { ...(d.equipmentWear ?? {}), [slot]: 0 } }
             : d),
+          pendingLedgerNotes: [...(state.pendingLedgerNotes ?? []), `装备保养·${disciple.name}${slotNames[slot]}：耗 ${cost} 灵石`].slice(-40),
         });
         const updated = get();
         set(current => ({
@@ -8410,6 +8462,7 @@ export const useGameStore = create<GameState>()(
       },
       acknowledgeUnsupportedSave: () => set({ unsupportedSaveNotice: false }),
       loadFromSlot: (slotIndex: number) => {
+        bumpAutoLedgerEpoch();
         const result = loadFromSlotUtil(slotIndex);
         if (result.ok === false) {
           if (result.reason === 'unsupported_version') set({ unsupportedSaveNotice: true });
@@ -8465,6 +8518,7 @@ export const useGameStore = create<GameState>()(
         set(state => {
           const patch: Partial<GameState> = {
             spiritStones: state.spiritStones - item.price,
+            pendingLedgerNotes: [...(state.pendingLedgerNotes ?? []), `坊市购入「${item.name}」：耗 ${item.price} 灵石`].slice(-40),
           };
 
           // 成品类：增加库存
@@ -8532,6 +8586,7 @@ export const useGameStore = create<GameState>()(
         set(state => {
           const patch: Partial<GameState> = {
             spiritStones: state.spiritStones + gain,
+            pendingLedgerNotes: [...(state.pendingLedgerNotes ?? []), `坊市售出「${item.name}」：得 ${gain} 灵石`].slice(-40),
           };
           if (item.pillType) patch.pillInventory = removeItem(state.pillInventory, item.pillType);
           else if (item.artifactType) patch.artifactInventory = removeItem(state.artifactInventory, item.artifactType);
@@ -9593,7 +9648,8 @@ export const useGameStore = create<GameState>()(
         }));
         return { ok: true };
       },
-    }),
+      };
+    },
     {
       name: 'sect-game-save',
       storage: createJSONStorage(() => {

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { useGameStore } from '@/store/gameStore';
+import { toEventView, useGameStore } from '@/store/gameStore';
+import { canAffordChoice } from '@/domain/eventEngine';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { GAME_EVENT_MAP } from '@/data/events';
@@ -83,10 +84,11 @@ const EffectChips: React.FC<{ chips: EffectChip[] }> = ({ chips }) => {
 };
 
 export const EventModal: React.FC = () => {
+  const state = useGameStore();
   const {
     activeEventId, pendingEvents, closeEvent, resolveEvent,
-    spiritStones, pillInventory, disciples, sectLevel, reportView,
-  } = useGameStore();
+    disciples, sectLevel, reportView,
+  } = state;
   const [resultText, setResultText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -116,15 +118,11 @@ export const EventModal: React.FC = () => {
     return { stones, pillName };
   };
 
-  const choiceAffordable = (choice: EventChoice): { ok: boolean; reason?: string } => {
-    const { stones, pillName } = choiceCost(choice);
-    if (stones > spiritStones) return { ok: false, reason: `灵石不足（需 ${stones}）` };
-    if (choice.cost?.pill) {
-      const has = pillInventory.some(p => p.type === choice.cost!.pill && p.quantity > 0);
-      if (!has) return { ok: false, reason: `缺少${pillName}` };
-    }
-    return { ok: true };
-  };
+  // 与 store.resolveEvent / eventEngine.canAffordChoice 同源（契约 7.1 / 新 Bug #4）：
+  // 普通库存不足时允许动用上品开光丹，不再由 UI 自己手抄一份只查普通库存的判定。
+  const eventView = toEventView(state);
+  const choiceAffordable = (choice: EventChoice): { ok: boolean; reason?: string } =>
+    canAffordChoice(eventView, choice);
 
   const handleChoose = (choice: EventChoice) => {
     const res = resolveEvent(activeEventId, choice.id);
