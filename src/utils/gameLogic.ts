@@ -2540,7 +2540,11 @@ export function generateDiscipleRelationships(
   for (let i = 0; i < active.length; i++) {
     for (let j = i + 1; j < active.length; j++) {
       const a = active[i]; const b = active[j];
-      if (a.friends.includes(b.name) || a.rival === b.name || a.daoPartner === b.name) continue;
+      // 关系去重必须双向检查：调解/结契等路径可能只单向清理过一条边，只看 a 侧会重复建关系
+      if (
+        a.friends.includes(b.name) || a.rival === b.name || a.daoPartner === b.name ||
+        b.friends.includes(a.name) || b.rival === a.name || b.daoPartner === a.name
+      ) continue;
       const affinity = ((a.personality ? PERSONALITY_FRIEND_MULT[a.personality] : 1) + (b.personality ? PERSONALITY_FRIEND_MULT[b.personality] : 1)) / 2;
       if (random() >= Math.min(1, chancePerPair * affinity)) continue;
       const realmGap = Math.abs(RealmOrder.indexOf(a.realm) - RealmOrder.indexOf(b.realm));
@@ -3431,5 +3435,39 @@ export function mergeDepartureInventories(
   target.herbInventory = Math.max(0, target.herbInventory + report.herbs);
   target.ironInventory = Math.max(0, target.ironInventory + report.iron);
   target.paperInventory = Math.max(0, target.paperInventory + report.paper);
+}
+
+/**
+ * 非自然离宗（事件放行 / 被逐出山门）时的物品回收：
+ * 把弟子已装备的法器·符箓·灵兽与背包物品全部归还宗门仓库（口径同叛逃：净身出户，物品不带走）。
+ * 修复「人走了，装备跟着凭空消失」的断桥。
+ */
+export function reclaimDisciplesInventory(
+  disciples: Disciple[],
+): DiscipleDepartureResult['inventoryReport'] {
+  const report: DiscipleDepartureResult['inventoryReport'] = {
+    artifacts: {},
+    talismans: {},
+    beasts: {},
+    pills: {},
+    specialMaterials: {},
+    herbs: 0,
+    iron: 0,
+    paper: 0,
+  };
+  const transfer = transferEquipToHeirOrWarehouse(undefined, report);
+  for (const d of disciples) {
+    transfer.equipArtifact(d.equippedArtifact as ArtifactType | null | undefined);
+    transfer.equipTalisman(d.equippedTalisman as TalismanType | null | undefined);
+    transfer.equipBeast(d.equippedBeast as BeastType | null | undefined);
+    for (const bi of d.backpack ?? []) {
+      if ((bi.kind as string) === 'material' || (bi.itemType && bi.itemType.startsWith('material:'))) {
+        transfer.rawMaterial(bi.itemType, bi.quantity);
+      } else {
+        transfer.backpackItem(bi);
+      }
+    }
+  }
+  return report;
 }
 

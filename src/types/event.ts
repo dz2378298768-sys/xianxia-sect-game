@@ -168,6 +168,8 @@ export interface EventStateView {
   unlockedPillRecipes: PillType[];
   unlockedArtifactRecipes: ArtifactType[];
   unlockedTalismanRecipes: TalismanType[];
+  /** 上品（开光）库存，键形如 `pill:recovery_pill`；事件消耗丹药时应与普通库存同口径判定。 */
+  refinedItems?: Record<string, number>;
   libraryBooks: BookConfig[];
   pendingEvents: PendingEvent[];
   eventHistory: EventHistoryEntry[];
@@ -192,8 +194,12 @@ export interface EventPatch {
   unlockedPillRecipes?: PillType[];
   unlockedArtifactRecipes?: ArtifactType[];
   unlockedTalismanRecipes?: TalismanType[];
+  /** 事件消耗了上品丹药时返回更新后的上品库存 */
+  refinedItems?: Record<string, number>;
   removeDiscipleIds?: string[];
   addDiscipleRequest?: { talentBonus: number };
+  /** 选项想收徒但宗门弟子已达上限（由调用方给出提示） */
+  addDiscipleBlocked?: boolean;
 }
 
 export interface EventResolution {

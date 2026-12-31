@@ -95,6 +95,14 @@ function runLongGame(seed: number, mode: Mode): RunResult {
         if (!useGameStore.getState().sellShopItem('material:灵草').success) break;
       }
       if (mode === 'active') {
+        // 区域兴修：三处重地优先，逐级拨款（留 2000 灵石家底）。
+        // 放在大典/拍卖之前：大典一次 1200、拍卖每季举牌，若先花掉就再难攒到兴修门槛；
+        // 先补基建再看庆典与拍卖，三处出口才能在同一百局里都被真实用到。
+        for (const regionId of ['home', 'port', 'vein']) {
+          const cur = useGameStore.getState();
+          const cost = nextRegionDevCost(normalizeWorldState(cur.worldState), regionId);
+          if (cost !== null && cur.spiritStones > cost + 2000 && cur.investRegionDevelopment(regionId).ok) regionsDeveloped += 1;
+        }
         // 山门大典：冷却好了且手头宽裕就办最高规格（庆典 1200 灵石，12 个月一次）
         if (useGameStore.getState().spiritStones > 3200) {
           if (useGameStore.getState().holdCeremony('jubilee').ok) ceremonies += 1;
@@ -107,13 +115,6 @@ function runLongGame(seed: number, mode: Mode): RunResult {
             auctionsWon += 1;
             auctionPaid += bid.paid ?? 0;
           }
-        }
-        // 区域兴修：三处重地优先，逐级拨款
-        for (const regionId of ['home', 'port', 'vein']) {
-          const cur = useGameStore.getState();
-          if (cur.spiritStones <= 4000) break;
-          const cost = nextRegionDevCost(normalizeWorldState(cur.worldState), regionId);
-          if (cost !== null && cur.spiritStones > cost + 2000 && cur.investRegionDevelopment(regionId).ok) regionsDeveloped += 1;
         }
       }
       for (let tick = 0; tick < WORLD_TICKS_PER_MONTH; tick++) useGameStore.getState().tickWorldEvents();

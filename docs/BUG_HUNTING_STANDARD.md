@@ -15,7 +15,7 @@
 
 **不算 Bug（禁止报）**：有文档依据的设计取舍；纯审美偏好；`PROJECT.md` §6 明确"不做"的内容；未实现的新需求。
 
-## 二、八条透镜（每轮必跑，逐条留痕）
+## 二、十条透镜（每轮必跑，逐条留痕）
 
 1. **权威源透镜**：同一事实有没有第二份派生副本？UI 读的是权威源还是副本？（`PROJECT.md` §3.1 表逐行查）
 2. **配置交叉透镜**：`src/data/*` 之间 id、解锁标志、价格、材料、奖励物品全量互检；配置字段与真实逻辑引用互检。
@@ -26,6 +26,14 @@
 7. **显示一致性透镜**：同一数字在所有面板、月报、历史、账本里口径一致；界面显示值 === `gameStore` 计算值。
 8. **迁移透镜**：旧存档的旧 id / 旧字段 / 假 id（如 `'servant_hall'`）读入后是否被规整，会不会变幽灵数据。
 9. **路径透镜**：把物品/实体从"来源 → 存放 → 可见 → 去向 → 回流/终局"连成一条线，逐段验证不断链；外键引用能否全部解析。判定表、grep 模板与回归骨架见第二册 **`docs/PATH_LOGIC_STANDARD.md`**，每轮寻 Bug 必须一起跑。
+10. **文案一致性透镜**（2026-12-31 新增）：逐条核对「玩家读到的字」与「代码里发生的事」：
+    - **承诺必须兑现**：选项文案/结果文本承诺的效果，结算里必须真实发生。典型反例：事件配了 `satisfaction/realmProgress` 等**定向效果**却没声明 `targetDisciple`，`applyEventEffects` 只在 `targetId` 存在时才生效 → 数字静默消失，文案却写「弟子们被及时寻回」；或配了 `allEldersSatisfaction: -10` 又把受嘉奖的长老算进「全体」，净结果变成「受支持的长老和其余长老一起扣 10」，与「其威望更隆、其余长老面有愠色」相反。
+    - **群体措辞对群体效果**：写「弟子们 / 长老们 / 全体 / 门中人心」的，必须是 `allSatisfaction / allRealmProgress / allEldersSatisfaction / randomDisciplesSatisfaction`；写「一名 / 目标弟子」的才用定向字段 + `targetDisciple`。
+    - **方向对得上**：文案说「你赚了 / 对方重谢」的选项不能是净支出；说「慷慨 / 赠予 / 捐」的必须在成本里真实扣掉物品或灵石。典型反例：W12「慷慨赠丹」既不扣丹、还算上郡守回赠灵石，净赚 20 灵石。
+    - **数字量级对得上**：文案里出现具体数字（「+50 防御」「每月约 40 灵石」「每级 +10 人」「Lv1 可供奉 2 位」）时，去配置与结算函数里回查同一数值；`×1/3` 折算、等级上限、封顶都要一起算。
+    - **配置字段有主**：文案/条件里写的字段（如 `eventFlag`、`karmaChange`、`requiredResidenceType`）必须真有消费点；只写不读 = 死数据，按 D 类记。
+    - **身份/岗位口径统一**：同一身份在不同函数里的映射（`RESIDENCE_STATUS_MAP` vs 月结 `requiredResidenceTypeMap` vs `monthlyReassign.requiredResidenceType`）必须逐键一致，缺键即静默不扣/不派。
+    - 配置守卫测试：给事件数据加一条「定向效果 ⇒ 必须声明 `targetDisciple`」的全量断言（见 `src/store/contentLogicFixes.test.ts` 第 1 条），以后新增事件自动受检。
 
 ## 三、执行手段（每次按顺序）
 
@@ -68,6 +76,16 @@ grep -rn "satisfaction\b" src/store/gameStore.ts | head -40
 
 # 8. 跨面板同一数字的表达式
 grep -rn "sectHousingCapacity\|sectJobSlots\|sectWorkers" src/components src/domain --include=*.ts --include=*.tsx | grep -v test
+
+# 9. 文案承诺静默失效：定向效果却没配 targetDisciple（见第十透镜）
+grep -nE "(^|[^A-Za-z])(satisfaction|realmProgress|spiritRootQuality|contribution|learnRandomTechnique|removeDisciple):" src/data/events.ts | grep -vE "allSatisfaction|allRealmProgress|allEldersSatisfaction|randomDisciplesSatisfaction|minRealmProgress"
+grep -n "targetDisciple" src/data/events.ts
+
+# 10. 文案里的数字 vs 配置：抽一段描述原文回查对应字段
+grep -nE "维护约|每月|每级|Lv1|可供奉|约 ?[0-9]+" src/data/buildings.ts | head -40
+
+# 11. 只写不读的配置字段（死数据）
+grep -rn "eventFlag\|karmaChange" src --include=*.ts --include=*.tsx | grep -v test
 ```
 
 ## 六、防复发（每个修复必须做）

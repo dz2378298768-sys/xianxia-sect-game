@@ -37,8 +37,9 @@ export function canAffordChoice(state: EventStateView, choice: EventChoice): { o
     return { ok: false, reason: `灵石不足（需 ${cost.spiritStones}）` };
   }
   if (cost.pill) {
-    const has = state.pillInventory.some(p => p.type === cost.pill && p.quantity > 0);
-    if (!has) return { ok: false, reason: '缺少所需丹药' };
+    const hasNormal = state.pillInventory.some(p => p.type === cost.pill && p.quantity > 0);
+    const hasRefined = (state.refinedItems?.[`pill:${cost.pill}`] ?? 0) > 0;
+    if (!hasNormal && !hasRefined) return { ok: false, reason: '缺少所需丹药' };
   }
   return { ok: true };
 }
@@ -201,18 +202,32 @@ export function applyEventEffects(
   let artifactInventory = state.artifactInventory.map(a => ({ ...a }));
   let talismanInventory = state.talismanInventory.map(t => ({ ...t }));
   let beastInventory = state.beastInventory.map(b => ({ ...b }));
+  let refinedItems: Record<string, number> | undefined;
   const unlockedPillRecipes = [...state.unlockedPillRecipes];
   const unlockedArtifactRecipes = [...state.unlockedArtifactRecipes];
   const unlockedTalismanRecipes = [...state.unlockedTalismanRecipes];
   const removeDiscipleIds: string[] = [];
   let addDiscipleRequest: { talentBonus: number } | undefined;
+  let addDiscipleBlocked = false;
   const flags: string[] = [];
 
   // 成本
   const cost = getChoiceCost(choice, state.sectLevel);
   spiritStones -= cost.spiritStones;
   if (cost.pill) {
-    pillInventory = removeInv(pillInventory, cost.pill, 1);
+    // 与全仓口径一致：普通库存优先，普通没有时可动用上品（开光）丹药
+    const hasNormal = pillInventory.some(p => p.type === cost.pill && p.quantity > 0);
+    if (hasNormal) {
+      pillInventory = removeInv(pillInventory, cost.pill, 1);
+    } else {
+      const key = `pill:${cost.pill}`;
+      const refined = state.refinedItems?.[key] ?? 0;
+      if (refined > 0) {
+        refinedItems = { ...(state.refinedItems ?? {}), [key]: refined - 1 };
+      } else {
+        pillInventory = removeInv(pillInventory, cost.pill, 1);
+      }
+    }
   }
 
   // 抽取分支
@@ -318,7 +333,15 @@ export function applyEventEffects(
         buildings = buildings.map(b => ({ ...b, assignedDisciples: b.assignedDisciples.filter(id => id !== t.id) }));
       }
     }
-    if (effect.addDisciple) addDiscipleRequest = { talentBonus: effect.addDisciple.talentBonus };
+    if (effect.addDisciple) {
+      // 收徒不得越过宗门的弟子上限：满员时不再新增（由调用方提示玩家）
+      const cap = SectLevelDiscipleCap[state.sectLevel];
+      if (cap === null || disciples.length < cap) {
+        addDiscipleRequest = { talentBonus: effect.addDisciple.talentBonus };
+      } else {
+        addDiscipleBlocked = true;
+      }
+    }
     if (effect.learnRandomTechnique) {
       const t = disciples.find(d => d.id === targetId);
       if (t) {
@@ -363,8 +386,10 @@ export function applyEventEffects(
       unlockedPillRecipes,
       unlockedArtifactRecipes,
       unlockedTalismanRecipes,
+      refinedItems,
       removeDiscipleIds,
       addDiscipleRequest,
+      addDiscipleBlocked: addDiscipleBlocked || undefined,
     },
     resultText,
     success,

@@ -314,7 +314,9 @@ export const GAME_EVENTS: GameEventConfig[] = [
       {
         id: 'a',
         label: '支持大长老',
-        effects: [{ satisfaction: 10 }, { allEldersSatisfaction: -10 }],
+        // allEldersSatisfaction 会先作用于全体长老（含目标长老），
+        // 因此目标长老需给 +20，抵消全体 -10 后净得 +10：威望更隆（+10）而其余长老（-10）面有愠色。
+        effects: [{ satisfaction: 20 }, { allEldersSatisfaction: -10 }],
         resultText: '你力挺大长老，其威望更隆，其余长老却面有愠色。',
       },
       {
@@ -742,13 +744,14 @@ export const GAME_EVENTS: GameEventConfig[] = [
         id: 'a',
         label: '派人搜救',
         cost: { spiritStones: 80 },
-        effects: [{ satisfaction: 6 }, { herbs: 12 }],
+        // 结伴入山的是「弟子们」，影响全体弟子满意度
+        effects: [{ allSatisfaction: 6 }, { herbs: 12 }],
         resultText: '弟子们被及时寻回，还顺手带回一篓夜生的灵草。',
       },
       {
         id: 'b',
         label: '听天由命',
-        effects: [{ satisfaction: -8 }, { reputation: -3 }],
+        effects: [{ allSatisfaction: -8 }, { reputation: -3 }],
         resultText: '数日后弟子才狼狈归山，门中人心不免寒了几分。',
       },
     ],
@@ -765,7 +768,8 @@ export const GAME_EVENTS: GameEventConfig[] = [
       {
         id: 'a',
         label: '允其下山',
-        effects: [{ reputation: 8 }, { satisfaction: 4 }],
+        // 「弟子们的符火剑光博得满场喝彩」→ 全体满意度
+        effects: [{ reputation: 8 }, { allSatisfaction: 4 }],
         resultText: '弟子们的符火剑光博得满场喝彩，宗门名声传遍周边村镇。',
       },
       {
@@ -783,6 +787,7 @@ export const GAME_EVENTS: GameEventConfig[] = [
     rarity: 'uncommon',
     conditions: { minDisciples: 6, cooldownMonths: 30 },
     description: '两名弟子并肩跪在殿前，言明心意相通，愿结为道侣、同参大道。',
+    targetDisciple: 'random',
     defaultChoiceId: 'b',
     choices: [
       {
@@ -1027,7 +1032,8 @@ export const GAME_EVENTS: GameEventConfig[] = [
         id: 'a',
         label: '悬赏追捕',
         cost: { spiritStones: 50 },
-        effects: [{ satisfaction: 4 }, { reputation: 4 }],
+        // 「弟子们循着蹄印追了半座山」→ 全体满意度
+        effects: [{ allSatisfaction: 4 }, { reputation: 4 }],
         resultText: '弟子们循着蹄印追了半座山，终于把灵兽完好带回。',
       },
       {
@@ -1068,7 +1074,7 @@ export const GAME_EVENTS: GameEventConfig[] = [
     title: '流民求庇',
     category: 'world',
     rarity: 'common',
-    conditions: { minReputation: 30, cooldownMonths: 18 },
+    conditions: { minReputation: 30, hasDiscipleCapacity: true, cooldownMonths: 18 },
     description: '山下村镇遭了盗匪，一群流民拖家带口跪在山门外求一处安身之所。',
     defaultChoiceId: 'b',
     choices: [
@@ -1177,8 +1183,9 @@ export const GAME_EVENTS: GameEventConfig[] = [
       {
         id: 'a',
         label: '慷慨赠丹',
-        cost: { spiritStones: 60 },
-        effects: [{ reputation: 18 }, { spiritStones: 80 }],
+        // 郡守「求一枚宗门灵丹」：赠丹须实打实付出一枚回灵丹，换的是善名（不再倒赚灵石）
+        cost: { pill: 'recovery_pill' },
+        effects: [{ reputation: 18 }],
         resultText: '灵丹救回郡守之母，郡守亲自题匾相赠，宗门善名远播。',
       },
       {
@@ -1280,7 +1287,8 @@ export const GAME_EVENTS: GameEventConfig[] = [
       {
         id: 'a',
         label: '抢种灵谷',
-        effects: [{ herbs: 20 }, { satisfaction: 3 }],
+        // 「弟子们把灵田补种得满满当当」→ 全体满意度
+        effects: [{ herbs: 20 }, { allSatisfaction: 3 }],
         resultText: '趁着墒情正好，弟子们把灵田补种得满满当当。',
       },
       {

@@ -49,7 +49,7 @@ import {
   autoAssignManagers, autoAssignMasters, autoLearnTechniqueOnBreakthrough, pickUpgradeBook,
   getMaintenanceCostByLevel, calculateLectureBonus, SKYSCRAPER_TOWER_COMBAT_POWER,
   TRAINING_GROUND_LEVEL_TABLE,
-  processDiscipleDepartures, mergeDepartureInventories,
+  processDiscipleDepartures, mergeDepartureInventories, reclaimDisciplesInventory,
   processMonthlyLineage, ADULT_AGE, getAmbitionEffects,
   checkSectCollapse, generateBuildingEvents, generateDiscipleRelationships, generateChoiceEvent,
 } from '@/utils/gameLogic';
@@ -1354,6 +1354,7 @@ function toEventView(state: GameState): EventStateView {
     unlockedPillRecipes: state.unlockedPillRecipes,
     unlockedArtifactRecipes: state.unlockedArtifactRecipes,
     unlockedTalismanRecipes: state.unlockedTalismanRecipes,
+    refinedItems: state.refinedItems,
     libraryBooks: state.libraryBooks,
     pendingEvents: state.pendingEvents,
     eventHistory: state.eventHistory,
@@ -2736,8 +2737,11 @@ export const useGameStore = create<GameState>()(
              b.type === 'cave_mansion') && b.assignedDisciples.includes(d2.id)
           );
 
-          // 计算居所等级需求（杂役弟子不需要居所）
+          // 各身份对应的居所类型（与 monthlyReassign 的 requiredResidenceType 同口径：
+          // 杂役/凡人同样要住外门居所通铺，无床位即视为居所不匹配）
           const requiredResidenceTypeMap: Record<string, string> = {
+            mortal: 'outer_residence',
+            servant: 'outer_residence',
             outer: 'outer_residence',
             inner: 'inner_residence',
             core: 'core_residence',
@@ -2792,21 +2796,8 @@ export const useGameStore = create<GameState>()(
             }
           }
 
-          // 满意度低于60%时，弟子可能离开
-          if (d2.satisfaction <= 60 && Math.random() < 0.1) { // 10%概率离开
-            // 添加离开通知
-            newNotifications.push(
-              createNotification(
-                'danger',
-                '弟子离去',
-                `${d2.name}因对宗门不满而离开了山门`,
-                currentDate
-              )
-            );
-            // 标记为离开（稍后过滤掉）
-            d2.status = 'mortal'; // 临时标记
-          }
-          
+          // 满意度低导致的离宗流失统一由 processDiscipleDepartures 处理（连续 3 月低满意 → 按身份概率叛逃），
+          // 旧版「status=mortal 临时标记」从未被过滤，会留下凡人状态的不死弟子，已删除。
           if (!d2.holdBreakthrough && canAttemptBreakthrough(d2)) {
             // 丹药仅在跨境界突破（late 阶段）时生效
             const isRealmAdvance = d2.realmStage === 'late';
@@ -4322,6 +4313,7 @@ export const useGameStore = create<GameState>()(
 
         // 处理连锁事件：检查到期的连锁事件
         const currentMonthTotal = year * 12 + month;
+        let chainKarmaDelta = 0;
         const { activated: activatedChainEvents, remaining: remainingChainEvents } = processPendingChainEvents(
           state.pendingChainEvents,
           currentMonthTotal,
@@ -4343,6 +4335,7 @@ export const useGameStore = create<GameState>()(
           });
           if (chainEvent.effects.spiritStoneChange) finalSpiritStones += chainEvent.effects.spiritStoneChange;
           if (chainEvent.effects.reputationChange) finalReputation += chainEvent.effects.reputationChange;
+          if (chainEvent.effects.karmaChange) chainKarmaDelta += chainEvent.effects.karmaChange;
           if (chainEvent.effects.satisfactionChange) {
             const target = activeDisciples[Math.floor(Math.random() * activeDisciples.length)];
             if (target) {
@@ -4969,8 +4962,8 @@ export const useGameStore = create<GameState>()(
           calamityWarnings: newCalamityWarnings,
           activeEffects: nextActiveEffects,
           lastCalamityYear: newLastCalamityYear,
-          // 正邪度年度自然回归（每年向中立回归 1 点）
-          karma: Math.max(-100, Math.min(100, state.karma + karmaYearlyRecover)),
+          // 正邪度年度自然回归（每年向中立回归 1 点）+ 本月连锁事件的正邪度变化
+          karma: Math.max(-100, Math.min(100, state.karma + karmaYearlyRecover + chainKarmaDelta)),
           settlementGuard: guardResult.guard,
           sectLedger: nextSectLedgerWithPolitics,
           factionState: politicalResult.factionState,
@@ -5229,6 +5222,9 @@ export const useGameStore = create<GameState>()(
         const patch = resolution.patch;
 
         let disciples = patch.disciples ?? state.disciples;
+        let buildingsAfter: Building[] = patch.buildings ?? state.buildings;
+        const extraNotices: Notification[] = [];
+        let addDiscipleFailed = !!patch.addDiscipleBlocked;
         if (patch.addDiscipleRequest) {
           const nd = createInitialDisciple('outer', 'qi');
           const bonus = patch.addDiscipleRequest.talentBonus;
@@ -5237,11 +5233,43 @@ export const useGameStore = create<GameState>()(
             spiritRhythm: (nd.hiddenTalents.spiritRhythm || 0) + bonus,
             daoFate: (nd.hiddenTalents.daoFate || 0) + bonus,
           };
-          disciples = [...disciples, nd];
+          // 新弟子必须住得下：与山门招收同口径，先找床位；无床位则不硬塞人
+          const { buildingId: bedId, newBuildings } = autoAssignResidence(nd, buildingsAfter);
+          if (bedId) {
+            buildingsAfter = newBuildings;
+            // 顺手安排岗位（居所/藏经阁由分配器自动跳过），暂无空岗就留待月结重排
+            const job = autoAssignBuilding(nd, buildingsAfter);
+            buildingsAfter = job.newBuildings;
+            nd.assignedBuilding = job.buildingId ?? null;
+            disciples = [...disciples, nd];
+          } else {
+            addDiscipleFailed = true;
+          }
+        }
+        if (addDiscipleFailed) {
+          extraNotices.push(createNotification(
+            'info', config.title, '宗门弟子名额已满或外门居所已无空床，未能再收新人。',
+            { year: state.year, month: state.month },
+          ));
         }
 
         const removed = new Set(patch.removeDiscipleIds || []);
-        const referencedBuildings = (patch.buildings ?? state.buildings).map(b => {
+        // 被事件放行/移出的弟子：装备与行囊必须收归宗门库房（人走物留，口径同叛逃）
+        const outgoing = state.disciples.filter(d => removed.has(d.id));
+        const inv = {
+          pillInventory: (patch.pillInventory ?? state.pillInventory).map(p => ({ ...p })),
+          artifactInventory: (patch.artifactInventory ?? state.artifactInventory).map(a => ({ ...a })),
+          talismanInventory: (patch.talismanInventory ?? state.talismanInventory).map(t => ({ ...t })),
+          beastInventory: (patch.beastInventory ?? state.beastInventory).map(b => ({ ...b })),
+          specialMaterials: { ...(patch.specialMaterials ?? state.specialMaterials) },
+          herbInventory: patch.herbInventory ?? state.herbInventory,
+          ironInventory: patch.ironInventory ?? state.ironInventory,
+          paperInventory: patch.paperInventory ?? state.paperInventory,
+        };
+        if (outgoing.length > 0) {
+          mergeDepartureInventories(reclaimDisciplesInventory(outgoing), inv);
+        }
+        const referencedBuildings = buildingsAfter.map(b => {
           if (removed.size === 0) return b;
           const next = { ...b, assignedDisciples: b.assignedDisciples.filter(id => !removed.has(id)) };
           // 被事件放行的弟子若正担任堂主，同样要解除 managerId/managerLocked，避免指向已不存在的人
@@ -5273,19 +5301,20 @@ export const useGameStore = create<GameState>()(
           spiritStones: patch.spiritStones ?? state.spiritStones,
           reputation: patch.reputation ?? state.reputation,
           karma: patch.karma ?? state.karma,
-          herbInventory: patch.herbInventory ?? state.herbInventory,
-          ironInventory: patch.ironInventory ?? state.ironInventory,
-          paperInventory: patch.paperInventory ?? state.paperInventory,
-          specialMaterials: patch.specialMaterials ?? state.specialMaterials,
+          herbInventory: inv.herbInventory,
+          ironInventory: inv.ironInventory,
+          paperInventory: inv.paperInventory,
+          specialMaterials: inv.specialMaterials,
           disciples,
           buildings: referencedBuildings,
-          pillInventory: patch.pillInventory ?? state.pillInventory,
-          artifactInventory: patch.artifactInventory ?? state.artifactInventory,
-          talismanInventory: patch.talismanInventory ?? state.talismanInventory,
-          beastInventory: patch.beastInventory ?? state.beastInventory,
+          pillInventory: inv.pillInventory,
+          artifactInventory: inv.artifactInventory,
+          talismanInventory: inv.talismanInventory,
+          beastInventory: inv.beastInventory,
           unlockedPillRecipes: patch.unlockedPillRecipes ?? state.unlockedPillRecipes,
           unlockedArtifactRecipes: patch.unlockedArtifactRecipes ?? state.unlockedArtifactRecipes,
           unlockedTalismanRecipes: patch.unlockedTalismanRecipes ?? state.unlockedTalismanRecipes,
+          refinedItems: patch.refinedItems ?? state.refinedItems,
           followedDiscipleIds: state.followedDiscipleIds.filter(id => !removed.has(id)),
           trials: removed.size > 0
             ? state.trials.map(t => (t.assignedDiscipleId && removed.has(t.assignedDiscipleId)
@@ -5308,6 +5337,7 @@ export const useGameStore = create<GameState>()(
                 : resolution.resultText,
               { year: state.year, month: state.month },
             ),
+            ...extraNotices,
             ...state.notifications,
           ].slice(0, 50),
         });
@@ -5854,16 +5884,37 @@ export const useGameStore = create<GameState>()(
           assignedDisciples: b.assignedDisciples.filter(id => id !== discipleId),
         }));
         const newDisciples = state.disciples.filter(x => x.id !== discipleId);
+        // 人走物留：随身装备（法器/符箓/灵兽）与行囊统一收归宗门库房，不能凭空蒸发
+        const inv = {
+          pillInventory: state.pillInventory.map(p => ({ ...p })),
+          artifactInventory: state.artifactInventory.map(a => ({ ...a })),
+          talismanInventory: state.talismanInventory.map(t => ({ ...t })),
+          beastInventory: state.beastInventory.map(b => ({ ...b })),
+          specialMaterials: { ...state.specialMaterials },
+          herbInventory: state.herbInventory,
+          ironInventory: state.ironInventory,
+          paperInventory: state.paperInventory,
+        };
+        mergeDepartureInventories(reclaimDisciplesInventory([d]), inv);
         const kickNotif = createNotification(
           'warning',
           '弟子逐出',
-          `${d.name} 已被逐出山门。`,
+          `${d.name} 已被逐出山门，其随身装备与行囊已收归宗门库房。`,
           { year: state.year, month: state.month },
         );
         set({
           disciples: newDisciples,
           buildings: newBuildings,
           karma: Math.max(-100, state.karma - 3),
+          pillInventory: inv.pillInventory,
+          artifactInventory: inv.artifactInventory,
+          talismanInventory: inv.talismanInventory,
+          beastInventory: inv.beastInventory,
+          specialMaterials: inv.specialMaterials,
+          herbInventory: inv.herbInventory,
+          ironInventory: inv.ironInventory,
+          paperInventory: inv.paperInventory,
+          followedDiscipleIds: state.followedDiscipleIds.filter(id => id !== discipleId),
           notifications: [kickNotif, ...state.notifications].slice(0, 50),
         });
         return { ok: true };
@@ -6725,9 +6776,11 @@ export const useGameStore = create<GameState>()(
         const potentialMasters = state.disciples.filter(
           d => d.id !== newDisciple.id && RealmOrder.indexOf(d.realm) > RealmOrder.indexOf(newDisciple.realm),
         );
+        let masterId: string | null = null;
         if (potentialMasters.length > 0) {
           const master = potentialMasters[randomInt(0, potentialMasters.length - 1)];
           newDisciple.master = master.name;
+          masterId = master.id;
         }
         // 好友
         const potentialFriends = state.disciples.filter(
@@ -6773,7 +6826,13 @@ export const useGameStore = create<GameState>()(
           { year: state.year, month: state.month },
         );
         set(state => ({
-          disciples: [...state.disciples, newDisciple],
+          // 师承双向登记：与 autoAssignMasters 同口径，师傅的 apprenticeIds 不能漏记这名亲传弟子
+          disciples: [
+            ...state.disciples.map(d => (masterId && d.id === masterId
+              ? { ...d, apprenticeIds: [...new Set([...(d.apprenticeIds || []), newDisciple.id])] }
+              : d)),
+            newDisciple,
+          ],
           buildings: newBuildings,
           spiritStones: state.spiritStones - hireCost,
           recruitCandidates: state.recruitCandidates.filter(c => c.id !== candidate.id),
