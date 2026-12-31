@@ -1780,7 +1780,7 @@ export const BuildingsPanel: React.FC = () => {
                           {selectedBuilding.assignedDisciples.length >= buildingCapacity(selectedBuilding) && <span className="ml-1 text-red-300">（已满）</span>}
                         </div>
                         {candidates.length === 0 ? (
-                          <div className="text-[10px] text-yellow-400 px-1 py-1">暂无符合条件的弟子（身份准入：{buildingConfig(selectedBuilding).minDiscipleStatus || '无'}）</div>
+                          <div className="text-[10px] text-yellow-400 px-1 py-1">暂无符合条件的弟子（身份准入：{DiscipleStatusDisplayNames[buildingConfig(selectedBuilding).minDiscipleStatus ?? ''] || '无'}）</div>
                         ) : (
                           <div className="space-y-0.5 max-h-40 overflow-y-auto pr-0.5">
                             {candidates.map(d => {
