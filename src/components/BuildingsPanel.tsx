@@ -17,7 +17,7 @@ import { calculateBuildingMaintenance, calculateBuildingOutput, getResidenceUpgr
 import { isEventFlagActive, eventFlagRemainingMonths, ASCENSION_BUFF_WIN_RATE_BONUS } from '@/domain/eventFlags';
 import { calculateIntegratedModifiers, buildingOutputMultiplier } from '@/domain/integratedModifiers';
 import { buildRequirementReason } from '@/domain/buildRequirements';
-import { RealmOrder, DiscipleStatusNames, getRealmDisplay } from '@/types/disciple';
+import { RealmOrder, DiscipleStatusNames, DiscipleStatusShortNames, getRealmDisplay } from '@/types/disciple';
 import type { DiscipleStatus } from '@/types/disciple';
 import { BuildingType, RESIDENCE_TYPES, RESIDENCE_TYPES_WITH_CAVE, isResidenceType, MAX_PRODUCTION_SLOTS, getAvailableSlots } from '@/types/building';
 import type { BuildingUpgradeCost, BuildingConfig, Building, ProductionTarget } from '@/types/building';
@@ -88,14 +88,6 @@ const BUILDING_PURPOSES: Record<string, string> = {
   herb_garden: '专门生产灵草，供炼丹使用',
   material_workshop: '生产玄铁与灵纸，供炼器、制符使用',
   logistics_hall: '后勤调度与余料变卖',
-};
-
-const DiscipleStatusDisplayNames: Record<string, string> = {
-  servant: '杂役',
-  outer: '外门',
-  inner: '内门',
-  core: '核心',
-  elder: '长老',
 };
 
 function getCategoryName(category: string) {
@@ -852,7 +844,7 @@ export const BuildingsPanel: React.FC = () => {
                     </span>
                     {buildingConfig(selectedBuilding).minDiscipleStatus && (
                       <span className="inline-flex items-center gap-1 text-[9px] text-sect-jade/50">
-                        准入 {DiscipleStatusDisplayNames[buildingConfig(selectedBuilding).minDiscipleStatus]}
+                        准入 {DiscipleStatusShortNames[buildingConfig(selectedBuilding).minDiscipleStatus]}
                       </span>
                     )}
                   </div>
@@ -1780,7 +1772,7 @@ export const BuildingsPanel: React.FC = () => {
                           {selectedBuilding.assignedDisciples.length >= buildingCapacity(selectedBuilding) && <span className="ml-1 text-red-300">（已满）</span>}
                         </div>
                         {candidates.length === 0 ? (
-                          <div className="text-[10px] text-yellow-400 px-1 py-1">暂无符合条件的弟子（身份准入：{DiscipleStatusDisplayNames[buildingConfig(selectedBuilding).minDiscipleStatus ?? ''] || '无'}）</div>
+                          <div className="text-[10px] text-yellow-400 px-1 py-1">暂无符合条件的弟子（身份准入：{DiscipleStatusShortNames[buildingConfig(selectedBuilding).minDiscipleStatus ?? ''] || '无'}）</div>
                         ) : (
                           <div className="space-y-0.5 max-h-40 overflow-y-auto pr-0.5">
                             {candidates.map(d => {

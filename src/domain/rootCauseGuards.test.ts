@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { boundedResourceChange, clampNonNegative, getResourceAffordability } from '@/domain/resourceGuards';
 import { getLearnBookAvailability } from '@/domain/learnBookEligibility';
@@ -300,5 +300,23 @@ describe('成因防线源码守卫（R1 / R2 / R3 / R4）', () => {
     expect(menu.match(/setShowSavePicker\(false\)/g)).toHaveLength(1);
     expect(menu.match(/setShowRedeemCode\(false\)/g)).toHaveLength(1);
     expect(menu.match(/setShowSettings\(false\)/g)).toHaveLength(1);
+  });
+
+  it('文案同源：组件不得私抄身份名表副本，身份枚举渲染必须走唯一翻译表（契约 9 / R4 手抄变体）', () => {
+    // 历史：AllocationPanel / BuildingsPanel 曾各自私抄 DiscipleStatusDisplayNames，
+    // BuildingsPanel 空态提示更直接吐出「身份准入：outer」英文枚举；ReformOverviewPanel
+    // 曾直吐 character.identity（SectIdentity 英文枚举）。统一收编至 types/disciple.ts。
+    const offenders = readdirSync(join(process.cwd(), 'src/components'))
+      .filter(f => f.endsWith('.tsx'))
+      .filter(f => read(`src/components/${f}`).match(/const\s+DiscipleStatusDisplayNames/));
+    expect(offenders).toEqual([]);
+    // 唯一短名表必须存在于权威位置，且两个面板都改为引用它
+    expect(read('src/types/disciple.ts')).toContain('export const DiscipleStatusShortNames');
+    expect(read('src/components/AllocationPanel.tsx')).toContain('DiscipleStatusShortNames[');
+    expect(read('src/components/BuildingsPanel.tsx')).toContain('DiscipleStatusShortNames[');
+    // 重构名册身份必须经 SectIdentityNames 翻译，禁止裸渲染 {character.identity}
+    const reform = read('src/components/ReformOverviewPanel.tsx');
+    expect(reform).toContain('SectIdentityNames[character.identity]');
+    expect(reform).not.toMatch(/\{character\.identity\}/);
   });
 });

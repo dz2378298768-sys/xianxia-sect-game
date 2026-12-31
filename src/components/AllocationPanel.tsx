@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { SimpleAvatar, DiscipleAvatar } from '@/components/ui/Avatar';
-import { DiscipleStatusNames, RealmOrder, getRealmDisplay } from '@/types/disciple';
+import { DiscipleStatusNames, DiscipleStatusShortNames, RealmOrder, getRealmDisplay } from '@/types/disciple';
 import type { Disciple, DiscipleStatus } from '@/types/disciple';
 import type { Building } from '@/types/building';
 import { calculateDiscipleCombatPower } from '@/utils/gameLogic';
@@ -14,14 +14,6 @@ import { Users, Building2, Shuffle, Crown, X, Check, Shield } from 'lucide-react
 
 import { buildingCapacity, buildingConfig, buildingName, lookupBuildingName } from '@/domain/buildingLookup';
 type ViewMode = 'disciples' | 'buildings';
-
-const DiscipleStatusDisplayNames: Record<string, string> = {
-  servant: '杂役',
-  outer: '外门',
-  inner: '内门',
-  core: '核心',
-  elder: '长老',
-};
 
 const statusOrder: DiscipleStatus[] = ['mortal', 'servant', 'outer', 'inner', 'core', 'elder'];
 
@@ -306,7 +298,7 @@ export const AllocationPanel: React.FC = () => {
                         <Shield size={14} /> 准入
                       </span>
                       <span className="text-sect-gold">
-                        {DiscipleStatusDisplayNames[buildingConfig(building).minDiscipleStatus]}及以上
+                        {DiscipleStatusShortNames[buildingConfig(building).minDiscipleStatus]}及以上
                       </span>
                     </div>
                   )}
@@ -458,7 +450,7 @@ export const AllocationPanel: React.FC = () => {
                   容量：{selectedBuildingForAssignData.assignedDisciples.length} / {buildingCapacity(selectedBuildingForAssignData)}
                   {buildingConfig(selectedBuildingForAssignData).minDiscipleStatus && (
                     <span className="ml-2">
-                      准入：{DiscipleStatusDisplayNames[buildingConfig(selectedBuildingForAssignData).minDiscipleStatus]}及以上
+                      准入：{DiscipleStatusShortNames[buildingConfig(selectedBuildingForAssignData).minDiscipleStatus]}及以上
                     </span>
                   )}
                 </div>
@@ -728,7 +720,7 @@ export const AllocationPanel: React.FC = () => {
                               {buildingConfig(building).minDiscipleStatus && (
                                 <span className="flex items-center gap-1">
                                   <Shield size={12} />
-                                  准入：{DiscipleStatusDisplayNames[buildingConfig(building).minDiscipleStatus]}及以上
+                                  准入：{DiscipleStatusShortNames[buildingConfig(building).minDiscipleStatus]}及以上
                                 </span>
                               )}
                               {RealmOrder.indexOf(selectedDiscipleData.realm) >= RealmOrder.indexOf('golden') && (

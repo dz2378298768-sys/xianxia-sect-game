@@ -160,6 +160,19 @@ export const DiscipleStatusNames: Record<DiscipleStatus, string> = {
 };
 
 /**
+ * 身份短名（唯一出口）：准入徽章等紧凑 UI 用「外门」而非「外门弟子」。
+ * 组件不得再私抄 DiscipleStatusDisplayNames 之类的副本（契约 9 · 文案同源）。
+ */
+export const DiscipleStatusShortNames: Record<DiscipleStatus, string> = {
+  mortal: '凡人',
+  servant: '杂役',
+  outer: '外门',
+  inner: '内门',
+  core: '核心',
+  elder: '长老',
+};
+
+/**
  * 社会身份（权威身份，一等字段）。
  * 与 DiscipleStatus（待遇阶位）解耦：
  * - identity 回答"你是谁"，决定称呼与组织关系，十档（specs/01 §4）。

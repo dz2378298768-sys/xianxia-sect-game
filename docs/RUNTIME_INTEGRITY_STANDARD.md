@@ -32,7 +32,7 @@
 
 ---
 
-## 一、八条契约（新红线）
+## 一、九条契约（新红线）
 
 > 落地状态说明：以下均为**现行强制契约**，阶段 1–5 已全部落地并通过全套验证。历史台账曾由 `src/store/runtimeIntegrityGuards.test.ts` 以 `it.fails` 锁定目标态，现已 **24/24 摘标转为普通 `it` 永久正向回归**，`knownBug` 辅助函数正式删除。契约 6 第 2 条的 `!hydrated` 极短持久化窗口保留显式跳过语义，已如实注记。
 
@@ -119,6 +119,13 @@
 3. **落地模块（阶段 7–8）**：`hooks/useOverlayModal.ts` 统一入/出栈与 ESC 栈顶派发（`Modal.tsx` 与 `SystemMenu.tsx` 的三个自绘弹窗共用），系统菜单「读取」调用 `loadFromSlot`；`gameStore` 在 persist 工厂内包装 `set`，配合 `autoLedgerEpoch` 对同月内未具名的手动余额变化自动补「月内其他收支」备注，兑换码/任务奖励/坊市买卖/装备保养另写具名说明。
 4. **整局切换纪元闸门（阶段 9 补强）**：`bumpAutoLedgerEpoch`（`newGame` / `loadFromSlot` / `resetGame`）发生在 `set` 之前，包装器若只在 set 入口比对「set 内纪元」就永远看不见递增——唯一防线只剩「月份相等」，同月新开局/读档的余额差会被误记成「月内其他收支」假备注。修正为包装器维护 `autoLedgerLastSeenEpoch`（上次经过包装器所见的纪元）：**纪元 ≠ 上次所见 ⇒ 本笔 set 属于整局切换，跳过自动记账**。正向回归见 `rootCauseGuards.test.ts`「整局切换纪元闸门」组（同月 newGame / resetGame / loadFromSlot 三路 + 探索盘缠具名备注）。
 
+### 契约 9 · 文案同源：玩家可见枚举必须经唯一翻译表（防英文枚举泄漏与名表私抄）【✅ 已落地】
+
+1. **枚举值禁止裸渲染**：凡有类型定义的枚举（`DiscipleStatus` / `SectIdentity` / `Realm` / `BuildingType` 等）出现在玩家可见文案、标签、提示中，必须经对应 `XxxNames` 映射表转中文；禁止 `{entity.status}`、`{character.identity}` 这类直吐内部键的写法（曾实锤「身份准入：outer」与重构名册直吐 `elder/guest`）。一次性内联标签（如 UI 状态徽章三元）允许，但必须输出中文且语义与枚举档位对齐。
+2. **名表与类型同居，组件不得私抄副本**：翻译表的法定住所是与枚举类型同文件的 `src/types/*`，必须写成强类型 `Record<EnumType, string>`（新枚举漏档编译期即报错）。需要紧凑短名（如准入徽章「外门」而非「外门弟子」）时在权威位置加 `XxxShortNames` 变体；严禁组件内定义 `DiscipleStatusDisplayNames` 之类的第二份副本——两份表迟早漂移（R4 手抄变体）。
+3. **兜底策略**：带 `?? 原值` 或 `|| '无'` 的查表兜底仅作为未知档位的安全网，不得作为「没建表」的借口；兜底文案必须仍是中文（如 `'未明身份'`、`'无'`）。
+4. **机器守卫**：`rootCauseGuards.test.ts`「文案同源」守卫——扫描 `src/components/*.tsx` 禁止私抄名表副本、断言 `DiscipleStatusShortNames` 唯一定义于 `types/disciple.ts`、断言重构名册身份经 `SectIdentityNames` 翻译。
+
 ---
 
 ## 二、分阶段落地路线（任务 #23–#31，阶段 9 增补 #33）
@@ -193,6 +200,11 @@ grep -rn "useOverlayModal(" src/components/SystemMenu.tsx
 
 # 10. R4 清单手抄：月结外所有手动灵石收支必须同步写入 pendingLedgerNotes
 grep -n "spiritStones:" src/store/gameStore.ts
+
+# 11. 契约 9 文案同源：玩家可见枚举裸渲染与名表私抄（应全为 0）
+#    排除 ListPanel 等合法传参（status={d.status} 是头像组件 props，非文案）
+grep -rnE "\{(disciple|d|character|c)\.(identity|status|realm)\}" src/components --include="*.tsx" | grep -v "SimpleAvatar\|MiniAvatar\|DiscipleAvatar"
+grep -rn "const DiscipleStatusDisplayNames" src/components --include="*.tsx"
 ```
 
 ---
@@ -268,3 +280,15 @@ grep -n "spiritStones:" src/store/gameStore.ts
 **实机走查排除项（均验证通过）**：新开局与 4 步引导、月结与月报（第 1 年 3 月净 +8，无「月内其他收支」假账——阶段 9 修复实机确认）、事件抉择弹窗（效果标签与结算一致、默认选项按钮可用、不可 ESC 属防挂机设计）、存档保存与槽位元数据刷新、读档 `loadFromSlot` 真正应用（崩溃发生在关窗步骤之后）、时间控制（日/月/倍速）、月结锁暂停、窄屏移动端布局。
 
 **走查沉淀**：① 涉及弹窗/按钮/钩子的 UI 交互改动，除静态验证外必须补「点击后断言弹窗关闭」级别的行为测试或源码守卫；② 重要版本发布前做一次实机走查；③ 宿主 5173 端口常驻其他项目，dev server 用 `--port 5199 --strictPort`。
+
+### 5.6 文案泄漏实锤（契约 9 立规：玩家指认 + 全库审计）
+
+> 发现方式：玩家试玩时指认「身份准入：outer」中英混搭 → 触发全库翻译口径审计（枚举裸渲染 + 名表私抄双线 grep），另揪出一条同类实锤。
+
+| 条目 | 现象 | 位置 | 成因 | 处置 |
+|---|---|---|---|---|
+| 实锤 1 | 空堂口候选提示显示「身份准入：outer」（看内门/洞府则泄漏 inner/elder） | `BuildingsPanel.tsx:1783` | 配置枚举 `minDiscipleStatus` 未经翻译表直渲染；同文件 855 行早已用名表，独此一处手漏 | 改走 `DiscipleStatusShortNames`（提交 `e8427f8`，CI #54） |
+| 实锤 2 | 重构名册角色详情直吐 `character.identity` 英文枚举（elder/guest/master…） | `ReformOverviewPanel.tsx:256` | `SectIdentity` 枚举裸渲染，绕过 `SectIdentityNames` | 改经 `SectIdentityNames[character.identity] ?? 原值` |
+| 结构病 | `DiscipleStatusDisplayNames` 短名表在 `AllocationPanel` / `BuildingsPanel` 各私抄一份 | 两文件头部 | R4 手抄变体：同一概念多处渲染，副本迟早漂移 | 收编为 `types/disciple.ts` 唯一强类型短名表 `DiscipleStatusShortNames`，立契约 9 + grep 模板 #11 + 源码守卫 |
+
+**审计排除项（验证干净）**：store 层生成文案（月报/通知/日志模板串）无枚举嵌入；`FactionPanel.identityText`、`SectCombatPanel.statusText/realmText` 均为带中文兜底的正规帮手；头像组件 `status=`/`realm=` 传参属样式用途非文案；`DisciplesPanel` 灵根 `quality` 为 0–100 数字纯度非枚举；`RealmNames`/`BuildingTypeNames` 等 30+ 张权威名表本身强类型齐档。

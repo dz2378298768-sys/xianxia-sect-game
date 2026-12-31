@@ -8,6 +8,7 @@ import { positionScopeLabel, traceMentorshipLine } from '@/domain/reform/authori
 import { canDemoteCharacter } from '@/domain/reform/candidates';
 import { sectHousingCapacity, sectJobSlots, sectWorkers } from '@/domain/capacity';
 import { STARTING_FOOD_PER_FARMER } from '@/domain/reform/laborRules';
+import { SectIdentityNames } from '@/types/disciple';
 
 import { buildingCapacity, lookupBuildingName } from '@/domain/buildingLookup';
 // 与 Realm 枚举一一对应：缺键会导致面板直接渲染出 foundation / golden 这类英文枚举值
@@ -253,7 +254,7 @@ export const ReformOverviewPanel: React.FC = () => {
           if (!character) return null;
           const guard = canDemoteCharacter({ character, leadership: reform.organization.leadership });
           return <div className="mt-2 border-l-2 border-[var(--gold-dark)] pl-2 text-[10px] text-[var(--ink-300)]">
-            <div>{character.name} · {character.identity} · {character.health}</div>
+            <div>{character.name} · {SectIdentityNames[character.identity] ?? character.identity} · {character.health}</div>
             <div className="mt-1">修炼 {character.attributes.cultivation} · 管理 {character.attributes.management} · 教习 {character.attributes.teaching} · 忠诚 {character.attributes.loyalty}</div>
             <div className="mt-1">履历 {character.history.length} 条 · 来源 {character.originGroupId ? '人口组转修/筛选' : '旧档角色映射'}</div>
             <div className="mt-1">职位权限：{character.id === reform.organization.leadership.currentMasterCharacterId ? '掌门 · 全宗决策' : (character.positionIds.map(id => reform.organization.positions[id]).filter(position => position && !position.endedAt).map(position => `${positionScopeLabel(position.positionType)}${position.facilityId ? `(${lookupBuildingName(buildings.find(building => building.id === position.facilityId)?.type, position.facilityId)})` : ''}`).join('、') || '无在任职位')}。掌门交接由玩家确认，不授予堂主/管事全宗权限。</div>
