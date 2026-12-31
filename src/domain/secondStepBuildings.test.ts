@@ -53,18 +53,19 @@ describe('第二步：五类职能新建筑底座', () => {
     expect(mapLegacyBuildingCategory('logistics_hall')).toBe('organization_hub');
   });
 
-  it('六字段规则从主线配置派生，输出与 baseOutput 同源', () => {
+  it('六字段规则从主线配置派生，输出与 baseOutput 同源、维护费直接用月维护口径（不再 /3）', () => {
     const config = BUILDING_CONFIGS.material_workshop;
     const rule = deriveFacilityRuleFromBuilding({
       discipleCapacity: config.discipleCapacity,
       baseOutput: { ...config.baseOutput },
-      baseMaintenance: getBaseMaintenanceCost('material_workshop'),
+      maintenance: computeMaintenance('material_workshop', 1),
     });
     expect(rule.capacity).toBe(config.discipleCapacity);
     expect(rule.laborSlots).toBe(config.discipleCapacity);
     expect(rule.outputProfile.iron).toBe(config.baseOutput.iron);
     expect(rule.outputProfile.paper).toBe(config.baseOutput.paper);
-    expect(rule.maintenance).toBeCloseTo(getBaseMaintenanceCost('material_workshop') / 3);
+    expect(rule.maintenance).toBe(computeMaintenance('material_workshop', 1));
+    expect(rule.maintenance).not.toBe(getBaseMaintenanceCost('material_workshop')); // 月维护 ≠ 原始起价（旧 /3 已被公式吸收）
   });
 
   it('杂役堂只产灵石，不再混产药材、矿石和灵纸', () => {

@@ -52,7 +52,11 @@ export interface Facility {
   efficiency: number;
   /** 新档建筑五类归属；旧数据缺失时由 facilityCategory() 推导。 */
   category?: FacilityCategory;
-  /** 新档统一规则；旧数据缺失时由 facilityRule() 推导。 */
+  /**
+   * 六字段统一运行规则（派生视图，非第二套数值源）：
+   * 由 `standardFacilityRule` / `deriveFacilityRuleFromBuilding` 从 `BUILDING_CONFIGS` 与
+   * `computeMaintenance` 现算后挂在这里；不手写数字、不跨存档持久化，缺失时 `facilityRule()` 现推。
+   */
   rule?: FacilityRule;
   /** 区域条件标签，B 批次空间经营使用；A 前先固定为纯数据。 */
   regionTags?: string[];
@@ -143,6 +147,10 @@ export function facilityCategory(facility: Facility): FacilityCategory {
   return facility.category ?? mapLegacyBuildingCategory(facility.type);
 }
 
+/**
+ * 粗粒度设施类型的默认六字段规则（只描述类型固有口径，容量由实例等级决定）。
+ * 这些是「类型默认值」不是第二套建筑数值表：带建筑类型的设施一律以 `BUILDING_CONFIGS` + `computeMaintenance` 为准。
+ */
 const DEFAULT_RULES: Record<Facility['type'], FacilityRule> = {
   residence: { capacity: 120, laborSlots: 0, inputRequirements: {}, outputProfile: { housing: 1 }, maintenance: 0.25, influenceRadius: 1 },
   farm: { capacity: STARTING_FARM_LABOR_SLOTS, laborSlots: STARTING_FARM_LABOR_SLOTS, inputRequirements: {}, outputProfile: { food: STARTING_FOOD_PER_FARMER }, maintenance: 0.25, influenceRadius: 2 },
@@ -152,20 +160,34 @@ const DEFAULT_RULES: Record<Facility['type'], FacilityRule> = {
   school: { capacity: 30, laborSlots: 10, inputRequirements: {}, outputProfile: { cultivation: 1 }, maintenance: 0.2, influenceRadius: 3 },
 };
 
+/** 由类型默认规则 + 实例容量派生标准设施规则（唯一构造入口，避免手抄默认值）。 */
+export function standardFacilityRule(type: Facility['type'], capacity: number): FacilityRule {
+  const base = DEFAULT_RULES[type];
+  return {
+    ...base,
+    capacity: Math.max(0, Math.floor(capacity)),
+    inputRequirements: { ...base.inputRequirements },
+    outputProfile: { ...base.outputProfile },
+  };
+}
+
 export function facilityRule(facility: Facility): FacilityRule {
-  return facility.rule ?? { ...DEFAULT_RULES[facility.type], capacity: facilityCapacity(facility) };
+  return facility.rule ?? standardFacilityRule(facility.type, facilityCapacity(facility));
 }
 
 /**
- * 第二步：从主线 BuildingConfig 派生六字段规则。
- * 主线 money 仍走 baseOutput；此规则供人口层（第三步）读取岗位/容量/维护。
- * 字段同源：capacity/laborSlots 来自人数容量，outputProfile 来自 baseOutput，
- * maintenance 来自维护表（唯一的维护费来源），确保两套口径不会各说各话。
+ * 第二步：从主线 BuildingConfig 派生六字段规则（`BUILDING_CONFIGS` 是唯一数值源）。
+ * - capacity / laborSlots ← `config.discipleCapacity`；
+ * - outputProfile ← `config.baseOutput`（只取正值项）；
+ * - maintenance ← 调用方传入的**月维护费**，必须来自 `computeMaintenance(type, level)`，
+ *   本函数不再做周期折算（折算式只允许住在 `balance.ts` 的维护公式里）。
+ * - 六字段规则与 `calculateBuildingOutput` 读同一份 `baseOutput`、同一张维护费表，不存在第二套口径。
  */
 export function deriveFacilityRuleFromBuilding(input: {
   discipleCapacity: number;
   baseOutput: { [key: string]: number | undefined };
-  baseMaintenance: number;
+  maintenance: number;
+  inputRequirements?: Record<string, number>;
 }): FacilityRule {
   const outputProfile: Record<string, number> = {};
   for (const [key, value] of Object.entries(input.baseOutput)) {
@@ -174,9 +196,9 @@ export function deriveFacilityRuleFromBuilding(input: {
   return {
     capacity: Math.max(0, Math.floor(input.discipleCapacity)),
     laborSlots: Math.max(0, Math.floor(input.discipleCapacity)),
-    inputRequirements: {},
+    inputRequirements: { ...(input.inputRequirements ?? {}) },
     outputProfile,
-    maintenance: Math.max(0, input.baseMaintenance) / 3,
+    maintenance: Math.max(0, input.maintenance),
     influenceRadius: 2,
   };
 }
@@ -234,21 +256,21 @@ export function createStandardFacilities(): Facility[] {
       id: 'residence:main', locationId: 'sect:valley', type: 'residence', level: 1,
       capacity: 120, jobSlots: [], resourceLinks: ['housing'], efficiency: 1,
       category: 'residence_cultivation', regionTags: ['valley'],
-      rule: { capacity: 120, laborSlots: 0, inputRequirements: {}, outputProfile: { housing: 1 }, maintenance: 0.25, influenceRadius: 1 },
+      rule: standardFacilityRule('residence', 120),
     },
     {
       id: 'farm:main', locationId: 'sect:valley', type: 'farm', level: 1,
       capacity: STARTING_FARM_LABOR_SLOTS, jobSlots: [{ id: 'farmers:main', jobType: 'farming', capacity: STARTING_FARM_LABOR_SLOTS, outputMultiplier: 1 }],
       resourceLinks: ['food'], efficiency: 1,
       category: 'basic_production', regionTags: ['valley', 'soil'],
-      rule: { capacity: STARTING_FARM_LABOR_SLOTS, laborSlots: STARTING_FARM_LABOR_SLOTS, inputRequirements: {}, outputProfile: { food: STARTING_FOOD_PER_FARMER }, maintenance: 0.25, influenceRadius: 2 },
+      rule: standardFacilityRule('farm', STARTING_FARM_LABOR_SLOTS),
     },
     {
       id: 'workshop:main', locationId: 'sect:valley', type: 'workshop', level: 1,
       capacity: STARTING_SERVANT_LABOR_SLOTS, jobSlots: [{ id: 'servant:main', jobType: 'servant_work', capacity: STARTING_SERVANT_LABOR_SLOTS, outputMultiplier: 1 }],
       resourceLinks: ['materials'], efficiency: 1,
       category: 'specialized_production', regionTags: ['valley'],
-      rule: { capacity: STARTING_SERVANT_LABOR_SLOTS, laborSlots: STARTING_SERVANT_LABOR_SLOTS, inputRequirements: {}, outputProfile: {}, maintenance: 0.25, influenceRadius: 2 },
+      rule: standardFacilityRule('workshop', STARTING_SERVANT_LABOR_SLOTS),
     },
   ];
 }
@@ -299,7 +321,12 @@ export function facilitiesFromBuildings(buildings: { id: string; type: string; l
       efficiency: 1,
       category: kind === 'farm' || kind === 'servant' || kind === 'herb' || kind === 'mine' ? 'basic_production' : 'specialized_production',
       regionTags: ['valley'],
-      rule: { capacity, laborSlots: capacity, inputRequirements: inputPerWorker, outputProfile: outputPerWorker, maintenance: computeMaintenance(building.type, building.level ?? 1), influenceRadius: 2 },
+      rule: deriveFacilityRuleFromBuilding({
+        discipleCapacity: capacity,
+        baseOutput: outputPerWorker,
+        inputRequirements: inputPerWorker,
+        maintenance: computeMaintenance(building.type, building.level ?? 1),
+      }),
     });
   }
   return facilities;
