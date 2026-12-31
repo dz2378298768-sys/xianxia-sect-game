@@ -14,6 +14,22 @@
 4. **跨账同步挂在 UI 面板 `useEffect` 上**：`reformStore` 的水合由 `ReformOverviewPanel` 挂载触发，`!hydrated` 时同步器静默跳过；玩家不开政务面板，派系月结一直拿空组织跑。
 5. **模糊测试判定标准（oracle）太窄 + 写盘/循环无容错**：`fuzzSchema` 只手写检查十几个数值字段，24 个非空对象/数组字段塞 `null` 原样透传；自动档 persist 写满 `QuotaExceededError` 直接抛给业务调用方（内存半更新），`GameClock` 下一帧调度写在函数末尾导致一次异常永久停走。UI 候选人列表和 store 资格判断各抄一份过滤条件，漏抄字段无测试报警。
 
+### 零·2 第二轮复盘：为什么「24/24 全绿」之后还能再挖出 6 条 bug
+
+六阶段收官后换「玩家动线 + 边界拷问」视角只读复查，又实锤 6 条玩家可触发 bug（详见 §5.3）。**它们不是 6 个孤立事故，而是 5 种反复发作的成因换了马甲**。把成因写成可识别、可拦截的规条，比逐个补洞更重要——这是本册从「事后救火手册」升级为「防复发疫苗」的关键一步。
+
+#### 成因分类学（R1–R5，两轮 21 条实锤全覆盖）
+
+| 代号 | 成因名 | 通俗解释 | 第一轮旧案 | 第二轮新案 | 禁止写法 | 必须写法 | 机器守卫 |
+|---|---|---|---|---|---|---|---|
+| **R1** | **规则复抄**（Copy-Paste Rules） | 同一条判定被 store、domain、UI 各抄一份；改了真规则，副本还活着 | #9 准入、#10 定价、#11 候选过滤、#12 符箓可用性、#5 各自手写删人 | #3 藏经阁 UI 挡死 store 自动替换；#4 `EventModal` 只认普通库存漏认上品丹；#1 `SystemMenu`「读取」按钮与真读档入口分叉；#2 `ChoiceEventModal` 选项未按余额禁用 | UI 里手写 `learnedTechnique` / `pillInventory.some` / `spiritStones >=` 等资格与负担条件 | 判定收口到 `src/domain/` 唯一纯函数，store 与 UI **共同调用**；UI 只负责展示 `reason` | 源码同源断言 + `accessAndPricing.test.ts` / `interactionContracts.test.ts` 双端覆盖 |
+| **R2** | **快路径特权**（Fast-Path Bypass） | 月结主通道有完整校验与下限保护，但「月中即时」「超时自动」「手动收支」走了旁门，直接改余额或跳过校验 | #4 订单双入账、天灾/连锁事件直接改余额不入明细 | #2 月中建筑变故与分支抉择无下限钳制；#5 超时 `auto=true` 跳过 `canAffordChoice`；#6 手动收支绕开 `pendingLedgerNotes` | 在某条 action 里直接 `spiritStones += X` / `spiritStones: s.spiritStones + X`，或用 `if (!auto)` 包裹校验 | 所有余额/声望增减必须过统一数值闸门（下限钳制 + 明细/备注留痕）；`auto`/超时**不是**跳过可负担性的通行证，付不起就跳过或无害降级 | 边界余额探针（灵石 5 连跑月事件/分支/超时）+ 负余额与白拿收益断言 |
+| **R3** | **状态驱动缺位**（Screen-Coupled Capability） | 本该由状态或全局机制负责的能力，错挂在某个面板挂载、某个按钮、某个组件监听上，换条路径就失灵 | #5 `reformStore` 水合靠面板挂载；#13 `reset` 偷清弹窗锁；#14 多个 window ESC 监听并发；#15 `window.close()` 无平台分支 | #1 `SystemMenu` 三个自绘弹窗绕开 `Modal.tsx` 不入 `overlayStack`，ESC 穿透关底层面板；「读取存档」只关弹窗不调 `loadFromSlot` | 自绘 `<div className="...-backdrop">` 弹窗、各处私加 `window.addEventListener('keydown')`、按钮里只改本地 `showXxx` | 全局能力只有一个注册中心：浮层出入栈、ESC 仅栈顶响应、读档/退出统一调 store action 或 `appExit` | `overlayStack` 层级测试 + 源码守卫「系统菜单必须调用 `loadFromSlot` / `useOverlay`」 |
+| **R4** | **清单手抄**（Hand-Maintained Inventory） | 校验兜底或记账靠手写字段/动作清单，数据结构或业务动作一扩张，新成员自动成为盲区 | #3 `safeArray` 手抄漏项、`fuzzSchema` oracle 只查十几个数；#7 关系外键清单不全；#6 职位任期漏写 | #6 `pendingLedgerNotes` 靠每个花钱 action 手动 push 一条，新增兑换码/任务/商店/建造退款/保养即漏记 | 写死「需要检查的字段数组」「需要备注的 action 名单」 | 从 `createInitialState()` 自动派生检查全集；账本备注按**前后余额差额自动生成**，不逐 action 手抄 | `fuzzSchema` 全容器自动派生 + 「任意手动收支后月报备注可解释」差额测试 |
+| **R5** | **乐观假设未设闸**（Optimistic Invariant） | 把「玩家肯定付得起」「默认选项一定免费」「余额天然非负」当前提，从不把不变量写成断言 | #10 `x < NaN` 恒 false、#8 假设离场者仍在、#1 假设槽位必然存在 | #2 灵石/声望被扣成负数；#5 W06「商队来访」两个选项全付费，超时回退默认项造成零成本白拿材料 | 用 `if (cost > balance)` 之外的裸加减，或假设 `config.defaultChoiceId` 一定可负担 | 不变量写成机器断言：`balance >= 0`、超时结算后「收益不得无对应支出」、不可负担选项 UI 禁用且 store 拒绝 | `runtimeIntegrityGuards.test.ts` 新增边界不变量用例 + 全付费事件超时专项 |
+
+> **一句话记忆法**：R1 是「两份说明书」，R2 是「后门不查岗」，R3 是「钥匙挂在某个房间」，R4 是「名单靠手抄」，R5 是「默认世界很温柔」。五类成因对应两条新红线（契约 7、契约 8），两轮 21 条实锤无一漏网。
+
 ---
 
 ## 一、六条契约（新红线）
@@ -88,9 +104,21 @@
 1. **同步跟着 store 状态走，不跟着 UI 面板走**：`newGame` / `resetGame` / `loadFromSlot` 等状态切换动作必须在 store action 内直接完成 `reformStore` 的初始化与投影（`newGame` 后 `reformStore.hydrated === true`，`organization.characters` 覆盖全部开局弟子，`leadership.currentMasterCharacterId` 指向开局掌门，政治/治理画像就绪），使玩家**不打开 `ReformOverviewPanel`** 直接月结时，`advancePoliticalMonth` 也能拿到非空的 `organization` 与正确的 `leaderAffinity`。`ReformOverviewPanel` 的 `useEffect` 仅做幂等兜底同步，不再是首次水合的必要条件。
 2. **离场同步同一入口**：`reformStore` 的弟子投影同步、`positions` 任期结束、掌门交接均随主 store 离场管线/离场动作即时执行；`syncFromDisciples` 不得在 `!hydrated` 时无声跳过后留下脏账（未水合状态只允许出现在持久化缓存尚未 hydrate 的极短窗口，由 `persist` onRehydrateStorage 或显式初始化收口）。
 
+### 契约 7 · 判定同源、收支闸门与边界不变量（防 R1 / R2 / R5）【阶段 7–8 落地】
+
+1. **判定只有一份，UI 不自带规则**：事件选项可负担性（普通丹 + 上品开光丹双通道）、功法/战技学习替换资格、派遣/探索/兑换资格、符箓可用性、驱逐掌门保护，一律收口在 `src/domain/` 纯函数；UI 候选过滤与按钮 `disabled` **必须调用同一函数**并把返回的 `reason` 展示给玩家。严禁 UI 直接读 `pillInventory.some` / `learnedTechnique` / `spiritStones >=` 自造第二套判定。
+2. **所有资源增减过闸门**：月中建筑变故、分支抉择、天灾连锁、任务奖励、商店买卖、超时结算等一切 `spiritStones` / `reputation` 变更，统一经带下限钳制（`Math.max(0, ...)`）的数值闸门；**任何路径都不允许把宗门灵石或声望扣成负数**。月结之外的手动收支同时按契约 8 留痕。
+3. **`auto` 不是免检通行证**：事件超时回退默认项时，`resolveEvent` 仍须执行 `canAffordChoice`；当默认项与所有其他选项都负担不起时，不得「照常结算白拿收益」，应安全作废该超时事件并给玩家可见提示。事件配置不得出现「全部选项均需付费」却无兜底的设计，确有全付费事件时必须有超时跳过分支。
+4. **不变量进机器守卫**：`runtimeIntegrityGuards.test.ts` 固定覆盖「低余额（灵石 5）连跑月中事件/分支抉择/超时结算不出现负余额、不出现零支出获收益」「不可负担选项 UI 禁用与 store 拒绝同源」等边界用例；探针式边界扫描纳入回归而非一次性手工检查。
+
+### 契约 8 · 全局能力单一注册中心与差额记账（防 R3 / R4）【阶段 7–8 落地】
+
+1. **浮层与全局能力只有唯一入口**：任何弹窗（含 `SystemMenu` 的存档/兑换/设置自绘弹窗）必须复用共享浮层原语 `overlayStack`（`Modal.tsx` 或等价 hook）入栈/出栈，ESC 仅栈顶响应；「读取存档」必须调用 store 的 `loadFromSlot(slotIndex)`，不得出现只关闭弹窗的空按钮；原生退出统一走 `appExit.ts`。
+2. **手动收支留痕不能靠逐 action 手抄**：月结之外每一笔手动灵石收支，必须在同一 action 内向 `pendingLedgerNotes` 写入可读说明，使当月月报的「期初 + 收入 − 支出 = 期末」可被玩家逐项核对；长期方向为收敛到统一记账原语按前后差额自动生成备注，机器守卫扫描月结外 `spiritStones` 变更点，禁止「改余额但不留备注」的新增写法。
+
 ---
 
-## 二、分阶段落地路线（任务 #23–#28）
+## 二、分阶段落地路线（任务 #23–#31）
 
 | 阶段 | 任务 ID | 业务改造范围（覆盖 bug 编号） | 本阶段摘标转正式 `it` 的测试组 | 基线风险与处置 |
 |---|---|---|---|---|
@@ -100,6 +128,9 @@
 | **阶段 3 · 离场与跨账** ✅ | #26 | Bug #5、#6、#7、#8、#13（唯一离场管线 `domain/departure.ts`、掌门保护、官职任期结束、关系/试炼/遭遇清理、`newGame`/`loadFromSlot` 内聚水合与 `uiStore` 重置、弹窗锁保留）——**已落地** | 「Bug #5」「#6」「#7」「#8」「#13」五组共 8 条（已全部摘标）+ 新增 `departure.test.ts` 8 条正向测试 | 1200 月实测基线零漂移（180,685 / 180,839 / 180,787）；`populationWiring` 单组旧档断言修正为扣除已水合具名人口（总人口仍守恒 100） |
 | **阶段 4 · 准入与价格** ✅ | #27 | Bug #9、#10、#11、#12（共享资格函数 `dispatchEligibility.ts` 接入 store+UI、失败 reason 内联展示且不关窗、贡献固定单价 `contributionPricing.ts` 收归与 NaN/非整数/负数拦截、符箓 `getTalismanUseAvailability` 同源禁用与文案）——**已落地** | 「Bug #9」「#10」「#11」「#12」四组共 6 条（已全部摘标）+ 新增 `accessAndPricing.test.ts` 8 条正向测试；剩余挂账仅阶段 5 的 2 条 | 1200 月实测基线零漂移（对照 180,685 / 180,839 / 180,787，掌柜 2,440 / 2,310 / 2,370） |
 | **阶段 5 · 交互与收口** ✅ | #28 | Bug #14、#15（`overlayStack.ts` 浮层栈只关栈顶、`GameLayout` 让位；原生 `@capacitor/app` `exitApp` + Android 插件注册与 `appExit.ts` 降级）；升级 `fuzzSchema` 为全量容器自动派生 + 非有限数递归扫描健康检查，并补齐 `mergeSavedGame` 全类型与嵌套 NaN 兜底；全套文档与 `PROJECT.md` 基线销账 | 「Bug #14」「#15」2 条已摘标；`knownBug` 辅助函数与 `STRICT` 常量已删除，**24 条全部为普通 `it`、零 `it.fails` 挂账**；另新增 `interactionContracts.test.ts` 5 条 + `fuzzSchema` 专项 2 条正向测试 | 1200 月实测基线零漂移（180,685 / 180,839 / 180,787；2,440 / 2,310 / 2,370） |
+| **阶段 6 · 成因入典** | #29 | 不改业务逻辑；把第二轮 6 条新 bug 与首轮 15 条的共性抽象为 **R1–R5 成因分类学**，落为本册 §零·2、契约 7/8、grep 模板与 §5.3 反例矩阵 | 新增成因与契约文字红线；业务修复由阶段 7–8 承担 | 零玩法影响、零数值漂移 |
+| **阶段 7 · 手感止血** | #30 | 新 Bug #2（月中变故/分支抉择下限钳制 + UI 余额禁用同源）、新 Bug #1（`SystemMenu` 真读档 + 自绘弹窗入浮层栈）、新 Bug #3（藏经阁放行自动替换） | 新增边界余额、读档/浮层、自动替换正向回归测试 | 仅修非法负数与失效入口，不改正常月结公式；长局基线复核 |
+| **阶段 8 · 口径与账本收口** | #31 | 新 Bug #4（事件弹窗认上品丹）、新 Bug #5（超时结算不跳 `canAffordChoice`、全付费事件安全作废）、新 Bug #6（手动灵石收支全量入 `pendingLedgerNotes` + 源码守卫）；销账与 `PROJECT.md` 基线更新 | 补充 `runtimeIntegrityGuards.test.ts` 与账本备注测试，6 条全部清零 | 修白拿漏洞可能使边界路径灵石下降，按用户定案 3 查实原因后复核并重标基线 |
 
 每阶段独立执行全套验证（`npx tsc --noEmit` → `npx eslint .` → `npx vitest run --no-file-parallelism` → `npm run build`），通过后单独提交推送并确认 GitHub Android 构建工作流成功。
 
@@ -142,6 +173,19 @@ grep -n "requestAnimationFrame" src/components/GameClock.tsx
 
 # 6. 全局 ESC 监听（window 监听只应出现在 Modal.tsx 与 Game.tsx，且均已接浮层栈；React 局部 onKeyDown 消费 ESC 时必须 stopPropagation()）
 grep -rn "'Escape'" src/components src/pages --include=*.tsx
+
+# 7. R1 规则复抄：UI 不得手写资格/负担/丹药库存判定（应调用 src/domain/ 同源纯函数）
+grep -rnE "pillInventory\.some|learnedTechnique|learnedBattles\.length|spiritStones >=|spiritStones <" src/components
+
+# 8. R2 快路径：月中/超时/分支不得跳过下限或负担校验
+grep -nE "spiritStones \+=|reputation \+=|if \(!auto\)" src/store/gameStore.ts
+
+# 9. R3 状态缺位：系统菜单读档必须调用 loadFromSlot；自绘弹窗必须接入浮层栈
+grep -rn "setShowSavePicker(false)" src/components/SystemMenu.tsx
+grep -rn "system-modal-backdrop" src/components
+
+# 10. R4 清单手抄：月结外所有手动灵石收支必须同步写入 pendingLedgerNotes
+grep -n "spiritStones:" src/store/gameStore.ts
 ```
 
 ---
@@ -178,3 +222,18 @@ grep -rn "'Escape'" src/components src/pages --include=*.tsx
 4. **`useRedeemCode` 在 store 中不存在**：因 grep 管道 `head -20` 截断在 `domain/tribute.ts` 前而漏看了 `gameStore.ts` 内的定义 → **误报撤回**，并立规矩「禁拿 `head` 截断结果证明不存在」。
 5. **手搓试炼夹具写错字段名 `duration` 导致 `progress = NaN`**：真实字段为 `durationMonths`，`dispatchDiscipleToTrial` 创建的单据字段齐全 → **探针夹具伪象，非游戏 bug**。
 6. **弟子掌门身份与开局 `status: 'servant'` 混淆**：开局 10 名弟子待遇档均为 `servant`（设计定案），治理层掌门由 `reformStore` leadership 桥维护，不可把「`status` 是 `servant`」误报成「宗门无掌门」；真正的 bug 是**掌门被逐后治理层指针不更新**（Bug #5）。
+
+### 5.3 第二轮实锤（6 条新 Bug → 成因 → 契约映射）
+
+> 发现方式：玩家动线 + 边界拷问，静态扫描 + `vite-node` 内存动态探针（余额 5、60 月月结、W06 超时、D04 上品丹、升降级套利、39 任务奖励）。均在阶段 7–8 清零。
+
+| 新 Bug | 现象与动态复现 | 位置 | 成因 | 红线契约 | 负责阶段 |
+|---|---|---|---|---|---|
+| #1 | 局内「读取存档」点击槽位「读取」只关弹窗不读档；`SystemMenu` 三个自绘弹窗绕开 `Modal.tsx` 不入浮层栈，ESC 穿透关底层 `activePanel` | `SystemMenu.tsx:127`；对照 `Game.tsx:475` | R3 状态驱动缺位（+R1 入口分叉） | 契约 8.1 | 阶段 7 |
+| #2 | 灵石 5 连跑月中建筑变故第 33 tick 后 `spiritStones = -15`；点分支抉择「举办大典」后 `-75`；选项未按余额禁用 | `gameStore.ts:5190 / 5218 / 1862`、`ChoiceEventModal.tsx:195-203` | R2 快路径特权 + R5 乐观假设 | 契约 7.2 / 7.4 | 阶段 7 |
+| #3 | 藏经阁对「已学功法」「已学 2 本战技」一律禁用，挡死 store 已支持的更高加成自动遗忘/替换 | `LibraryPanel.tsx:140-145` vs `gameStore.ts:7079-7107` | R1 规则复抄 | 契约 7.1 | 阶段 7 |
+| #4 | D04「服用回灵丹」支付上品开光丹时 store 扣成功，UI 却只查普通库存误禁用并提示「缺少回灵丹」 | `EventModal.tsx:122-125` vs `eventEngine.ts:42-45 / 220-234` | R1 规则复抄 | 契约 7.1 | 阶段 8 |
+| #5 | W06「商队来访」两选项全付费，`expireEvents` 回退默认项后 `resolveEvent(..., auto=true)` 跳过 `canAffordChoice`，灵石 50 → 0 仍白得 `refined_steel ×2` | `gameStore.ts:5347-5352 / 5493-5508`、`events.ts` W06 | R2 快路径特权 + R5 乐观假设 | 契约 7.3 / 7.4 | 阶段 8 |
+| #6 | 兑换码 +1000、任务奖励、商店买卖、建造/降级退款、装备保养等手动灵石收支漏写 `pendingLedgerNotes`，月报解释性缺口 | `gameStore.ts:4757, 6490-8016` | R4 清单手抄 | 契约 8.2 | 阶段 8 |
+
+**已排除的纸老虎（防止重复报功）**：Capacitor Android `BridgeWebChromeClient.java` 已实现 `onJsAlert`/`onJsConfirm`/`onJsPrompt`，17 处 `alert/confirm` 非原生失效；60 个月月结余额变化与月报净额 100% 一致；升级→降级零套利；39 个任务奖励与文案一致；57 条事件无重复 id、无悬空引用、默认选项全部命中、赌博概率范围合理。
