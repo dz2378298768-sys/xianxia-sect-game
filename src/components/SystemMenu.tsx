@@ -35,9 +35,10 @@ export const SystemMenu: React.FC<{ variant?: SystemVariant }> = ({ variant = 'i
   const refreshSlots = () => setSlots(getSlots());
   useEffect(() => { refreshSlots(); }, [showSavePicker]);
 
-  const closeSavePicker = useCallback(() => closeSavePicker(), []);
-  const closeRedeemCode = useCallback(() => { closeRedeemCode(); }, []);
-  const closeSettings = useCallback(() => closeSettings(), []);
+  // 关闭函数必须直写 setState：禁止自引用（曾因 useCallback 自递归导致弹窗永远关不掉，阶段 10 修复）
+  const closeSavePicker = useCallback(() => setShowSavePicker(false), []);
+  const closeRedeemCode = useCallback(() => { setShowRedeemCode(false); setRedeemResult(null); }, []);
+  const closeSettings = useCallback(() => setShowSettings(false), []);
 
   useModalPause('system-save', showSavePicker);
   useModalPause('system-redeem', showRedeemCode);

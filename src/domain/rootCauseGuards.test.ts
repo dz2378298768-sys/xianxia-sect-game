@@ -286,4 +286,19 @@ describe('成因防线源码守卫（R1 / R2 / R3 / R4）', () => {
     expect(store).not.toContain('spiritStones: state.spiritStones + (spiritStoneChange');
     expect(store).not.toContain('if (!auto)');
   });
+
+  it('系统菜单 close 函数禁止自引用（阶段 10：useCallback 自递归曾致弹窗永远关不掉）', () => {
+    const menu = read('src/components/SystemMenu.tsx');
+    // 禁止任何 closeXxx = useCallback(() => closeXxx(...) 形式的自引用（递归栈溢出，关闭静默失效）
+    const selfRecursive = menu.match(/const\s+(close\w+)\s*=\s*useCallback\(\s*\(\s*\)\s*=>\s*\{?\s*\1\s*\(/);
+    expect(selfRecursive).toBeNull();
+    // 三个系统弹窗的关闭必须直写 setState（保证按钮 / 遮罩 / ESC 三条路径都真实关窗）
+    expect(menu).toContain('const closeSavePicker = useCallback(() => setShowSavePicker(false), []);');
+    expect(menu).toContain('const closeRedeemCode = useCallback(() => { setShowRedeemCode(false); setRedeemResult(null); }, []);');
+    expect(menu).toContain('const closeSettings = useCallback(() => setShowSettings(false), []);');
+    // 三条关闭路径（按钮 / 遮罩 / 浮层栈 ESC）全部收敛到同一 close 函数，不得另起内联关窗
+    expect(menu.match(/setShowSavePicker\(false\)/g)).toHaveLength(1);
+    expect(menu.match(/setShowRedeemCode\(false\)/g)).toHaveLength(1);
+    expect(menu.match(/setShowSettings\(false\)/g)).toHaveLength(1);
+  });
 });

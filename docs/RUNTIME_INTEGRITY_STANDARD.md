@@ -1,6 +1,6 @@
 # 运行时与跨账完整性标准（第四册 · 权威）
 
-> 立规日期：2026-12-31（阶段 0–5 于同日全部落地销账，24 条台账清零转为永久正向回归；阶段 6 成因入典、阶段 7–8 第二轮 6 条清零、阶段 9 第三轮纪元闸门补强亦于同日闭环）
+> 立规日期：2026-12-31（阶段 0–5 于同日全部落地销账，24 条台账清零转为永久正向回归；阶段 6 成因入典、阶段 7–8 第二轮 6 条清零、阶段 9 第三轮纪元闸门补强、阶段 10 实机走查弹窗关闭回归修复亦于同日闭环）
 >
 > 定位：前三册分别管「怎么找」（`docs/BUG_HUNTING_STANDARD.md`）、「东西通不通」（`docs/PATH_LOGIC_STANDARD.md`）、「字段与口径谁说了算」（`docs/DATA_CONTRACT_STANDARD.md`）。本册管**运行时的四大事故高发区**：人怎么离场、钱怎么入账、账与账怎么同步、环境出错时怎么扛住。
 
@@ -135,6 +135,7 @@
 | **阶段 7 · 手感止血** ✅ | #30 | 新 Bug #2（月中变故/分支抉择下限钳制 + UI 余额禁用同源）、新 Bug #1（`SystemMenu` 真读档 + 自绘弹窗入浮层栈）、新 Bug #3（藏经阁放行自动替换） | 新增 `domain/rootCauseGuards.test.ts` 7 条 + 交互契约读档守卫；141 文件 / 1179 项全过 | 仅修非法负数与失效入口，不改正常月结公式；1200 月基线零漂移；CI #49 success |
 | **阶段 8 · 口径与账本收口** ✅ | #31 | 新 Bug #4（事件弹窗认上品丹）、新 Bug #5（超时结算不跳 `canAffordChoice`、全付费事件安全作废）、新 Bug #6（手动收支差额自动入 `pendingLedgerNotes` + 具名备注 + 源码守卫）；销账与 `PROJECT.md` 基线更新 | `rootCauseGuards.test.ts` 扩至 12 条；6 条全部清零；**141 文件 / 1183 项全过** | 1200 月基线零漂移（180,685 / 180,839 / 180,787；2,440 / 2,310 / 2,370），无需重标；CI #50 success |
 | **阶段 9 · 纪元闸门补强** ✅ | #33 | 第三轮只读复查实锤 1 条：契约 8.2 的 `autoLedgerEpoch` 闸门失效（bump 在 set 前、包装器不可见），同月 newGame/读档余额差被误记成「月内其他收支」假备注；修正为 `autoLedgerLastSeenEpoch`「上次所见纪元」识别整局切换并跳过自动记账。观察项一并收口：`claimTaskReward` 声望/灵石改走 `boundedResourceChange`，探索盘缠写具名备注 | `rootCauseGuards.test.ts` 扩至 16 条（新增「整局切换纪元闸门」组 4 条：同月 newGame / resetGame / loadFromSlot / 盘缠具名备注） | 零数值改动（只拦假账备注与契约字面合规），1200 月基线零漂移 |
+| **阶段 10 · 实机走查弹窗关闭回归修复** ✅ | #36 | 玩家视角实机走查（虚拟桌面浏览器实操）实锤：阶段 7 提交 `84c65b8` 在 `SystemMenu.tsx` 把三个 close 写成 `useCallback(() => closeXxx(), [])` 自递归——存读档/兑换码/设置三弹窗的「关闭」按钮、遮罩、ESC 全部 RangeError 栈溢出，弹窗永远关不掉、保存 toast 被吞。修正为直写 `setShowXxx(false)`；`tsc`/`eslint`/1187 项测试均拦不住此病，验证「静态全绿 ≠ 运行时正确」 | `rootCauseGuards.test.ts` 扩至 17 条（新增源码守卫：禁止 close 自引用模式、三个 close 必须直写 setState、三条关闭路径不得另起内联关窗） | 零数值改动；1200 月基线零漂移；修复后实机复测弹窗关闭 / ESC / 兑换码 / 设置 / 藏经阁 |
 
 每阶段独立执行全套验证（`npx tsc --noEmit` → `npx eslint .` → `npx vitest run --no-file-parallelism` → `npm run build`），通过后单独提交推送并确认 GitHub Android 构建工作流成功。
 
@@ -255,3 +256,15 @@ grep -n "spiritStones:" src/store/gameStore.ts
 | 观察项 B | `initiateExploration` 盘缠扣除无具名备注，被自动兜底成「兑换/任务/坊市等手工往来」错文案 | `gameStore.ts` `initiateExploration` | R4 清单手抄 | 阶段 9 写具名备注「探索「XX」盘缠：耗 X 灵石」 |
 
 **第三轮排除项**：离场×探索在途（试炼移除、助手 `onTrialId` 清除）、离场×普通试炼（回 `available`、进度清零、无幽灵引用）、多个全付费事件连环超时作废（灵石不动、双双作废）、赌局失败 `{spiritStones:-100}`（`applyEventEffects` 收尾 `Math.max(0, ...)` 钳制）、新三件套 `resourceGuards`/`learnBookEligibility`/`useOverlayModal`、手动收支备注逐笔审计（购入/售出/兑换码每笔恰好 1 条且金额一致）全部干净。
+
+### 5.5 实机走查实锤（阶段 10 清零：玩家视角实操）
+
+> 发现方式：玩家视角实机走查——dev server（独立端口避开宿主占用）+ 浏览器实操：开局 → 引导 → 面板走查 → 事件抉择 → 月结月报 → 存/读档 → DevTools 控制台取证。静态全套出口（`tsc` / `eslint` / 1187 项测试 / 源码守卫）对本条**全部放行**，铁证「静态全绿 ≠ 运行时正确」。
+
+| 条目 | 现象与复现 | 位置 | 成因 | 处置 |
+|---|---|---|---|---|
+| 实锤（ship-stopper） | 存读档/兑换码/设置三个系统弹窗的「关闭」按钮、遮罩点击、ESC 全部失效，弹窗永远关不掉；保存成功 toast 被崩溃吞掉 | `SystemMenu.tsx:38-40`，阶段 7 提交 `84c65b8` 引入 | 新病：`useCallback(() => closeXxx(), [])` **自引用递归**——调用即 RangeError 栈溢出，事件处理器静默死亡（`tsc` 合法、`eslint` 不查、渲染级行为无人测） | 阶段 10 修正为直写 `setShowXxx(false)`；源码守卫三件套（禁 close 自引用 / 必须直写 setState / 三条关闭路径不得内联另起）见 `rootCauseGuards.test.ts` |
+
+**实机走查排除项（均验证通过）**：新开局与 4 步引导、月结与月报（第 1 年 3 月净 +8，无「月内其他收支」假账——阶段 9 修复实机确认）、事件抉择弹窗（效果标签与结算一致、默认选项按钮可用、不可 ESC 属防挂机设计）、存档保存与槽位元数据刷新、读档 `loadFromSlot` 真正应用（崩溃发生在关窗步骤之后）、时间控制（日/月/倍速）、月结锁暂停、窄屏移动端布局。
+
+**走查沉淀**：① 涉及弹窗/按钮/钩子的 UI 交互改动，除静态验证外必须补「点击后断言弹窗关闭」级别的行为测试或源码守卫；② 重要版本发布前做一次实机走查；③ 宿主 5173 端口常驻其他项目，dev server 用 `--port 5199 --strictPort`。

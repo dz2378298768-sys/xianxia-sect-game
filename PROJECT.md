@@ -4,6 +4,8 @@
 >
 > **当前版本：v1.9.18 · 最近文档校勘：2026-12-31**（版本号与 `package.json` / `README.md` 同源）
 >
+> **2026-12-31 实机走查与弹窗关闭回归修复（阶段 10 · 任务 #36 完成）** · 玩家视角实机走查（dev server 独立端口 + 浏览器实操：开局/引导/面板/事件/月结/存读档/DevTools 取证）实锤一条 ship-stopper：阶段 7 提交 `84c65b8` 在 `SystemMenu.tsx` 把三个 close 写成 `useCallback(() => closeXxx(), [])` 自递归，存读档/兑换码/设置三弹窗的「关闭」、遮罩、ESC 全部 RangeError 栈溢出，弹窗永远关不掉、保存 toast 被吞——`tsc`/`eslint`/1187 项测试/源码守卫全部放行，铁证「静态全绿 ≠ 运行时正确」。修正为直写 `setShowXxx(false)`，`rootCauseGuards.test.ts` 扩至 17 条（禁 close 自引用、必须直写 setState、三条关闭路径不得内联另起）。全套验证：`tsc`/`eslint` 0 问题、`vitest` **141 文件 / 1188 项全过**、`npm run build` 成功；1200 月基线零漂移；修复后实机复测弹窗关闭/ESC/兑换码/设置/藏经阁通过。
+>
 > **2026-12-31 第三轮只读复查与纪元闸门补强（阶段 9 · 任务 #33 完成）** · 换「新代码 + 组合技」视角做第三轮只读复查：离场×试炼/探索、多付费事件连环超时、赌局负灵石、手动收支备注逐笔审计均干净；实锤 1 条机制性 bug——契约 8.2 差额记账的 `autoLedgerEpoch` 闸门失效（bump 发生在 `set` 前、包装器不可见，同月 newGame/读档的余额差被误记成「月内其他收支」假备注，实测 +8008 / +995 / -1000 三种发作）。修正为包装器维护 `autoLedgerLastSeenEpoch`「上次所见纪元」，纪元递增后的第一笔 `set` 视为整局切换并跳过自动记账；观察项一并收口：`claimTaskReward` 灵石/声望改走 `boundedResourceChange`，探索盘缠写具名备注。`rootCauseGuards.test.ts` 扩至 16 条（新增整局切换纪元闸门 4 条）。全套验证：`tsc`/`eslint` 0 问题、`vitest` **141 文件 / 1187 项全过**、`npm run build` 成功；1200 月长局基线零漂移；Android CI #51 success。
 >
 > **2026-12-31 成因入典与第二轮 6 条全清零（阶段 6–8 · 任务 #29–#31 全部完成）** · 换「玩家动线 + 边界拷问」视角只读复查，在 24/24 全绿之后又实锤 6 条玩家可触发 bug。复盘把两轮 21 条实锤归纳为 **5 类可拦截成因**：R1 规则复抄、R2 快路径特权、R3 状态驱动缺位、R4 清单手抄、R5 乐观假设未设闸；据此把 `docs/RUNTIME_INTEGRITY_STANDARD.md` 从救火手册升级为防复发疫苗（§零·2 成因分类学、契约 7 判定同源/收支闸门/边界不变量、契约 8 全局能力单一注册中心/差额记账、新 grep 模板与 §5.3 新反例库）。落地：资源统一非负闸门 `domain/resourceGuards.ts`、藏经阁资格单一真相源 `domain/learnBookEligibility.ts`、共享浮层原语 `hooks/useOverlayModal.ts`（系统菜单真读档 + 自绘弹窗入栈）、事件弹窗认上品丹、超时全付费事件安全作废、`gameStore` 的 `set` 包装按差额自动入 `pendingLedgerNotes`。全套验证：`tsc`/`eslint` 0 问题、`vitest` **141 文件 / 1183 项全过**（单进程串行）、`npm run build` 成功；1200 月长局基线零漂移（对照 180,685 / 180,839 / 180,787，掌柜 2,440 / 2,310 / 2,370）。Android CI 阶段 6 (#48)、阶段 7 (#49)、阶段 8 (#50) 均 success。
@@ -407,7 +409,7 @@
 ```bash
 npm run check     # 类型检查（tsc -b --noEmit），0 错误
 npx eslint .      # 规范检查，0 错误 0 警告
-npx vitest run --no-file-parallelism   # 全量串行回归；2026-12-31 阶段 9 销账后为 141 文件 / 1187 项全过（24 项首轮台账全部普通 it、零 it.fails 挂账；另累计新增 43 项正向测试：账本守恒 4、离场管线 8、准入定价 8、交互契约与原生退出 5、fuzzSchema 全字段专项 2、成因守卫 rootCauseGuards 16；单进程串行）
+npx vitest run --no-file-parallelism   # 全量串行回归；2026-12-31 阶段 10 销账后为 141 文件 / 1188 项全过（24 项首轮台账全部普通 it、零 it.fails 挂账；另累计新增 44 项正向测试：账本守恒 4、离场管线 8、准入定价 8、交互契约与原生退出 5、fuzzSchema 全字段专项 2、成因守卫 rootCauseGuards 17；单进程串行）
 npm run build     # 生产构建成功
 ```
 
