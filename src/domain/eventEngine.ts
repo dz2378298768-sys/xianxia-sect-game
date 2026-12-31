@@ -10,6 +10,7 @@ import type { Disciple } from '@/types/disciple';
 import type { PillType } from '@/types/pill';
 import type { ArtifactType } from '@/types/artifact';
 import type { TalismanType } from '@/types/talisman';
+import type { SpecialResourceId } from '@/types/resource';
 import { hasAlliance, hasVassal, liveTreatyCount } from '@/domain/diplomacyFacts';
 import { EventRarityWeights } from '@/data/events';
 import { SectLevelDiscipleCap } from '@/data/sectLevels';
@@ -197,7 +198,7 @@ export function applyEventEffects(
   let herbs = state.herbInventory;
   let iron = state.ironInventory;
   let paper = state.paperInventory;
-  const specialMaterials: Record<string, number> = { ...state.specialMaterials };
+  const specialMaterials: Partial<Record<SpecialResourceId, number>> = { ...state.specialMaterials };
   let disciples = state.disciples.map(d => ({ ...d, hiddenTalents: { ...d.hiddenTalents } }));
   let buildings = state.buildings.map(b => ({ ...b, assignedDisciples: [...b.assignedDisciples] }));
   let pillInventory = state.pillInventory.map(p => ({ ...p }));
@@ -255,8 +256,8 @@ export function applyEventEffects(
     if (effect.reputation !== undefined) reputation += effect.reputation;
     if (effect.karma !== undefined) karma += effect.karma;
     if (effect.specialMaterial) {
-      const { name, amount } = effect.specialMaterial;
-      specialMaterials[name] = Math.max(0, (specialMaterials[name] ?? 0) + amount);
+      const { resourceId, amount } = effect.specialMaterial;
+      specialMaterials[resourceId] = Math.max(0, (specialMaterials[resourceId] ?? 0) + amount);
     }
 
     if (effect.satisfaction !== undefined) {

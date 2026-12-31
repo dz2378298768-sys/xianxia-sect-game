@@ -25,7 +25,8 @@ import type { PillInventory, PillType } from '@/types/pill';
 import type { ArtifactInventory, ArtifactType } from '@/types/artifact';
 import type { TalismanInventory, TalismanType } from '@/types/talisman';
 import type { BeastInventory, BeastType } from '@/types/beast';
-import { SPECIAL_MATERIALS } from '@/data/specialMaterials';
+import type { SpecialResourceId } from '@/types/resource';
+import { resolveLegacyResourceKey } from '@/domain/resourceMigration';
 import { getDiscipleSpecialty, specialtyMatchesBuilding } from '@/domain/specialty';
 import { deriveIdentityFromStatus } from '@/domain/identityAuthority';
 import { AMBITION_EFFECTS, BACKGROUND_EFFECTS, BreakthroughData, PERSONALITY_CULTIVATION_MULT, PERSONALITY_DEFECTION_MULT, PERSONALITY_FRIEND_MULT } from '@/data/discipleGrowth';
@@ -2391,8 +2392,8 @@ export interface DiscipleDepartureResult {
     beasts: Record<string, number>;
     /** 归还丹药 */
     pills: Record<string, number>;
-    /** 归还原材料 material:xxx */
-    specialMaterials: Record<string, number>;
+    /** 归还原材料 material:xxx（键为 SpecialResourceId） */
+    specialMaterials: Partial<Record<SpecialResourceId, number>>;
     herbs: number;
     iron: number;
     paper: number;
@@ -2507,22 +2508,15 @@ function transferEquipToHeirOrWarehouse(
         inventoryReport.beasts[item.itemType] = (inventoryReport.beasts[item.itemType] || 0) + item.quantity;
       }
     },
-    /** 处理 material:前缀的特殊原材料条目（backpack 里也可能用前缀写法） */
+    /** 处理 material:前缀的原材料条目（backpack 里写的是 material:<ResourceId>，旧档可能是中文名） */
     rawMaterial(materialKey: string, qty: number) {
-      // 三种基础材料
-      if (materialKey === 'herb' || materialKey === 'spirit_herb') {
-        inventoryReport.herbs += qty; return;
-      }
-      if (materialKey === 'iron' || materialKey === 'spirit_iron') {
-        inventoryReport.iron += qty; return;
-      }
-      if (materialKey === 'paper' || materialKey === 'spirit_paper') {
-        inventoryReport.paper += qty; return;
-      }
-      // 特殊材料：支持 material:xxx 写法和裸写 xxx
-      const key = materialKey.startsWith('material:') ? materialKey.slice(9) : materialKey;
-      if (SPECIAL_MATERIALS[key]) {
-        inventoryReport.specialMaterials[key] = (inventoryReport.specialMaterials[key] || 0) + qty;
+      const key = materialKey.startsWith('material:') ? materialKey.slice('material:'.length) : materialKey;
+      const id = resolveLegacyResourceKey(key);
+      if (id === 'herb') { inventoryReport.herbs += qty; return; }
+      if (id === 'iron') { inventoryReport.iron += qty; return; }
+      if (id === 'paper') { inventoryReport.paper += qty; return; }
+      if (id) {
+        inventoryReport.specialMaterials[id] = (inventoryReport.specialMaterials[id] ?? 0) + qty;
       } else {
         // 未知材料 → 当作灵草兜底
         inventoryReport.herbs += qty;
@@ -3421,7 +3415,7 @@ export function mergeDepartureInventories(
     artifactInventory: ArtifactInventory[];
     talismanInventory: TalismanInventory[];
     beastInventory: BeastInventory[];
-    specialMaterials: Record<string, number>;
+    specialMaterials: Partial<Record<SpecialResourceId, number>>;
     herbInventory: number;
     ironInventory: number;
     paperInventory: number;
@@ -3449,7 +3443,8 @@ export function mergeDepartureInventories(
   }
   for (const [k, v] of Object.entries(report.specialMaterials)) {
     if (!v) continue;
-    target.specialMaterials[k] = (target.specialMaterials[k] || 0) + v;
+    const id = k as SpecialResourceId;
+    target.specialMaterials[id] = (target.specialMaterials[id] ?? 0) + v;
   }
   target.herbInventory = Math.max(0, target.herbInventory + report.herbs);
   target.ironInventory = Math.max(0, target.ironInventory + report.iron);

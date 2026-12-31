@@ -23,6 +23,9 @@ import { BuildingType, RESIDENCE_TYPES, RESIDENCE_TYPES_WITH_CAVE, isResidenceTy
 import type { BuildingUpgradeCost, BuildingConfig, Building, ProductionTarget } from '@/types/building';
 import { BUILDING_CONFIGS } from '@/data/buildings';
 import { PillTypeNames } from '@/types/pill';
+import type { ResourceId } from '@/types/resource';
+import { getMaterialName } from '@/types/resource';
+import { getMaterialCount } from '@/domain/resources';
 import type { PillType } from '@/types/pill';
 import { ArtifactTypeNames } from '@/types/artifact';
 import type { ArtifactType } from '@/types/artifact';
@@ -347,12 +350,8 @@ const ProductionTargetSelector: React.FC<ProductionTargetSelectorProps> = ({
 
   // 库存读数：让玩家一眼看到当前目标缺哪种材料
   const { herbInventory, ironInventory, paperInventory, specialMaterials } = useGameStore();
-  const stockOf = (materialName: string): number => {
-    if (materialName === '灵草') return herbInventory;
-    if (materialName === '玄铁' || materialName === '灵铁' || materialName === '矿石') return ironInventory;
-    if (materialName === '灵纸' || materialName === '符纸') return paperInventory;
-    return specialMaterials[materialName] ?? 0;
-  };
+  const stockOf = (resourceId: ResourceId): number =>
+    getMaterialCount({ herbInventory, ironInventory, paperInventory, specialMaterials }, resourceId);
 
   const noRecipes = recipes.length === 0;
 
@@ -455,7 +454,7 @@ const ProductionTargetSelector: React.FC<ProductionTargetSelectorProps> = ({
                               <span className="block truncate">{name}</span>
                               {getRecipe(t) && (
                                 <span className="block text-[9px] text-sect-jade/60 truncate">
-                                  {getRecipe(t)!.materials.map(m => `${m.name}×${m.amount}`).join(' · ')} · {getRecipe(t)!.effect}
+                                  {getRecipe(t)!.materials.map(m => `${getMaterialName(m.resourceId)}×${m.amount}`).join(' · ')} · {getRecipe(t)!.effect}
                                 </span>
                               )}
                             </span>
@@ -483,11 +482,11 @@ const ProductionTargetSelector: React.FC<ProductionTargetSelectorProps> = ({
                   <div className="production-slot-hint text-[9px] pl-5 leading-snug text-sect-jade/60">
                     需：
                     {recipe.materials.map((m, i) => {
-                      const have = stockOf(m.name);
+                      const have = stockOf(m.resourceId);
                       const enough = have >= m.amount;
                       return (
-                        <span key={m.name} className={enough ? 'text-sect-jade/75' : 'text-red-300'}>
-                          {i > 0 ? ' · ' : ''}{m.name}×{m.amount}（库存 {Math.floor(have)}）
+                        <span key={m.resourceId} className={enough ? 'text-sect-jade/75' : 'text-red-300'}>
+                          {i > 0 ? ' · ' : ''}{getMaterialName(m.resourceId)}×{m.amount}（库存 {Math.floor(have)}）
                         </span>
                       );
                     })}

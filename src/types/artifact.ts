@@ -1,3 +1,4 @@
+import type { MaterialAmount } from '@/types/resource';
 export type ArtifactType =
   | 'flying_sword'
   | 'defensive_shield'
@@ -25,7 +26,7 @@ export interface Artifact {
   description: string;
   effect: string;
   tier: 'low' | 'middle' | 'high' | 'top';
-  materials: { name: string; amount: number }[];
+  materials: MaterialAmount[];
   spiritStoneCost: number;
   craftTimeDays: number;
   sellPrice: number;

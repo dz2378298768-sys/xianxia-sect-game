@@ -99,6 +99,10 @@ import {
 } from '@/utils/saveSlots';
 import { SHOP_ITEMS } from '@/data/shop';
 import { calcRecipeMaterialContribution } from '@/data/specialMaterials';
+import type { MaterialAmount, ResourceId, SpecialResourceId } from '@/types/resource';
+import { getMaterialName } from '@/types/resource';
+import { getMaterialCount, withMaterial } from '@/domain/resources';
+import { normalizeBackpackMaterialItemType, normalizeMaterialRewardList, normalizeSavedSpecialMaterials, resolveLegacyResourceKey } from '@/domain/resourceMigration';
 import {
   getArtifactEncounterEffect,
   getBeastEncounterEffect,
@@ -308,7 +312,7 @@ export interface GameState {
   adRewardTotal: number;
   ironInventory: number;    // 玄铁（炼器堂原料，兼容旧别名灵铁/矿石）
   paperInventory: number;   // 灵纸（符堂原料，兼容旧别名符纸）
-  specialMaterials: Record<string, number>; // 特殊材料库存（材料名→数量），如 { '寿元花': 3, '灵晶': 2 }
+  specialMaterials: Partial<Record<SpecialResourceId, number>>; // 特殊材料库存（ResourceId→数量），如 { longevity_flower: 3, spirit_crystal: 2 }
   /** 开光加工后的上品库存，键为 'pill:xxx' / 'talisman:xxx'，效果比普通品高 20% */
   refinedItems: Record<string, number>;
   contributionLogs: ContributionLog[]; // 贡献值流水（所有弟子，新记录在前）
@@ -573,7 +577,7 @@ export interface GameState {
   // 弟子背包：从弟子背包取回物品到宗门仓库
   takeItemFromDisciple: (discipleId: string, kind: 'pill' | 'artifact' | 'talisman' | 'beast', itemType: string, quantity?: number) => { ok: boolean; reason?: string };
   // 弟子用贡献兑换原材料（基础或特殊），从宗门仓库转移到弟子背包
-  exchangeMaterialByDisciple: (discipleId: string, materialName: string, quantity: number, contributionCost: number) => { ok: boolean; reason?: string };
+  exchangeMaterialByDisciple: (discipleId: string, resourceId: ResourceId, quantity: number, contributionCost: number) => { ok: boolean; reason?: string };
   // 试炼系统
   refreshTrials: () => void;  // 刷新试炼列表（按本宗战力生成）
   dispatchDiscipleToTrial: (trialId: string, discipleId: string) => { ok: boolean; reason?: string };  // 派遣弟子执行试炼
@@ -765,7 +769,7 @@ function adjustInventoryInState(
 interface ProductionResult {
   pillType?: PillType; artifactType?: ArtifactType; talismanType?: TalismanType;
   quantity: number; herbsConsumed: number; ironConsumed: number; paperConsumed: number;
-  specialConsumed: Record<string, number>; // 消耗的特殊材料 { 寿元花: 5, ... }
+  specialConsumed: Partial<Record<SpecialResourceId, number>>; // 消耗的特殊材料 { longevity_flower: 5, ... }
   contributionCost: number;   // 本次生产消耗的原材料贡献总值
   discipleIds: string[];      // 分摊贡献的弟子 ID 列表
   skippedReason?: string;     // 跳过原因（贡献不足等）
@@ -774,7 +778,7 @@ function produceWorkBuilding(
   building: Building,
   state: GameState,
   mats: { herbs: number; iron: number; paper: number },
-  specialMats: Record<string, number>, // 当前特殊材料库存（会被就地扣减）
+  specialMats: Partial<Record<SpecialResourceId, number>>, // 当前特殊材料库存（会被就地扣减）
   assignedDisciples: Disciple[],      // 该建筑在岗弟子（用于贡献扣减）
 ): ProductionResult[] {
   const targets = building.productionTargets?.filter(t => t && (t.pillType || t.artifactType || t.talismanType)) || [];
@@ -798,11 +802,6 @@ function produceWorkBuilding(
   // 按槽位分配弟子（顺序取 perSlotWorkers 个）
   let discipleOffset = 0;
 
-  // 基础材料名归类：丹堂=灵草，炼器堂=玄铁（旧别名灵铁/矿石），符堂=灵纸（旧别名符纸）
-  const isHerbName = (n: string) => n === '灵草';
-  const isIronName = (n: string) => n === '玄铁' || n === '灵铁' || n === '矿石';
-  const isPaperName = (n: string) => n === '灵纸' || n === '符纸';
-
   for (const target of targets) {
     // 按槽位分配弟子（顺序取 perSlotWorkers 个）
     const slotDisciples = assignedDisciples.slice(discipleOffset, discipleOffset + perSlotWorkers);
@@ -816,7 +815,7 @@ function produceWorkBuilding(
     }
 
     // 选取配方
-    let recipe: { materials: { name: string; amount: number }[] } | null = null;
+    let recipe: { materials: readonly MaterialAmount[] } | null = null;
     let productionCap = 0; // 该建筑单次产出上限（受工人限制）
 
     if (building.type === 'pill_hall' && target.pillType) {
@@ -847,30 +846,15 @@ function produceWorkBuilding(
       continue;
     }
 
-    // 计算每种材料可支撑的最大产量，取最小值
+    // 计算每种材料可支撑的最大产量，取最小值（库存口径统一走 getMaterialCount）
+    const stockView = { herbInventory: mats.herbs, ironInventory: mats.iron, paperInventory: mats.paper, specialMaterials: specialMats };
     let maxUnits = productionCap;
     let limitingMaterial: string | null = null;
-    const materialNeeds: { name: string; amount: number; isBasic: 'herb' | 'iron' | 'paper' | null }[] = [];
     for (const m of recipe.materials) {
-      const isBasic = isHerbName(m.name) ? 'herb' as const
-        : isIronName(m.name) ? 'iron' as const
-        : isPaperName(m.name) ? 'paper' as const
-        : null;
-      materialNeeds.push({ name: m.name, amount: m.amount, isBasic });
-      let availableUnits: number;
-      if (isBasic === 'herb') {
-        availableUnits = Math.floor(mats.herbs / m.amount);
-      } else if (isBasic === 'iron') {
-        availableUnits = Math.floor(mats.iron / m.amount);
-      } else if (isBasic === 'paper') {
-        availableUnits = Math.floor(mats.paper / m.amount);
-      } else {
-        // 特殊材料
-        availableUnits = Math.floor((specialMats[m.name] ?? 0) / m.amount);
-      }
+      const availableUnits = Math.floor(getMaterialCount(stockView, m.resourceId) / m.amount);
       if (availableUnits < maxUnits) {
         maxUnits = availableUnits;
-        limitingMaterial = m.name;
+        limitingMaterial = getMaterialName(m.resourceId);
       }
     }
     if (maxUnits <= 0) {
@@ -895,13 +879,14 @@ function produceWorkBuilding(
 
     // 扣减材料并记录消耗
     let herbsConsumed = 0, ironConsumed = 0, paperConsumed = 0;
-    const specialConsumed: Record<string, number> = {};
-    for (const m of materialNeeds) {
+    const specialConsumed: Partial<Record<SpecialResourceId, number>> = {};
+    for (const m of recipe.materials) {
       const total = m.amount * maxUnits;
-      if (m.isBasic === 'herb') { herbsConsumed += total; mats.herbs -= total; }
-      else if (m.isBasic === 'iron') { ironConsumed += total; mats.iron -= total; }
-      else if (m.isBasic === 'paper') { paperConsumed += total; mats.paper -= total; }
-      else { specialConsumed[m.name] = total; specialMats[m.name] = (specialMats[m.name] ?? 0) - total; }
+      const id = m.resourceId;
+      if (id === 'herb') { herbsConsumed += total; mats.herbs -= total; }
+      else if (id === 'iron') { ironConsumed += total; mats.iron -= total; }
+      else if (id === 'paper') { paperConsumed += total; mats.paper -= total; }
+      else { specialConsumed[id] = total; specialMats[id] = (specialMats[id] ?? 0) - total; }
     }
 
     results.push({
@@ -1570,6 +1555,25 @@ export function mergeSavedGame(saved: unknown, current: GameState): GameState {
       ),
       (snapshot as { sectSpace?: unknown }).sectSpace,
     );
+    // 阶段 2 读档规整：旧档材料中文键/别名 → ResourceId；背包 material: 条目、试炼奖励材料列表同步归一
+    const savedMaterials = normalizeSavedSpecialMaterials((snapshot as { specialMaterials?: unknown }).specialMaterials);
+    const restoredDisciples = sanitizeDisciples(normalizeDiscipleIdentities(snapshot.disciples)).map(d =>
+      d.backpack?.length
+        ? {
+            ...d,
+            backpack: d.backpack.map(b =>
+              b.kind === 'artifact' && typeof b.itemType === 'string' && b.itemType.startsWith('material:')
+                ? { ...b, itemType: normalizeBackpackMaterialItemType(b.itemType) }
+                : b,
+            ),
+          }
+        : d,
+    );
+    const restoredTrials = safeArray<Trial>(snapshot.trials).map(trial => {
+      const rewards = trial?.rewards;
+      if (!rewards || !rewards.specialMaterials?.length) return trial;
+      return { ...trial, rewards: { ...rewards, specialMaterials: normalizeMaterialRewardList(rewards.specialMaterials) as TrialReward['specialMaterials'] } };
+    });
     return {
       ...current,
       ...snapshot,
@@ -1581,13 +1585,14 @@ export function mergeSavedGame(saved: unknown, current: GameState): GameState {
       karma: safeNumber(snapshot.karma, current.karma),
       year: safeNumber(snapshot.year, current.year),
       month: safeNumber(snapshot.month, current.month),
-      herbInventory: Math.max(0, safeNumber(snapshot.herbInventory, 0)),
+      herbInventory: Math.max(0, safeNumber(snapshot.herbInventory, 0)) + (savedMaterials.basicExtras.herb ?? 0),
       foodInventory: Math.max(0, safeNumber(snapshot.foodInventory, 600)),
-      ironInventory: Math.max(0, safeNumber(snapshot.ironInventory, 0)),
-      paperInventory: Math.max(0, safeNumber(snapshot.paperInventory, 0)),
+      ironInventory: Math.max(0, safeNumber(snapshot.ironInventory, 0)) + (savedMaterials.basicExtras.iron ?? 0),
+      paperInventory: Math.max(0, safeNumber(snapshot.paperInventory, 0)) + (savedMaterials.basicExtras.paper ?? 0),
+      specialMaterials: savedMaterials.specialMaterials,
       monthsConsecutiveNegative: Math.max(0, safeNumber(snapshot.monthsConsecutiveNegative, 0)),
       // 数组：非数组一律退化，避免下游 .map/.filter 崩
-      disciples: sanitizeDisciples(normalizeDiscipleIdentities(snapshot.disciples)),
+      disciples: restoredDisciples,
       buildings: restoredBuildings,
       recruitCandidates: safeArray(snapshot.recruitCandidates),
       fallenDisciples: safeArray(snapshot.fallenDisciples),
@@ -1607,7 +1612,7 @@ export function mergeSavedGame(saved: unknown, current: GameState): GameState {
       contributionLogs: safeArray(snapshot.contributionLogs),
       sectHistory: safeArray(snapshot.sectHistory),
       libraryBooks: safeArray(snapshot.libraryBooks),
-      trials: safeArray(snapshot.trials),
+      trials: restoredTrials,
       followedDiscipleIds: safeArray(snapshot.followedDiscipleIds),
       wishes: safeArray(snapshot.wishes),
       tournamentHistory: safeArray(snapshot.tournamentHistory),
@@ -1778,9 +1783,9 @@ export const useGameStore = create<GameState>()(
             case 'forest':
               return { spiritStones: 30, reputation: 8, herbs: 10, iron: 3, combatExperience: 5, description: '探索收获（灵石+30，声望+8，灵草+10，玄铁+3，战力经验+5）' };
             case 'ruins':
-              return { spiritStones: 80, reputation: 15, iron: 8, paper: 5, specialMaterials: [{ name: '灵玉', amount: 1 }], combatExperience: 8, description: '探索收获（灵石+80，声望+15，玄铁+8，灵纸+5，灵玉×1，战力经验+8）' };
+              return { spiritStones: 80, reputation: 15, iron: 8, paper: 5, specialMaterials: [{ resourceId: 'spirit_jade', amount: 1 }], combatExperience: 8, description: '探索收获（灵石+80，声望+15，玄铁+8，灵纸+5，灵玉×1，战力经验+8）' };
             case 'secret':
-              return { spiritStones: 200, reputation: 30, herbs: 20, iron: 15, paper: 10, specialMaterials: [{ name: '空冥石', amount: 1 }, { name: '七宝砂', amount: 1 }], combatExperience: 12, description: '探索收获（灵石+200，声望+30，灵草+20，玄铁+15，灵纸+10，空冥石×1，七宝砂×1，战力经验+12）' };
+              return { spiritStones: 200, reputation: 30, herbs: 20, iron: 15, paper: 10, specialMaterials: [{ resourceId: 'void_stone', amount: 1 }, { resourceId: 'seven_treasure_sand', amount: 1 }], combatExperience: 12, description: '探索收获（灵石+200，声望+30，灵草+20，玄铁+15，灵纸+10，空冥石×1，七宝砂×1，战力经验+12）' };
             default:
               return { spiritStones: 10, reputation: 3, description: '探索收获' };
           }
@@ -1905,7 +1910,7 @@ export const useGameStore = create<GameState>()(
           if (eff.specialMaterials) {
             const newSpec = { ...state.specialMaterials };
             for (const mat of eff.specialMaterials) {
-              newSpec[mat.name] = (newSpec[mat.name] ?? 0) + mat.amount;
+              newSpec[mat.resourceId] = (newSpec[mat.resourceId] ?? 0) + mat.amount;
             }
             updates.specialMaterials = newSpec;
           }
@@ -2078,7 +2083,7 @@ export const useGameStore = create<GameState>()(
         let accIron = state.ironInventory;
         let accPaper = state.paperInventory;
         // 特殊材料累加器：以当前库存为基底，按配方就地扣减
-        const accSpecialMaterials: Record<string, number> = { ...state.specialMaterials };
+        let accSpecialMaterials: Partial<Record<SpecialResourceId, number>> = { ...state.specialMaterials };
         let accPillInventory: PillInventory[] = state.pillInventory.map(p => ({ ...p }));
         let accArtifactInventory: ArtifactInventory[] = state.artifactInventory.map(a => ({ ...a }));
         let accTalismanInventory: TalismanInventory[] = state.talismanInventory.map(t => ({ ...t }));
@@ -3954,7 +3959,7 @@ export const useGameStore = create<GameState>()(
               // 特殊材料掉落累加到 accSpecialMaterials
               if (r.specialMaterials && r.specialMaterials.length > 0) {
                 for (const sm of r.specialMaterials) {
-                  accSpecialMaterials[sm.name] = (accSpecialMaterials[sm.name] ?? 0) + sm.amount;
+                  accSpecialMaterials[sm.resourceId] = (accSpecialMaterials[sm.resourceId] ?? 0) + sm.amount;
                 }
               }
               // 探索地图碎片掉落
@@ -4075,8 +4080,8 @@ export const useGameStore = create<GameState>()(
             switch (region.id) {
               case 'outer': return { spiritStones: 10, reputation: 3, herbs: 5, combatExperience: 3, description: '探索收获（灵石+10，声望+3，灵草+5，战力经验+3）' };
               case 'forest': return { spiritStones: 30, reputation: 8, herbs: 10, iron: 3, combatExperience: 5, description: '探索收获（灵石+30，声望+8，灵草+10，玄铁+3，战力经验+5）' };
-              case 'ruins': return { spiritStones: 80, reputation: 15, iron: 8, paper: 5, specialMaterials: [{ name: '灵玉', amount: 1 }], combatExperience: 8, description: '探索收获（灵石+80，声望+15，玄铁+8，灵纸+5，灵玉×1，战力经验+8）' };
-              case 'secret': return { spiritStones: 200, reputation: 30, herbs: 20, iron: 15, paper: 10, specialMaterials: [{ name: '空冥石', amount: 1 }, { name: '七宝砂', amount: 1 }], combatExperience: 12, description: '探索收获（灵石+200，声望+30，灵草+20，玄铁+15，灵纸+10，空冥石×1，七宝砂×1，战力经验+12）' };
+              case 'ruins': return { spiritStones: 80, reputation: 15, iron: 8, paper: 5, specialMaterials: [{ resourceId: 'spirit_jade', amount: 1 }], combatExperience: 8, description: '探索收获（灵石+80，声望+15，玄铁+8，灵纸+5，灵玉×1，战力经验+8）' };
+              case 'secret': return { spiritStones: 200, reputation: 30, herbs: 20, iron: 15, paper: 10, specialMaterials: [{ resourceId: 'void_stone', amount: 1 }, { resourceId: 'seven_treasure_sand', amount: 1 }], combatExperience: 12, description: '探索收获（灵石+200，声望+30，灵草+20，玄铁+15，灵纸+10，空冥石×1，七宝砂×1，战力经验+12）' };
               default: return { spiritStones: 10, reputation: 3, description: '探索收获' };
             }
           })();
@@ -4136,12 +4141,11 @@ export const useGameStore = create<GameState>()(
               return accTalismanInventory.find(t => t.type === item.talismanType)?.quantity ?? 0;
             if (item.beastType)
               return newBeastInventory.find(b => b.type === item.beastType)?.quantity ?? 0;
-            if (item.materialName) {
-              const mn = item.materialName;
-              if (mn === '灵草') return accHerbs;
-              if (mn === '玄铁' || mn === '灵铁' || mn === '矿石') return accIron;
-              if (mn === '灵纸' || mn === '符纸') return accPaper;
-              return accSpecialMaterials[mn] ?? 0;
+            if (item.materialId) {
+              return getMaterialCount(
+                { herbInventory: accHerbs, ironInventory: accIron, paperInventory: accPaper, specialMaterials: accSpecialMaterials },
+                item.materialId,
+              );
             }
             return 0;
           };
@@ -4162,12 +4166,15 @@ export const useGameStore = create<GameState>()(
               const idx = newBeastInventory.findIndex(b => b.type === item.beastType);
               if (idx >= 0) newBeastInventory[idx] = { ...newBeastInventory[idx], quantity: newBeastInventory[idx].quantity + 1 };
               else newBeastInventory.push({ type: item.beastType!, quantity: 1 });
-            } else if (item.materialName) {
-              const mn = item.materialName;
-              if (mn === '灵草') accHerbs += 1;
-              else if (mn === '玄铁' || mn === '灵铁' || mn === '矿石') accIron += 1;
-              else if (mn === '灵纸' || mn === '符纸') accPaper += 1;
-              else accSpecialMaterials[mn] = (accSpecialMaterials[mn] ?? 0) + 1;
+            } else if (item.materialId) {
+              const next = withMaterial(
+                { herbInventory: accHerbs, ironInventory: accIron, paperInventory: accPaper, specialMaterials: accSpecialMaterials },
+                item.materialId, 1,
+              );
+              accHerbs = next.herbInventory;
+              accIron = next.ironInventory;
+              accPaper = next.paperInventory;
+              accSpecialMaterials = next.specialMaterials;
             }
           };
           const removeStock = (item: typeof SHOP_ITEMS[number]) => {
@@ -4187,12 +4194,15 @@ export const useGameStore = create<GameState>()(
               newBeastInventory = newBeastInventory.map(b =>
                 b.type === item.beastType ? { ...b, quantity: Math.max(0, b.quantity - 1) } : b,
               ).filter(b => b.quantity > 0);
-            } else if (item.materialName) {
-              const mn = item.materialName;
-              if (mn === '灵草') accHerbs = Math.max(0, accHerbs - 1);
-              else if (mn === '玄铁' || mn === '灵铁' || mn === '矿石') accIron = Math.max(0, accIron - 1);
-              else if (mn === '灵纸' || mn === '符纸') accPaper = Math.max(0, accPaper - 1);
-              else accSpecialMaterials[mn] = Math.max(0, (accSpecialMaterials[mn] ?? 0) - 1);
+            } else if (item.materialId) {
+              const next = withMaterial(
+                { herbInventory: accHerbs, ironInventory: accIron, paperInventory: accPaper, specialMaterials: accSpecialMaterials },
+                item.materialId, -1,
+              );
+              accHerbs = next.herbInventory;
+              accIron = next.ironInventory;
+              accPaper = next.paperInventory;
+              accSpecialMaterials = next.specialMaterials;
             }
           };
           const sellPriceOf = (item: typeof SHOP_ITEMS[number]): number =>
@@ -4203,7 +4213,7 @@ export const useGameStore = create<GameState>()(
             const item = SHOP_ITEMS.find(i => i.id === shopItemId);
             if (!item) continue;
             // 配方类不参与交易（一次性解锁，不支持回收）
-            const tradable = !!(item.pillType || item.artifactType || item.talismanType || item.beastType || item.materialName);
+            const tradable = !!(item.pillType || item.artifactType || item.talismanType || item.beastType || item.materialId);
             if (!tradable) continue;
 
             let bought = 0;
@@ -5382,8 +5392,8 @@ export const useGameStore = create<GameState>()(
         (r.talismans || []).forEach(t => { talismanInventory = addToInventory(talismanInventory, t.type, t.qty); });
         (r.beasts || []).forEach(b => { beastInventory = addToInventory(beastInventory, b.type, b.qty); });
         (r.specialMaterials || []).forEach(m => {
-          specialMaterials[m.name] = (specialMaterials[m.name] || 0) + m.amount;
-          descs.push(`${m.name}+${m.amount}`);
+          specialMaterials[m.resourceId] = (specialMaterials[m.resourceId] || 0) + m.amount;
+          descs.push(`${getMaterialName(m.resourceId)}+${m.amount}`);
         });
         (r.unlockPillRecipes || []).forEach(t => { if (!unlockedPillRecipes.includes(t)) unlockedPillRecipes.push(t); });
         (r.unlockArtifactRecipes || []).forEach(t => { if (!unlockedArtifactRecipes.includes(t)) unlockedArtifactRecipes.push(t); });
@@ -6415,7 +6425,7 @@ export const useGameStore = create<GameState>()(
           foodInventory: state.foodInventory + (reward.food ?? 0),
           reputation: nextRep,
           specialMaterials: reward.specialMaterial
-            ? { ...state.specialMaterials, [reward.specialMaterial.name]: (state.specialMaterials[reward.specialMaterial.name] ?? 0) + reward.specialMaterial.amount }
+            ? { ...state.specialMaterials, [reward.specialMaterial.resourceId]: (state.specialMaterials[reward.specialMaterial.resourceId] ?? 0) + reward.specialMaterial.amount }
             : state.specialMaterials,
           auctionRecords: trimmed,
           notifications: [createNotification('success', '万宝拍卖会·成交', `${result.text} 拍品已列入库房；本季拍卖落槌，下季再来。`, now), ...state.notifications].slice(0, 50),
@@ -8193,7 +8203,7 @@ export const useGameStore = create<GameState>()(
         const updated = get();
         const title = isSuccess ? '寻兽归来' : '栖地空返';
         const message = isSuccess
-          ? `${disciple.name} 在${site.name}寻得${BEAST_CONFIGS[type].name}${foundMaterial ? `，另带回${foundMaterial}×1` : ''}，灵草诱饵消耗 ${site.herbCost} 株。`
+          ? `${disciple.name} 在${site.name}寻得${BEAST_CONFIGS[type].name}${foundMaterial ? `，另带回${getMaterialName(foundMaterial)}×1` : ''}，灵草诱饵消耗 ${site.herbCost} 株。`
           : `${disciple.name} 在${site.name}未能建立灵契，灵草诱饵消耗 ${site.herbCost} 株。`;
         const notif = createNotification(isSuccess ? 'success' : 'info', title, message, { year: updated.year, month: updated.month });
         set(current => ({ notifications: [notif, ...current.notifications].slice(0, 50) }));
@@ -8324,9 +8334,9 @@ export const useGameStore = create<GameState>()(
         if ((normalInv.find(i => i.type === type)?.quantity ?? 0) < 1) {
           return { ok: false, reason: '缺少可开光的普通品' };
         }
-        const material = kind === 'pill' ? '灵玉' : '七宝砂';
+        const material: SpecialResourceId = kind === 'pill' ? 'spirit_jade' : 'seven_treasure_sand';
         if ((state.specialMaterials[material] ?? 0) < 2) {
-          return { ok: false, reason: `开光需要 ${material}×2` };
+          return { ok: false, reason: `开光需要 ${getMaterialName(material)}×2` };
         }
         const applyPolish = (current: GameState) => ({
           specialMaterials: { ...current.specialMaterials, [material]: (current.specialMaterials[material] ?? 0) - 2 },
@@ -8441,22 +8451,9 @@ export const useGameStore = create<GameState>()(
           } else if (item.recipeTalismanType) {
             patch.unlockedTalismanRecipes = [...state.unlockedTalismanRecipes, item.recipeTalismanType];
           }
-          // 原材料类：增加特殊材料库存
-          else if (item.materialName) {
-            const mn = item.materialName;
-            // 基础材料走专用字段
-            if (mn === '灵草') {
-              patch.herbInventory = state.herbInventory + 1;
-            } else if (mn === '玄铁' || mn === '灵铁' || mn === '矿石') {
-              patch.ironInventory = state.ironInventory + 1;
-            } else if (mn === '灵纸' || mn === '符纸') {
-              patch.paperInventory = state.paperInventory + 1;
-            } else {
-              patch.specialMaterials = {
-                ...state.specialMaterials,
-                [mn]: (state.specialMaterials[mn] ?? 0) + 1,
-              };
-            }
+          // 原材料类：增加材料库存（基础材料进标量字段，特殊材料进 specialMaterials）
+          else if (item.materialId) {
+            Object.assign(patch, withMaterial(state, item.materialId, 1));
           }
 
           return patch;
@@ -8479,7 +8476,7 @@ export const useGameStore = create<GameState>()(
         if (!item) return { success: false, reason: '商品不存在' };
 
         // 成品类与原材料可出售（配方为一次性解锁，不支持回收）
-        const isSellable = !!(item.pillType || item.artifactType || item.talismanType || item.beastType || item.materialName);
+        const isSellable = !!(item.pillType || item.artifactType || item.talismanType || item.beastType || item.materialId);
         if (!isSellable) return { success: false, reason: '该物品不可出售' };
 
         const state = get();
@@ -8491,14 +8488,8 @@ export const useGameStore = create<GameState>()(
         else if (item.talismanType) { inv = state.talismanInventory; type = item.talismanType; }
         else if (item.beastType) { inv = state.beastInventory; type = item.beastType; }
         let have = inv?.find(i => i.type === type)?.quantity ?? 0;
-        // 原材料库存校验：基础材料走专用字段，特殊材料走 specialMaterials
-        if (item.materialName) {
-          const mn = item.materialName;
-          if (mn === '灵草') have = state.herbInventory;
-          else if (mn === '玄铁' || mn === '灵铁' || mn === '矿石') have = state.ironInventory;
-          else if (mn === '灵纸' || mn === '符纸') have = state.paperInventory;
-          else have = state.specialMaterials[mn] ?? 0;
-        }
+        // 原材料库存校验：统一走 getMaterialCount
+        if (item.materialId) have = getMaterialCount(state, item.materialId);
         if (have <= 0) return { success: false, reason: '库存不足' };
 
         // 出售价 = 优先用 sellPrice，未设置则 fallback floor(price * 0.5)
@@ -8512,20 +8503,8 @@ export const useGameStore = create<GameState>()(
           else if (item.artifactType) patch.artifactInventory = removeItem(state.artifactInventory, item.artifactType);
           else if (item.talismanType) patch.talismanInventory = removeItem(state.talismanInventory, item.talismanType);
           else if (item.beastType) patch.beastInventory = removeItem(state.beastInventory, item.beastType);
-          else if (item.materialName) {
-            const mn = item.materialName;
-            if (mn === '灵草') {
-              patch.herbInventory = Math.max(0, state.herbInventory - 1);
-            } else if (mn === '玄铁' || mn === '灵铁' || mn === '矿石') {
-              patch.ironInventory = Math.max(0, state.ironInventory - 1);
-            } else if (mn === '灵纸' || mn === '符纸') {
-              patch.paperInventory = Math.max(0, state.paperInventory - 1);
-            } else {
-              patch.specialMaterials = {
-                ...state.specialMaterials,
-                [mn]: Math.max(0, (state.specialMaterials[mn] ?? 0) - 1),
-              };
-            }
+          else if (item.materialId) {
+            Object.assign(patch, withMaterial(state, item.materialId, -1));
           }
           return patch;
         });
@@ -8566,12 +8545,8 @@ export const useGameStore = create<GameState>()(
           else if (item.artifactType) patch.artifactInventory = adjustInvBatch(state.artifactInventory, item.artifactType, bought);
           else if (item.talismanType) patch.talismanInventory = adjustInvBatch(state.talismanInventory, item.talismanType, bought);
           else if (item.beastType) patch.beastInventory = adjustInvBatch(state.beastInventory, item.beastType, bought);
-          else if (item.materialName) {
-            const mn = item.materialName;
-            if (mn === '灵草') patch.herbInventory = state.herbInventory + bought;
-            else if (mn === '玄铁' || mn === '灵铁' || mn === '矿石') patch.ironInventory = state.ironInventory + bought;
-            else if (mn === '灵纸' || mn === '符纸') patch.paperInventory = state.paperInventory + bought;
-            else patch.specialMaterials = { ...state.specialMaterials, [mn]: (state.specialMaterials[mn] ?? 0) + bought };
+          else if (item.materialId) {
+            Object.assign(patch, withMaterial(state, item.materialId, bought));
           }
           return patch;
         });
@@ -8581,7 +8556,7 @@ export const useGameStore = create<GameState>()(
       sellShopItemBatch: (itemId, quantity): { success: boolean; sold: number; gain: number; reason?: string } => {
         const item = SHOP_ITEMS.find(i => i.id === itemId);
         if (!item) return { success: false, sold: 0, gain: 0, reason: '商品不存在' };
-        const isSellable = !!(item.pillType || item.artifactType || item.talismanType || item.beastType || item.materialName);
+        const isSellable = !!(item.pillType || item.artifactType || item.talismanType || item.beastType || item.materialId);
         if (!isSellable) return { success: false, sold: 0, gain: 0, reason: '该物品不可出售' };
         const requested = Math.floor(quantity);
         if (!Number.isFinite(requested) || requested <= 0) return { success: false, sold: 0, gain: 0, reason: '数量必须大于零' };
@@ -8592,13 +8567,7 @@ export const useGameStore = create<GameState>()(
         else if (item.artifactType) have = state.artifactInventory.find(i => i.type === item.artifactType)?.quantity ?? 0;
         else if (item.talismanType) have = state.talismanInventory.find(i => i.type === item.talismanType)?.quantity ?? 0;
         else if (item.beastType) have = state.beastInventory.find(i => i.type === item.beastType)?.quantity ?? 0;
-        else if (item.materialName) {
-          const mn = item.materialName;
-          if (mn === '灵草') have = state.herbInventory;
-          else if (mn === '玄铁' || mn === '灵铁' || mn === '矿石') have = state.ironInventory;
-          else if (mn === '灵纸' || mn === '符纸') have = state.paperInventory;
-          else have = state.specialMaterials[mn] ?? 0;
-        }
+        else if (item.materialId) have = getMaterialCount(state, item.materialId);
         const sold = Math.max(0, Math.min(requested, Math.floor(have)));
         if (sold <= 0) return { success: false, sold: 0, gain: 0, reason: '库存不足' };
         const unitGain = item.sellPrice ?? Math.floor(item.price * 0.5);
@@ -8610,12 +8579,8 @@ export const useGameStore = create<GameState>()(
           else if (item.artifactType) patch.artifactInventory = adjustInvBatch(state.artifactInventory, item.artifactType, -sold);
           else if (item.talismanType) patch.talismanInventory = adjustInvBatch(state.talismanInventory, item.talismanType, -sold);
           else if (item.beastType) patch.beastInventory = adjustInvBatch(state.beastInventory, item.beastType, -sold);
-          else if (item.materialName) {
-            const mn = item.materialName;
-            if (mn === '灵草') patch.herbInventory = Math.max(0, state.herbInventory - sold);
-            else if (mn === '玄铁' || mn === '灵铁' || mn === '矿石') patch.ironInventory = Math.max(0, state.ironInventory - sold);
-            else if (mn === '灵纸' || mn === '符纸') patch.paperInventory = Math.max(0, state.paperInventory - sold);
-            else patch.specialMaterials = { ...state.specialMaterials, [mn]: Math.max(0, (state.specialMaterials[mn] ?? 0) - sold) };
+          else if (item.materialId) {
+            Object.assign(patch, withMaterial(state, item.materialId, -sold));
           }
           return patch;
         });
@@ -8772,7 +8737,7 @@ export const useGameStore = create<GameState>()(
         const produced: { name: string; quantity: number }[] = [];
         const warnings: string[] = [];
         let herbDelta = 0, ironDelta = 0, paperDelta = 0;
-        const specialDelta: Record<string, number> = {};
+        const specialDelta: Partial<Record<SpecialResourceId, number>> = {};
         const contributionByDisciple = new Map<string, number>();
 
         for (const prod of prods) {
@@ -8789,8 +8754,9 @@ export const useGameStore = create<GameState>()(
           herbDelta += prod.herbsConsumed;
           ironDelta += prod.ironConsumed;
           paperDelta += prod.paperConsumed;
-          for (const [name, amount] of Object.entries(prod.specialConsumed)) {
-            specialDelta[name] = (specialDelta[name] || 0) + amount;
+          for (const [id, amount] of Object.entries(prod.specialConsumed)) {
+            const key = id as SpecialResourceId;
+            specialDelta[key] = (specialDelta[key] || 0) + amount;
           }
           // 贡献按在岗弟子均摊，与月结同源
           if (prod.contributionCost > 0 && prod.discipleIds.length > 0) {
@@ -8824,8 +8790,9 @@ export const useGameStore = create<GameState>()(
           }
         }
         const specialMaterials = { ...state.specialMaterials };
-        for (const [name, amount] of Object.entries(specialDelta)) {
-          specialMaterials[name] = Math.max(0, (specialMaterials[name] || 0) - amount);
+        for (const [id, amount] of Object.entries(specialDelta)) {
+          const key = id as SpecialResourceId;
+          specialMaterials[key] = Math.max(0, (specialMaterials[key] || 0) - amount);
         }
         // 贡献扣减：手动操作即时生效（月结里的麦单是延后统一扣，这里没有那层时序，故直接扣）
         const disciples = state.disciples.map(d => {
@@ -9203,10 +9170,8 @@ export const useGameStore = create<GameState>()(
 
         // 判断是否为原材料：kind='artifact' 且 itemType 前缀 "material:"
         const isMaterial = kind === 'artifact' && String(itemType).startsWith('material:');
-        const materialName = isMaterial ? String(itemType).slice('material:'.length) : '';
-        const isHerb = materialName === '灵草';
-        const isIron = materialName === '玄铁' || materialName === '灵铁' || materialName === '矿石';
-        const isPaper = materialName === '灵纸' || materialName === '符纸';
+        const materialId = isMaterial ? resolveLegacyResourceKey(String(itemType).slice('material:'.length)) : null;
+        if (isMaterial && !materialId) return { ok: false, reason: '未知材料' };
 
         if (!isMaterial) {
           let invKey: 'pillInventory' | 'artifactInventory' | 'talismanInventory' | 'beastInventory' | null = null;
@@ -9233,10 +9198,7 @@ export const useGameStore = create<GameState>()(
           // 原材料：返回到对应基础/特殊材料库存
           set(state => {
             const patch: Partial<GameState> = {};
-            if (isHerb) patch.herbInventory = state.herbInventory + quantity;
-            else if (isIron) patch.ironInventory = state.ironInventory + quantity;
-            else if (isPaper) patch.paperInventory = state.paperInventory + quantity;
-            else patch.specialMaterials = { ...state.specialMaterials, [materialName]: (state.specialMaterials[materialName] ?? 0) + quantity };
+            if (materialId) Object.assign(patch, withMaterial(state, materialId, quantity));
             const nextDisciples = state.disciples.map(d => {
               if (d.id !== discipleId) return d;
               const bp = (d.backpack || []).map(b => {
@@ -9254,45 +9216,33 @@ export const useGameStore = create<GameState>()(
       },
 
       // 弟子用贡献兑换原材料（基础或特殊），转移到弟子背包
-      exchangeMaterialByDisciple: (discipleId, materialName, quantity, contributionCost) => {
+      exchangeMaterialByDisciple: (discipleId, resourceId, quantity, contributionCost) => {
         const state = get();
         const disciple = state.disciples.find(d => d.id === discipleId);
         if (!disciple) return { ok: false, reason: '弟子不存在' };
         if (quantity < 1) return { ok: false, reason: '数量必须大于 0' };
         if ((disciple.contributionPoints || 0) < contributionCost) return { ok: false, reason: '贡献值不足' };
 
-        // 确定材料类型与库存
-        const isHerb = materialName === '灵草';
-        const isIron = materialName === '玄铁' || materialName === '灵铁' || materialName === '矿石';
-        const isPaper = materialName === '灵纸' || materialName === '符纸';
-
-        let stock = 0;
-        if (isHerb) stock = state.herbInventory;
-        else if (isIron) stock = state.ironInventory;
-        else if (isPaper) stock = state.paperInventory;
-        else stock = state.specialMaterials[materialName] ?? 0;
-        if (stock < quantity) return { ok: false, reason: '仓库原材料不足' };
+        // 库存校验口径统一走 getMaterialCount
+        if (getMaterialCount(state, resourceId) < quantity) return { ok: false, reason: '仓库原材料不足' };
+        const displayName = getMaterialName(resourceId);
+        const bpItemType = `material:${resourceId}`;
 
         set(state => {
           const newBalance = (disciple.contributionPoints || 0) - contributionCost;
           const disciplePatch: Partial<Disciple> = { contributionPoints: newBalance };
-          const statePatch: Partial<GameState> = {};
-
           // 扣减原材料库存
-          if (isHerb) statePatch.herbInventory = Math.max(0, state.herbInventory - quantity);
-          else if (isIron) statePatch.ironInventory = Math.max(0, state.ironInventory - quantity);
-          else if (isPaper) statePatch.paperInventory = Math.max(0, state.paperInventory - quantity);
-          else statePatch.specialMaterials = { ...state.specialMaterials, [materialName]: Math.max(0, (state.specialMaterials[materialName] ?? 0) - quantity) };
+          const statePatch: Partial<GameState> = { ...withMaterial(state, resourceId, -quantity) };
 
           // 添加到弟子背包：用 kind='artifact' 存为特殊背包项目以复用现有 backpack 展示
           const nextDisciples = state.disciples.map(d => {
             if (d.id !== discipleId) return d;
             const bp = d.backpack ? [...d.backpack] : [];
-            const existing = bp.find(b => b.kind === 'artifact' && b.itemType === `material:${materialName}`);
+            const existing = bp.find(b => b.kind === 'artifact' && b.itemType === bpItemType);
             if (existing) {
               existing.quantity += quantity;
             } else {
-              bp.push({ kind: 'artifact', itemType: `material:${materialName}`, quantity });
+              bp.push({ kind: 'artifact', itemType: bpItemType, quantity });
             }
             return { ...d, ...disciplePatch, backpack: bp };
           });
@@ -9305,7 +9255,7 @@ export const useGameStore = create<GameState>()(
             type: 'deduct',
             amount: -contributionCost,
             balance: newBalance,
-            description: `兑换原材料「${materialName}」×${quantity}，扣除 ${contributionCost} 贡献`,
+            description: `兑换原材料「${displayName}」×${quantity}，扣除 ${contributionCost} 贡献`,
           };
           return { ...statePatch, disciples: nextDisciples, contributionLogs: [logEntry, ...state.contributionLogs].slice(0, 5000) };
         });
@@ -9313,7 +9263,7 @@ export const useGameStore = create<GameState>()(
         const notif = createNotification(
           'info',
           '弟子兑换原材料',
-          `${disciple.name} 花费 ${contributionCost} 贡献兑换「${materialName}」×${quantity}，已存入其背包，可随时取回`,
+          `${disciple.name} 花费 ${contributionCost} 贡献兑换「${displayName}」×${quantity}，已存入其背包，可随时取回`,
           { year: st.year, month: st.month }
         );
         set(state => ({ notifications: [notif, ...state.notifications].slice(0, 50) }));

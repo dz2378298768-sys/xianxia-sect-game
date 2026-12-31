@@ -84,7 +84,7 @@ describe('中期灵石出口端到端（真实 store）', () => {
     if (reward.paper) expect(after.paperInventory).toBe(before.paperInventory + reward.paper);
     if (reward.food) expect(after.foodInventory).toBe(before.foodInventory + reward.food);
     if (reward.specialMaterial) {
-      expect(after.specialMaterials[reward.specialMaterial.name] ?? 0).toBe(reward.specialMaterial.amount);
+      expect(after.specialMaterials[reward.specialMaterial.resourceId] ?? 0).toBe(reward.specialMaterial.amount);
     }
     expect(after.auctionRecords?.[key]).toMatchObject({ win: true, paid: bid, lotName: lot.name });
     expect(after.notifications[0].title).toContain('万宝拍卖会');
@@ -103,9 +103,9 @@ describe('中期灵石出口端到端（真实 store）', () => {
   });
 
   it.each([
-    [1, 4, 'jade', '七宝砂', 25],
-    [2, 4, 'iron', '灵玉', 0],
-    [2, 7, 'ink', '七宝砂', 0],
+    [1, 4, 'jade', 'seven_treasure_sand', 25],
+    [2, 4, 'iron', 'spirit_jade', 0],
+    [2, 7, 'ink', 'seven_treasure_sand', 0],
   ] as const)('拍卖第 %i 年 %i 月：库存充足时改交割稀材，保留价格与附带声望', (year, month, key, material, reputation) => {
     useGameStore.setState({ year, month, spiritStones: 5000, ironInventory: 100, paperInventory: 100 });
     const state = useGameStore.getState();

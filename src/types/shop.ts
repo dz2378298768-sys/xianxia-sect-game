@@ -2,6 +2,7 @@ import type { PillType } from '@/types/pill';
 import type { ArtifactType } from '@/types/artifact';
 import type { TalismanType } from '@/types/talisman';
 import type { BeastType } from '@/types/beast';
+import type { ResourceId } from '@/types/resource';
 
 // 商店商品八大类
 export type ShopCategory =
@@ -30,6 +31,6 @@ export interface ShopItem {
   recipePillType?: PillType;
   recipeArtifactType?: ArtifactType;
   recipeTalismanType?: TalismanType;
-  // 原材料类：购买后增加对应特殊材料库存
-  materialName?: string;
+  // 原材料类：购买后增加对应材料库存（基础材料进标量字段，特殊材料进 specialMaterials）
+  materialId?: ResourceId;
 }

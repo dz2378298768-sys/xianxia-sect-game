@@ -1,3 +1,4 @@
+import type { MaterialAmount } from '@/types/resource';
 export type TalismanType =
   | 'fire_talisman'
   | 'ice_talisman'
@@ -27,7 +28,7 @@ export interface Talisman {
   description: string;
   effect: string;
   tier: 'low' | 'middle' | 'high' | 'top';
-  materials: { name: string; amount: number }[];
+  materials: MaterialAmount[];
   spiritStoneCost: number;
   craftTimeDays: number;
   sellPrice: number;

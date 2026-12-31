@@ -349,7 +349,7 @@ export const GAME_EVENTS: GameEventConfig[] = [
         id: 'a',
         label: '全宗搜寻',
         cost: { spiritStones: 100 },
-        effects: [{ specialMaterial: { name: '万年玄铁', amount: 3 } }],
+        effects: [{ specialMaterial: { resourceId: 'eternal_iron', amount: 3 } }],
         resultText: '弟子们掘地三尺，得万年玄铁三块，炼器堂堂主喜不自胜。',
       },
       {
@@ -458,7 +458,7 @@ export const GAME_EVENTS: GameEventConfig[] = [
         resultText: '弟子踏入秘境，身影消失在灵光之中。',
         gamble: {
           chance: 0.7,
-          successEffects: [{ specialMaterial: { name: '灵晶', amount: 2 } }, { reputation: 100 }],
+          successEffects: [{ specialMaterial: { resourceId: 'spirit_crystal', amount: 2 } }, { reputation: 100 }],
           successText: '弟子满载而归，带回灵晶，宗门声名大噪！',
           failureEffects: [{ satisfaction: -15 }, { realmProgress: -20 }],
           failureText: '秘境凶险，弟子重伤而归，修为受损。',
@@ -509,14 +509,14 @@ export const GAME_EVENTS: GameEventConfig[] = [
         id: 'a',
         label: '大量采购',
         cost: { spiritStones: 200 },
-        effects: [{ specialMaterial: { name: '精钢', amount: 5 } }],
+        effects: [{ specialMaterial: { resourceId: 'refined_steel', amount: 5 } }],
         resultText: '你大手笔买下商队大半货物，库房顿时充盈。',
       },
       {
         id: 'b',
         label: '只购所需',
         cost: { spiritStones: 80 },
-        effects: [{ specialMaterial: { name: '精钢', amount: 2 } }],
+        effects: [{ specialMaterial: { resourceId: 'refined_steel', amount: 2 } }],
         resultText: '你按需采购，既补了缺口，也未伤及根本。',
       },
     ],
@@ -1245,7 +1245,7 @@ export const GAME_EVENTS: GameEventConfig[] = [
         resultText: '弟子执灯步入洞府，身影没入沉沉尘雾之中。',
         gamble: {
           chance: 0.65,
-          successEffects: [{ specialMaterial: { name: '空冥石', amount: 2 } }, { reputation: 30 }],
+          successEffects: [{ specialMaterial: { resourceId: 'void_stone', amount: 2 } }, { reputation: 30 }],
           successText: '洞府深处竟藏着两块空冥石，弟子载宝而归，全宗轰动。',
           failureEffects: [{ satisfaction: -10 }, { realmProgress: -15 }],
           failureText: '禁制残余骤然反噬，弟子重伤退了出来，只得空手而归。',
@@ -1327,7 +1327,7 @@ export const GAME_EVENTS: GameEventConfig[] = [
       {
         id: 'b',
         label: '采集灵羽',
-        effects: [{ specialMaterial: { name: '风灵羽', amount: 3 } }],
+        effects: [{ specialMaterial: { resourceId: 'wind_feather', amount: 3 } }],
         resultText: '鸟群散去后，地上落着几根泛着灵光的翎羽。',
       },
     ],

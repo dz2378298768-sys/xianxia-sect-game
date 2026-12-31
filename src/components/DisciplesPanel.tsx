@@ -2208,7 +2208,7 @@ export const DisciplesPanel: React.FC = () => {
                         <button
                           type="button"
                           className="h-9 shrink-0 rounded border border-amber-500/30 px-2.5 text-[10px] text-amber-300 hover:bg-amber-500/15 disabled:opacity-40"
-                          disabled={!polishType || (specialMaterials[polishKind === 'pill' ? '灵玉' : '七宝砂'] ?? 0) < 2}
+                          disabled={!polishType || (specialMaterials[polishKind === 'pill' ? 'spirit_jade' : 'seven_treasure_sand'] ?? 0) < 2}
                           onClick={() => {
                             if (polishItem(polishKind, polishType).ok) setPolishType('');
                           }}

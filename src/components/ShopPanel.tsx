@@ -6,6 +6,7 @@ import type { ShopCategory, ShopItem } from '@/types/shop';
 import { SectIcon } from '@/components/icons/SectIcons';
 import { Button } from '@/components/ui/Button';
 import { useModalPause } from '@/hooks/useModalPause';
+import { getMaterialCount } from '@/domain/resources';
 
 export const ShopPanel: React.FC = () => {
   const showShop = useUIStore(s => s.showShop);
@@ -42,10 +43,9 @@ export const ShopPanel: React.FC = () => {
     if (item.artifactType) return artifactInventory.find(i => i.type === item.artifactType)?.quantity ?? 0;
     if (item.talismanType) return talismanInventory.find(i => i.type === item.talismanType)?.quantity ?? 0;
     if (item.beastType) return beastInventory.find(i => i.type === item.beastType)?.quantity ?? 0;
-    if (item.materialName === '灵草') return herbInventory;
-    if (item.materialName === '玄铁') return ironInventory;
-    if (item.materialName === '灵纸') return paperInventory;
-    if (item.materialName) return specialMaterials[item.materialName] ?? 0;
+    if (item.materialId) {
+      return getMaterialCount({ herbInventory, ironInventory, paperInventory, specialMaterials }, item.materialId);
+    }
     return 0;
   };
 

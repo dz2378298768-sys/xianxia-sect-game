@@ -1,3 +1,4 @@
+import type { SpecialMaterialAmount } from '@/types/resource';
 import type { GameDate } from '@/domain/reform/types';
 
 /**
@@ -28,7 +29,7 @@ export interface AuctionReward {
   paper?: number;
   food?: number;
   reputation?: number;
-  specialMaterial?: { name: string; amount: number };
+  specialMaterial?: SpecialMaterialAmount;
 }
 
 export interface AuctionLot {
@@ -59,7 +60,7 @@ const LOT_TEMPLATES: LotTemplate[] = [
   { key: 'tea', name: '云雾灵茶', category: '灵草', description: '黑水泽畔老茶树的头春嫩芽，丹堂与讲经堂都抢着收。', basePrice: 180, reward: { herbs: 30 }, rewardText: '灵草 30 株' },
   { key: 'iron', name: '玄铁精金', category: '玄铁', description: '矿谷深处采出的精金锭，炼器堂梦寐以求。', basePrice: 240, reward: { iron: 22 }, rewardText: '玄铁 22 块' },
   { key: 'ink', name: '灵砂墨锭', category: '灵纸', description: '以朱砂灵墨压制的符纸，落笔成符不晕不散。', basePrice: 200, reward: { paper: 24 }, rewardText: '灵纸 24 张' },
-  { key: 'crystal', name: '灵晶秘匣', category: '灵材', description: '古修士封存的灵晶，可用于高阶丹药与法器。', basePrice: 260, reward: { specialMaterial: { name: '灵晶', amount: 3 } }, rewardText: '灵晶 ×3' },
+  { key: 'crystal', name: '灵晶秘匣', category: '灵材', description: '古修士封存的灵晶，可用于高阶丹药与法器。', basePrice: 260, reward: { specialMaterial: { resourceId: 'spirit_crystal', amount: 3 } }, rewardText: '灵晶 ×3' },
   { key: 'jade', name: '古修玉简', category: '声望', description: '刻有前辈论道心得的玉简，公开讲学可扬宗门之名。', basePrice: 220, reward: { reputation: 25, paper: 10 }, rewardText: '声望 +25、灵纸 10 张' },
   { key: 'wine', name: '陈年灵酿', category: '粮食', description: '窖藏百年的灵谷酒，开坛满城香；倒入粮仓可抵口粮。', basePrice: 200, reward: { food: 80 }, rewardText: '口粮 80 份' },
 ];
@@ -93,10 +94,10 @@ export function createAuctionOffer(date: GameDate, stock?: { iron: number; paper
   const seed = quarterSeed(year, quarter);
   const scheduled = LOT_TEMPLATES[Math.abs(year * 3 + quarter - 1) % LOT_TEMPLATES.length];
   // 四箱标准拍品以上，商会改送加工稀材，避免常年只把同一种原料堆进库房。
-  const template = scheduled.key === 'iron' && (stock?.iron ?? 0) >= (scheduled.reward.iron ?? 0) * 4
-    ? { ...scheduled, name: '矿谷灵玉', category: '灵材', description: '玄铁库存充足，商会改呈可用于开光的灵玉。', reward: { specialMaterial: { name: '灵玉', amount: 2 } }, rewardText: '灵玉 ×2' }
+  const template: LotTemplate = scheduled.key === 'iron' && (stock?.iron ?? 0) >= (scheduled.reward.iron ?? 0) * 4
+    ? { ...scheduled, name: '矿谷灵玉', category: '灵材', description: '玄铁库存充足，商会改呈可用于开光的灵玉。', reward: { specialMaterial: { resourceId: 'spirit_jade', amount: 2 } }, rewardText: '灵玉 ×2' }
     : scheduled.reward.paper && (stock?.paper ?? 0) >= (LOT_TEMPLATES[2].reward.paper ?? 0) * 4
-      ? { ...scheduled, name: scheduled.key === 'jade' ? scheduled.name : '七宝朱砂', category: scheduled.key === 'jade' ? scheduled.category : '灵材', description: '灵纸库存充足，商会改以七宝砂随拍品交割。', reward: { reputation: scheduled.reward.reputation, specialMaterial: { name: '七宝砂', amount: 2 } }, rewardText: scheduled.key === 'jade' ? '声望 +25、七宝砂 ×2' : '七宝砂 ×2' }
+      ? { ...scheduled, name: scheduled.key === 'jade' ? scheduled.name : '七宝朱砂', category: scheduled.key === 'jade' ? scheduled.category : '灵材', description: '灵纸库存充足，商会改以七宝砂随拍品交割。', reward: { reputation: scheduled.reward.reputation, specialMaterial: { resourceId: 'seven_treasure_sand', amount: 2 } }, rewardText: scheduled.key === 'jade' ? '声望 +25、七宝砂 ×2' : '七宝砂 ×2' }
       : scheduled;
   const ceilingFactor = 0.85 + seed * 0.7; // 0.85 ~ 1.55
   const rivalCeiling = Math.round(template.basePrice * ceilingFactor);

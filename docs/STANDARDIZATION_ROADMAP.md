@@ -19,7 +19,7 @@
 |---|---|---|---|---|---|---|
 | 0 | 立旗：路线图 + 红旗守卫 | ✅ 完成（`c62f4fd`） | 低 | 无 | — | 配方/商店/任务/掉落材料引用守卫 |
 | 1 | 搬家：重复类型 / 数值表归位 / 取名止血 | ✅ 完成 | 低 | 无 | 0 | 合并 4 组同名类型；数值表迁出 `src/types` |
-| 2 | 身份证：材料资源 ID 化 | ⏳ 待开工 | 中 | 读档映射（不升版本） | 1 | `ResourceId` + `Record<ResourceId, Config>` |
+| 2 | 身份证：材料资源 ID 化 | ✅ 完成 | 中 | 读档映射（不升版本） | 1 | `ResourceId` + `Record<SpecialResourceId, Config>` |
 | 3 | 认人：人物关系 ID 化 + 弱类型收紧 | ⏳ 待开工 | 中 | 读档映射（不升版本） | 2 | `master` → `masterId`；枚举字段收口 |
 | 4 | 瘦身：实例不抄配置 / 派生不落盘 | ⏳ 待开工 | 中 | 读档重刷 | 3 | `Building` 读档按 `BUILDING_CONFIGS` 重刷 |
 | 5 | 动骨头：双账收敛 / `facilityRule` 统一 / ID 规范 | ⏳ 待开工 | 高 | 结构变更 | 4 + 长局矩阵全绿 | 弟子账为权威、政务账降为政治投影 |
@@ -81,6 +81,17 @@
 - **2d 守卫升级**：阶段 0 的红旗测试改查 `resourceId`；新增 grep 守卫「业务代码不得出现中文材料名作键」；`itemNaming.test.ts` 风格新增「注册表 id 集合 = 配置表 id 集合」。
 
 **出口**：全仓业务代码无中文材料名键；旧档样本读出数量一致；配方 / 商店 / 任务引用全部编译期可查；长局与 fuzz 绿。
+
+**已落地（阶段 2 完成记录）**
+- 2a 注册表：新建 `src/types/resource.ts`——`BASIC_RESOURCE_IDS`（herb/iron/paper）、`SPECIAL_RESOURCE_IDS`（20 个）、`ResourceId` 联合、`MATERIAL_NAMES: Record<ResourceId, string>`（全仓唯一中文名表）、`MaterialAmount`（配方：可基础可特殊）/`SpecialMaterialAmount`（奖励：只特殊）、`isBasicResourceId`/`getMaterialName`。`src/data/specialMaterials.ts`：`SPECIAL_MATERIALS` 改为 `Record<SpecialResourceId, SpecialMaterialConfig>`（配置不再带 `name` 副本），删 `SPECIAL_MATERIAL_MAP`/`BASIC_MATERIALS`/`BASIC_MATERIAL_LABELS`/`getMaterialDisplayName`/`isSpecialMaterial`；贡献价 `BASIC_MATERIAL_CONTRIBUTION` 改 `Record<BasicResourceId, number>`。
+- 2b 数据形状：
+  - 配方（丹药 23 处 / 法器 15 / 符箓 17）`materials: { name, amount }[]` → `{ resourceId: ResourceId; amount }[]`；
+  - 库存 `specialMaterials` 类型定为 `Partial<Record<SpecialResourceId, number>>`（**比路线图原案 `Record<ResourceId, number>` 更窄**：基础材料只住 `herbInventory/ironInventory/paperInventory` 标量，避免一种材料两个家）；统一读写走 `src/domain/resources.ts`（`getMaterialCount` / `withMaterial` / `withMaterials`）；
+  - 商店 `materialName` → `materialId: ResourceId`（每条材料恰好一件，基础+特殊 23 件）；
+  - 任务 / 事件 / 探索 / 神兽栖地 / 拍卖 / 世界生成掉落全部改 `resourceId`；`TrialReward.specialMaterials`、`EventEffect.specialMaterial`、`AuctionReward.specialMaterial` 改 `SpecialMaterialAmount`。
+- 2c 规整层：新建 `src/domain/resourceMigration.ts`（**唯一允许出现旧中文名/别名的地方**）：`resolveLegacyResourceKey`（新 ID / 中文名 / 灵铁·矿石·符纸·spirit_* 旧键 → ResourceId）、`normalizeSavedSpecialMaterials`（旧档 `specialMaterials` 中文键归一为 ID，基础材料旧别名折算成标量库存增量，非数字/负数/未知键丢弃）、`normalizeBackpackMaterialItemType`（`material:寿元花` → `material:longevity_flower`）、`normalizeMaterialRewardList`（旧 `{name,amount}`/新 `{resourceId,amount}` 都收成新形状）。`mergeSavedGame` 接入四处：库存、门人背包材料条目、试炼奖励列表；不升 `formatVersion`、不拒档。
+- 2d 守卫升级：`src/data/materialRefs.test.ts` 重写（6 项）——注册表 ID 集合 = `SPECIAL_MATERIALS` 键集合、中文名唯一且不混旧别名；配方 / 商店 / 任务 / 事件 / 探索改查 `resourceId`；新增 grep 守卫（中文材料名作下标/比较/`name:` 写法、`materialName` 字段残留）白名单仅 `types/resource.ts` 与 `domain/resourceMigration.ts`。新增 `src/domain/resourceMigration.test.ts`（6 项）与 `src/store/materialSaveMigration.test.ts`（4 项，旧档夹具：中文键库存/背包 `material:`/试炼奖励/幂等）。
+- 全量回归：122 文件 / 1048 项全过；长局 1200 月 3 种子、fuzzPlay 6 种子、fuzzSchema 均绿（fuzz 卖材料样本的商店 id 同步为 `material:herb`）。
 
 ## 阶段 3 · 认人（人物关系 ID 化 + 弱类型收紧）
 

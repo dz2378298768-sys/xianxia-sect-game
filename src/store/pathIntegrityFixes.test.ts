@@ -6,7 +6,10 @@ import { GAME_EVENTS } from '@/data/events';
 import { EXPLORATION_ENCOUNTERS } from '@/data/exploration';
 import { TASKS } from '@/data/tasks';
 import { SHOP_ITEMS } from '@/data/shop';
-import { SPECIAL_MATERIAL_MAP, BASIC_MATERIALS } from '@/data/specialMaterials';
+import { SPECIAL_MATERIALS } from '@/data/specialMaterials';
+import { getMaterialName, isBasicResourceId } from '@/types/resource';
+import type { ResourceId } from '@/types/resource';
+import { getMaterialCount } from '@/domain/resources';
 import { PILL_CONFIGS } from '@/data/pills';
 import { ARTIFACT_CONFIGS } from '@/data/artifacts';
 import { TALISMAN_CONFIGS } from '@/data/talismans';
@@ -26,13 +29,7 @@ function qtyOf(item: ShopItem): number {
   if (item.artifactType) return s.artifactInventory.find(a => a.type === item.artifactType)?.quantity ?? 0;
   if (item.talismanType) return s.talismanInventory.find(t => t.type === item.talismanType)?.quantity ?? 0;
   if (item.beastType) return s.beastInventory.find(b => b.type === item.beastType)?.quantity ?? 0;
-  if (item.materialName) {
-    const mn = item.materialName;
-    if (mn === '灵草') return s.herbInventory;
-    if (mn === '玄铁' || mn === '灵铁' || mn === '矿石') return s.ironInventory;
-    if (mn === '灵纸' || mn === '符纸') return s.paperInventory;
-    return s.specialMaterials[mn] ?? 0;
-  }
+  if (item.materialId) return getMaterialCount(s, item.materialId);
   return 0;
 }
 
@@ -47,7 +44,7 @@ describe('物品与引用路径审计回归', () => {
   it('事件、探索、任务授予或引用的物品与材料全部已在配置中定义', () => {
     const ghosts: string[] = [];
     const checkEffect = (src: string, e: EventEffect) => {
-      if (e.specialMaterial && !SPECIAL_MATERIAL_MAP[e.specialMaterial.name]) ghosts.push(`${src}:${e.specialMaterial.name}`);
+      if (e.specialMaterial && !SPECIAL_MATERIALS[e.specialMaterial.resourceId]) ghosts.push(`${src}:${getMaterialName(e.specialMaterial.resourceId)}`);
       if (e.addPill && !PILL_CONFIGS[e.addPill.type]) ghosts.push(`${src}:addPill:${e.addPill.type}`);
       if (e.addArtifact && !ARTIFACT_CONFIGS[e.addArtifact.type]) ghosts.push(`${src}:addArtifact:${e.addArtifact.type}`);
       if (e.addTalisman && !TALISMAN_CONFIGS[e.addTalisman.type]) ghosts.push(`${src}:addTalisman:${e.addTalisman.type}`);
@@ -70,13 +67,13 @@ describe('物品与引用路径审计回归', () => {
     for (const enc of EXPLORATION_ENCOUNTERS) {
       for (const c of enc.choices) {
         for (const m of c.effects.success.specialMaterials ?? []) {
-          if (!SPECIAL_MATERIAL_MAP[m.name]) ghosts.push(`explore:${enc.id}:${m.name}`);
+          if (!SPECIAL_MATERIALS[m.resourceId]) ghosts.push(`explore:${enc.id}:${getMaterialName(m.resourceId)}`);
         }
       }
     }
     for (const t of TASKS) {
       for (const m of t.rewards.specialMaterials ?? []) {
-        if (!SPECIAL_MATERIAL_MAP[m.name]) ghosts.push(`task:${t.id}:${m.name}`);
+        if (!SPECIAL_MATERIALS[m.resourceId]) ghosts.push(`task:${t.id}:${getMaterialName(m.resourceId)}`);
       }
       for (const type of t.rewards.unlockPillRecipes ?? []) {
         if (!PILL_CONFIGS[type as keyof typeof PILL_CONFIGS]) ghosts.push(`task:${t.id}:unlockPill:${type}`);
@@ -95,7 +92,7 @@ describe('物品与引用路径审计回归', () => {
   it('商店每件可售商品都能完成“买入 → 卖出”往返，库存与灵石逐项对得上', () => {
     useGameStore.setState({ spiritStones: 100_000_000 });
     const problems: string[] = [];
-    const sellable = SHOP_ITEMS.filter(i => !!(i.pillType || i.artifactType || i.talismanType || i.beastType || i.materialName));
+    const sellable = SHOP_ITEMS.filter(i => !!(i.pillType || i.artifactType || i.talismanType || i.beastType || i.materialId));
     expect(sellable.length).toBeGreaterThan(0);
     for (const item of sellable) {
       const beforeQty = qtyOf(item);
@@ -134,14 +131,13 @@ describe('物品与引用路径审计回归', () => {
     for (const b of Object.values(BEAST_CONFIGS)) {
       if (!SHOP_ITEMS.some(i => i.id === `beast:${b.type}`)) problems.push(`beast:${b.type}`);
     }
-    const allMaterials = new Set<string>();
+    const allMaterials = new Set<ResourceId>();
     for (const cfg of [...Object.values(PILL_CONFIGS), ...Object.values(ARTIFACT_CONFIGS), ...Object.values(TALISMAN_CONFIGS)]) {
-      for (const m of cfg.materials) allMaterials.add(m.name);
+      for (const m of cfg.materials) allMaterials.add(m.resourceId);
     }
-    for (const name of allMaterials) {
-      if (BASIC_MATERIALS.has(name)) continue;
-      if (!SPECIAL_MATERIAL_MAP[name]) problems.push(`material_undefined:${name}`);
-      if (!SHOP_ITEMS.some(i => i.id === `material:${name}`)) problems.push(`material_shop_missing:${name}`);
+    for (const id of allMaterials) {
+      if (!isBasicResourceId(id) && !SPECIAL_MATERIALS[id]) problems.push(`material_undefined:${id}`);
+      if (!SHOP_ITEMS.some(i => i.id === `material:${id}`)) problems.push(`material_shop_missing:${id}`);
     }
     expect(problems).toEqual([]);
   });
@@ -189,7 +185,7 @@ describe('物品与引用路径审计回归', () => {
     const disciple = s.disciples[0];
     useGameStore.setState({
       talismanInventory: [{ type: 'fire_talisman', quantity: 1 }],
-      specialMaterials: { 七宝砂: 2 },
+      specialMaterials: { seven_treasure_sand: 2 },
       disciples: s.disciples.map(d => (d.id === disciple.id ? { ...d, onTrialId: 'trial:x' } : d)),
     });
     expect(useGameStore.getState().polishItem('talisman', 'fire_talisman').ok).toBe(true);

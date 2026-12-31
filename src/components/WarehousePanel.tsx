@@ -5,7 +5,11 @@ import { ARTIFACT_CONFIGS } from '@/data/artifacts';
 import { TALISMAN_CONFIGS } from '@/data/talismans';
 import { BEAST_CONFIGS } from '@/data/beasts';
 import { SHOP_ITEMS } from '@/data/shop';
-import { SPECIAL_MATERIAL_MAP, RARITY_LABEL, RARITY_COLOR } from '@/data/specialMaterials';
+import { SPECIAL_MATERIALS, RARITY_LABEL, RARITY_COLOR } from '@/data/specialMaterials';
+import { BASIC_RESOURCE_IDS, SPECIAL_RESOURCE_IDS } from '@/types/resource';
+import type { BasicResourceId, MaterialAmount, ResourceId } from '@/types/resource';
+import { getMaterialName, isBasicResourceId } from '@/types/resource';
+import { getMaterialCount } from '@/domain/resources';
 import type { PillType } from '@/types/pill';
 import type { ArtifactType } from '@/types/artifact';
 import type { TalismanType } from '@/types/talisman';
@@ -30,28 +34,19 @@ const CATALOG_IMG: Record<WarehouseTab, string> = {
 
 type WarehouseTab = 'pills' | 'artifacts' | 'talismans' | 'beasts' | 'materials';
 
-// 原材料条目信息
-interface MaterialInfo {
-  name: string;
+// 基础原材料条目信息（特殊材料信息来自 SPECIAL_MATERIALS）
+interface BasicMaterialInfo {
   description: string;
   iconName: IconName;
-  rarity?: string;
-  price?: number; // 参考兑换价格（灵石买入价，用于推导贡献兑换参考值）
-  isBasic?: boolean; // 基础材料
-  building?: string; // 建议炼制建筑
+  price: number;    // 参考兑换价格（灵石买入价，用于推导贡献兑换参考值）
+  building: string; // 建议炼制建筑
 }
 
-// 基础原材料 + 特殊原材料信息映射
-const MATERIAL_INFOS: Record<string, MaterialInfo> = {
-  '灵草': { name: '灵草', description: '炼丹基础药材，杂役堂每月产出', iconName: 'herb', isBasic: true, price: 10, building: '丹堂' },
-  '玄铁': { name: '玄铁', description: '炼器基础矿石，杂役堂每月产出', iconName: 'artifactFlyingSword', isBasic: true, price: 15, building: '炼器堂' },
-  '灵纸': { name: '灵纸', description: '制符基础材料，杂役堂每月产出', iconName: 'scrollText', isBasic: true, price: 8, building: '符堂' },
+const BASIC_MATERIAL_INFOS: Record<BasicResourceId, BasicMaterialInfo> = {
+  herb: { description: '炼丹基础药材，杂役堂每月产出', iconName: 'herb', price: 10, building: '丹堂' },
+  iron: { description: '炼器基础矿石，杂役堂每月产出', iconName: 'artifactFlyingSword', price: 15, building: '炼器堂' },
+  paper: { description: '制符基础材料，杂役堂每月产出', iconName: 'scrollText', price: 8, building: '符堂' },
 };
-
-// 基础材料名列表（用于渲染顺序）
-const BASIC_MATERIAL_NAMES = ['灵草', '玄铁', '灵纸'];
-
-// 初始化 MATERIAL_INFOS 中来自 SPECIAL_MATERIAL_MAP 的条目
 
 
 // 各类型 → 专属图标名映射
@@ -126,13 +121,13 @@ interface ItemData {
   iconName: IconName;
   tier?: string;
   tierNum?: number;
-  materials?: { name: string; amount: number }[]; // 炼制所需原材料配方
+  materials?: MaterialAmount[]; // 炼制所需原材料配方
   buildingType?: string; // 所属生产建筑（丹堂/炼器堂/符堂）
   shopItemId?: string;   // 对应 SHOP_ITEMS 的 id，用于交易 & 自动交易
   buyPrice?: number;     // 购买价（灵石）
   sellPrice?: number;    // 出售回收价（灵石）
   isMaterial?: boolean;  // 是否原材料
-  materialName?: string; // 原材料原名
+  materialId?: ResourceId; // 原材料资源 ID
   referencePrice?: number; // 贡献兑换参考价
   // 配方解锁相关（仅丹药/法器/符箓）
   recipeShopItemId?: string;
@@ -322,40 +317,37 @@ export const WarehousePanel: React.FC = () => {
         };
       });
     }
-    // ========= 原材料 Tab：基础材料 + 特殊材料 =========
+    // ========= 原材料 Tab：基础材料 + 特殊材料（按 ResourceId 渲染） =========
+    const materialStock = { herbInventory, ironInventory, paperInventory, specialMaterials };
     const matItems: ItemData[] = [];
     // 基础材料
-    for (const name of BASIC_MATERIAL_NAMES) {
-      const info = MATERIAL_INFOS[name];
-      let qty = 0;
-      if (name === '灵草') qty = herbInventory;
-      else if (name === '玄铁') qty = ironInventory;
-      else if (name === '灵纸') qty = paperInventory;
-      const shop = SHOP_ITEMS.find(i => i.id === `material:${name}`);
+    for (const id of BASIC_RESOURCE_IDS) {
+      const info = BASIC_MATERIAL_INFOS[id];
+      const shop = SHOP_ITEMS.find(i => i.id === `material:${id}`);
       matItems.push({
-        id: `material:${name}`,
-        name,
+        id: `material:${id}`,
+        name: getMaterialName(id),
         description: info.description,
-        effect: `用于${info.building ?? '对应堂口'}炼制${name === '灵草' ? '丹药' : name === '玄铁' ? '法器' : '符箓'}`,
-        quantity: qty,
+        effect: `用于${info.building}炼制${id === 'herb' ? '丹药' : id === 'iron' ? '法器' : '符箓'}`,
+        quantity: getMaterialCount(materialStock, id),
         iconName: info.iconName,
         shopItemId: shop?.id,
         buyPrice: shop?.price,
         sellPrice: shop?.sellPrice,
         isMaterial: true,
-        materialName: name,
+        materialId: id,
         referencePrice: Math.max(5, Math.floor((shop?.price ?? 10) * 0.8)),
       });
     }
     // 特殊材料
-    for (const [name, cfg] of Object.entries(SPECIAL_MATERIAL_MAP)) {
-      const shop = SHOP_ITEMS.find(i => i.id === `material:${name}`);
-      const qty = specialMaterials[name] ?? 0;
+    for (const id of SPECIAL_RESOURCE_IDS) {
+      const cfg = SPECIAL_MATERIALS[id];
+      const shop = SHOP_ITEMS.find(i => i.id === `material:${id}`);
       // 大致判断建议炼制去向：炼丹/炼器/制符
       const usedIn = (() => {
-        const pillNeed = Object.values(PILL_CONFIGS).some(p => p.materials.some(m => m.name === name));
-        const artiNeed = Object.values(ARTIFACT_CONFIGS).some(a => a.materials.some(m => m.name === name));
-        const taliNeed = Object.values(TALISMAN_CONFIGS).some(t => t.materials.some(m => m.name === name));
+        const pillNeed = Object.values(PILL_CONFIGS).some(p => p.materials.some(m => m.resourceId === id));
+        const artiNeed = Object.values(ARTIFACT_CONFIGS).some(a => a.materials.some(m => m.resourceId === id));
+        const taliNeed = Object.values(TALISMAN_CONFIGS).some(t => t.materials.some(m => m.resourceId === id));
         const arr: string[] = [];
         if (pillNeed) arr.push('丹堂');
         if (artiNeed) arr.push('炼器堂');
@@ -363,18 +355,18 @@ export const WarehousePanel: React.FC = () => {
         return arr.join(' / ') || '炼制材料';
       })();
       matItems.push({
-        id: `material:${name}`,
-        name,
+        id: `material:${id}`,
+        name: getMaterialName(id),
         description: cfg.description,
         effect: `用于${usedIn}${cfg.source ? ` · 来源：${cfg.source}` : ''}`,
-        quantity: qty,
-        iconName: 'crystal',
+        quantity: specialMaterials[id] ?? 0,
+        iconName: cfg.iconName,
         tier: cfg.rarity,
         shopItemId: shop?.id,
         buyPrice: shop?.price,
         sellPrice: shop?.sellPrice,
         isMaterial: true,
-        materialName: name,
+        materialId: id,
         referencePrice: Math.max(10, Math.floor((shop?.price ?? 50) * 0.8)),
       });
     }
@@ -559,19 +551,15 @@ export const WarehousePanel: React.FC = () => {
                 </div>
                 <div className="warehouse-detail-recipe-list">
                   {selectedItem.materials.map((m, idx) => {
-                    // 获取当前库存
-                    let stock = 0;
-                    let isBasic = false;
-                    if (m.name === '灵草') { stock = herbInventory; isBasic = true; }
-                    else if (m.name === '玄铁' || m.name === '灵铁' || m.name === '矿石') { stock = ironInventory; isBasic = true; }
-                    else if (m.name === '灵纸' || m.name === '符纸') { stock = paperInventory; isBasic = true; }
-                    else { stock = specialMaterials[m.name] ?? 0; }
+                    const matId = m.resourceId;
+                    const stock = getMaterialCount({ herbInventory, ironInventory, paperInventory, specialMaterials }, matId);
+                    const isBasic = isBasicResourceId(matId);
                     const enough = stock >= m.amount;
-                    const matCfg = SPECIAL_MATERIAL_MAP[m.name];
+                    const matCfg = isBasic ? undefined : SPECIAL_MATERIALS[matId];
                     return (
                       <div key={idx} className={`warehouse-recipe-mat ${enough ? 'is-enough' : 'is-lack'}`}>
                         <span className="warehouse-recipe-mat-name">
-                          {m.name}
+                          {getMaterialName(matId)}
                           {matCfg && (
                             <span className={`warehouse-recipe-mat-rarity ${RARITY_COLOR[matCfg.rarity]}`}>
                               {RARITY_LABEL[matCfg.rarity]}
@@ -818,7 +806,7 @@ export const WarehousePanel: React.FC = () => {
                       </div>
                       {selectedItem.materials && selectedItem.materials.length > 0 && (
                         <div className="text-[10px] text-[var(--ink-400)] mt-0.5">
-                          炼制需：{selectedItem.materials.map(m => `${m.name}×${m.amount}`).join('、')}
+                          炼制需：{selectedItem.materials.map(m => `${getMaterialName(m.resourceId)}×${m.amount}`).join('、')}
                         </div>
                       )}
                     </div>
@@ -844,7 +832,7 @@ export const WarehousePanel: React.FC = () => {
             )}
 
             {/* ========== 原材料兑换表单 ========== */}
-            {selectedItem.isMaterial && selectedItem.materialName && selectedItem.quantity > 0 && (
+            {selectedItem.isMaterial && selectedItem.materialId && selectedItem.quantity > 0 && (
               <div className="wh-trade-block">
                 <div className="wh-trade-title">
                   <SectIcon name="gem" size={13} className="text-emerald-300" />
@@ -919,13 +907,14 @@ export const WarehousePanel: React.FC = () => {
                     disabled={!selectedDiscipleId}
                     style={{ marginTop: 8 }}
                     onClick={() => {
-                      if (!selectedDiscipleId || !selectedItem.materialName) return;
+                      if (!selectedDiscipleId || !selectedItem.materialId) return;
+                      const materialId = selectedItem.materialId;
                       const q = Math.max(1, parseInt(matQty || '1', 10) || 1);
                       const cost = Math.max(0, parseInt(matContrib || '0', 10) || 0);
-                      const r = exchangeMaterialByDisciple(selectedDiscipleId, selectedItem.materialName, q, cost);
+                      const r = exchangeMaterialByDisciple(selectedDiscipleId, materialId, q, cost);
                       showToast(
                         r.ok
-                          ? `兑换成功：${disciples.find(x => x.id === selectedDiscipleId)?.name} 花 ${cost} 贡献得「${selectedItem.materialName}」×${q}`
+                          ? `兑换成功：${disciples.find(x => x.id === selectedDiscipleId)?.name} 花 ${cost} 贡献得「${getMaterialName(materialId)}」×${q}`
                           : `兑换失败：${r.reason || '未知'}`,
                       );
                       if (r.ok) {

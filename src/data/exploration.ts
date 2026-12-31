@@ -129,7 +129,7 @@ export const EXPLORATION_ENCOUNTERS: ExplorationEncounter[] = [
         description: '用身上的物品交换',
         successChance: 0.6,
         effects: {
-          success: { specialMaterials: [{ name: '灵晶', amount: 2 }], notificationText: '你成功换得灵晶×2。' },
+          success: { specialMaterials: [{ resourceId: 'spirit_crystal', amount: 2 }], notificationText: '你成功换得灵晶×2。' },
           failure: { notificationText: '商人看不上你的东西，交易告吹。' },
         },
       },
@@ -149,7 +149,7 @@ export const EXPLORATION_ENCOUNTERS: ExplorationEncounter[] = [
         description: '尝试参悟树洞中的古老文字',
         successChance: 0.5,
         effects: {
-          success: { reputation: 20, specialMaterials: [{ name: '灵液', amount: 3 }], notificationText: '你参悟古文字，获得灵液×3，声望+20。' },
+          success: { reputation: 20, specialMaterials: [{ resourceId: 'spirit_essence', amount: 3 }], notificationText: '你参悟古文字，获得灵液×3，声望+20。' },
           failure: { discipleInjury: true, notificationText: '被古树残魂攻击，神识受损。' },
         },
       },
@@ -158,7 +158,7 @@ export const EXPLORATION_ENCOUNTERS: ExplorationEncounter[] = [
         description: '仔细搜索树洞内的每个角落',
         successChance: 0.7,
         effects: {
-          success: { specialMaterials: [{ name: '万年玄冰', amount: 1 }], spiritStones: 50, notificationText: '你在树洞中找到万年玄冰×1，灵石+50。' },
+          success: { specialMaterials: [{ resourceId: 'eternal_ice', amount: 1 }], spiritStones: 50, notificationText: '你在树洞中找到万年玄冰×1，灵石+50。' },
           failure: { notificationText: '树洞中空空如也，只有一些虫蚁。' },
         },
       },
@@ -176,7 +176,7 @@ export const EXPLORATION_ENCOUNTERS: ExplorationEncounter[] = [
         description: '趁母兽未归，拿走宝物快速离开',
         successChance: 0.6,
         effects: {
-          success: { spiritStones: 80, reputation: 5, specialMaterials: [{ name: '灵晶', amount: 5 }], notificationText: '你成功取走宝物，获得灵石+80，灵晶×5，声望+5。' },
+          success: { spiritStones: 80, reputation: 5, specialMaterials: [{ resourceId: 'spirit_crystal', amount: 5 }], notificationText: '你成功取走宝物，获得灵石+80，灵晶×5，声望+5。' },
           failure: { discipleInjury: true, notificationText: '母兽突然返回，弟子被追咬受伤，宝物散落。' },
         },
       },
@@ -205,7 +205,7 @@ export const EXPLORATION_ENCOUNTERS: ExplorationEncounter[] = [
         description: '尝试拔出古剑',
         successChance: 0.4,
         effects: {
-          success: { spiritStones: 300, reputation: 30, specialMaterials: [{ name: '万年玄铁', amount: 2 }], notificationText: '你成功拔出古剑，获得灵石+300，万年玄铁×2，声望+30。' },
+          success: { spiritStones: 300, reputation: 30, specialMaterials: [{ resourceId: 'eternal_iron', amount: 2 }], notificationText: '你成功拔出古剑，获得灵石+300，万年玄铁×2，声望+30。' },
           failure: { discipleInjury: true, notificationText: '古剑反噬，剑气入体，弟子重伤。' },
         },
       },
@@ -214,7 +214,7 @@ export const EXPLORATION_ENCOUNTERS: ExplorationEncounter[] = [
         description: '仔细研究阵眼周围的阵纹',
         successChance: 0.6,
         effects: {
-          success: { reputation: 25, specialMaterials: [{ name: '七宝砂', amount: 2 }], notificationText: '你参透部分阵纹，获得七宝砂×2，声望+25。' },
+          success: { reputation: 25, specialMaterials: [{ resourceId: 'seven_treasure_sand', amount: 2 }], notificationText: '你参透部分阵纹，获得七宝砂×2，声望+25。' },
           failure: { notificationText: '阵纹残缺不全，无法参透。' },
         },
       },
@@ -232,7 +232,7 @@ export const EXPLORATION_ENCOUNTERS: ExplorationEncounter[] = [
         description: '接受残魂的考验',
         successChance: 0.3,
         effects: {
-          success: { reputation: 50, specialMaterials: [{ name: '空冥石', amount: 3 }], notificationText: '你通过考验，获得空冥石×3，声望+50。' },
+          success: { reputation: 50, specialMaterials: [{ resourceId: 'void_stone', amount: 3 }], notificationText: '你通过考验，获得空冥石×3，声望+50。' },
           failure: { discipleInjury: true, notificationText: '考验失败，被残魂重创，修养数月。' },
         },
       },
@@ -241,7 +241,7 @@ export const EXPLORATION_ENCOUNTERS: ExplorationEncounter[] = [
         description: '以礼相待，虚心请教',
         successChance: 0.7,
         effects: {
-          success: { reputation: 15, specialMaterials: [{ name: '灵玉', amount: 2 }], notificationText: '残魂指点迷津，获得灵玉×2，声望+15。' },
+          success: { reputation: 15, specialMaterials: [{ resourceId: 'spirit_jade', amount: 2 }], notificationText: '残魂指点迷津，获得灵玉×2，声望+15。' },
           failure: { notificationText: '残魂消散前留下一句箴言，但未能领悟。' },
         },
       },
@@ -261,7 +261,7 @@ export const EXPLORATION_ENCOUNTERS: ExplorationEncounter[] = [
         description: '以自身精血献祭，加速仙丹成型',
         successChance: 0.2,
         effects: {
-          success: { spiritStones: 1000, reputation: 100, specialMaterials: [{ name: '七宝砂', amount: 5 }, { name: '万年玄冰', amount: 3 }], notificationText: '仙丹大成，获得灵石+1000，七宝砂×5，万年玄冰×3，声望+100！' },
+          success: { spiritStones: 1000, reputation: 100, specialMaterials: [{ resourceId: 'seven_treasure_sand', amount: 5 }, { resourceId: 'eternal_ice', amount: 3 }], notificationText: '仙丹大成，获得灵石+1000，七宝砂×5，万年玄冰×3，声望+100！' },
           failure: { discipleInjury: true, notificationText: '丹炉炸裂，弟子被气浪震伤，仙丹化为飞灰。' },
         },
       },
@@ -270,7 +270,7 @@ export const EXPLORATION_ENCOUNTERS: ExplorationEncounter[] = [
         description: '将整座丹炉带走',
         successChance: 0.5,
         effects: {
-          success: { spiritStones: 500, specialMaterials: [{ name: '灵玉', amount: 5 }], notificationText: '你成功收取丹炉，获得灵石+500，灵玉×5。' },
+          success: { spiritStones: 500, specialMaterials: [{ resourceId: 'spirit_jade', amount: 5 }], notificationText: '你成功收取丹炉，获得灵石+500，灵玉×5。' },
           failure: { notificationText: '丹炉沉重无比，无法移动，只得放弃。' },
         },
       },

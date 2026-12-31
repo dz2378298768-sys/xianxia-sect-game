@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { PILL_CONFIGS } from './pills';
 import { ARTIFACT_CONFIGS } from './artifacts';
 import { TALISMAN_CONFIGS } from './talismans';
@@ -6,34 +8,49 @@ import { SHOP_ITEMS } from './shop';
 import { TASKS } from './tasks';
 import { GAME_EVENTS } from './events';
 import { EXPLORATION_ENCOUNTERS } from './exploration';
+import { SPECIAL_MATERIALS } from './specialMaterials';
 import {
-  SPECIAL_MATERIALS,
-  SPECIAL_MATERIAL_MAP,
-  BASIC_MATERIALS,
-  BASIC_MATERIAL_LABELS,
-  getMaterialDisplayName,
-} from './specialMaterials';
+  BASIC_RESOURCE_IDS,
+  MATERIAL_NAMES,
+  RESOURCE_IDS,
+  SPECIAL_RESOURCE_IDS,
+} from '@/types/resource';
+import type { ResourceId } from '@/types/resource';
 
 /**
- * 阶段 0 红旗守卫：配置里出现的材料名必须是材料表里真实存在的名字。
- * 材料名目前是裸字符串，写错一个字就会「材料不存在 / 价格为 0」静默失败，这里替编译器把关。
- * 阶段 2 材料 ID 化完成后，本文件改为校验 ResourceId。
+ * 阶段 0 红旗守卫 → 阶段 2 升级为「ResourceId 身份证」守卫：
+ *  - 配方 / 商店 / 任务 / 事件 / 探索里引用的材料必须是 ResourceId 联合（编译器）且命中注册表（运行期）；
+ *  - 注册表 ID 集合 = 配置表 ID 集合，中文名唯一且不混入旧别名；
+ *  - 业务代码不得再把中文材料名当键（grep 守卫，归一表只允许住在 resourceMigration.ts）。
  */
-const SPECIAL_NAMES = new Set(SPECIAL_MATERIALS.map(m => m.name));
-const BASIC_NAMES = new Set<string>(Object.values(BASIC_MATERIAL_LABELS));
-const KNOWN_NAMES = new Set<string>([...SPECIAL_NAMES, ...BASIC_NAMES]);
-
-function isKnownMaterial(name: string): boolean {
-  return KNOWN_NAMES.has(getMaterialDisplayName(name));
-}
+const KNOWN_IDS = new Set<string>(RESOURCE_IDS);
+const SPECIAL_IDS = new Set<string>(SPECIAL_RESOURCE_IDS);
 
 interface HasMaterials {
   type: string;
-  materials: { name: string; amount: number }[];
+  materials: { resourceId: ResourceId; amount: number }[];
 }
 
-describe('材料引用一致性（红旗守卫）', () => {
-  it('丹药 / 法器 / 符箓配方的材料都在材料表里，且数量为正', () => {
+describe('材料引用一致性（ResourceId 卫士）', () => {
+  it('注册表 ID 集合 = 配置表 ID 集合，中文名一一对应且不重名', () => {
+    const basic = new Set<string>(BASIC_RESOURCE_IDS);
+    const special = new Set<string>(SPECIAL_RESOURCE_IDS);
+    expect(basic.size + special.size).toBe(RESOURCE_IDS.length);
+    expect([...basic].filter(id => special.has(id))).toEqual([]);
+
+    // 特殊材料配置表键 = 特殊资源 ID 集合（闭集全键）
+    expect(Object.keys(SPECIAL_MATERIALS).sort()).toEqual([...SPECIAL_RESOURCE_IDS].sort());
+    // 中文名覆盖全部 ResourceId 且无重复（一种材料只能有一个名字）
+    expect(Object.keys(MATERIAL_NAMES).sort()).toEqual([...RESOURCE_IDS].sort());
+    const names = Object.values(MATERIAL_NAMES);
+    expect(new Set(names).size).toBe(names.length);
+
+    // 旧别名不得混进正式名称表
+    const forbidden = new Set(['灵铁', '矿石', '符纸', 'spirit_herb', 'spirit_iron', 'spirit_paper']);
+    expect(names.filter(n => forbidden.has(n))).toEqual([]);
+  });
+
+  it('丹药 / 法器 / 符箓配方的材料都是合法 ResourceId，且数量为正', () => {
     const groups: { kind: string; configs: HasMaterials[] }[] = [
       { kind: 'pill', configs: Object.values(PILL_CONFIGS) },
       { kind: 'artifact', configs: Object.values(ARTIFACT_CONFIGS) },
@@ -44,8 +61,8 @@ describe('材料引用一致性（红旗守卫）', () => {
     for (const { kind, configs } of groups) {
       for (const cfg of configs) {
         for (const m of cfg.materials) {
-          if (!isKnownMaterial(m.name)) ghosts.push(`${kind}:${cfg.type}:${m.name}`);
-          if (!(m.amount > 0)) badAmount.push(`${kind}:${cfg.type}:${m.name}:${m.amount}`);
+          if (!KNOWN_IDS.has(m.resourceId)) ghosts.push(`${kind}:${cfg.type}:${String(m.resourceId)}`);
+          if (!(m.amount > 0)) badAmount.push(`${kind}:${cfg.type}:${m.resourceId}:${m.amount}`);
         }
       }
     }
@@ -53,41 +70,34 @@ describe('材料引用一致性（红旗守卫）', () => {
     expect(badAmount).toEqual([]);
   });
 
-  it('商店材料条目：materialName 命中材料表，且每种特殊材料恰好上架一次', () => {
+  it('商店材料条目：materialId 命中注册表，且每种材料（基础+特殊）恰好上架一次', () => {
     const materialItems = SHOP_ITEMS.filter(i => i.category === 'material');
-    const missingName = materialItems.filter(i => !i.materialName).map(i => i.id);
+    const missingId = materialItems.filter(i => !i.materialId).map(i => i.id);
     const ghosts = materialItems
-      .filter(i => i.materialName && !isKnownMaterial(i.materialName))
-      .map(i => `${i.id}:${i.materialName}`);
-    expect(missingName).toEqual([]);
+      .filter(i => i.materialId && !KNOWN_IDS.has(i.materialId))
+      .map(i => `${i.id}:${String(i.materialId)}`);
+    expect(missingId).toEqual([]);
     expect(ghosts).toEqual([]);
 
     const counts = new Map<string, number>();
     for (const item of materialItems) {
-      counts.set(item.materialName!, (counts.get(item.materialName!) ?? 0) + 1);
+      counts.set(item.materialId!, (counts.get(item.materialId!) ?? 0) + 1);
     }
-    const duplicated = [...counts.entries()].filter(([, n]) => n > 1).map(([name]) => name);
-    const unbought = SPECIAL_MATERIALS.filter(m => !counts.has(m.name)).map(m => m.name);
+    const duplicated = [...counts.entries()].filter(([, n]) => n > 1).map(([id]) => id);
+    const unlisted = RESOURCE_IDS.filter(id => !counts.has(id));
     expect(duplicated).toEqual([]);
-    expect(unbought).toEqual([]);
+    expect(unlisted).toEqual([]);
   });
 
-  it('任务奖励的 specialMaterials 都在特殊材料表中，且数量为正', () => {
+  it('任务奖励、事件效果、探索奖励里的特殊材料都是合法 SpecialResourceId，且数量为正', () => {
     const ghosts: string[] = [];
     const badAmount: string[] = [];
     for (const task of TASKS) {
       for (const m of task.rewards.specialMaterials ?? []) {
-        if (!SPECIAL_MATERIAL_MAP[m.name]) ghosts.push(`${task.id}:${m.name}`);
-        if (!(m.amount > 0)) badAmount.push(`${task.id}:${m.name}:${m.amount}`);
+        if (!SPECIAL_IDS.has(m.resourceId)) ghosts.push(`task:${task.id}:${String(m.resourceId)}`);
+        if (!(m.amount > 0)) badAmount.push(`task:${task.id}:${m.resourceId}:${m.amount}`);
       }
     }
-    expect(ghosts).toEqual([]);
-    expect(badAmount).toEqual([]);
-  });
-
-  it('事件效果（含豪赌成功/失败分支）的 specialMaterial 都在特殊材料表中', () => {
-    const ghosts: string[] = [];
-    const badAmount: string[] = [];
     for (const ev of GAME_EVENTS) {
       for (const choice of ev.choices) {
         const effectLists = [
@@ -98,27 +108,20 @@ describe('材料引用一致性（红旗守卫）', () => {
           for (const eff of list) {
             const mat = eff.specialMaterial;
             if (!mat) continue;
-            if (!SPECIAL_MATERIAL_MAP[mat.name]) ghosts.push(`${ev.id}/${choice.id}:${mat.name}`);
-            if (!(mat.amount > 0)) badAmount.push(`${ev.id}/${choice.id}:${mat.name}:${mat.amount}`);
+            if (!SPECIAL_IDS.has(mat.resourceId)) ghosts.push(`event:${ev.id}/${choice.id}:${String(mat.resourceId)}`);
+            if (!(mat.amount > 0)) badAmount.push(`event:${ev.id}/${choice.id}:${mat.resourceId}:${mat.amount}`);
           }
         }
       }
     }
-    expect(ghosts).toEqual([]);
-    expect(badAmount).toEqual([]);
-  });
-
-  it('探索遭遇的成功/失败奖励里 specialMaterials 都在特殊材料表中', () => {
-    const ghosts: string[] = [];
-    const badAmount: string[] = [];
-    type DropOutcome = { specialMaterials?: { name: string; amount: number }[] };
+    type DropOutcome = { specialMaterials?: { resourceId: ResourceId; amount: number }[] };
     for (const enc of EXPLORATION_ENCOUNTERS) {
       for (const choice of enc.choices) {
         const outcomes = [choice.effects.success, choice.effects.failure] as DropOutcome[];
         for (const outcome of outcomes) {
           for (const m of outcome.specialMaterials ?? []) {
-            if (!SPECIAL_MATERIAL_MAP[m.name]) ghosts.push(`${enc.id}:${m.name}`);
-            if (!(m.amount > 0)) badAmount.push(`${enc.id}:${m.name}:${m.amount}`);
+            if (!SPECIAL_IDS.has(m.resourceId)) ghosts.push(`explore:${enc.id}:${String(m.resourceId)}`);
+            if (!(m.amount > 0)) badAmount.push(`explore:${enc.id}:${m.resourceId}:${m.amount}`);
           }
         }
       }
@@ -127,28 +130,42 @@ describe('材料引用一致性（红旗守卫）', () => {
     expect(badAmount).toEqual([]);
   });
 
-  it('特殊材料表本身干净：不重名、不混入基础材料与旧别名', () => {
-    const names = SPECIAL_MATERIALS.map(m => m.name);
-    expect(new Set(names).size).toBe(names.length);
-
-    const forbidden = new Set<string>([
-      ...BASIC_NAMES,
-      '灵铁', '矿石', '符纸',
+  it('业务代码不得再把中文材料名当键（下标 / 比较 / 配方写法）', () => {
+    const names = Object.values(MATERIAL_NAMES);
+    const aliases = ['灵铁', '矿石', '符纸'];
+    const alt = [...names, ...aliases].join('|');
+    // 用字符串拼正则，避免源码里出现「中文材料名当键」的写法被自己的守卫误伤
+    const patterns: { label: string; re: RegExp }[] = [
+      { label: '中文材料名作下标/键', re: new RegExp('\\[\\s*[\'"`](' + alt + ')[\'"`]\\s*\\]') },
+      { label: '与中文材料名比较', re: new RegExp('(===|!==)\\s*[\'"`](' + alt + ')[\'"`]') },
+      { label: '中文材料名比较在左侧', re: new RegExp('[\'"`](' + alt + ')[\'"`]\\s*(===|!==)') },
+      { label: '旧配方材料写法', re: new RegExp('name\\s*:\\s*[\'"`](' + alt + ')[\'"`]') },
+      { label: 'materialName 字段残留', re: /materialName\s*[?:]/ },
+    ];
+    const allowFiles = new Set([
+      'src/types/resource.ts',          // 唯一中文名定义入口
+      'src/domain/resourceMigration.ts', // 唯一旧键归一入口
     ]);
-    const intruders = names.filter(n => forbidden.has(n));
-    expect(intruders).toEqual([]);
+    const root = join(process.cwd(), 'src');
+    const files: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir)) {
+        const full = join(dir, entry);
+        if (statSync(full).isDirectory()) walk(full);
+        else if (/\.(ts|tsx)$/.test(entry) && !/\.test\.(ts|tsx)$/.test(entry)) files.push(full);
+      }
+    };
+    walk(root);
 
-    // 表内每个名字都必须是「归一后仍是自己」，否则说明它是某个东西的别名
-    const unstable = names.filter(n => getMaterialDisplayName(n) !== n);
-    expect(unstable).toEqual([]);
-  });
-
-  it('基础材料的旧别名都归一到唯一展示名', () => {
-    for (const alias of BASIC_MATERIALS) {
-      expect(KNOWN_NAMES.has(getMaterialDisplayName(alias))).toBe(true);
+    const hits: string[] = [];
+    for (const full of files) {
+      const rel = full.slice(process.cwd().length + 1).replace(/\\/g, '/');
+      if (allowFiles.has(rel)) continue;
+      const content = readFileSync(full, 'utf8');
+      for (const { label, re } of patterns) {
+        if (re.test(content)) hits.push(`${rel}: ${label}`);
+      }
     }
-    expect(getMaterialDisplayName('灵铁')).toBe('玄铁');
-    expect(getMaterialDisplayName('矿石')).toBe('玄铁');
-    expect(getMaterialDisplayName('符纸')).toBe('灵纸');
+    expect(hits).toEqual([]);
   });
 });

@@ -32,7 +32,7 @@ describe('仓库整理批量买卖', () => {
   });
 
   it('批量买入基础材料：走专用库存字段', () => {
-    const item = SHOP_ITEMS.find(i => i.materialName === '灵草' && i.category === 'material')!;
+    const item = SHOP_ITEMS.find(i => i.materialId === 'herb' && i.category === 'material')!;
     const r = useGameStore.getState().buyShopItemBatch(item.id, 8);
     expect(r.success).toBe(true);
     expect(r.bought).toBe(8);

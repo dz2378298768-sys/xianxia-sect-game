@@ -2,7 +2,8 @@ import type { OtherSect, SectAlignment, SectLevel, Trial, TrialType, TrialDiffic
 import type { Realm } from '@/types/disciple';
 import { SectLevelOrder } from '@/types/game';
 import { randomInt, pickRandom, generateId, weightedRandom, randomFloat } from './random';
-import { SPECIAL_MATERIALS } from '@/data/specialMaterials';
+import type { SpecialMaterialAmount, SpecialResourceId } from '@/types/resource';
+import { MATERIAL_NAMES, SPECIAL_RESOURCE_IDS } from '@/types/resource';
 
 // 每个境界的基础战力（与 calculateDiscipleCombatPower 中的 RealmCombatPower 保持一致，用于试炼战力分层）
 const REALM_BASE_COMBAT: Record<Realm, number> = {
@@ -32,7 +33,7 @@ export function supplyQuote(sect: Pick<OtherSect, 'specialty' | 'distance' | 'al
   const specialty = sect.specialty ?? '';
   const cost = 30 + Math.floor(Math.max(0, sect.distance || 0) / 1000) * 2;
   const kind = /丹|医|木|御兽/.test(specialty) ? 'herbs' : /器|剑|机关|土遁/.test(specialty) ? 'iron' : /符|阵|星辰|天机/.test(specialty) ? 'paper' : ({ righteous: 'herbs', demonic: 'iron', neutral: 'paper' } as const)[sect.alignment];
-  const stock = { herbs: { field: 'herbInventory', amount: 30, name: '灵草' }, iron: { field: 'ironInventory', amount: 12, name: '玄铁' }, paper: { field: 'paperInventory', amount: 16, name: '灵纸' } } as const;
+  const stock = { herbs: { field: 'herbInventory', amount: 30, name: MATERIAL_NAMES.herb }, iron: { field: 'ironInventory', amount: 12, name: MATERIAL_NAMES.iron }, paper: { field: 'paperInventory', amount: 16, name: MATERIAL_NAMES.paper } } as const;
   return { cost, ...stock[kind] };
 }
 
@@ -392,15 +393,11 @@ function generateTrialReward(type: TrialType, difficulty: TrialDifficulty, mul: 
     descParts.push(`${combatExp}战力经验`);
     // 妖物有 35% 概率掉落 1 种战斗相关特殊材料（龟甲/精钢/朱砂/玄铁粉/冰晶等）
     if (Math.random() < 0.35) {
-      const monsterDrops = SPECIAL_MATERIALS.filter(m =>
-        ['龟甲', '精钢', '朱砂', '玄铁粉', '冰晶', '雷泽石', '火晶石'].includes(m.name)
-      );
-      if (monsterDrops.length > 0) {
-        const mat = monsterDrops[randomInt(0, monsterDrops.length - 1)];
-        const amount = randomInt(1, 2);
-        reward.specialMaterials = [{ name: mat.name, amount }];
-        descParts.push(`${amount}${mat.name}`);
-      }
+      const monsterDrops: SpecialResourceId[] = ['turtle_shell', 'refined_steel', 'cinnabar', 'iron_powder', 'ice_crystal', 'thunder_stone', 'fire_crystal'];
+      const matId = monsterDrops[randomInt(0, monsterDrops.length - 1)];
+      const amount = randomInt(1, 2);
+      reward.specialMaterials = [{ resourceId: matId, amount }];
+      descParts.push(`${amount}${MATERIAL_NAMES[matId]}`);
     }
   } else {
     // 秘境：大量灵石 + 贡献 + 满意度，偶尔给原料
@@ -429,14 +426,14 @@ function generateTrialReward(type: TrialType, difficulty: TrialDifficulty, mul: 
     // 秘境额外掉落特殊材料（60% 概率掉 1~2 种）
     if (Math.random() < 0.6) {
       const dropCount = randomInt(1, 2);
-      const drops: { name: string; amount: number }[] = [];
-      const pool = [...SPECIAL_MATERIALS];
+      const drops: SpecialMaterialAmount[] = [];
+      const pool = [...SPECIAL_RESOURCE_IDS];
       for (let i = 0; i < dropCount && pool.length > 0; i++) {
         const idx = randomInt(0, pool.length - 1);
-        const mat = pool.splice(idx, 1)[0];
+        const matId = pool.splice(idx, 1)[0];
         const amount = randomInt(1, 3);
-        drops.push({ name: mat.name, amount });
-        descParts.push(`${amount}${mat.name}`);
+        drops.push({ resourceId: matId, amount });
+        descParts.push(`${amount}${MATERIAL_NAMES[matId]}`);
       }
       if (drops.length > 0) reward.specialMaterials = drops;
     }

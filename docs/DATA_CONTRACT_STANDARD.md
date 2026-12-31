@@ -71,7 +71,8 @@ grep -rn "EventStateView\|toEventView\|applyEventEffects" src --include=*.ts | g
 - 事件标记注册：`GAME_EVENTS` 里所有 `eventFlag`（含 `gamble` 成功/失败分支）必须在 `EVENT_FLAG_DURATIONS` 注册且时长 > 0，避免「写入 `state.eventFlags` 却无人消费」；
 - 事件投影键齐全：`Record<keyof EventStateView, true>` 在编译期卡死键表，运行期把 `toEventView(state)` 返回的键与类型键逐一比对，并抽查投影值取自权威字段（不另存副本）。
 - 类型卫生与数值表归位（`src/domain/contractGuards.test.ts`，阶段 1）：同名导出声明全仓只允许一处定义（派生别名白名单仅 `reform/types.ts` 的 `SectIdentity`，且必须写成 `Exclude<弟子SectIdentity, …>`）；`src/types` 不得出现 `Record<…, number>` 数值表；迁出数值表可从 `@/data/*` 导入；功法书符号只在 `data/books.ts`；取名去重函数与调用点静态检查。
-- 材料引用红旗（`src/data/materialRefs.test.ts`，阶段 0 挂出）：丹药/法器/符箓配方、商店材料条目、任务奖励、事件（含豪赌分支）、探索遭遇里出现的每一个材料名，归一后必须命中 `SPECIAL_MATERIALS ∪ {灵草, 玄铁, 灵纸}`；特殊材料表本身不得重名、不得混入基础材料或旧别名（灵铁/矿石/符纸）；每种特殊材料在商店恰好上架一次。
+- 材料 ResourceId 卫士（`src/data/materialRefs.test.ts`，阶段 0 红旗 → 阶段 2 升级，6 项）：注册表 ID 集合 = `SPECIAL_MATERIALS` 键集合、`MATERIAL_NAMES` 覆盖全 ResourceId 且中文名唯一不混旧别名；丹药/法器/符箓配方、商店材料条目（基础+特殊每种恰好上架一次）、任务奖励、事件（含豪赌分支）、探索遭遇都改查 `resourceId`；grep 守卫「业务代码不得再把中文材料名当键」（下标/比较/`name:` 写法、`materialName` 字段残留），白名单仅 `types/resource.ts`（唯一中文名表）与 `domain/resourceMigration.ts`（唯一旧键归一入口）。
+- 材料读档规整（`src/domain/resourceMigration.test.ts` 6 项 + `src/store/materialSaveMigration.test.ts` 4 项）：旧档 `specialMaterials` 中文键/旧别名（灵铁·矿石·符纸·spirit_*）→ ResourceId，基础材料旧别名折算成标量库存增量，脏键丢弃；背包 `material:<旧名>` → `material:<ResourceId>`；试炼奖励材料列表旧 `{name,amount}` → `{resourceId,amount}`；规整幂等、不升版本不拒档。
 
 新契约落地时**先加守卫、再加实现**；守卫允许先红后绿。
 
@@ -95,6 +96,7 @@ grep -rn "EventStateView\|toEventView\|applyEventEffects" src --include=*.ts | g
 | 2026-12-31 | `baseMaintenanceCost` 在配置、建筑实例、维护表存了三份；升级时还把月维护费覆写进 `baseMaintenanceCost`，facilities 再 /3 又打一次折 | §二.1 + §二.4 | 删除字段，`MAINTENANCE_COST_TABLE` 唯一来源；`getBaseMaintenanceCost` 派生；`getMaintenanceCostByLevel` 与 `computeMaintenance` 合并为一份实现；`facilitiesFromBuildings` 直接按 `computeMaintenance(type, level)` | 维护表守卫 + grep 守卫（无 `.baseMaintenanceCost` / 数字副本） |
 | 2026-12-31 | `EventStateView` 手抄 26 个字段，无键齐全守卫（漏同步只能靠碰巧的用例发现） | §二.5 | 导出 `toEventView`，`Record<keyof EventStateView, true>` 编译期卡键 + 运行期比对键集合与权威源引用 | 投影键齐全守卫 |
 | 2026-12-31 | 通天塔 UI 胜率未计护法气运加成，且「20 万」「500 灵石」在 JSX 里又写了一遍数字 | §二.4 + §二.7 | 胜率改走 `winRateOf`（含 `ASCENSION_BUFF_WIN_RATE_BONUS`），数字改引 `SKYSCRAPER_TOWER_COMBAT_POWER` / `SKYSCRAPER_ASCENSION_STONES` | 文案守卫 + 气运用例 |
+| 2026-12-31 | 材料以中文名当键（配方 `materials[].name`、库存 `specialMaterials`、商店 `materialName`、背包 `material:灵玉`），写错一个字静默失败，旧别名（灵铁/矿石/符纸）散在业务层 | §二.1 + §二.2 + §二.8 | 阶段 2 全面 ResourceId 化：`types/resource.ts` 注册表 + `domain/resources.ts` 统一读写；旧中文键只在 `domain/resourceMigration.ts` 读档归一 | `materialRefs.test.ts`（resourceId + grep 守卫）、`resourceMigration.test.ts`、`materialSaveMigration.test.ts` |
 
 ## 七、已知欠账（先记账，下轮收口）
 
@@ -104,7 +106,7 @@ grep -rn "EventStateView\|toEventView\|applyEventEffects" src --include=*.ts | g
 
 ### 存量整改欠账（路线图见 `docs/STANDARDIZATION_ROADMAP.md`，第三册 · 路线图）
 
-1. **材料中文名当键**：配方 `materials[].name`、库存 `specialMaterials: Record<string, number>`、商店 `materialName` 全是裸字符串；别名（灵铁/矿石/符纸）散在业务层。红旗守卫已挂（`src/data/materialRefs.test.ts`，阶段 0），根治在阶段 2。
+1. **材料中文名当键**：✅ 阶段 2 已根治——全仓材料一律 `ResourceId`（`types/resource.ts` + `data/specialMaterials.ts` 注册表），库存读写走 `domain/resources.ts`，旧中文键/别名只在 `domain/resourceMigration.ts` 读档规整；`specialMaterials` 类型收窄为 `Partial<Record<SpecialResourceId, number>>`（基础材料仍住标量字段，单一来源）；守卫 `materialRefs.test.ts` 含 grep 检查。
 2. **人物关系按姓名**：`Disciple.master/friends/daoPartner/rival/parents` 存姓名，与政务账 `mentorId/friendIds` 的 ID 制不一致。**取名去重止血已在阶段 1 落地**（`generateDiscipleName/generateChildName` + 守卫），关系改 ID 在阶段 3。
 3. **同名导出类型重复定义 4 组**：✅ 阶段 1 已合并（`GameDate`/`BuildingDiscipleEffect`/`DiplomacyPolicyId` 各留权威一处；`SectIdentity` 改为 `Exclude` 派生别名），守卫 `src/domain/contractGuards.test.ts` 防复发。
 4. **数值表住在 `src/types`**：✅ 阶段 1 已迁出（`data/discipleGrowth.ts` / `sectLevels.ts` / `talents.ts` / `tournaments.ts` / `events.ts` 的 `EventRarityWeights`）；`src/types` 只留类型、名称映射、顺序表与结构常量（守卫禁止 `Record<…, number>` 常量回流）。

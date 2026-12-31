@@ -2,6 +2,7 @@ import type { ArtifactType } from '@/types/artifact';
 import type { BeastType } from '@/types/beast';
 import type { PillType } from '@/types/pill';
 import type { TalismanType } from '@/types/talisman';
+import type { SpecialMaterialAmount } from '@/types/resource';
 
 export type TaskType = 'main' | 'side' | 'monthly' | 'achievement';
 
@@ -33,7 +34,7 @@ export interface TaskReward {
   artifacts?: { type: ArtifactType; qty: number }[];
   talismans?: { type: TalismanType; qty: number }[];
   beasts?: { type: BeastType; qty: number }[];
-  specialMaterials?: { name: string; amount: number }[];
+  specialMaterials?: SpecialMaterialAmount[];
   unlockPillRecipes?: PillType[];
   unlockArtifactRecipes?: ArtifactType[];
   unlockTalismanRecipes?: TalismanType[];

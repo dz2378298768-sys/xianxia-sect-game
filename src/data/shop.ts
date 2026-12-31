@@ -3,6 +3,8 @@ import { PILL_CONFIGS } from '@/data/pills';
 import { ARTIFACT_CONFIGS } from '@/data/artifacts';
 import { TALISMAN_CONFIGS } from '@/data/talismans';
 import { BEAST_CONFIGS } from '@/data/beasts';
+import { MATERIAL_NAMES, BASIC_RESOURCE_IDS } from '@/types/resource';
+import type { BasicResourceId, ResourceId } from '@/types/resource';
 import { SPECIAL_MATERIALS } from '@/data/specialMaterials';
 
 // 丹方：每类丹药的配方，售价 = 该丹药 sellPrice × 3（配方比成品贵）
@@ -89,35 +91,35 @@ function buildBeasts(): ShopItem[] {
 }
 
 // 基础原材料：灵草/玄铁/灵纸（生产建筑产出，也可在商店购买）
-const BASIC_MATERIAL_CONFIGS: { name: string; description: string; price: number }[] = [
-  { name: '灵草', description: '炼丹与寻兽用材，由药园和灵田产出', price: 10 },
-  { name: '玄铁', description: '炼器基础矿石，由灵材作坊和灵矿产出', price: 15 },
-  { name: '灵纸', description: '制符基础材料，由灵材作坊产出', price: 8 },
-];
+const BASIC_MATERIAL_CONFIGS: Record<BasicResourceId, { description: string; price: number }> = {
+  herb: { description: '炼丹与寻兽用材，由药园和灵田产出', price: 10 },
+  iron: { description: '炼器基础矿石，由灵材作坊和灵矿产出', price: 15 },
+  paper: { description: '制符基础材料，由灵材作坊产出', price: 8 },
+};
+
+function buildMaterialItem(id: ResourceId, description: string, price: number): ShopItem {
+  return {
+    id: `material:${id}`,
+    category: 'material' as ShopCategory,
+    name: MATERIAL_NAMES[id],
+    description,
+    price,
+    sellPrice: Math.floor(price * 0.5),
+    materialId: id,
+  };
+}
 
 function buildBasicMaterials(): ShopItem[] {
-  return BASIC_MATERIAL_CONFIGS.map(m => ({
-    id: `material:${m.name}`,
-    category: 'material' as ShopCategory,
-    name: m.name,
-    description: m.description,
-    price: m.price,
-    sellPrice: Math.floor(m.price * 0.5),
-    materialName: m.name,
-  }));
+  return BASIC_RESOURCE_IDS.map(id =>
+    buildMaterialItem(id, BASIC_MATERIAL_CONFIGS[id].description, BASIC_MATERIAL_CONFIGS[id].price),
+  );
 }
 
 // 特殊原材料：炼制丹药/法器/符箓所需的稀有材料
 function buildMaterials(): ShopItem[] {
-  return SPECIAL_MATERIALS.map(m => ({
-    id: `material:${m.name}`,
-    category: 'material' as ShopCategory,
-    name: m.name,
-    description: m.description,
-    price: m.price,
-    sellPrice: Math.floor(m.price * 0.5),
-    materialName: m.name,
-  }));
+  return (Object.keys(SPECIAL_MATERIALS) as Array<keyof typeof SPECIAL_MATERIALS>).map(id =>
+    buildMaterialItem(id, SPECIAL_MATERIALS[id].description, SPECIAL_MATERIALS[id].price),
+  );
 }
 
 export const SHOP_ITEMS: ShopItem[] = [

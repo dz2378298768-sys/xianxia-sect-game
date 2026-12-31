@@ -11,6 +11,7 @@ import { PillTypeNames } from '@/types/pill';
 import { ArtifactTypeNames } from '@/types/artifact';
 import { TalismanTypeNames } from '@/types/talisman';
 import { BeastTypeNames } from '@/types/beast';
+import { getMaterialName } from '@/types/resource';
 
 type EffectChip = { text: string; tone: 'good' | 'bad' | 'neutral' };
 
@@ -32,8 +33,8 @@ function formatEventEffects(effects: EventEffect[], mul: number): EffectChip[] {
     if (e.reputation !== undefined) addNum(e.reputation, '声望');
     if (e.karma !== undefined) addNum(e.karma, '正邪');
     if (e.specialMaterial) {
-      const { name, amount } = e.specialMaterial;
-      chips.push({ text: `${name} ${signed(amount)}`, tone: amount > 0 ? 'good' : 'bad' });
+      const { resourceId, amount } = e.specialMaterial;
+      chips.push({ text: `${getMaterialName(resourceId)} ${signed(amount)}`, tone: amount > 0 ? 'good' : 'bad' });
     }
     if (e.satisfaction !== undefined) addNum(e.satisfaction, '该弟子满意度');
     if (e.realmProgress !== undefined) addNum(e.realmProgress, '该弟子修为');

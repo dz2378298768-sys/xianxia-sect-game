@@ -260,7 +260,7 @@ describe('随机乱玩：180 月 x 6 种子，状态不变量必须始终成立'
         // —— 商店：卖草药换钱，间或买入 ——
         const beforeSell = useGameStore.getState();
         for (let i = 0; i < 20 && useGameStore.getState().herbInventory > 20; i++) {
-          if (!useGameStore.getState().sellShopItem('material:灵草').success) break;
+          if (!useGameStore.getState().sellShopItem('material:herb').success) break;
           bump('sell');
         }
         if (rng() < 0.3 && beforeSell.spiritStones > 500) {

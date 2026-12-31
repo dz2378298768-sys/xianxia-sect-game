@@ -105,7 +105,7 @@ export const TASKS: TaskConfig[] = [
     title: '万古长青', description: '将宗门晋升至万古长青，继续经营道统。',
     metric: 'sectLevel', target: 4,
     prerequisite: ['M14'],
-    rewards: { spiritStones: 5000, reputation: 1000, specialMaterials: [{ name: '七宝砂', amount: 1 }] },
+    rewards: { spiritStones: 5000, reputation: 1000, specialMaterials: [{ resourceId: 'seven_treasure_sand', amount: 1 }] },
   },
 
   // ==================== 支线（12） ====================
@@ -167,7 +167,7 @@ export const TASKS: TaskConfig[] = [
     id: 'S10', type: 'side',
     title: '灵兽收藏', description: '收集 5 种灵兽。',
     metric: 'beastKinds', target: 5,
-    rewards: { spiritStones: 400, specialMaterials: [{ name: '风灵羽', amount: 2 }] },
+    rewards: { spiritStones: 400, specialMaterials: [{ resourceId: 'wind_feather', amount: 2 }] },
   },
   {
     id: 'S11', type: 'side',

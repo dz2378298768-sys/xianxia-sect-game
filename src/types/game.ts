@@ -1,3 +1,4 @@
+import type { SpecialMaterialAmount } from '@/types/resource';
 export type SectLevel = 'founding' | 'known' | 'famous' | 'dominant' | 'eternal';
 
 export const SectLevelNames: Record<SectLevel, string> = {
@@ -202,7 +203,7 @@ export interface TrialReward {
   herbs?: number;              // 灵草
   iron?: number;               // 玄铁
   paper?: number;              // 灵纸
-  specialMaterials?: { name: string; amount: number }[]; // 特殊材料（秘境掉落）
+  specialMaterials?: SpecialMaterialAmount[]; // 特殊材料（秘境掉落）
   contributionPoints?: number; // 弟子贡献点
   satisfaction?: number;       // 弟子满意度
   combatExperience?: number;   // 战力经验
@@ -354,7 +355,7 @@ export interface ExplorationEncounterChoice {
       herb?: number;
       iron?: number;
       paper?: number;
-      specialMaterials?: { name: string; amount: number }[];
+      specialMaterials?: SpecialMaterialAmount[];
       notificationText: string;
     };
     failure: {

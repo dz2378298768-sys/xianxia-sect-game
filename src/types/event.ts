@@ -1,3 +1,4 @@
+import type { SpecialMaterialAmount, SpecialResourceId } from '@/types/resource';
 import type { Building, BuildingType } from '@/types/building';
 import type { Disciple, DiscipleStatus, Realm } from '@/types/disciple';
 import type { SectLevel } from '@/types/game';
@@ -60,7 +61,7 @@ export interface EventEffect {
   // 不缩放
   reputation?: number;
   karma?: number;
-  specialMaterial?: { name: string; amount: number };
+  specialMaterial?: SpecialMaterialAmount;
   // 弟子效果：作用于目标弟子
   satisfaction?: number;
   realmProgress?: number;
@@ -148,7 +149,7 @@ export interface EventStateView {
   herbInventory: number;
   ironInventory: number;
   paperInventory: number;
-  specialMaterials: Record<string, number>;
+  specialMaterials: Partial<Record<SpecialResourceId, number>>;
   disciples: Disciple[];
   buildings: Building[];
   otherSects: OtherSect[];
@@ -177,7 +178,7 @@ export interface EventPatch {
   herbInventory?: number;
   ironInventory?: number;
   paperInventory?: number;
-  specialMaterials?: Record<string, number>;
+  specialMaterials?: Partial<Record<SpecialResourceId, number>>;
   disciples?: Disciple[];
   buildings?: Building[];
   pillInventory?: PillInventory[];

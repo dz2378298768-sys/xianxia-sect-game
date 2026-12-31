@@ -107,7 +107,7 @@ describe('随机事件与任务 · store 集成', () => {
     expect(res.ok).toBe(true);
     const state = useGameStore.getState();
     expect(state.spiritStones).toBe(4800); // 成本 200
-    expect(state.specialMaterials['精钢']).toBe(5);
+    expect(state.specialMaterials.refined_steel).toBe(5);
     expect(state.taskCounters.eventResolveCount).toBe(1);
   });
 

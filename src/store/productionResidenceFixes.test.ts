@@ -127,7 +127,7 @@ describe('居所与生产修复 · 新局与月结回归', () => {
       herbInventory: 200,
       ironInventory: 200,
       paperInventory: 200,
-      specialMaterials: { ...s.specialMaterials, 灵液: 20 },
+      specialMaterials: { ...s.specialMaterials, spirit_essence: 20 },
       pillInventory: [],
       artifactInventory: [],
       talismanInventory: [],

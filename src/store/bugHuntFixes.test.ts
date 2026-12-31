@@ -4,7 +4,8 @@ import { useReformStore } from '@/store/reformStore';
 import { useClockStore } from '@/store/clockStore';
 import { orderProgressPerMonth } from '@/domain/productionOrders';
 import { TASKS } from '@/data/tasks';
-import { SPECIAL_MATERIAL_MAP } from '@/data/specialMaterials';
+import { SPECIAL_MATERIALS } from '@/data/specialMaterials';
+import { getMaterialName } from '@/types/resource';
 import { BEAST_CONFIGS } from '@/data/beasts';
 import type { Building } from '@/types/building';
 import type { Disciple } from '@/types/disciple';
@@ -81,7 +82,7 @@ describe('寻 Bug 修复回归', () => {
     const ghosts: string[] = [];
     for (const t of TASKS) {
       for (const m of t.rewards.specialMaterials ?? []) {
-        if (!SPECIAL_MATERIAL_MAP[m.name]) ghosts.push(`${t.id}:${m.name}`);
+        if (!SPECIAL_MATERIALS[m.resourceId]) ghosts.push(`${t.id}:${getMaterialName(m.resourceId)}`);
       }
     }
     expect(ghosts).toEqual([]);

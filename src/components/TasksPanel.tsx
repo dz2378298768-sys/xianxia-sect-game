@@ -6,6 +6,7 @@ import { MiniAvatar } from '@/components/ui/Avatar';
 import { DiscipleStatusNames, getRealmDisplay } from '@/types/disciple';
 import type { Disciple } from '@/types/disciple';
 import type { TaskConfig, TaskMetric, TaskStateView } from '@/types/task';
+import { getMaterialName } from '@/types/resource';
 import { TASKS } from '@/data/tasks';
 import { canClaimTask, getTaskProgress, isTaskUnlocked } from '@/domain/taskEngine';
 import type { PanelType } from '@/store/uiStore';
@@ -152,7 +153,7 @@ export const TasksPanel: React.FC<Props> = ({ mobileMode, dense = false }) => {
         {!!r.talismans?.length && <span>符箓×{r.talismans.reduce((n, p) => n + p.qty, 0)}</span>}
         {!!r.beasts?.length && <span>灵兽×{r.beasts.reduce((n, p) => n + p.qty, 0)}</span>}
         {!!r.specialMaterials?.length && (
-          <span>{r.specialMaterials.map(m => `${m.name}×${m.amount}`).join('、')}</span>
+          <span>{r.specialMaterials.map(m => `${getMaterialName(m.resourceId)}×${m.amount}`).join('、')}</span>
         )}
         {!!r.unlockPillRecipes?.length && <span className="text-[var(--jade-light)]">解锁丹方</span>}
         {!!r.unlockArtifactRecipes?.length && <span className="text-[var(--jade-light)]">解锁图谱</span>}

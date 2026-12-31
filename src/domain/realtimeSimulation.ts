@@ -36,7 +36,7 @@ export interface SimulationStateLike {
   paperInventory?: number;
   /** 口粮库存（人口经济层的 food）。旧调用方不传时回退到 herbInventory，保持历史行为。 */
   foodInventory?: number;
-  specialMaterials?: Record<string, number>;
+  specialMaterials?: Partial<Record<import('@/types/resource').SpecialResourceId, number>>;
 }
 
 /** 提取一次事实快照。具名角色 ID 通过外部传入（旧 Disciple 中没有稳定 character id）。 */
