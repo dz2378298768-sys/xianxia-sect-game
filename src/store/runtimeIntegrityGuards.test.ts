@@ -190,7 +190,7 @@ describe('运行时与跨账完整性守卫（已知缺陷分阶段台账）', (
 
   // ===== #4 订单双入账与月报/顶栏/历史三套账（阶段 2 · 任务 #25） =====
   describe('Bug #4 · 月结账本逐月守恒', () => {
-    knownBug('订单奖金只入账一次：余额实际变动 === 月报(收入-支出) === 历史曲线末条净额', () => {
+    it('订单奖金只入账一次：余额实际变动 === 月报(收入-支出) === 历史曲线末条净额', () => {
       useGameStore.getState().newGame('订单守恒宗');
       const s0 = useGameStore.getState();
       const activeB = s0.buildings.find(b => b.status === 'active')!;

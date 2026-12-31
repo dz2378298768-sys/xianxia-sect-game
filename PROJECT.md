@@ -315,11 +315,14 @@
 - **离场只过一道门**：逐出、降层、死亡、叛逃、飞升、事件移除等全部收口到 `src/domain/departure.ts` 统一清理岗位/居所/堂主、`masterId`/`daoPartnerId`/`friendIds`、在途试炼（释放探索区域锁）与关联 `pendingEncounters`、`followedDiscipleIds`、`reformStore` 在任职位任期（写 `endedAt`）与掌门指针，行囊统一走 `reclaimDisciplesInventory`。
 - **反例禁犯**：在 action 里手写 `disciples.filter(x => x.id !== id)` 后只顺手清一处 `assignedDisciples` 就交差。
 
-### 3.10 月结账本单一入账与逐月守恒（2026-12-31 定案；阶段 2 落地）
+### 3.10 月结账本单一入账与逐月守恒（2026-12-31 定案；✅ 阶段 2 已落地）
 
 - 灵石收入/支出只走一个入账通道，禁止同一笔奖金既直接加余额又 push 进收入明细；天灾/连锁事件等一次性收支也必须入明细。
 - 正常结算月份恒成立：`期末灵石 − 期初灵石 === 月报收入合计 − 支出合计 === 历史曲线末条 netIncome（顶栏月净）`；月报存数组快照不存引用；破产判定与 `monthsConsecutiveNegative` 落库用同一个完整明细月净。
 - **基线处置定案**：修复双入账/离场清理导致长局灵石或派系数值基线漂移时，确认变化来自 bug 修复后**重新标定基线并在本文档记档**，不为凑旧数字保留漏洞。
+
+> **阶段 2 落地记档（2026-12-31）**：订单、叛逃扣款、契约收支、试炼灵石奖励、大比、自动交易、连锁事件、天灾全部只写 `spiritStoneIncome` / `spiritStoneExpense` 明细，最终余额统一按 `state.spiritStones + (收入合计 - 支出合计)` 结算；`generateMonthlyReport` 改为数组快照，月报/季报/年报挪到全部流水入账后生成；破产与 `monthsConsecutiveNegative` 放到连锁/天灾结算后按同一 `monthNet` 判定（1 次调用）。新增 `monthlyLedgerConservation.test.ts` 4 项正向防线。
+> **长局基线重标定（1200 月 × 3 种子）**：`longRun1200.sim.test.ts` 本身不接生产订单，故双入账去除对它无直接扣减；本阶段前后对照实测（同为阶段 1 后代码环境）：对照组期末灵石 180,685 / 180,839 / 180,787（阶段 1 前 180,685 / 186,728 / 180,680，仅随机分支微漂 <0.05% 至 3%，均未灭宗、无 NaN），掌柜组期末 2,440 / 2,310 / 2,370（仍远小于对照组 20% 红线）。`PROJECT.md` §2.1 所记 2026-12-19 的 27.8 万/33.8 万/26.8 万属旧经济规则快照，现行长局基线以本条 18.07 万~18.08 万（对照组）与 0.23 万~0.24 万（掌柜组）为准。
 
 ### 3.11 存档输出契约与持久化容错（2026-12-31 定案；✅ 阶段 1 已落地）
 
@@ -386,7 +389,7 @@
 ```bash
 npm run check     # 类型检查（tsc -b --noEmit），0 错误
 npx eslint .      # 规范检查，0 错误 0 警告
-npx vitest run --no-file-parallelism   # 全量串行回归；2026-12-31 阶段 1 后为 136 文件 / 1144 项全过（7 项已摘标转正式回归，含 17 项 it.fails 已知缺陷挂账，单进程串行）
+npx vitest run --no-file-parallelism   # 全量串行回归；2026-12-31 阶段 2 后为 137 文件 / 1148 项全过（8 项已摘标转正式回归，新增 4 项账本正向守恒测试，含 16 项 it.fails 已知缺陷挂账，单进程串行）
 npm run build     # 生产构建成功
 ```
 
@@ -427,7 +430,8 @@ npm run build     # 生产构建成功
 | `src/domain/discipleMigration.test.ts` + `src/store/discipleSaveMigration.test.ts` | 人物关系旧档规整（阶段 3，7+3 项）：姓名→ID（重名第一个胜出、查无此人丢弃、自指/脏值过滤、旧键剥离、幂等）；`mergeSavedGame` 后重名不串，同名两位师傅的修炼加成只认 `masterId` 指向者 |
 | `src/domain/buildingSlimmingGuards.test.ts` + `src/store/buildingSaveRefresh.test.ts` | Building 真瘦身守卫与读档剥离（4+3 项）：编译期 `Extract<keyof Building, 14 副本键> = never` 反证、开局/建造/升降级实例纯净断言、`stripLegacyBuildingCopies` 幂等不改入参；自动档 `mergeSavedGame` 与手动档 `loadFromSlot` 均剥离 14 个旧副本字段且不升版本不拒档、实例状态保留、临时改 `BUILDING_CONFIGS` 立即生效 |
 | `src/store/noAdsMonetizationGuards.test.ts` | 无广告/无变现守卫（4 项）：编译期与运行期保证 `GameState` 无 `adRewardTotal`/`grantAdReward`；`mergeSavedGame` 与 `loadFromSlot` 剥离旧档 `adRewardTotal`（不升版本不拒档、不改灵石）；静态核查 `AndroidManifest.xml`（无 `MockAdActivity` 与 8 项广告专属权限，保留 `INTERNET` 与 TapTap 登录）、`app/build.gradle`（无 Dirichlet/穿山甲/优量汇依赖，保留 tap-login/tap-compliance）、ProGuard 无广告 keep、`DirichletAd.java`/`MockAdActivity.java` 不存在、`SectApp` 无广告初始化 |
-| `src/store/runtimeIntegrityGuards.test.ts` | 运行时与跨账完整性台账（第四册标准机器守卫，当前 **24 项**对应 15 个实锤 Bug）：阶段 0 以 `it.fails` 挂账目标行为（修好自动报 `Expect test to fail` 提醒摘标；`KNOWN_BUGS_STRICT=1` 切严格验伤模式），随阶段 1–5 逐步摘标转为正式 `it`：全字段容器兜底、配额容错不抛、`GameClock` finally 保帧、`ErrorBoundary` 逃生口、月报净额=余额变动、掌门保护与新开局自动水合、职位任期/关系/试炼遭遇离场清理、探索学秘籍禁派、兑换固定单价与 NaN 拦截、试炼候选成年过滤、符箓按钮禁用、弹窗锁保留与跨档 UI 重置、ESC 栈顶派发、原生 `exitApp` |
+| `src/store/monthlyLedgerConservation.test.ts` | 月结账本正向守恒（阶段 2 新增，4 项）：混合订单/试炼/正负连锁连续 6 月逐月断言「余额变动=月报净额=历史净额」与连续赤字同源；月报与季报快照独立不改写；第 6 个赤字月准点破产；源码守卫禁直改 `spiritStones` 与单次 `checkSectCollapse` |
+| `src/store/runtimeIntegrityGuards.test.ts` | 运行时与跨账完整性台账（第四册标准机器守卫，共 24 条对应 15 个实锤 Bug；截至阶段 2 已摘标 8 条、剩 16 条挂账）：阶段 0 以 `it.fails` 挂账目标行为（修好自动报 `Expect test to fail` 提醒摘标；`KNOWN_BUGS_STRICT=1` 切严格验伤模式），随阶段 1–5 逐步摘标转为正式 `it`：全字段容器兜底、配额容错不抛、`GameClock` finally 保帧、`ErrorBoundary` 逃生口、月报净额=余额变动、掌门保护与新开局自动水合、职位任期/关系/试炼遭遇离场清理、探索学秘籍禁派、兑换固定单价与 NaN 拦截、试炼候选成年过滤、符箓按钮禁用、弹窗锁保留与跨档 UI 重置、ESC 栈顶派发、原生 `exitApp` |
 | `src/domain/derivedStateGuards.test.ts` | 派生不落盘与停用字段守卫（阶段 4→5d，6 项）：`Disciple` 无 `talentDisplay` 字段、grep 禁止业务代码读写 `.talentDisplay`（白名单仅 gameStore 剥离函数）、`deriveTalentDisplay` 现算随天赋变化、旧档落盘值读档丢弃、`OtherSect` 九旧外交字段已到期移除（不再存在于类型） |
 | `src/domain/contractGuards.test.ts` | 类型卫生与数值表归位守卫（路线图阶段 1，11 项）：同名导出声明全仓唯一（`SectIdentity` 派生别名白名单 + `Exclude` 写法）、`src/types` 不得再含 `Record<…, number>` 数值表、迁出表可从 data 模块导入、功法书只在 `data/books.ts`、取名去重（撞名换名、全占满加后缀、未传集合时随机流不变）与调用点静态检查 |
 | `src/domain/dataContract.test.ts` | 数据契约守卫（`docs/DATA_CONTRACT_STANDARD.md` 第三册，21 项）：身份→居所映射闭集全键、成年年龄单一数字字面量、居所类型数组单一主人；**建筑文案数字 ⟷ 配置/常量**——维护费表唯一来源（无 `baseMaintenanceCost` 副本）且文案「维护约 N 灵石起」= `computeMaintenance`、产出/贡献文案 = `baseOutput`/`BUILDING_CONTRIBUTION_BONUS`、讲经堂/演武场/居所/洞府/英灵祠/山门/阵堂/观星台/百草庐/招贤馆/藏经阁/通天塔全部数值由常量算出后与文案比对；**`eventFlag` 必须已在 `EVENT_FLAG_DURATIONS` 注册**；**`toEventView` 投影键与 `EventStateView` 类型键齐全一致，且全量 26 字段经哨兵值逐一断言取自权威字段 + `canTriggerEvent` 端到端触发反证** |

@@ -2114,7 +2114,6 @@ export const useGameStore = create<GameState>()(
         const currentDate = { year, month };
         
         let totalSpiritStoneIncome = 0;
-        let totalMaintenance = 0;
 
         // 工作建筑生产累加器：以当前库存为基底，按配方消耗材料、产出成品
         let accHerbs = state.herbInventory;
@@ -2231,7 +2230,6 @@ export const useGameStore = create<GameState>()(
           if (building.type === 'skyscraper_tower') buildingReputation += building.level;
 
           const maintenance = Math.ceil(calculateBuildingMaintenance(building) * integratedModifiers.maintenanceMultiplier);
-          totalMaintenance += maintenance;
           spiritStoneExpense.push({ source: `${buildingName(building)}维护`, amount: maintenance });
 
           // 工作建筑按配方生产成品：消耗材料、产出丹药/法器/符箓
@@ -2325,7 +2323,7 @@ export const useGameStore = create<GameState>()(
           if (order.progress >= order.requiredUnits) {
             order.status = 'completed';
             order.resolvedAt = currentDate;
-            spiritStones += order.rewardSpiritStones;
+            // 契约 2：订单灵石只入收入明细，由月末统一按明细净额入账，禁止此处直加造成双入账
             orderReputationDelta += order.rewardReputation;
             counterDelta.productionOrderComplete = (counterDelta.productionOrderComplete || 0) + 1;
             spiritStoneIncome.push({ source: `订单：${order.title}`, amount: order.rewardSpiritStones });
@@ -3002,7 +3000,6 @@ export const useGameStore = create<GameState>()(
           ironInventory: accIron,
           paperInventory: accPaper,
         });
-        spiritStones -= depResult.stoneLossFromDefection;
         if (depResult.stoneLossFromDefection > 0) {
           spiritStoneExpense.push({ source: '叛逃弟子带走灵石', amount: depResult.stoneLossFromDefection });
         }
@@ -3244,7 +3241,6 @@ export const useGameStore = create<GameState>()(
         const discipleMaintenance = computeDiscipleStipend(finalDisciples);
         if (discipleMaintenance > 0) {
           spiritStoneExpense.push({ source: '弟子维护费', amount: discipleMaintenance });
-          totalMaintenance += discipleMaintenance;
         }
         // 高阶弟子不是只会领俸禄：核心弟子承担生产管理，长老承担传承、治理与对外议事，
         // 月度治理收益回到宗门现金流。这样晋升带来的维护费必须由真实职责与收益共同支撑，
@@ -3353,7 +3349,6 @@ export const useGameStore = create<GameState>()(
           spiritStoneIncome.push({ source: '契约履约', amount: contractSpiritDelta });
         } else if (contractSpiritDelta < 0) {
           spiritStoneExpense.push({ source: '契约履约', amount: -contractSpiritDelta });
-          spiritStones += contractSpiritDelta;
         }
         if (goalStoneReward > 0) {
           spiritStoneIncome.push({ source: '势力馈赠', amount: goalStoneReward });
@@ -3443,10 +3438,10 @@ export const useGameStore = create<GameState>()(
           }
         }
 
-        // 以明细求和作为总收入，保证月报「收入合计」与逐项明细完全一致
+        // 契约 2：前半段灵石只经 spiritStoneIncome / spiritStoneExpense 明细入账一次，余额按明细净额统一结算
         totalSpiritStoneIncome = spiritStoneIncome.reduce((sum, e) => sum + e.amount, 0);
-
-        spiritStones += totalSpiritStoneIncome - totalMaintenance;
+        const baseExpenseTotal = spiritStoneExpense.reduce((sum, e) => sum + e.amount, 0);
+        spiritStones = state.spiritStones + (totalSpiritStoneIncome - baseExpenseTotal);
         reputation += reputationChange + buildingReputation + orderReputationDelta + enshrinementBonus.reputationPerMonth;
         
         // 声望上限检查
@@ -3484,42 +3479,6 @@ export const useGameStore = create<GameState>()(
             .map(p => `【${GAME_EVENT_MAP[p.eventId]?.title ?? '异闻'}】悬而未决，等待处置`),
         ];
 
-        const report = generateMonthlyReport(
-          currentDate,
-          spiritStoneIncome,
-          spiritStoneExpense,
-          breakthroughEvents,
-          promotionEvents,
-          newDisciples,
-          // 用实际声望差值（含藏经阁、供奉、宿敌、上限截断），而不是只算基础增长
-          reputation - state.reputation,
-          depResult.departureList,
-          reportEvents,
-        );
-
-        // 季报 / 年报：由最近 3 / 12 期月报聚合
-        const isQuarterEnd = currentDate.month % 3 === 0;
-        const isYearEnd = currentDate.month === 12;
-        const newReportHistory = [...state.reportHistory, report].slice(-24);
-        const newQuarterlyReport = isQuarterEnd
-          ? buildPeriodicReport('quarterly', newReportHistory)
-          : state.quarterlyReport;
-        const newAnnualReport = isYearEnd
-          ? buildPeriodicReport('annual', newReportHistory)
-          : state.annualReport;
-
-        const newUnreadReports = { ...state.unreadReports, monthly: true };
-        if (isQuarterEnd) newUnreadReports.quarterly = true;
-        if (isYearEnd) newUnreadReports.annual = true;
-        // 强制弹窗优先级：年报 > 季报 > 月报
-        const forcedKind = (['annual', 'quarterly', 'monthly'] as ReportKind[])
-          .find(k => state.reportSettings[k] && (k === 'monthly' || (k === 'quarterly' && isQuarterEnd) || (k === 'annual' && isYearEnd)));
-        let nextReportView = state.reportView;
-        // 已有事件弹窗时，报告只记录未读，不强制弹出
-        if (forcedKind && !state.activeEventId) {
-          nextReportView = forcedKind;
-          newUnreadReports[forcedKind] = false;
-        }
         
         breakthroughEvents.forEach(bt => {
           if (bt.success) {
@@ -3672,6 +3631,8 @@ export const useGameStore = create<GameState>()(
               // 月报收支：宗门大比的灵石奖励来自外部
               if (stoneDelta > 0) {
                 spiritStoneIncome.push({ source: `宗门${freqName}大比奖励`, amount: stoneDelta });
+              } else if (stoneDelta < 0) {
+                spiritStoneExpense.push({ source: `宗门${freqName}大比支出`, amount: -stoneDelta });
               }
               tournamentHistoryAdditions.push({
                 id: newId('tournament'), date: { year, month }, scope: 'inter-sect', frequency: freq,
@@ -3989,7 +3950,11 @@ export const useGameStore = create<GameState>()(
               // 发放奖励
               if (companions.size) finalDisciples = finalDisciples.map(d => companions.has(d.id) ? { ...d, combatExperience: Math.min(100, (d.combatExperience ?? 0) + 1) } : d);
               const r = trial.rewards;
-              if (r.spiritStones) trialSpiritStones += r.spiritStones;
+              if (r.spiritStones) {
+                trialSpiritStones += r.spiritStones;
+                if (r.spiritStones > 0) spiritStoneIncome.push({ source: `试炼：${trial.name}`, amount: r.spiritStones });
+                else spiritStoneExpense.push({ source: `试炼：${trial.name}`, amount: -r.spiritStones });
+              }
               if (r.reputation) trialReputation += r.reputation;
               if (r.herbs) trialHerbs += r.herbs;
               if (r.iron) trialIron += r.iron;
@@ -4326,22 +4291,7 @@ export const useGameStore = create<GameState>()(
         // 刷新 finalPillInventory 以包含自动交易变更，同时保留后续炼制完成入库的修改。
         finalPillInventory = [...accPillInventory];
 
-        // 记录本月灵石收支历史（保留最近24条）
-        const netIncome = totalSpiritStoneIncome - totalMaintenance;
-        // 历史图记录「实际余额变化」：包含试炼奖励、外交、事件、破产罚没等一次性收支
-        const actualStoneDelta = finalSpiritStones - state.spiritStones;
-        const newSpiritStoneHistory = [
-          ...state.spiritStoneHistory,
-          { year, month, spiritStones: finalSpiritStones, netIncome: actualStoneDelta },
-        ].slice(-24);
-
-        // ===== 月末判定：灭亡检查 =====
-        // 关系网 / 建筑变故 / 分支抉择已改由世界事件节拍随时触发（见 tickWorldEvents），
-        // 月末只保留依赖结算结果的灭亡判定
-        let monthsNeg = netIncome < 0 ? state.monthsConsecutiveNegative + 1 : 0;
-        const collapseResult = checkSectCollapse(
-          finalSpiritStones, activeDisciples, finalReputation, monthsNeg, state.sectLevel,
-        );
+        // 家园失守信息先备好，最终灭亡判定放到连锁事件与天灾全部结算完之后统一执行
         const homeLost = worldResult.world.sectExiled === true;
         const survivingHeirs = finalDisciples.filter(d => d.status !== 'mortal' && d.identity !== 'deceased' && d.identity !== 'departed');
         const exileReason = survivingHeirs.length === 0
@@ -4349,7 +4299,6 @@ export const useGameStore = create<GameState>()(
           : availableRefugeRegions(worldResult.world).length === 0
             ? '山门失守，周边已无安全落脚之地。'
             : `山门失守，尚有 ${survivingHeirs.length} 名修行弟子存续。可择传人流亡重建。`;
-        const finalCollapse = homeLost ? { collapsed: true, reason: exileReason } : collapseResult;
         if (homeLost) newNotifications.unshift(createNotification('danger', '山门失守', exileReason, currentDate));
 
         // 处理连锁事件：检查到期的连锁事件
@@ -4374,7 +4323,12 @@ export const useGameStore = create<GameState>()(
             title: chainEvent.title,
             description: chainEvent.description,
           });
-          if (chainEvent.effects.spiritStoneChange) finalSpiritStones += chainEvent.effects.spiritStoneChange;
+          if (chainEvent.effects.spiritStoneChange) {
+            const sc = chainEvent.effects.spiritStoneChange;
+            finalSpiritStones += sc;
+            if (sc > 0) spiritStoneIncome.push({ source: `连锁事件：${chainEvent.title}`, amount: sc });
+            else spiritStoneExpense.push({ source: `连锁事件：${chainEvent.title}`, amount: -sc });
+          }
           if (chainEvent.effects.reputationChange) finalReputation += chainEvent.effects.reputationChange;
           if (chainEvent.effects.karmaChange) chainKarmaDelta += chainEvent.effects.karmaChange;
           if (chainEvent.effects.satisfactionChange) {
@@ -4418,7 +4372,12 @@ export const useGameStore = create<GameState>()(
             title: calamity.title,
             description: calamity.description,
           });
-          if (calamity.effects.spiritStoneChange) finalSpiritStones += calamity.effects.spiritStoneChange;
+          if (calamity.effects.spiritStoneChange) {
+            const sc = calamity.effects.spiritStoneChange;
+            finalSpiritStones += sc;
+            if (sc > 0) spiritStoneIncome.push({ source: `天灾：${calamity.title}`, amount: sc });
+            else spiritStoneExpense.push({ source: `天灾：${calamity.title}`, amount: -sc });
+          }
           if (calamity.effects.reputationChange) finalReputation += calamity.effects.reputationChange;
           const satChange = calamity.effects.satisfactionChange ?? 0;
           if (satChange !== 0) {
@@ -4501,6 +4460,22 @@ export const useGameStore = create<GameState>()(
           landCalamity(warning);
         }
         newCalamityWarnings = newCalamityWarnings.filter(w => !resolvedWarnings.includes(w));
+
+        // 契约 2：月内所有灵石流水（基础产业、订单、契约、大比、试炼、自动交易、连锁、天灾）已全部进入收支明细。
+        // 最终余额、月净、历史曲线、连续赤字月数与破产判定统一从这份明细推导，不再多口径各算各的。
+        const monthIncomeTotal = spiritStoneIncome.reduce((sum, entry) => sum + entry.amount, 0);
+        const monthExpenseTotal = spiritStoneExpense.reduce((sum, entry) => sum + entry.amount, 0);
+        const monthNet = monthIncomeTotal - monthExpenseTotal;
+        finalSpiritStones = state.spiritStones + monthNet;
+        const monthsNeg = monthNet < 0 ? (state.monthsConsecutiveNegative || 0) + 1 : 0;
+        const collapseResult = checkSectCollapse(
+          finalSpiritStones, activeDisciples, finalReputation, monthsNeg, state.sectLevel,
+        );
+        const finalCollapse = homeLost ? { collapsed: true, reason: exileReason } : collapseResult;
+        const newSpiritStoneHistory = [
+          ...state.spiritStoneHistory,
+          { year, month, spiritStones: finalSpiritStones, netIncome: monthNet },
+        ].slice(-24);
 
         // 灭亡判定结果只存状态，由 UI 展示灭亡界面
         const collapseState = {
@@ -4888,18 +4863,7 @@ export const useGameStore = create<GameState>()(
         //    现在把结构性月亏讲清楚：亏多少、余额能撑几个月、开销大头、几座堂口无人驻守；
         // ② 这里用同一份月报明细与最终余额校正历史末条和连续赤字月数，
         //    保证顶栏「月净」、历史曲线与真实余额一致。
-        const monthIncomeTotal = spiritStoneIncome.reduce((sum, entry) => sum + entry.amount, 0);
-        const monthExpenseTotal = spiritStoneExpense.reduce((sum, entry) => sum + entry.amount, 0);
-        const monthNet = monthIncomeTotal - monthExpenseTotal;
-        if (newSpiritStoneHistory.length > 0) {
-          newSpiritStoneHistory[newSpiritStoneHistory.length - 1] = {
-            year,
-            month,
-            spiritStones: finalSpiritStones,
-            netIncome: finalSpiritStones - state.spiritStones,
-          };
-        }
-        monthsNeg = monthNet < 0 ? (state.monthsConsecutiveNegative || 0) + 1 : 0;
+
         const unstaffedHallCount = buildings.filter(b =>
           b.status === 'active'
           && buildingCapacity(b) > 0
@@ -4926,6 +4890,43 @@ export const useGameStore = create<GameState>()(
             `本月净亏 ${Math.round(-monthNet)} 灵石（收入 ${Math.round(monthIncomeTotal)}，支出 ${Math.round(monthExpenseTotal)}），余额 ${Math.floor(finalSpiritStones)}，按此速度约可支撑 ${runway} 个月${topExpenses ? `；开销大头：${topExpenses}` : ''}${unstaffedHallCount > 0 ? `。当前有 ${unstaffedHallCount} 座堂口无人驻守（月产为 0，仍计维护费），可在堂口详情里派驻弟子，或到「领地」停用闲置建筑` : ''}。`,
             currentDate,
           ));
+        }
+
+        const report = generateMonthlyReport(
+          currentDate,
+          spiritStoneIncome,
+          spiritStoneExpense,
+          breakthroughEvents,
+          promotionEvents,
+          newDisciples,
+          // 用实际声望差值（含藏经阁、供奉、宿敌、上限截断），而不是只算基础增长
+          finalReputation - state.reputation,
+          depResult.departureList,
+          reportEvents,
+        );
+
+        // 季报 / 年报：由最近 3 / 12 期月报聚合
+        const isQuarterEnd = currentDate.month % 3 === 0;
+        const isYearEnd = currentDate.month === 12;
+        const newReportHistory = [...state.reportHistory, report].slice(-24);
+        const newQuarterlyReport = isQuarterEnd
+          ? buildPeriodicReport('quarterly', newReportHistory)
+          : state.quarterlyReport;
+        const newAnnualReport = isYearEnd
+          ? buildPeriodicReport('annual', newReportHistory)
+          : state.annualReport;
+
+        const newUnreadReports = { ...state.unreadReports, monthly: true };
+        if (isQuarterEnd) newUnreadReports.quarterly = true;
+        if (isYearEnd) newUnreadReports.annual = true;
+        // 强制弹窗优先级：年报 > 季报 > 月报
+        const forcedKind = (['annual', 'quarterly', 'monthly'] as ReportKind[])
+          .find(k => state.reportSettings[k] && (k === 'monthly' || (k === 'quarterly' && isQuarterEnd) || (k === 'annual' && isYearEnd)));
+        let nextReportView = state.reportView;
+        // 已有事件弹窗时，报告只记录未读，不强制弹出
+        if (forcedKind && !state.activeEventId) {
+          nextReportView = forcedKind;
+          newUnreadReports[forcedKind] = false;
         }
 
         // specs/07 §3 / specs/11 §3：把当月供养结算回填进月报，让玩家在报告里

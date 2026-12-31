@@ -1509,8 +1509,9 @@ export function generateMonthlyReport(
 ): MonthlyReport {
   return {
     date,
-    spiritStoneIncome,
-    spiritStoneExpense,
+    // 契约 2：月报快照不持有外部累加数组引用，防止月报生成后的大比/交易等流水改写历史月报
+    spiritStoneIncome: [...spiritStoneIncome],
+    spiritStoneExpense: [...spiritStoneExpense],
     breakthroughs,
     promotions,
     newDisciples,
