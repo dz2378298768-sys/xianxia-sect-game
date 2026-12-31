@@ -10,7 +10,6 @@ describe('弟子AI — 贡献足够时自动学习功法', () => {
         status: 'outer', realm: 'qi', realmProgress: 0,
         cultivationSpeed: 10,
         hiddenTalents: { rootBone: 60, spiritRhythm: 60, constitution: 50, daoFate: 50, spiritRoots: [{ type: 'fire', quality: 70 }] },
-        talentDisplay: { rootBoneDesc: '', spiritRhythmDesc: '', constitutionDesc: '', daoFateDesc: '', nickname: '', spiritRootDesc: '' },
         contributionPoints: 500, assignedBuilding: null, managingBuilding: null,
         joinDate: { year: 1, month: 1 }, breakthroughAttempts: 0, breakthroughBonus: 0,
         isBreakingThrough: false, isAttendingLecture: false, isLecturing: false, isLearningSecret: false,

@@ -24,7 +24,6 @@ function makeDisciple(overrides: Partial<Disciple> = {}): Disciple {
     age: 30,
     maxAge: 100,
     hiddenTalents: { ...TALENTS },
-    talentDisplay: {},
     cultivationSpeed: 100,
     satisfaction: 80,
     combatExperience: 0,

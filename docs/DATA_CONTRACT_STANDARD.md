@@ -75,6 +75,7 @@ grep -rn "EventStateView\|toEventView\|applyEventEffects" src --include=*.ts | g
 - 材料读档规整（`src/domain/resourceMigration.test.ts` 6 项 + `src/store/materialSaveMigration.test.ts` 4 项）：旧档 `specialMaterials` 中文键/旧别名（灵铁·矿石·符纸·spirit_*）→ ResourceId，基础材料旧别名折算成标量库存增量，脏键丢弃；背包 `material:<旧名>` → `material:<ResourceId>`；试炼奖励材料列表旧 `{name,amount}` → `{resourceId,amount}`；规整幂等、不升版本不拒档。
 - 人物关系 ID 卫士（`src/domain/relationIdGuards.test.ts`，阶段 3，6 项）：业务代码不得再访问旧关系字段（`.master`/`.friends`/`.daoPartner`/`.rival`/`.parents`，白名单仅 `domain/discipleMigration.ts`）；`Disciple` 只暴露 `masterId/friendIds/daoPartnerId/rivalId/parentIds`；政务投影不再按姓名反查（`buildDiscipleNameIndex`/`nameToId` 绝迹）；丹药 `targetRealm` 为 `Realm` 且配置值合法；建筑/区域 `unlockRequirement.sectLevel` 为 `SectLevel` 且建造判断无 `as never`。
 - 人物关系读档规整（`src/domain/discipleMigration.test.ts` 7 项 + `src/store/discipleSaveMigration.test.ts` 3 项）：旧档按名存的关系 → ID（重名第一个胜出并记 `duplicateNames`、查无此人丢弃、脏值/自指过滤、旧键剥离、幂等）；`mergeSavedGame` 后同名两位师傅的修炼加成只认 `masterId` 指向的那位。
+- 建筑配置重刷与派生不落盘（阶段 4：`src/domain/buildingConfigRefresh.test.ts` 5 项 + `src/store/buildingSaveRefresh.test.ts` 2 项 + `src/domain/derivedStateGuards.test.ts` 6 项）：读档时 `Building` 的配置副本按当前 `BUILDING_CONFIGS` 重刷（实例只信 `type + level`，状态字段保留）、容量按等级口径重算；临时改 `BUILDING_CONFIGS` 数值后读旧档立即生效；`Disciple` 不得再有 `talentDisplay` 字段/读写（白名单仅 `gameStore` 旧字段剥离函数），展示走 `deriveTalentDisplay` 现算；`OtherSect` 九个停用外交字段必须带 `@deprecated` 且业务代码零引用。
 
 新契约落地时**先加守卫、再加实现**；守卫允许先红后绿。
 
@@ -100,6 +101,7 @@ grep -rn "EventStateView\|toEventView\|applyEventEffects" src --include=*.ts | g
 | 2026-12-31 | 通天塔 UI 胜率未计护法气运加成，且「20 万」「500 灵石」在 JSX 里又写了一遍数字 | §二.4 + §二.7 | 胜率改走 `winRateOf`（含 `ASCENSION_BUFF_WIN_RATE_BONUS`），数字改引 `SKYSCRAPER_TOWER_COMBAT_POWER` / `SKYSCRAPER_ASCENSION_STONES` | 文案守卫 + 气运用例 |
 | 2026-12-31 | 材料以中文名当键（配方 `materials[].name`、库存 `specialMaterials`、商店 `materialName`、背包 `material:灵玉`），写错一个字静默失败，旧别名（灵铁/矿石/符纸）散在业务层 | §二.1 + §二.2 + §二.8 | 阶段 2 全面 ResourceId 化：`types/resource.ts` 注册表 + `domain/resources.ts` 统一读写；旧中文键只在 `domain/resourceMigration.ts` 读档归一 | `materialRefs.test.ts`（resourceId + grep 守卫）、`resourceMigration.test.ts`、`materialSaveMigration.test.ts` |
 | 2026-12-31 | 人物关系按姓名存（`master/friends/daoPartner/rival/parents`），重名串关系；师徒/道侣/传功/大比冠军/继承全按名反查 | §二.1 + §二.2 | 阶段 3 全面 ID 化：`masterId/friendIds/daoPartnerId/rivalId/parentIds`，旧名只在 `domain/discipleMigration.ts` 读档归一；政务投影直传 ID、大比奖励只认 `ourChampionId/ourPodiumId`；`Pill.targetRealm`→`Realm`、`unlockRequirement.sectLevel`→`SectLevel` | `relationIdGuards.test.ts`、`discipleMigration.test.ts`、`discipleSaveMigration.test.ts`、`master.test.ts` |
+| 2026-12-31 | 建筑实例抄着一份过期的配置副本（旧名/旧产出/旧升级费/旧描述/旧容量），改配置后老档吃不到新数值；`Disciple.talentDisplay` 派生文案落盘；`OtherSect` 停用外交字段无期限 | §二.1 + §二.5 | 阶段 4 瘦身：`refreshBuildingFromConfig` 读档重刷配置副本（实例只信 `type + level`，状态保留，容量按等级口径）；`deriveTalentDisplay(hiddenTalents)` 现算、`Disciple` 删除 `talentDisplay` 字段、读档剥离旧值；`OtherSect` 九字段标 `@deprecated` 并登记阶段 5 剥离 | `buildingConfigRefresh.test.ts`、`buildingSaveRefresh.test.ts`、`derivedStateGuards.test.ts` |
 
 ## 七、已知欠账（先记账，下轮收口）
 
@@ -113,5 +115,11 @@ grep -rn "EventStateView\|toEventView\|applyEventEffects" src --include=*.ts | g
 2. **人物关系按姓名**：✅ 阶段 3 已根治——`Disciple.masterId/friendIds/daoPartnerId/rivalId/parentIds` 全按 ID 存，旧姓名只在 `domain/discipleMigration.ts` 读档归一；政务投影直接搬运 ID（`buildDiscipleNameIndex` 已删）；守卫 `relationIdGuards.test.ts` 含 grep 检查。遗留：`DiscipleBackpackItem.itemType` 仍是宽类型（材料借住 `kind:'artifact'`），与 treaty/politics 的政务资源口径（`spiritStones/herbs/...`）归阶段 5 一并收。
 3. **同名导出类型重复定义 4 组**：✅ 阶段 1 已合并（`GameDate`/`BuildingDiscipleEffect`/`DiplomacyPolicyId` 各留权威一处；`SectIdentity` 改为 `Exclude` 派生别名），守卫 `src/domain/contractGuards.test.ts` 防复发。
 4. **数值表住在 `src/types`**：✅ 阶段 1 已迁出（`data/discipleGrowth.ts` / `sectLevels.ts` / `talents.ts` / `tournaments.ts` / `events.ts` 的 `EventRarityWeights`）；`src/types` 只留类型、名称映射、顺序表与结构常量（守卫禁止 `Record<…, number>` 常量回流）。
-5. **实例复制配置 / 派生值落盘**：`Building` 实例仍复制 `name/maxLevel/baseOutput/...`（`baseMaintenanceCost` 已清）；`Disciple.talentDisplay` 落盘；处理在阶段 4。
+5. **实例复制配置 / 派生值落盘**：✅ 阶段 4 已治理——读档时 `Building` 配置副本按当前 `BUILDING_CONFIGS` 重刷（`domain/buildingConfigRefresh.ts`，实例只信 `type + level`，状态字段保留）；`Disciple.talentDisplay` 已从类型/存档删除，展示走 `deriveTalentDisplay(hiddenTalents)` 现算、读档剥离旧值。遗留：`Building` 上的配置副本字段本身尚未物理删除（4d 真正瘦身留阶段 5）。
+
+### 停用字段登记（移除期限）
+
+| 字段 | 位置 | 停用原因 | 移除期限 |
+|---|---|---|---|
+| `baseFavorability` / `karmaFavorApplied` / `diplomaticStatus` / `tradeActive` / `tradeFavorBonus` / `tradeInvestment` / `combatPowerAtTradeStart` / `truceUntilYear` / `lastInteractionYear` | `OtherSect`（`types/game.ts`） | 旧外交月结已停用，唯一驱动数值是 `favorability` | 阶段 5 结构变更时由读档规整层剥离并删除类型字段（已标 `@deprecated`，守卫 `derivedStateGuards.test.ts` 禁业务引用） |
 6. **ID 规范**：运行时 `generateId()` 无前缀、组件层手拼 `Date.now()` ID、静态配置五种风格并存；成文与统一在阶段 5。

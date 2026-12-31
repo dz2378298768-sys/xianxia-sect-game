@@ -21,7 +21,7 @@
 | 1 | 搬家：重复类型 / 数值表归位 / 取名止血 | ✅ 完成 | 低 | 无 | 0 | 合并 4 组同名类型；数值表迁出 `src/types` |
 | 2 | 身份证：材料资源 ID 化 | ✅ 完成 | 中 | 读档映射（不升版本） | 1 | `ResourceId` + `Record<SpecialResourceId, Config>` |
 | 3 | 认人：人物关系 ID 化 + 弱类型收紧 | ✅ 完成 | 中 | 读档映射（不升版本） | 2 | `master` → `masterId`；枚举字段收口 |
-| 4 | 瘦身：实例不抄配置 / 派生不落盘 | ⏳ 待开工 | 中 | 读档重刷 | 3 | `Building` 读档按 `BUILDING_CONFIGS` 重刷 |
+| 4 | 瘦身：实例不抄配置 / 派生不落盘 | ✅ 完成 | 中 | 读档重刷 | 3 | `Building` 读档按 `BUILDING_CONFIGS` 重刷 |
 | 5 | 动骨头：双账收敛 / `facilityRule` 统一 / ID 规范 | ⏳ 待开工 | 高 | 结构变更 | 4 + 长局矩阵全绿 | 弟子账为权威、政务账降为政治投影 |
 
 ---
@@ -128,6 +128,14 @@
 - **4d（可选，移阶段 5）**：`Building` 真正瘦身只留实例状态——等 4a 稳定、组件全走配置读取后再做。
 
 **出口**：回归测试证明「改 `BUILDING_CONFIGS` 任一数值后读旧档立即生效」；存档不再含 `talentDisplay`；全量绿。
+
+**已落地（阶段 4 完成记录）**
+- 4a 读档重刷：新建 `src/domain/buildingConfigRefresh.ts`（`refreshBuildingFromConfig` / `getBuildingCapacityAtLevel`），`mergeSavedGame → sanitizeBuildings` 每座建筑都按当前 `BUILDING_CONFIGS[type]` 重刷配置副本（`name / maxLevel / baseOutput / upgradeCosts / discipleCapacity / description / category / primaryOutput / buildCost / minDiscipleStatus / monthlyContributionCost / unlockRequirement / discipleEffect`），配置删掉的 `discipleEffect` 也一并删除。容量按等级口径重算：居所/洞府 `getResidenceCapacityByLevel`、演武场 `getTrainingGroundCapacityByLevel`、其余 `配置容量 + (level-1)×10`（与 `upgradeBuilding` 同源，零容量建筑保持 0）。实例状态（`status / level / assignedDisciples / laborSlots / assignedLabor / managerId / managerLocked / starterBedsGranted / elderBonus / productionTargets / contributionSettings`）原样保留；未知类型原样返回不抛错。
+- 4b 派生不落盘：`Disciple` 删除 `talentDisplay` 字段，`calculations.ts` 新增 `deriveTalentDisplay(disciple)`（包装 `generateTalentDisplay(hiddenTalents)`，缺 `hiddenTalents` 时返回空展示兜底）；`gameLogic` 五处创角/背景/子嗣写入全部删除；`DisciplesPanel` 改为 `selectedTalentDisplay` 现算；`sanitizeDisciples` 读档时用 `stripLegacyTalentDisplay` 剥掉旧档落盘的 `talentDisplay`。
+- 4c 停用字段期限：`OtherSect` 九个旧外交字段逐个加 `@deprecated` 注释并写明「阶段 5 结构变更时移除」，登记在第三册 §七「停用字段登记」；当前业务代码已零引用（唯一驱动数值是 `favorability`）。
+- 4d 留阶段 5：本次只做「读档重刷配置副本」，不物理删除 `Building` 上的配置副本字段（4d 真正瘦身等 4a 稳定、组件全走配置读取后再做）。
+- 守卫/回归：`src/domain/buildingConfigRefresh.test.ts`（5 项：配置副本全换/实例状态保留、`discipleEffect` 清理、容量各口径、零容量建筑、未知类型）、`src/store/buildingSaveRefresh.test.ts`（2 项：旧档副本全换新且状态保留、临时改 `BUILDING_CONFIGS` 后读旧档立即生效）、`src/domain/derivedStateGuards.test.ts`（6 项：`Disciple` 无 `talentDisplay` 字段、grep 禁止业务代码读写 `.talentDisplay`/写 `talentDisplay:`（白名单仅 gameStore 剥离函数）、`deriveTalentDisplay` 现算且随天赋变化、旧档落盘值读档丢弃、`OtherSect` 九字段带 `@deprecated` 且业务代码零引用）。
+- 全量回归：128 文件 / 1078 项全过（串行）；tsc 0 错；eslint 0 条；build 通过。
 
 ## 阶段 5 · 动骨头（立项级，收益最大风险最高）
 

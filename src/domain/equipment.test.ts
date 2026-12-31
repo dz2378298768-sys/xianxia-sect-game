@@ -8,7 +8,6 @@ function makeDisciple(overrides: Partial<Disciple> = {}): Disciple {
     status: 'outer', realm: 'qi', realmProgress: 0,
     cultivationSpeed: 10,
     hiddenTalents: { rootBone: 50, spiritRhythm: 50, constitution: 50, daoFate: 50, spiritRoots: [] },
-    talentDisplay: { rootBoneDesc: '', spiritRhythmDesc: '', constitutionDesc: '', daoFateDesc: '', nickname: '', spiritRootDesc: '' },
     contributionPoints: 0, assignedBuilding: null, managingBuilding: null,
     joinDate: { year: 1, month: 1 }, breakthroughAttempts: 0, breakthroughBonus: 0,
     isBreakingThrough: false, isAttendingLecture: false, isLecturing: false, isLearningSecret: false,

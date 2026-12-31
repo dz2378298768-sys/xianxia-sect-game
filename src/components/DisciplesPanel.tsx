@@ -28,6 +28,7 @@ import {
   History, Backpack,
   Compass, Hammer, ScrollText, Users, Gift, Trophy, Package, Hand, Circle, ClipboardList,
 } from 'lucide-react';
+import { deriveTalentDisplay } from '@/utils/calculations';
 import { characterCultivationMultiplier, calculateDiscipleCombatPower, calculateDiscipleCombatPowerBreakdown, getEquipmentWearMultiplier, getStageBreakthroughRequired, calculateRecruitCost, getRecruitRefreshCost, ADULT_AGE, getBreakthroughSuccessRate, calculateDiscipleWelfareCost } from '@/utils/gameLogic';
 import { CombatPowerBreakdownView } from '@/components/CombatPowerBreakdown';
 import { CONSTITUTIONS, RARITY_COLORS, RARITY_NAMES } from '@/data/constitutions';
@@ -411,6 +412,7 @@ export const DisciplesPanel: React.FC = () => {
   // 阶段 3：人物关系一律存 ID，展示时按 ID 认人取名；对方已不在宗门时退回占位文案
   const nameOfDiscipleId = (id: string) => disciples.find(d => d.id === id)?.name ?? '已不在宗门';
   // 师徒联动：师傅在宗门内时，心愿灵石花费减半展示
+  const selectedTalentDisplay = selectedDisciple ? deriveTalentDisplay(selectedDisciple) : undefined;
   const wishMaster = selectedDisciple?.masterId
     ? disciples.find(d => d.id === selectedDisciple.masterId)
     : undefined;
@@ -821,11 +823,11 @@ export const DisciplesPanel: React.FC = () => {
                       <span className={cn('shrink-0 font-medium', getRealmColor(selectedDisciple.realm))}>
                         {getRealmDisplay(selectedDisciple)}
                       </span>
-                      {selectedDisciple.talentDisplay?.nickname && (
+                      {selectedTalentDisplay?.nickname && (
                         <>
                           <span className="shrink-0 text-sect-jade/25">|</span>
                           <span className="min-w-0 truncate italic text-sect-jade/55">
-                            「{selectedDisciple.talentDisplay.nickname}」
+                            「{selectedTalentDisplay.nickname}」
                           </span>
                         </>
                       )}
@@ -1196,7 +1198,7 @@ export const DisciplesPanel: React.FC = () => {
                             <div className="space-y-1 text-xs min-w-[200px]">
                               <div className="font-medium text-sect-gold">根骨 · {selectedDisciple.hiddenTalents.rootBone}</div>
                               <div className="text-sect-jade/80">决定修炼速度与突破成功率，根骨越高修炼越快、突破越稳。</div>
-                              <div className="text-sect-gold">{selectedDisciple.talentDisplay.rootBoneDesc}</div>
+                              <div className="text-sect-gold">{selectedTalentDisplay.rootBoneDesc}</div>
                             </div>
                           )}
                         >
@@ -1204,7 +1206,7 @@ export const DisciplesPanel: React.FC = () => {
                             <StatCell
                               label="根骨"
                               value={selectedDisciple.hiddenTalents.rootBone}
-                              hint={selectedDisciple.talentDisplay.rootBoneDesc}
+                              hint={selectedTalentDisplay.rootBoneDesc}
                             />
                           </div>
                         </Tooltip>
@@ -1213,7 +1215,7 @@ export const DisciplesPanel: React.FC = () => {
                             <div className="space-y-1 text-xs min-w-[200px]">
                               <div className="font-medium text-sect-gold">灵韵 · {selectedDisciple.hiddenTalents.spiritRhythm}</div>
                               <div className="text-sect-jade/80">影响炼丹、炼器、符箓等产出的品质与成功率。</div>
-                              <div className="text-sect-gold">{selectedDisciple.talentDisplay.spiritRhythmDesc}</div>
+                              <div className="text-sect-gold">{selectedTalentDisplay.spiritRhythmDesc}</div>
                             </div>
                           )}
                         >
@@ -1221,7 +1223,7 @@ export const DisciplesPanel: React.FC = () => {
                             <StatCell
                               label="灵韵"
                               value={selectedDisciple.hiddenTalents.spiritRhythm}
-                              hint={selectedDisciple.talentDisplay.spiritRhythmDesc}
+                              hint={selectedTalentDisplay.spiritRhythmDesc}
                             />
                           </div>
                         </Tooltip>
@@ -1230,7 +1232,7 @@ export const DisciplesPanel: React.FC = () => {
                             <div className="space-y-1 text-xs min-w-[200px]">
                               <div className="font-medium text-sect-gold">体质 · {selectedDisciple.hiddenTalents.constitution}</div>
                               <div className="text-sect-jade/80">影响生命上限与各项战斗属性。</div>
-                              <div className="text-sect-gold">{selectedDisciple.talentDisplay.constitutionDesc}</div>
+                              <div className="text-sect-gold">{selectedTalentDisplay.constitutionDesc}</div>
                             </div>
                           )}
                         >
@@ -1238,7 +1240,7 @@ export const DisciplesPanel: React.FC = () => {
                             <StatCell
                               label="体质"
                               value={selectedDisciple.hiddenTalents.constitution}
-                              hint={selectedDisciple.talentDisplay.constitutionDesc}
+                              hint={selectedTalentDisplay.constitutionDesc}
                             />
                           </div>
                         </Tooltip>
@@ -1247,7 +1249,7 @@ export const DisciplesPanel: React.FC = () => {
                             <div className="space-y-1 text-xs min-w-[200px]">
                               <div className="font-medium text-sect-gold">道缘 · {selectedDisciple.hiddenTalents.daoFate}</div>
                               <div className="text-sect-jade/80">影响领悟功法战技的速度，以及获得稀有物品与机遇的概率。</div>
-                              <div className="text-sect-gold">{selectedDisciple.talentDisplay.daoFateDesc}</div>
+                              <div className="text-sect-gold">{selectedTalentDisplay.daoFateDesc}</div>
                             </div>
                           )}
                         >
@@ -1255,7 +1257,7 @@ export const DisciplesPanel: React.FC = () => {
                             <StatCell
                               label="道缘"
                               value={selectedDisciple.hiddenTalents.daoFate}
-                              hint={selectedDisciple.talentDisplay.daoFateDesc}
+                              hint={selectedTalentDisplay.daoFateDesc}
                             />
                           </div>
                         </Tooltip>
@@ -1672,8 +1674,8 @@ export const DisciplesPanel: React.FC = () => {
                     <Section title="人物形象" icon={<User size={14} />}>
                       <p className="text-[11px] leading-relaxed text-sect-jade/70">
                         {selectedDisciple.name}，{Math.floor(selectedDisciple.age)}岁，{getRealmDisplay(selectedDisciple)}修士。
-                        {selectedDisciple.talentDisplay?.nickname && selectedDisciple.talentDisplay.nickname !== '凡夫俗子'
-                          ? `世人称其「${selectedDisciple.talentDisplay.nickname}」。`
+                        {selectedTalentDisplay?.nickname && selectedTalentDisplay.nickname !== '凡夫俗子'
+                          ? `世人称其「${selectedTalentDisplay.nickname}」。`
                           : ''}
                         {constitution ? `身具${constitution.name}，` : ''}
                         于第{selectedDisciple.joinDate?.year ?? '?'}年{selectedDisciple.joinDate?.month ?? '?'}月入宗，现为{DiscipleStatusNames[selectedDisciple.status]}。

@@ -14,7 +14,7 @@ import { laborCapacityOf } from '@/domain/laborPool';
 import type { BookConfig, BookTier, BookType, BookAttribute } from '@/data/books';
 import { getRandomConstitution, CONSTITUTIONS } from '@/data/constitutions';
 import { generateId, generateDiscipleName, generateChildName, randomInt, randomFloat, clamp } from '@/utils/random';
-import { generateTalentDisplay, calculateLifespan, generateSpiritRoots } from '@/utils/calculations';
+import { calculateLifespan, generateSpiritRoots } from '@/utils/calculations';
 import { canLearnBook, generateRandomBook } from '@/utils/bookGenerator';
 import type { MonthlyReport, GameDate, Notification, SectHistoryEntry, SectHistoryType, BuildingEvent, ChoiceEvent, ChainEvent, PendingChainEvent, CalamityEvent, SectLevel, Trial, SectActiveEffect } from '@/types/game';
 import { computeBuildingOutput, computeMaintenance, recomputeCultivationSpeed, computeMonthlyContribution } from '@/domain/balance';
@@ -809,7 +809,7 @@ export function applyBackground(d: Disciple): Disciple {
     const bonus = effect[`${key}Bonus`];
     if (bonus) talents[key] = Math.min(100, talents[key] + bonus);
   }
-  const updated = { ...d, inheritedTalents: { ...d.hiddenTalents }, backgroundApplied: true, hiddenTalents: talents, talentDisplay: generateTalentDisplay(talents) };
+  const updated = { ...d, inheritedTalents: { ...d.hiddenTalents }, backgroundApplied: true, hiddenTalents: talents };
   return { ...updated, cultivationSpeed: recomputeCultivationSpeed(updated) };
 }
 
@@ -851,7 +851,6 @@ export function createInitialDisciple(
     spiritRoots,
   };
   
-  const talentDisplay = generateTalentDisplay(hiddenTalents);
   const realmIndex = RealmOrder.indexOf(realm);
   const baseLifespan = 60 + Math.floor(hiddenTalents.constitution * 0.4) + (constitution.effects.lifespanBonus || 0);
   const maxAge = calculateLifespan(baseLifespan, realmIndex);
@@ -883,7 +882,6 @@ export function createInitialDisciple(
       : randomInt(0, Math.floor(getStageBreakthroughRequired(realm, profile?.realmStage ?? 'early') * 0.5)),
     cultivationSpeed: 0, // 由 recomputeCultivationSpeed 按当前境界/根骨/灵根/体质重算
     hiddenTalents,
-    talentDisplay,
     contributionPoints: profile ? profile.contributionPoints : rolledContribution,
     // 工作岗位只能指向真实存在的工作建筑；开局尚未派岗时留空，
     // 不能再写死类型名 'servant_hall'（它不是任何建筑的 id，会让统计误以为已分配岗位）。
@@ -951,7 +949,6 @@ export function createInitialDisciple(
   const restored = {
     ...withBackground,
     hiddenTalents: restoredTalents,
-    talentDisplay: generateTalentDisplay(restoredTalents),
   };
   restored.cultivationSpeed = recomputeCultivationSpeed(restored);
   return restored;
@@ -997,7 +994,6 @@ export function createChildDisciple(
   child.name = generateChildName([parentA.name, parentB.name], usedNames);
   child.age = 0;
   child.hiddenTalents = hiddenTalents;
-  child.talentDisplay = generateTalentDisplay(hiddenTalents);
   child.constitutionId = constitution.id;
   child.maxAge = calculateLifespan(
     60 + Math.floor(hiddenTalents.constitution * 0.4) + (constitution.effects.lifespanBonus || 0),

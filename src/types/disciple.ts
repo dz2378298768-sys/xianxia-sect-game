@@ -353,7 +353,7 @@ export interface Disciple {
   realmProgress: number;    // 当前阶段突破进度
   cultivationSpeed: number;
   hiddenTalents: HiddenTalents;
-  talentDisplay: TalentDisplay;
+  /** 阶段 4：天赋展示文案不再落盘，展示层用 deriveTalentDisplay(disciple) 现算。 */
   contributionPoints: number;
   assignedBuilding: string | null;
   managingBuilding: string | null;  // 管理的建筑ID

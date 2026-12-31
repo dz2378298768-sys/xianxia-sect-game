@@ -104,6 +104,7 @@ import { getMaterialName } from '@/types/resource';
 import { getMaterialCount, withMaterial } from '@/domain/resources';
 import { normalizeBackpackMaterialItemType, normalizeMaterialRewardList, normalizeSavedSpecialMaterials, resolveLegacyResourceKey } from '@/domain/resourceMigration';
 import { normalizeSavedDiscipleRelations } from '@/domain/discipleMigration';
+import { refreshBuildingFromConfig } from '@/domain/buildingConfigRefresh';
 import {
   getArtifactEncounterEffect,
   getBeastEncounterEffect,
@@ -1435,6 +1436,14 @@ function computePillConsumptionPatch(
  * （满意度进度条宽度算成 NaN）、status/realm 是已废弃的枚举值（取色表取不到、排序拿到 -1）。
  * 这些都不会直接抛异常，但会把错误扩散到后续所有结算，所以在这里一次性修平。
  */
+/** 阶段 4b：旧档里落盘的 talentDisplay 直接丢弃（展示层按 hiddenTalents 现算）。 */
+function stripLegacyTalentDisplay(d: Disciple): Disciple {
+  if (!('talentDisplay' in (d as unknown as Record<string, unknown>))) return d;
+  const copy = { ...d } as Disciple & { talentDisplay?: unknown };
+  delete copy.talentDisplay;
+  return copy;
+}
+
 function sanitizeDisciples(disciples: Disciple[]): Disciple[] {
   const statuses: DiscipleStatus[] = ['mortal', 'servant', 'outer', 'inner', 'core', 'elder'];
   const realms: Realm[] = ['mortal', 'qi', 'foundation', 'golden', 'nascent', 'spirit'];
@@ -1446,7 +1455,7 @@ function sanitizeDisciples(disciples: Disciple[]): Disciple[] {
       const age = Math.max(0, safeNumber(d.age, 18));
       const satisfaction = Math.min(100, Math.max(0, safeNumber(d.satisfaction, 70)));
       return {
-        ...d,
+        ...stripLegacyTalentDisplay(d),
         name: typeof d.name === 'string' && d.name ? d.name : '无名',
         age,
         maxAge: Math.max(age, safeNumber(d.maxAge, 80)),
@@ -1505,20 +1514,24 @@ function sanitizeDisciples(disciples: Disciple[]): Disciple[] {
 /**
  * 建筑规整：旧档没有 laborSlots/assignedLabor 字段（无名劳力池是后加的），
  * 这里按建筑类型派生岗位数、已派驻人数归零，保证旧档平滑升级、不白屏。
+ * 阶段 4a：配置副本（名称/产出/升级费/容量/描述…）一律用当前 BUILDING_CONFIGS 重刷，
+ * 只保留 type + level 与实例状态，改平衡后旧档读入立即生效。
  */
 function sanitizeBuildings(buildings: Building[]): Building[] {
   return buildings
     .filter((b): b is Building => !!b && typeof b === 'object' && typeof b.id === 'string' && b.id.length > 0)
-    .map(b => ({
-      ...b,
-      ...(b.type === 'spirit_beast_garden' ? { baseOutput: BUILDING_CONFIGS.spirit_beast_garden.baseOutput } : {}),
-      laborSlots: typeof b.laborSlots === 'number' && Number.isFinite(b.laborSlots) && b.laborSlots >= 0
-        ? b.laborSlots
-        : laborCapacityOf(b.type),
-      assignedLabor: typeof b.assignedLabor === 'number' && Number.isFinite(b.assignedLabor) && b.assignedLabor >= 0
-        ? Math.floor(b.assignedLabor)
-        : 0,
-    }));
+    .map(b => {
+      const refreshed = refreshBuildingFromConfig(b);
+      return {
+        ...refreshed,
+        laborSlots: typeof refreshed.laborSlots === 'number' && Number.isFinite(refreshed.laborSlots) && refreshed.laborSlots >= 0
+          ? refreshed.laborSlots
+          : laborCapacityOf(refreshed.type),
+        assignedLabor: typeof refreshed.assignedLabor === 'number' && Number.isFinite(refreshed.assignedLabor) && refreshed.assignedLabor >= 0
+          ? Math.floor(refreshed.assignedLabor)
+          : 0,
+      };
+    });
 }
 
 /**

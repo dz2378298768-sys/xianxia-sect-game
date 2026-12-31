@@ -1,4 +1,4 @@
-import type { HiddenTalents, TalentDisplay, SpiritRoot, SpiritRootType } from '@/types/disciple';
+import type { Disciple, HiddenTalents, TalentDisplay, SpiritRoot, SpiritRootType } from '@/types/disciple';
 import { SpiritRootNames } from '@/types/disciple';
 
 function randomInt(min: number, max: number): number {
@@ -173,6 +173,20 @@ export function generateTalentDisplay(talents: HiddenTalents): TalentDisplay {
     spiritRootDesc,
     nickname: nicknames.slice(0, 2).join('·'),
   };
+}
+
+const EMPTY_TALENT_DISPLAY: TalentDisplay = {
+  rootBoneDesc: '', spiritRhythmDesc: '', constitutionDesc: '', daoFateDesc: '',
+  nickname: '', spiritRootDesc: '',
+};
+
+/**
+ * 天赋展示文案的唯一读取口径（阶段 4：派生不落盘）。
+ * 展示层一律调用它现算，不再读写弟子对象上的旧展示字段；hiddenTalents 变则文案立即跟着变。
+ */
+export function deriveTalentDisplay(disciple: Pick<Disciple, 'hiddenTalents'>): TalentDisplay {
+  if (!disciple?.hiddenTalents) return { ...EMPTY_TALENT_DISPLAY };
+  return generateTalentDisplay(disciple.hiddenTalents);
 }
 
 // 各境界基础寿命（年）— 减半以控制修炼节奏，平庸弟子约 33 年寿命冲击化神
