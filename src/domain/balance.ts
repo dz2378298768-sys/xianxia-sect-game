@@ -407,6 +407,7 @@ export const BUILDING_CONTRIBUTION_BONUS: Record<string, number> = {
   spirit_beast_garden: 7,  // 灵兽原
   herb_garden: 6,          // 药园：丹道细分生产建筑
   material_workshop: 6,    // 灵材作坊：器道细分生产建筑
+  logistics_hall: 6,       // 后勤署：公共后勤细分建筑（此前漏表，文书写 +5 实际只拿身份基础值）
   spirit_farm: 6,          // 灵田：中间代生产建筑（玩家自建）
   spirit_mine: 6,          // 灵矿：中间代生产建筑（玩家自建）
   secret_library: 0,       // 藏经阁：无额外贡献（推演功法在 nextMonth 中单独处理）
@@ -425,6 +426,7 @@ function buildingTalentContribution(type: string, t: { rootBone: number; spiritR
     case 'array_hall':          base = Math.floor((rootBone + spiritRhythm) / 40); break;
     case 'spirit_beast_garden': base = Math.floor(daoFate / 25); break;
     case 'herb_garden':         base = Math.floor(spiritRhythm / 25); break;
+    case 'logistics_hall':      base = Math.floor(spiritRhythm / 25); break;
     case 'spirit_farm':         base = Math.floor(spiritRhythm / 25); break;
     case 'material_workshop':   base = Math.floor((rootBone + spiritRhythm) / 50); break;
     case 'spirit_mine':         base = Math.floor(rootBone / 25); break;

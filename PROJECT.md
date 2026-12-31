@@ -356,7 +356,7 @@
 ```bash
 npm run check     # 类型检查（tsc -b --noEmit），0 错误
 npx eslint .      # 规范检查，0 错误 0 警告
-npm test          # 全量回归；2026-12-31 验证为 118 文件 / 1004 项全过（串行单进程）
+npm test          # 全量回归；2026-12-31 验证为 118 文件 / 1018 项全过（串行单进程）
 npm run build     # 生产构建成功
 ```
 
@@ -384,7 +384,7 @@ npm run build     # 生产构建成功
 | `src/store/bugHuntFixes.test.ts` | 寻 Bug 专项回归（`docs/BUG_HUNTING_STANDARD.md`）：生产订单按在岗弟子推进、任务奖励材料必须在 `SPECIAL_MATERIALS` 中存在、洞府入住/挑战一人一床、赠礼/兑换装备旧装归还且灵兽同步寿元、长老任命/卸任/逐出清岗位与 `managerLocked`、停用杂役堂不再派新人、居所降级超编住户迁出或拒绝降级 |
 | `src/store/pathIntegrityFixes.test.ts` | 物品与引用路径审计回归（`docs/PATH_LOGIC_STANDARD.md`）：事件/探索/任务授予的材料必须在 `SPECIAL_MATERIALS` 中定义（无幽灵材料）、商店每件可售商品买卖往返逐项对账、每件物品有商品条目+配方+材料定义、配置 `unlocked` 与开局解锁表一致、事件放行堂主弟子后清 `managerId/managerLocked`、上品符箓可在探索遭遇中被消耗且不会误扣普通库存 |
 | `src/store/contentLogicFixes.test.ts` | 文案 / 弟子 / 事件逻辑专项回归（第十透镜）：事件定向效果必配 `targetDisciple`（配置守卫）、D14/D15/D16/S16/O06 群体措辞对群体效果、S05 支持大长老净 +10 其余 -10、W08 收徒不越宗门上榜与床位、事件放行/逐出归还装备与行囊、月结不再留 `status=mortal` 死弟子、杂役无床位同样扣居所不满、连锁事件 `karmaChange` 结算、招收认师写师傅 `apprenticeIds`、W12 赠丹须付回灵丹、事件丹药成本支持上品 |
-| `src/domain/dataContract.test.ts` | 数据契约守卫（`docs/DATA_CONTRACT_STANDARD.md` 第三册）：身份→居所映射闭集全键（六种身份逐一过 `requiredResidenceTypeOf`）、成年年龄 `RELATION_ADULT_AGE === ADULT_AGE` 且全仓只允许一处数字字面量、居所类型数组仅允许在 `types/building.ts` 与 `gameLogic.ts` 常量定义处出现 |
+| `src/domain/dataContract.test.ts` | 数据契约守卫（`docs/DATA_CONTRACT_STANDARD.md` 第三册，15 项）：身份→居所映射闭集全键、成年年龄单一数字字面量、居所类型数组单一主人；**建筑文案数字 ⟷ 配置/常量**——维护费表全键且文案「维护约 N 灵石起」= `computeMaintenance`、产出/贡献文案 = `baseOutput`/`BUILDING_CONTRIBUTION_BONUS`、讲经堂/演武场/居所/洞府/英灵祠/山门/阵堂/观星台/百草庐/招贤馆/藏经阁/通天塔全部数值由常量算出后与文案比对 |
 
 ### 5.2 已建立的排查习惯
 

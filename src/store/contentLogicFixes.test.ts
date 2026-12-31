@@ -9,6 +9,8 @@ import type { EventEffect, EventStateView, PendingEvent } from '@/types/event';
 import type { Disciple } from '@/types/disciple';
 import type { Building } from '@/types/building';
 import type { PendingChainEvent } from '@/types/game';
+import { createInitialDisciple, getMaintenanceCostByLevel } from '@/utils/gameLogic';
+import { computeMaintenance, computeMonthlyContribution } from '@/domain/balance';
 
 /**
  * 文案 / 弟子 / 事件逻辑专项回归（docs/BUG_HUNTING_STANDARD.md 续篇）。
@@ -323,5 +325,55 @@ describe('文案 / 弟子 / 事件逻辑专项回归', () => {
     const res = applyEventEffects(view, ev, choice, undefined, () => 0);
     expect(res.patch.addDiscipleRequest).toBeUndefined();
     expect(res.patch.addDiscipleBlocked).toBe(true);
+  });
+});
+
+describe('数据标准化：建筑数值文案对齐与离宗人走物留', () => {
+  it('灵田与灵矿不再是零维护：Lv1 月维护 = 配置 baseMaintenanceCost × 1/3 取整', () => {
+    expect(computeMaintenance('spirit_farm', 1)).toBe(5);
+    expect(computeMaintenance('spirit_mine', 1)).toBe(7);
+    expect(getMaintenanceCostByLevel('spirit_farm', 1)).toBe(5);
+    expect(getMaintenanceCostByLevel('spirit_mine', 1)).toBe(7);
+  });
+
+  it('后勤署在岗有贡献：基础 6 + 灵韵加成，与文案「每月+6贡献」一致', () => {
+    const d = createInitialDisciple('servant', 'qi');
+    d.hiddenTalents.spiritRhythm = 50;
+    // servant 身份本身无贡献收入/支出，全部来自堂口：6 + floor(50/25) = 8
+    expect(computeMonthlyContribution(d, { type: 'logistics_hall', status: 'active' })).toBe(8);
+    // 没有堂口时保持 0，确保不是身份基础值带来的巧合
+    expect(computeMonthlyContribution(d, null)).toBe(0);
+  });
+
+  it('飞升弟子人走物留：随身法器与行囊收归库房，关注列表与任务同步清理', () => {
+    const store = useGameStore;
+    store.getState().newGame('飞升物留宗');
+    const before = store.getState();
+    const d = createInitialDisciple('elder', 'spirit');
+    d.hiddenTalents.rootBone = 1000000;
+    d.equippedArtifact = 'flying_sword';
+    d.backpack = [{ kind: 'pill', itemType: 'recovery_pill', quantity: 2 }];
+    const tower = { ...before.buildings[0], type: 'skyscraper_tower' as const, status: 'active' as const, id: 'test-tower' };
+    const artifactBefore = before.artifactInventory.find(a => a.type === 'flying_sword')?.quantity ?? 0;
+    const pillBefore = before.pillInventory.find(p => p.type === 'recovery_pill')?.quantity ?? 0;
+    store.setState({
+      buildings: [...before.buildings, tower],
+      disciples: [...before.disciples, d],
+      spiritStones: 100000,
+      followedDiscipleIds: [d.id],
+      settlementGuard: {},
+    });
+    const roll = vi.spyOn(Math, 'random').mockReturnValue(0.01);
+    try {
+      expect(store.getState().challengeSkyscraperTower(d.id).ascended).toBe(true);
+    } finally {
+      roll.mockRestore();
+    }
+    const after = store.getState();
+    expect(after.disciples.some(x => x.id === d.id)).toBe(false);
+    expect(after.spiritStones).toBe(100500);
+    expect(after.artifactInventory.find(a => a.type === 'flying_sword')?.quantity ?? 0).toBe(artifactBefore + 1);
+    expect(after.pillInventory.find(p => p.type === 'recovery_pill')?.quantity ?? 0).toBe(pillBefore + 2);
+    expect(after.followedDiscipleIds).not.toContain(d.id);
   });
 });

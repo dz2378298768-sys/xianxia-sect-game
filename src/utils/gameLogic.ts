@@ -660,6 +660,9 @@ export const MAINTENANCE_COST_TABLE: Record<string, number[]> = {
   mountain_gate: [15, 30, 60, 100, 150, 220, 300, 400, 550, 750],
   lecture_hall: [15, 35, 70],
   servant_hall: [15, 25, 40, 55, 75, 100, 130, 165, 205, 250],
+  // 灵田/灵矿（中间代自建生产建筑）：首项 = 配置 baseMaintenanceCost，此前漏表导致月维护恒为 0
+  spirit_farm: [15, 30, 60, 105, 165],
+  spirit_mine: [20, 40, 80, 140, 220],
   // 外门居所：百人开局需要 Lv10 容量，原表仅 3 档会把 Lv10 外推到月维护 60，
   // 超过开局全部劳务收入（约 38），导致开局连续赤字。补齐 L4-L10 的温和档位，
   // 保留前三档与「升级有成本」的设计，只消除外推失控造成的开局窒息。
@@ -1768,6 +1771,8 @@ const RealmCombatPower: Record<string, number> = {
 
 // 通天塔战力：弟子战力达到此值方可挑战，挑战成功即飞升
 export const SKYSCRAPER_TOWER_COMBAT_POWER = 200000;
+/** 飞升遗泽：胜利飞升后留在宗门的灵石（建筑文案「留下 500 灵石」的唯一来源） */
+export const SKYSCRAPER_ASCENSION_STONES = 500;
 
 /** 战后磨损对应的装备战力发挥比例：0～3 级分别为 100% / 95% / 85% / 70% */
 export const EQUIPMENT_WEAR_MULTIPLIERS = [1, 0.95, 0.85, 0.7];
@@ -2133,6 +2138,12 @@ export function getSchoolTalentBonuses(
   return bonuses;
 }
 
+// 山门满员防御：每级 +5%（10 级满员 = 护山大阵 +50%）——文案与结算的唯一来源
+export const MOUNTAIN_GATE_DEFENSE_PER_LEVEL = 0.05;
+// 阵堂防御：启用即 +10%，每升 1 级额外 +5%（Lv3 +20%）
+export const ARRAY_HALL_DEFENSE_BASE = 0.1;
+export const ARRAY_HALL_DEFENSE_PER_LEVEL = 0.05;
+
 // 计算宗门总战力
 export function calculateSectCombatPower(
   disciples: Disciple[],
@@ -2154,7 +2165,7 @@ export function calculateSectCombatPower(
     mountainGate.assignedDisciples.length >= mountainGate.discipleCapacity;
 
   if (isMountainGateFull && mountainGate) {
-    const gateBonus = mountainGate.level * 0.05;
+    const gateBonus = mountainGate.level * MOUNTAIN_GATE_DEFENSE_PER_LEVEL;
     const isGrandArray = mountainGate.level >= 10;
     bonuses.push({
       name: isGrandArray ? '护山大阵' : '山门满员',
@@ -2179,7 +2190,7 @@ export function calculateSectCombatPower(
   // 阵堂加成：启用时全宗防御 +10%，每升1级额外 +5%
   const arrayHall = buildings.find(b => b.type === 'array_hall' && b.status === 'active');
   if (arrayHall) {
-    const arrayBonus = 0.1 + 0.05 * (arrayHall.level - 1);
+    const arrayBonus = ARRAY_HALL_DEFENSE_BASE + ARRAY_HALL_DEFENSE_PER_LEVEL * (arrayHall.level - 1);
     bonuses.push({
       name: '阵堂布阵',
       multiplier: arrayBonus,

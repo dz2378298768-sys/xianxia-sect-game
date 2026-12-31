@@ -47,7 +47,7 @@ import {
   calculateRecruitCost, getRecruitRefreshCost, getSectDebtLimit,
   monthlyReassign,
   autoAssignManagers, autoAssignMasters, autoLearnTechniqueOnBreakthrough, pickUpgradeBook,
-  getMaintenanceCostByLevel, calculateLectureBonus, SKYSCRAPER_TOWER_COMBAT_POWER,
+  getMaintenanceCostByLevel, calculateLectureBonus, SKYSCRAPER_TOWER_COMBAT_POWER, SKYSCRAPER_ASCENSION_STONES,
   TRAINING_GROUND_LEVEL_TABLE,
   processDiscipleDepartures, mergeDepartureInventories, reclaimDisciplesInventory,
   processMonthlyLineage, ADULT_AGE, getAmbitionEffects,
@@ -6693,8 +6693,37 @@ export const useGameStore = create<GameState>()(
           `${d?.name ?? '在册角色'} 退居轻量名册，履历与身份尊严保留，可再次具名。`,
           date,
         );
+        // 降层离开名册：随身装备与行囊同样收归库房（人走物留，口径同叛逃/逐出/飞升）
+        if (d) {
+          const inv = {
+            pillInventory: state.pillInventory.map(p => ({ ...p })),
+            artifactInventory: state.artifactInventory.map(a => ({ ...a })),
+            talismanInventory: state.talismanInventory.map(t => ({ ...t })),
+            beastInventory: state.beastInventory.map(b => ({ ...b })),
+            specialMaterials: { ...state.specialMaterials },
+            herbInventory: state.herbInventory,
+            ironInventory: state.ironInventory,
+            paperInventory: state.paperInventory,
+          };
+          mergeDepartureInventories(reclaimDisciplesInventory([d]), inv);
+          set({
+            disciples: state.disciples.filter(x => x.id !== characterId),
+            buildings: newBuildings,
+            pillInventory: inv.pillInventory,
+            artifactInventory: inv.artifactInventory,
+            talismanInventory: inv.talismanInventory,
+            beastInventory: inv.beastInventory,
+            specialMaterials: inv.specialMaterials,
+            herbInventory: inv.herbInventory,
+            ironInventory: inv.ironInventory,
+            paperInventory: inv.paperInventory,
+            followedDiscipleIds: state.followedDiscipleIds.filter(id => id !== characterId),
+            notifications: [notif, ...state.notifications].slice(0, 50),
+          });
+          return { ok: true };
+        }
         set({
-          disciples: d ? state.disciples.filter(x => x.id !== characterId) : state.disciples,
+          disciples: state.disciples,
           buildings: newBuildings,
           notifications: [notif, ...state.notifications].slice(0, 50),
         });
@@ -7369,17 +7398,41 @@ export const useGameStore = create<GameState>()(
               : b
           );
           const newDisciples = state.disciples.filter(d => d.id !== discipleId);
+          // 人走物留：飞升弟子的随身装备与行囊收归宗门库房（口径同叛逃/逐出/事件放行）
+          const inv = {
+            pillInventory: state.pillInventory.map(p => ({ ...p })),
+            artifactInventory: state.artifactInventory.map(a => ({ ...a })),
+            talismanInventory: state.talismanInventory.map(t => ({ ...t })),
+            beastInventory: state.beastInventory.map(b => ({ ...b })),
+            specialMaterials: { ...state.specialMaterials },
+            herbInventory: state.herbInventory,
+            ironInventory: state.ironInventory,
+            paperInventory: state.paperInventory,
+          };
+          mergeDepartureInventories(reclaimDisciplesInventory([disciple]), inv);
 
           set({
             buildings: newBuildings,
             disciples: newDisciples,
             gameWon: true,
-            spiritStones: state.spiritStones + 500,
+            spiritStones: state.spiritStones + SKYSCRAPER_ASCENSION_STONES,
+            pillInventory: inv.pillInventory,
+            artifactInventory: inv.artifactInventory,
+            talismanInventory: inv.talismanInventory,
+            beastInventory: inv.beastInventory,
+            specialMaterials: inv.specialMaterials,
+            herbInventory: inv.herbInventory,
+            ironInventory: inv.ironInventory,
+            paperInventory: inv.paperInventory,
+            followedDiscipleIds: state.followedDiscipleIds.filter(id => id !== discipleId),
+            trials: state.trials.map(t => (t.assignedDiscipleId === discipleId
+              ? { ...t, status: 'available' as const, assignedDiscipleId: null, progress: 0 }
+              : t)),
             sectHistory: [{ id: `ascension-${discipleId}`, type: 'ascension' as const, date: currentDate,
-              title: `${disciple.name} 白日飞升`, description: '为后辈留下 500 灵石。' }, ...state.sectHistory].slice(0, 200),
+              title: `${disciple.name} 白日飞升`, description: `为后辈留下 ${SKYSCRAPER_ASCENSION_STONES} 灵石，随身装备与行囊收归宗门库房。` }, ...state.sectHistory].slice(0, 200),
             victoryInfo: { discipleName: disciple.name, year: currentDate.year, month: currentDate.month },
             notifications: [
-              createNotification('success', '飞升仙界', `${disciple.name} 战胜通天塔，白日飞升，踏足仙界！为宗门留下 500 灵石。`, currentDate),
+              createNotification('success', '飞升仙界', `${disciple.name} 战胜通天塔，白日飞升，踏足仙界！为宗门留下 ${SKYSCRAPER_ASCENSION_STONES} 灵石。`, currentDate),
               ...state.notifications,
             ].slice(0, 50),
           });

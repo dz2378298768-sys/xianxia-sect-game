@@ -42,6 +42,8 @@ export const recruitHallLevel = (buildings?: readonly MechanismBuildingLike[]) =
 /* ───────────────────────── 观星台 ───────────────────────── */
 
 export const OBSERVATORY_RISK_REDUCTION_PER_LEVEL = 0.1;
+/** 观星台让有预警期的天灾提前 1 个月放风（文案「提前 1 个月」的唯一来源）。 */
+export const OBSERVATORY_WARNING_BONUS_MONTHS = 1;
 const INTEL_ORDER: IntelligenceLevel[] = ['unknown', 'rumor', 'observed', 'verified'];
 const INTEL_LABEL: Record<IntelligenceLevel, string> = {
   unknown: '未知', rumor: '传闻', observed: '观测', verified: '已证实',
@@ -57,7 +59,7 @@ export function observatoryRiskMultiplier(buildings?: readonly MechanismBuilding
 /** 天灾预警月数：有观星台且原本有预警期时，提前 1 个月得到消息；无预警期的即时天灾不受影响。 */
 export function observatoryWarningMonths(baseMonths: number, buildings?: readonly MechanismBuildingLike[]): number {
   if (baseMonths <= 0) return baseMonths;
-  return baseMonths + (observatoryLevel(buildings) > 0 ? 1 : 0);
+  return baseMonths + (observatoryLevel(buildings) > 0 ? OBSERVATORY_WARNING_BONUS_MONTHS : 0);
 }
 
 export interface IntelUpgrade {
