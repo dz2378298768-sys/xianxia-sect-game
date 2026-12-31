@@ -115,6 +115,42 @@ export function applyDiscipleAssignment(
   };
 }
 
+/**
+ * 把弟子从指定居所移出（退宿）。
+ * 只改 building.assignedDisciples，不动工作岗位 assignedBuilding；
+ * 若旧存档把居所 id 误写进了 assignedBuilding，这里顺手清回 null 自愈。
+ */
+export function removeDiscipleFromResidence(
+  disciples: Disciple[],
+  buildings: Building[],
+  discipleId: string,
+  buildingId: string,
+): AssignmentResult {
+  const disciple = disciples.find(d => d.id === discipleId);
+  if (!disciple) return { ok: false, changed: false, reason: '弟子不存在', disciples, buildings };
+  const building = buildings.find(b => b.id === buildingId);
+  if (!building) return { ok: false, changed: false, reason: '居所不存在', disciples, buildings };
+  if (!RESIDENCE_TYPES_SET.has(building.type)) {
+    return { ok: false, changed: false, reason: '目标不是居所，请使用撤回岗位', disciples, buildings };
+  }
+  const inResidence = building.assignedDisciples.includes(discipleId);
+  const staleWorkRef = disciple.assignedBuilding === buildingId;
+  if (!inResidence && !staleWorkRef) {
+    return { ok: true, changed: false, disciples, buildings };
+  }
+  const nextBuildings = inResidence
+    ? buildings.map(b => (
+        b.id === buildingId
+          ? { ...b, assignedDisciples: b.assignedDisciples.filter(id => id !== discipleId) }
+          : b
+      ))
+    : buildings;
+  const nextDisciples = staleWorkRef
+    ? disciples.map(d => (d.id === discipleId ? { ...d, assignedBuilding: null } : d))
+    : disciples;
+  return { ok: true, changed: true, disciples: nextDisciples, buildings: nextBuildings };
+}
+
 export interface BatchAssignResult {
   disciples: Disciple[];
   buildings: Building[];

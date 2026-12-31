@@ -10,7 +10,7 @@ import type { Disciple, PromotionRules, Realm } from '@/types/disciple';
 import { DiscipleStatusNames, RealmNames, RealmOrder, RealmStageOrder, getRealmDisplay } from '@/types/disciple';
 import { STARTING_DISCIPLE_PROFILES, deriveRecruitTraits } from '@/data/startingDisciples';
 import type { Building, BuildingType, ProductionTarget } from '@/types/building';
-import { BuildingTypeNames, getAvailableSlots } from '@/types/building';
+import { BuildingTypeNames } from '@/types/building';
 import { RESIDENCE_TYPES } from '@/types/building';
 import { BUILDING_CONFIGS, BookTierNames } from '@/data/buildings';
 import type { BookConfig, BookTier, BookType } from '@/data/buildings';
@@ -204,7 +204,9 @@ import {
   batchAssignDisciples as batchAssignPure,
   countVacantWorkPosts,
   fillVacantPosts as fillVacantPostsPure,
+  removeDiscipleFromResidence as removeDiscipleFromResidencePure,
 } from '@/domain/discipleAllocation';
+import { getDefaultProductionTargets } from '@/domain/productionDefaults';
 import { populationTotal } from '@/domain/reform/population';
 import type { AgeBand, RealmBand } from '@/domain/reform/types';
 import { SCHOOL_TALENT_TREES } from '@/types/game';
@@ -422,6 +424,8 @@ export interface GameState {
   setReturnToMenuConfirm: (value: boolean) => void;
   markNotificationRead: (id: string) => void;
   assignDiscipleToBuilding: (discipleId: string, buildingId: string | null) => void;
+  /** 把弟子从指定居所移出（只动居所床位，不影响其工作岗位）。 */
+  removeDiscipleFromResidence: (discipleId: string, buildingId: string) => void;
   /** 派驻/撤回无名劳力：delta 正为派入、负为撤回。受限劳力池总量与建筑岗位上限。 */
   assignLabor: (buildingId: string, delta: number) => { ok: boolean; reason?: string };
   /** 可派劳力与在岗统计（供 UI 展示 100 人的在岗/待业分工）。 */
@@ -704,8 +708,20 @@ function produceWorkBuilding(
 ): ProductionResult[] {
   const targets = building.productionTargets?.filter(t => t && (t.pillType || t.artifactType || t.talismanType)) || [];
   if (targets.length === 0) return [];
+  // 没有在岗弟子时静默跳过（玩家自己没派人，不必每月刷警告）
+  if (assignedDisciples.length === 0) return [];
 
   const results: ProductionResult[] = [];
+  const skipped = (
+    target: ProductionTarget,
+    discipleIds: string[],
+    reason: string,
+  ): ProductionResult => ({
+    pillType: target.pillType, artifactType: target.artifactType, talismanType: target.talismanType,
+    quantity: 0, herbsConsumed: 0, ironConsumed: 0, paperConsumed: 0,
+    specialConsumed: {}, contributionCost: 0, discipleIds,
+    skippedReason: reason,
+  });
   // 工人按槽位数均分（至少1人/槽）
   const perSlotWorkers = Math.max(1, Math.floor(assignedDisciples.length / targets.length));
   // 按槽位分配弟子（顺序取 perSlotWorkers 个）
@@ -717,28 +733,52 @@ function produceWorkBuilding(
   const isPaperName = (n: string) => n === '灵纸' || n === '符纸';
 
   for (const target of targets) {
+    // 按槽位分配弟子（顺序取 perSlotWorkers 个）
+    const slotDisciples = assignedDisciples.slice(discipleOffset, discipleOffset + perSlotWorkers);
+    discipleOffset += perSlotWorkers;
+    const slotDiscipleIds = slotDisciples.map(d => d.id);
+
+    // 多槽位但工人不够分：明确说是没人，而不是误报“贡献不足”
+    if (slotDisciples.length === 0) {
+      results.push(skipped(target, [], '人手不足（该槽位没有在岗弟子）'));
+      continue;
+    }
+
     // 选取配方
     let recipe: { materials: { name: string; amount: number }[] } | null = null;
     let productionCap = 0; // 该建筑单次产出上限（受工人限制）
 
     if (building.type === 'pill_hall' && target.pillType) {
-      if (!state.unlockedPillRecipes.includes(target.pillType)) continue;
+      if (!state.unlockedPillRecipes.includes(target.pillType)) {
+        results.push(skipped(target, slotDiscipleIds, `配方「${PILL_CONFIGS[target.pillType]?.name ?? target.pillType}」尚未解锁`));
+        continue;
+      }
       recipe = PILL_CONFIGS[target.pillType] ?? null;
       productionCap = Math.max(1, Math.floor(perSlotWorkers / 2)); // 丹药每2工人产1件
     } else if (building.type === 'forge_hall' && target.artifactType) {
-      if (!state.unlockedArtifactRecipes.includes(target.artifactType)) continue;
+      if (!state.unlockedArtifactRecipes.includes(target.artifactType)) {
+        results.push(skipped(target, slotDiscipleIds, `图谱「${ARTIFACT_CONFIGS[target.artifactType]?.name ?? target.artifactType}」尚未解锁`));
+        continue;
+      }
       recipe = ARTIFACT_CONFIGS[target.artifactType] ?? null;
       productionCap = Math.max(1, Math.floor(perSlotWorkers / 3)); // 法器耗时，每3工人产1件
     } else if (building.type === 'talisman_hall' && target.talismanType) {
-      if (!state.unlockedTalismanRecipes.includes(target.talismanType)) continue;
+      if (!state.unlockedTalismanRecipes.includes(target.talismanType)) {
+        results.push(skipped(target, slotDiscipleIds, `符谱「${TALISMAN_CONFIGS[target.talismanType]?.name ?? target.talismanType}」尚未解锁`));
+        continue;
+      }
       recipe = TALISMAN_CONFIGS[target.talismanType] ?? null;
       productionCap = Math.max(1, Math.floor(perSlotWorkers / 2)); // 符箓每2工人产1件
     }
 
-    if (!recipe || recipe.materials.length === 0) continue;
+    if (!recipe || recipe.materials.length === 0) {
+      results.push(skipped(target, slotDiscipleIds, '配方不存在'));
+      continue;
+    }
 
     // 计算每种材料可支撑的最大产量，取最小值
     let maxUnits = productionCap;
+    let limitingMaterial: string | null = null;
     const materialNeeds: { name: string; amount: number; isBasic: 'herb' | 'iron' | 'paper' | null }[] = [];
     for (const m of recipe.materials) {
       const isBasic = isHerbName(m.name) ? 'herb' as const
@@ -746,42 +786,39 @@ function produceWorkBuilding(
         : isPaperName(m.name) ? 'paper' as const
         : null;
       materialNeeds.push({ name: m.name, amount: m.amount, isBasic });
+      let availableUnits: number;
       if (isBasic === 'herb') {
-        maxUnits = Math.min(maxUnits, Math.floor(mats.herbs / m.amount));
+        availableUnits = Math.floor(mats.herbs / m.amount);
       } else if (isBasic === 'iron') {
-        maxUnits = Math.min(maxUnits, Math.floor(mats.iron / m.amount));
+        availableUnits = Math.floor(mats.iron / m.amount);
       } else if (isBasic === 'paper') {
-        maxUnits = Math.min(maxUnits, Math.floor(mats.paper / m.amount));
+        availableUnits = Math.floor(mats.paper / m.amount);
       } else {
         // 特殊材料
-        const have = specialMats[m.name] ?? 0;
-        maxUnits = Math.min(maxUnits, Math.floor(have / m.amount));
+        availableUnits = Math.floor((specialMats[m.name] ?? 0) / m.amount);
+      }
+      if (availableUnits < maxUnits) {
+        maxUnits = availableUnits;
+        limitingMaterial = m.name;
       }
     }
-    if (maxUnits <= 0) continue;
+    if (maxUnits <= 0) {
+      results.push(skipped(target, slotDiscipleIds, `原料不足（缺${limitingMaterial ?? '配方材料'}）`));
+      continue;
+    }
 
     // ===== 弟子自动兑换原材料：计算贡献值并检查 =====
     // 每件成品所需原材料的贡献总值
     const perUnitContrib = calcRecipeMaterialContribution(recipe.materials);
     const totalContrib = perUnitContrib * maxUnits;
 
-    // 分配到此槽位的弟子
-    const slotDisciples = assignedDisciples.slice(discipleOffset, discipleOffset + perSlotWorkers);
-    discipleOffset += perSlotWorkers;
-    const slotDiscipleIds = slotDisciples.map(d => d.id);
-
     // 检查每个弟子是否有足够贡献分摊
-    const perDiscipleCost = slotDisciples.length > 0 ? Math.ceil(totalContrib / slotDisciples.length) : 0;
-    const canAfford = slotDisciples.length > 0 && slotDisciples.every(d => (d.contributionPoints || 0) >= perDiscipleCost);
+    const perDiscipleCost = Math.ceil(totalContrib / slotDisciples.length);
+    const canAfford = slotDisciples.every(d => (d.contributionPoints || 0) >= perDiscipleCost);
 
     if (!canAfford && perDiscipleCost > 0) {
       // 贡献不足：跳过此目标，不消耗材料
-      results.push({
-        pillType: target.pillType, artifactType: target.artifactType, talismanType: target.talismanType,
-        quantity: 0, herbsConsumed: 0, ironConsumed: 0, paperConsumed: 0,
-        specialConsumed: {}, contributionCost: 0, discipleIds: slotDiscipleIds,
-        skippedReason: `贡献不足（需 ${perDiscipleCost}/人）`,
-      });
+      results.push(skipped(target, slotDiscipleIds, `贡献不足（需 ${perDiscipleCost}/人）`));
       continue;
     }
 
@@ -910,7 +947,9 @@ const createInitialState = () => {
     talismanInventory: [],
     beastInventory: [],
     unlockedPillRecipes: ['recovery_pill'] as PillType[],
-    unlockedArtifactRecipes: [] as ArtifactType[],
+    // 飞剑图谱在配方配置里声明为入门即解锁（ARTIFACT_CONFIGS.flying_sword.unlocked=true），
+    // 初始状态与之对齐，炼器堂开局才有默认可产目标。
+    unlockedArtifactRecipes: ['flying_sword'] as ArtifactType[],
     unlockedTalismanRecipes: ['fire_talisman'] as TalismanType[],
     promotionRules: getDefaultPromotionRules(),
     notifications: [],
@@ -1197,37 +1236,6 @@ function applyTournamentRewards(
   }
 
   return { newSpiritStones, newReputation, newPillInventory, newTalismanInventory, newArtifactInventory, newDisciples, contributionChanges, payout };
-}
-
-/** 生产建筑初始解锁时自动设置默认生产目标 */
-function getDefaultProductionTargets(type: BuildingType): ProductionTarget[] {
-  // 非生产建筑无需默认生产目标
-  const config = BUILDING_CONFIGS[type];
-  if (!config || config.category !== 'production') return [];
-
-  // 根据建筑类型设置基础物品
-  const baseItem = (() => {
-    switch (type) {
-      case 'pill_hall':
-        // 默认生产筑基丹（最基础的丹药）
-        return { pillType: 'foundation_pill' as const };
-      case 'forge_hall':
-        // 炼器堂默认生产飞剑（最基础的法器）
-        return { artifactType: 'flying_sword' as const };
-      case 'talisman_hall':
-        // 符堂默认生产火符（最基础的符箓）
-        return { talismanType: 'fire_talisman' as const };
-      default:
-        return null;
-    }
-  })();
-
-  if (!baseItem) return [];
-  // 槽位 0 设置默认目标，其余槽位留空
-  const slots: ProductionTarget[] = [baseItem];
-  const maxSlots = getAvailableSlots(1);
-  while (slots.length < maxSlots) slots.push({});
-  return slots;
 }
 
 // 由最近 N 期月报聚合出季报 / 年报
@@ -2137,7 +2145,7 @@ export const useGameStore = create<GameState>()(
                 : prod.talismanType ? TALISMAN_CONFIGS[prod.talismanType]?.name : '未知';
               newNotifications.push(createNotification(
                 'warning', '生产跳过',
-                `${building.name}·「${itemName}」因弟子${prod.skippedReason}，本月未生产`,
+                `${building.name}·「${itemName}」本月未生产：${prod.skippedReason}`,
                 { year, month },
               ));
               continue;
@@ -5331,6 +5339,14 @@ export const useGameStore = create<GameState>()(
         });
       },
 
+      removeDiscipleFromResidence: (discipleId: string, buildingId: string) => {
+        set(state => {
+          const res = removeDiscipleFromResidencePure(state.disciples, state.buildings, discipleId, buildingId);
+          if (!res.changed) return state;
+          return { disciples: res.disciples, buildings: res.buildings };
+        });
+      },
+
       batchAssignDisciples: (discipleIds: string[], buildingId: string | null) => {
         const state = get();
         if (discipleIds.length === 0) return { ok: false, assigned: 0, skipped: 0, reason: '尚未选择弟子' };
@@ -5410,7 +5426,8 @@ export const useGameStore = create<GameState>()(
         if (!residence.buildingId) return { ok: false, reason: '外门居所已满，无法安置新弟子，请先扩建居所。' };
         const converted = reform.convertMortalToCultivator(groupId, name, { year: state.year, month: state.month });
         if (!converted.ok) return converted;
-        const finalDisciple = { ...projected, id: converted.characterId!, assignedBuilding: residence.buildingId };
+        // 床位事实只写进居所的 assignedDisciples；assignedBuilding 只表示工作岗位，绝不能再写居所 id
+        const finalDisciple = { ...projected, id: converted.characterId! };
         const record = useReformStore.getState().organization.characters[finalDisciple.id];
         useReformStore.setState(s => ({ organization: { ...s.organization, characters: { ...s.organization.characters, [finalDisciple.id]: { ...record, age: finalDisciple.age, identity: 'outer', realm: 'qi' } } } }));
         const notification = createNotification('success', '凡人试修入门', `${name.trim()} 脱离原人口组，成为外门弟子并入住宗门居所。`, { year: state.year, month: state.month });
@@ -5791,7 +5808,11 @@ export const useGameStore = create<GameState>()(
           minDiscipleStatus: config.minDiscipleStatus,
           monthlyContributionCost: config.monthlyContributionCost,
           unlockRequirement: config.unlockRequirement,
-          productionTargets: getDefaultProductionTargets(input.blueprintId as BuildingType),
+          productionTargets: getDefaultProductionTargets(input.blueprintId as BuildingType, {
+            pills: state.unlockedPillRecipes,
+            artifacts: state.unlockedArtifactRecipes,
+            talismans: state.unlockedTalismanRecipes,
+          }),
         };
 
         // 设施容量与建筑容量必须同源：居所容量按等级表计算，不能沿用蓝图初值。
@@ -6491,8 +6512,10 @@ export const useGameStore = create<GameState>()(
         const projectedDisciple = { ...disciple, id: character.id, name: character.name, age: character.age, realmStage: character.realmStage, joinDate: date, milestones: disciple.milestones.map(event => ({ ...event, date })) };
         const { buildingId, newBuildings } = autoAssignResidence(projectedDisciple, state.buildings);
         if (!buildingId) return { ok: false, reason: '外门居所已满，无法安置新弟子，请先升级或扩建外门居所。' };
+        // 居所归属只记在 building.assignedDisciples（上面 autoAssignResidence 已写入），
+        // assignedBuilding 保持为空，避免被分配面板误算成岗位/与外门居所重复计数。
         set({
-          disciples: [...state.disciples, { ...projectedDisciple, assignedBuilding: buildingId }],
+          disciples: [...state.disciples, projectedDisciple],
           buildings: newBuildings,
           spiritStones: state.spiritStones - hireCost,
         });

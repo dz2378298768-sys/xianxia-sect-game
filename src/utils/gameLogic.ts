@@ -510,13 +510,12 @@ export function monthlyReassign(
       }
     }
 
-    // 2. 检查居所：杂役弟子不需要居所，跳过
-    if (disciple.status === 'servant') continue;
-
+    // 2. 检查居所：杂役同样要占外门床位，与 autoAssignResidence 口径一致
     const currentResidence = currentBuildings.find(b =>
       RESIDENCE_TYPES_SET.has(b.type) && b.assignedDisciples.includes(disciple.id)
     );
     const requiredResidenceType: Record<string, string> = {
+      servant: 'outer_residence',
       outer: 'outer_residence',
       inner: 'inner_residence',
       core: 'core_residence',
@@ -873,7 +872,9 @@ export function createInitialDisciple(
     hiddenTalents,
     talentDisplay,
     contributionPoints: profile ? profile.contributionPoints : rolledContribution,
-    assignedBuilding: status === 'servant' ? 'servant_hall' : null,
+    // 工作岗位只能指向真实存在的工作建筑；开局尚未派岗时留空，
+    // 不能再写死类型名 'servant_hall'（它不是任何建筑的 id，会让统计误以为已分配岗位）。
+    assignedBuilding: null,
     managingBuilding: null,
     joinDate: { year: 1, month: 1 },
     milestones: [{ id: `joined-${generateId()}`, date: { year: 1, month: 1 }, type: 'joined', title: '拜入宗门', description: '正式成为宗门一员。' }],

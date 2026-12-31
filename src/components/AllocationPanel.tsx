@@ -6,7 +6,8 @@ import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { SimpleAvatar, DiscipleAvatar } from '@/components/ui/Avatar';
 import { DiscipleStatusNames, RealmOrder, getRealmDisplay } from '@/types/disciple';
-import type { DiscipleStatus } from '@/types/disciple';
+import type { Disciple, DiscipleStatus } from '@/types/disciple';
+import type { Building } from '@/types/building';
 import { calculateDiscipleCombatPower } from '@/utils/gameLogic';
 import { countVacantWorkPosts, RESIDENCE_TYPES_SET } from '@/domain/discipleAllocation';
 import { Users, Building2, Shuffle, Crown, X, Check, Shield } from 'lucide-react';
@@ -51,9 +52,9 @@ function getTalentLevel(value: number): { level: string; color: string } {
 }
 
 export const AllocationPanel: React.FC = () => {
-  const { 
-    disciples, buildings, 
-    assignDiscipleToBuilding, setBuildingManager,
+  const {
+    disciples, buildings,
+    assignDiscipleToBuilding, removeDiscipleFromResidence, setBuildingManager,
     batchAssignDisciples, fillVacantPosts,
   } = useGameStore();
   
@@ -71,9 +72,14 @@ export const AllocationPanel: React.FC = () => {
     buildings.filter(b => b.status === 'active'), 
   [buildings]);
   
-  const assignedDisciples = useMemo(() => 
-    disciples.filter(d => d.assignedBuilding), 
-  [disciples]);
+  // 在岗弟子 = 岗位（assignedBuilding）指向一座真实存在的工作建筑；居所床位不算岗位
+  const assignedDisciples = useMemo(() =>
+    disciples.filter(d => {
+      if (!d.assignedBuilding) return false;
+      const b = buildings.find(x => x.id === d.assignedBuilding);
+      return !!b && !RESIDENCE_TYPES_SET.has(b.type) && b.assignedDisciples.includes(d.id);
+    }),
+  [disciples, buildings]);
   
   const vacantPosts = useMemo(() => countVacantWorkPosts(buildings), [buildings]);
   const eligibleManagers = useMemo(() => {
@@ -131,6 +137,25 @@ export const AllocationPanel: React.FC = () => {
     assignDiscipleToBuilding(discipleId, buildingId);
     setSelectedDisciple(null);
   };
+
+  // 居所与工作堂口是两套事实：
+  // - 居所成员只认 building.assignedDisciples（床位记录）
+  // - 工作堂口成员只认 disciple.assignedBuilding（岗位记录）
+  const isResidenceBuilding = (b: Building) => RESIDENCE_TYPES_SET.has(b.type);
+  const membersOfBuilding = (building: Building): Disciple[] => isResidenceBuilding(building)
+    ? disciples.filter(d => building.assignedDisciples.includes(d.id))
+    : disciples.filter(d => d.assignedBuilding === building.id);
+  const handleRemoveMember = (building: Building, discipleId: string) => {
+    if (isResidenceBuilding(building)) removeDiscipleFromResidence(discipleId, building.id);
+    else assignDiscipleToBuilding(discipleId, '');
+  };
+  const residenceOfDisciple = (disciple: Disciple) =>
+    buildings.find(b => RESIDENCE_TYPES_SET.has(b.type) && b.assignedDisciples.includes(disciple.id));
+  const workBuildingOfDisciple = (disciple: Disciple) => {
+    if (!disciple.assignedBuilding) return null;
+    const b = buildings.find(x => x.id === disciple.assignedBuilding);
+    return b && !RESIDENCE_TYPES_SET.has(b.type) ? b : null;
+  };
   
   const handleSetManager = (buildingId: string, discipleId: string | null) => {
     setBuildingManager(buildingId, discipleId);
@@ -145,7 +170,7 @@ export const AllocationPanel: React.FC = () => {
     <div className="panel-sheet">
       <div className="flex items-center justify-between flex-wrap gap-2">
         <p className="text-[11px] text-[var(--ink-400)]">
-          已分配 {assignedDisciples.length} / 共 {disciples.length} 名弟子 · 工作空岗 {vacantPosts}
+          在岗 {assignedDisciples.length} / 共 {disciples.length} 名弟子 · 工作空岗 {vacantPosts}
         </p>
         <Button 
           variant="gold" 
@@ -241,7 +266,8 @@ export const AllocationPanel: React.FC = () => {
       {viewMode === 'buildings' ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {activeBuildings.map(building => {
-            const buildingDisciples = disciples.filter(d => d.assignedBuilding === building.id);
+            const buildingDisciples = membersOfBuilding(building);
+            const buildingIsResidence = isResidenceBuilding(building);
             const manager = building.managerId ? disciples.find(d => d.id === building.managerId) : null;
             
             return (
@@ -268,7 +294,7 @@ export const AllocationPanel: React.FC = () => {
                 
                 <div className="space-y-2 text-sm mb-4">
                   <div className="flex justify-between">
-                    <span className="text-sect-jade/60">弟子</span>
+                    <span className="text-sect-jade/60">{buildingIsResidence ? '住户' : '弟子'}</span>
                     <span className="text-sect-jade">
                       {buildingDisciples.length} / {building.discipleCapacity}
                     </span>
@@ -295,14 +321,14 @@ export const AllocationPanel: React.FC = () => {
                 {buildingDisciples.length > 0 && (
                   <div className="space-y-1.5 mt-3 pt-3 border-t border-sect-gold/10">
                     <div className="text-xs text-sect-jade/50 flex items-center gap-1">
-                      <Users size={12} /> 已分配弟子（点击取消分配）
+                      <Users size={12} /> {buildingIsResidence ? '住户（点击移出居所）' : '已分配弟子（点击取消分配）'}
                     </div>
                     <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto pr-1">
                       {buildingDisciples.map(d => (
                         <button
                           key={d.id}
-                          onClick={() => assignDiscipleToBuilding(d.id, '')}
-                          title="点击取消该弟子在此建筑的分配"
+                          onClick={() => handleRemoveMember(building, d.id)}
+                          title={buildingIsResidence ? '点击将该弟子移出此居所' : '点击取消该弟子在此建筑的分配'}
                           className="group flex items-center gap-1 px-2 py-1 rounded bg-sect-gold/10 border border-sect-gold/20 hover:border-rose-500/50 hover:bg-rose-500/10 transition-colors"
                         >
                           <span className="text-xs text-sect-jade truncate max-w-[80px]">{d.name}</span>
@@ -321,7 +347,7 @@ export const AllocationPanel: React.FC = () => {
                     onClick={() => setSelectedBuildingForAssign(building.id)}
                   >
                     <Users size={14} className="mr-1" />
-                    分配弟子
+                    {buildingIsResidence ? '安排入住' : '分配弟子'}
                   </Button>
                   <Button
                     variant={manager ? 'gold' : 'ghost'}
@@ -339,9 +365,8 @@ export const AllocationPanel: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {disciples.map(disciple => {
-            const assignedBuilding = disciple.assignedBuilding 
-              ? buildings.find(b => b.id === disciple.assignedBuilding) 
-              : null;
+            const assignedBuilding = workBuildingOfDisciple(disciple);
+            const residence = residenceOfDisciple(disciple);
             
             return (
               <Card 
@@ -381,9 +406,15 @@ export const AllocationPanel: React.FC = () => {
                 
                 <div className="mt-3 space-y-1.5 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="text-sect-jade/50">所属</span>
+                    <span className="text-sect-jade/50">岗位</span>
                     <span className={assignedBuilding ? 'text-sect-jade' : 'text-sect-jade/40'}>
                       {assignedBuilding?.name || '未分配'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-sect-jade/50">居所</span>
+                    <span className={residence ? 'text-sect-jade' : 'text-sect-jade/40'}>
+                      {residence?.name || '无床位'}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
@@ -436,14 +467,18 @@ export const AllocationPanel: React.FC = () => {
             <div>
               <h4 className="font-display text-sect-jade mb-3 flex items-center gap-2">
                 <Users size={16} />
-                可分配弟子
+                {isResidenceBuilding(selectedBuildingForAssignData) ? '可安排入住的弟子' : '可分配弟子'}
               </h4>
               <div className="space-y-2 max-h-96 overflow-y-auto pr-2">
                 {disciples
                   .filter(d => d.status !== 'elder')
                   .sort((a, b) => calculateDiscipleCombatPower(b) - calculateDiscipleCombatPower(a))
                   .map(disciple => {
-                    const isAssignedHere = disciple.assignedBuilding === selectedBuildingForAssignData.id;
+                    const targetBuilding = selectedBuildingForAssignData;
+                    const targetIsResidence = isResidenceBuilding(targetBuilding);
+                    const isAssignedHere = targetIsResidence
+                      ? targetBuilding.assignedDisciples.includes(disciple.id)
+                      : disciple.assignedBuilding === targetBuilding.id;
                     const canEnter = canDiscipleEnterBuilding(
                       disciple.status as DiscipleStatus,
                       selectedBuildingForAssignData.minDiscipleStatus
@@ -462,9 +497,9 @@ export const AllocationPanel: React.FC = () => {
                         onClick={() => {
                           if (!canEnter) return;
                           if (isAssignedHere) {
-                            assignDiscipleToBuilding(disciple.id, '');
+                            handleRemoveMember(targetBuilding, disciple.id);
                           } else {
-                            assignDiscipleToBuilding(disciple.id, selectedBuildingForAssignData.id);
+                            assignDiscipleToBuilding(disciple.id, targetBuilding.id);
                           }
                         }}
                       >
@@ -494,7 +529,7 @@ export const AllocationPanel: React.FC = () => {
                           {isAssignedHere && (
                             <Badge variant="gold" size="sm">
                               <Check size={12} className="mr-1" />
-                              已分配
+                              {targetIsResidence ? '已入住' : '已分配'}
                             </Badge>
                           )}
                           {!canEnter && (
@@ -646,13 +681,26 @@ export const AllocationPanel: React.FC = () => {
                 {activeBuildings
                   .filter(b => b.discipleCapacity > 0)
                   .map(building => {
-                    const buildingDisciples = disciples.filter(d => d.assignedBuilding === building.id);
+                    const buildingIsResidence = isResidenceBuilding(building);
+                    const buildingDisciples = membersOfBuilding(building);
                     const isFull = buildingDisciples.length >= building.discipleCapacity;
-                    const isCurrent = selectedDiscipleData.assignedBuilding === building.id;
+                    const isCurrent = buildingIsResidence
+                      ? building.assignedDisciples.includes(selectedDiscipleData.id)
+                      : selectedDiscipleData.assignedBuilding === building.id;
                     const canEnter = canDiscipleEnterBuilding(
                       selectedDiscipleData.status as DiscipleStatus, 
                       building.minDiscipleStatus
                     );
+                    const handleRowClick = () => {
+                      if (!canEnter) return;
+                      if (isCurrent) {
+                        // 居所：再点一次即退宿；工作堂口维持原语义（当前岗位点击无动作）
+                        if (buildingIsResidence) handleRemoveMember(building, selectedDiscipleData.id);
+                        return;
+                      }
+                      if (isFull) return;
+                      handleAssign(selectedDiscipleData.id, building.id);
+                    };
                     
                     return (
                       <div
@@ -666,7 +714,8 @@ export const AllocationPanel: React.FC = () => {
                             ? 'border-gray-700/50 opacity-50'
                             : 'border-sect-gold/20 hover:border-sect-gold/40 hover:bg-sect-ink-light/30 cursor-pointer'
                         }`}
-                        onClick={() => canEnter && !isFull && !isCurrent && handleAssign(selectedDiscipleData.id, building.id)}
+                        onClick={handleRowClick}
+                        title={buildingIsResidence && isCurrent ? '点击移出该居所' : undefined}
                       >
                         <div className="flex items-center gap-3">
                           <Building2 size={18} className="text-sect-gold" />
@@ -710,7 +759,7 @@ export const AllocationPanel: React.FC = () => {
               </div>
             </div>
             
-            {selectedDiscipleData.assignedBuilding && (
+            {selectedDiscipleData.assignedBuilding && workBuildingOfDisciple(selectedDiscipleData) && (
               <Button 
                 variant="ghost" 
                 className="w-full"
@@ -720,9 +769,26 @@ export const AllocationPanel: React.FC = () => {
                 }}
               >
                 <X size={14} className="mr-1" />
-                取消分配
+                取消分配（岗位）
               </Button>
             )}
+            {(() => {
+              const currentResidence = residenceOfDisciple(selectedDiscipleData);
+              if (!currentResidence) return null;
+              return (
+                <Button
+                  variant="ghost"
+                  className="w-full"
+                  onClick={() => {
+                    removeDiscipleFromResidence(selectedDiscipleData.id, currentResidence.id);
+                    setSelectedDisciple(null);
+                  }}
+                >
+                  <X size={14} className="mr-1" />
+                  移出居所（{currentResidence.name}）
+                </Button>
+              );
+            })()}
           </div>
         )}
       </Modal>

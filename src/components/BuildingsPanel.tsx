@@ -332,6 +332,27 @@ const ProductionTargetSelector: React.FC<ProductionTargetSelectorProps> = ({
     return !!(s && (s.pillType || s.artifactType || s.talismanType));
   };
 
+  const getSlotType = (idx: number): string => {
+    const s = slots[idx];
+    if (!s) return '';
+    return s.pillType || s.artifactType || s.talismanType || '';
+  };
+
+  // 当前目标是否已解锁（未解锁的配方仍显示名称，但标红提醒玩家更换）
+  const isSlotUnlocked = (idx: number): boolean => {
+    const t = getSlotType(idx);
+    return !t || recipes.includes(t);
+  };
+
+  // 库存读数：让玩家一眼看到当前目标缺哪种材料
+  const { herbInventory, ironInventory, paperInventory, specialMaterials } = useGameStore();
+  const stockOf = (materialName: string): number => {
+    if (materialName === '灵草') return herbInventory;
+    if (materialName === '玄铁' || materialName === '灵铁' || materialName === '矿石') return ironInventory;
+    if (materialName === '灵纸' || materialName === '符纸') return paperInventory;
+    return specialMaterials[materialName] ?? 0;
+  };
+
   const noRecipes = recipes.length === 0;
 
   return (
@@ -367,6 +388,8 @@ const ProductionTargetSelector: React.FC<ProductionTargetSelectorProps> = ({
                 >
                   {!unlocked ? (
                     <><Lock size={11} className="mr-1" />需 {idx + 1} 级</>
+                  ) : filled && !isSlotUnlocked(idx) ? (
+                    <span className="truncate text-red-300 inline-flex items-center"><Lock size={11} className="mr-1 shrink-0" />{getSlotLabel(idx)}（未解锁）</span>
                   ) : (
                     <span className="truncate">{getSlotLabel(idx)}</span>
                   )}
@@ -443,6 +466,33 @@ const ProductionTargetSelector: React.FC<ProductionTargetSelectorProps> = ({
                   )}
                 </div>
               )}
+
+              {/* 槽位提示：未解锁 or 当前材料库存是否足够 */}
+              {unlocked && filled && (() => {
+                if (!isSlotUnlocked(idx)) {
+                  return (
+                    <div className="production-slot-hint text-[9px] text-red-300 pl-5 leading-snug">
+                      目标配方尚未解锁，本月不会生产；请点槽位更换，或前往坊市购买对应丹方/图谱/符谱
+                    </div>
+                  );
+                }
+                const recipe = getRecipe(getSlotType(idx));
+                if (!recipe) return null;
+                return (
+                  <div className="production-slot-hint text-[9px] pl-5 leading-snug text-sect-jade/60">
+                    需：
+                    {recipe.materials.map((m, i) => {
+                      const have = stockOf(m.name);
+                      const enough = have >= m.amount;
+                      return (
+                        <span key={m.name} className={enough ? 'text-sect-jade/75' : 'text-red-300'}>
+                          {i > 0 ? ' · ' : ''}{m.name}×{m.amount}（库存 {Math.floor(have)}）
+                        </span>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
             </div>
           );
         })}
@@ -468,7 +518,7 @@ export const BuildingsPanel: React.FC = () => {
     unlockedPillRecipes, unlockedArtifactRecipes, unlockedTalismanRecipes,
     buyBeast, captureBeast, beastInventory, trainBeastBond,
     buyCaveMansion, challengeCaveMansion, challengeSkyscraperTower,
-    assignDiscipleToBuilding,
+    assignDiscipleToBuilding, removeDiscipleFromResidence,
     fallenDisciples, enshrineDisciple, unenshrineDisciple, activeEffects,
     sectSpace, factionState, politicalState,
   } = useGameStore();
@@ -575,6 +625,9 @@ export const BuildingsPanel: React.FC = () => {
   const assignedDisciples = selectedBuilding 
     ? disciples.filter(d => selectedBuilding.assignedDisciples.includes(d.id))
     : [];
+  // 居所（除洞府走专用流程外）也开放「安排入住 / 移出居所」，让玩家能直接在建筑详情里管理住户
+  const selectedIsResidence = !!selectedBuilding && isResidenceType(selectedBuilding.type);
+  const selectedCanManageMembers = !!selectedBuilding && selectedBuilding.type !== 'cave_mansion';
 
   // 建筑图鉴已独立为「领地 → 建筑图鉴」tab；这里只统计未解锁数量给指路牌看。
   const lockedCount = useMemo(() => (Object.values(BUILDING_CONFIGS) as BuildingConfig[])
@@ -1639,7 +1692,7 @@ export const BuildingsPanel: React.FC = () => {
                       <FlaskConical size={13} />
                       <span>立即开炉</span>
                     </button>
-                    <span className="craft-now-hint">消耗原料与弟子贡献，即刻成丹入库</span>
+                    <span className="craft-now-hint">消耗原料与弟子贡献，即刻{selectedBuilding.type === 'pill_hall' ? '成丹' : selectedBuilding.type === 'forge_hall' ? '成器' : '成符'}入库</span>
                   </div>
                   {craftFeedback && (
                     <div className={craftFeedback.ok ? 'craft-feedback craft-feedback--ok' : 'craft-feedback craft-feedback--fail'}>
@@ -1665,43 +1718,41 @@ export const BuildingsPanel: React.FC = () => {
                       <span className="p-1 rounded-md bg-sect-gold/10">
                         <Users size={13} className="text-sect-gold" />
                       </span>
-                      在堂弟子 ({assignedDisciples.length}/{selectedBuilding.discipleCapacity})
+                      在{selectedIsResidence ? '住' : '堂'}弟子 ({assignedDisciples.length}/{selectedBuilding.discipleCapacity})
                     </h3>
-                    {!RESIDENCE_TYPES_FOR_VACANT.includes(selectedBuilding.type) && (
-                      <div className="flex items-center gap-1.5">
-                        {selectedBuilding.type !== 'secret_library' && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="text-[10px] py-0.5 px-2 border border-sect-gold/30 text-sect-jade/80 hover:text-sect-gold hover:border-sect-gold/60"
-                            onClick={() => { setSelectedBuildingId(selectedBuilding.id); requestView({ panel: 'territory', tab: 'allocation' }); }}
-                            title="跳转到「弟子分配」面板"
-                          >
-                            <Plus size={11} className="mr-0.5" />
-                            分配面板
-                          </Button>
-                        )}
-                        {!isResidenceType(selectedBuilding.type) && selectedBuilding.type !== 'cave_mansion' && (
-                          <Button
-                            size="sm"
-                            variant="gold"
-                            className="text-[10px] py-0.5 px-2"
-                            onClick={() => setShowAssignPicker(v => !v)}
-                            disabled={selectedBuilding.assignedDisciples.length >= selectedBuilding.discipleCapacity}
-                          >
-                            <Plus size={11} className="mr-0.5" />
-                            分配弟子
-                          </Button>
-                        )}
-                      </div>
-                    )}
+                    <div className="flex items-center gap-1.5">
+                      {selectedBuilding.type !== 'secret_library' && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-[10px] py-0.5 px-2 border border-sect-gold/30 text-sect-jade/80 hover:text-sect-gold hover:border-sect-gold/60"
+                          onClick={() => { setSelectedBuildingId(selectedBuilding.id); requestView({ panel: 'territory', tab: 'allocation' }); }}
+                          title="跳转到「弟子分配」面板"
+                        >
+                          <Plus size={11} className="mr-0.5" />
+                          分配面板
+                        </Button>
+                      )}
+                      {selectedCanManageMembers && (
+                        <Button
+                          size="sm"
+                          variant="gold"
+                          className="text-[10px] py-0.5 px-2"
+                          onClick={() => setShowAssignPicker(v => !v)}
+                          disabled={selectedBuilding.assignedDisciples.length >= selectedBuilding.discipleCapacity}
+                        >
+                          <Plus size={11} className="mr-0.5" />
+                          {selectedIsResidence ? '安排入住' : '分配弟子'}
+                        </Button>
+                      )}
+                    </div>
                   </div>
 
-                  {/* 简易分配器：直接从符合条件的空闲弟子中挑一个加入 */}
-                  {showAssignPicker && !isResidenceType(selectedBuilding.type) && selectedBuilding.type !== 'cave_mansion' && (() => {
+                  {/* 简易分配器：直接从符合条件的弟子中挑一个加入（居所则为安排入住） */}
+                  {showAssignPicker && selectedCanManageMembers && (() => {
                     const statusOrder: DiscipleStatus[] = ['mortal', 'servant', 'outer', 'inner', 'core', 'elder'];
                     const minIdx = selectedBuilding.minDiscipleStatus ? statusOrder.indexOf(selectedBuilding.minDiscipleStatus) : 0;
-                    // 找所有 1) 符合身份准入 2) 未在此工作 3) 非长老的弟子（长老不参与生产分配，除非是讲经堂/藏经阁——允许所有）
+                    // 找所有 1) 符合身份准入 2) 未在此建筑 3) 非长老的弟子（长老不参与生产分配，除非是讲经堂/藏经阁——允许所有）
                     const isSpecial = selectedBuilding.type === 'lecture_hall' || selectedBuilding.type === 'secret_library';
                     const candidates = disciples.filter(d => {
                       if (selectedBuilding.assignedDisciples.includes(d.id)) return false;
@@ -1713,7 +1764,9 @@ export const BuildingsPanel: React.FC = () => {
                     return (
                       <div className="bg-sect-ink-light/40 border border-sect-gold/20 rounded p-1.5 mb-2">
                         <div className="text-[10px] text-sect-jade/60 mb-1">
-                          点击弟子加入此堂口（会自动从之前的工作堂口移除，保留居所）
+                          {selectedIsResidence
+                            ? '点击弟子安排入住（会自动从原居所迁入）'
+                            : '点击弟子加入此堂口（会自动从之前的工作堂口移除，保留居所）'}
                           {selectedBuilding.assignedDisciples.length >= selectedBuilding.discipleCapacity && <span className="ml-1 text-red-300">（已满）</span>}
                         </div>
                         {candidates.length === 0 ? (
@@ -1721,8 +1774,9 @@ export const BuildingsPanel: React.FC = () => {
                         ) : (
                           <div className="space-y-0.5 max-h-40 overflow-y-auto pr-0.5">
                             {candidates.map(d => {
-                              const curBd = buildings.find(b =>
-                                !RESIDENCE_TYPES_FOR_VACANT.includes(b.type) && b.assignedDisciples.includes(d.id));
+                              const curBd = selectedIsResidence
+                                ? buildings.find(b => RESIDENCE_TYPES_FOR_VACANT.includes(b.type) && b.assignedDisciples.includes(d.id))
+                                : buildings.find(b => !RESIDENCE_TYPES_FOR_VACANT.includes(b.type) && b.assignedDisciples.includes(d.id));
                               return (
                                 <button
                                   key={d.id}
@@ -1743,7 +1797,7 @@ export const BuildingsPanel: React.FC = () => {
                                     <span className={`text-[10px] ${getRealmColor(d.realm)}`}>{getRealmDisplay(d)}</span>
                                   </div>
                                   <span className="text-[10px] text-sect-jade/50">
-                                    {curBd ? `原：${curBd.name}` : '空闲'}
+                                    {curBd ? `原：${curBd.name}` : (selectedIsResidence ? '无居所' : '空闲')}
                                   </span>
                                 </button>
                               );
@@ -1760,7 +1814,9 @@ export const BuildingsPanel: React.FC = () => {
 
                   {assignedDisciples.length === 0 ? (
                     <div className="text-center py-4 text-[11px] text-sect-jade/40">
-                      暂无弟子在此处修行，点击右上角「分配弟子」或前往「弟子分配」面板安排
+                      {selectedIsResidence
+                        ? '暂无弟子入住，点击右上角「安排入住」或前往「弟子分配」面板安排'
+                        : '暂无弟子在此处修行，点击右上角「分配弟子」或前往「弟子分配」面板安排'}
                     </div>
                   ) : (
                     <div className="space-y-1 max-h-60 overflow-y-auto pr-1">
@@ -1799,13 +1855,14 @@ export const BuildingsPanel: React.FC = () => {
                             </div>
                           </div>
                           <div className="text-right shrink-0 flex items-center gap-1">
-                            {!RESIDENCE_TYPES_FOR_VACANT.includes(selectedBuilding.type) && (
-                              <Tooltip content={`将${disciple.name}移出此堂口`}>
+                            {selectedBuilding.type !== 'cave_mansion' && (
+                              <Tooltip content={selectedIsResidence ? `将${disciple.name}移出此居所` : `将${disciple.name}移出此堂口`}>
                                 <button
                                   className="text-sect-jade/30 hover:text-red-300 transition-colors"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    assignDiscipleToBuilding(disciple.id, null);
+                                    if (selectedIsResidence) removeDiscipleFromResidence(disciple.id, selectedBuilding.id);
+                                    else assignDiscipleToBuilding(disciple.id, null);
                                   }}
                                 >
                                   <X size={12} />

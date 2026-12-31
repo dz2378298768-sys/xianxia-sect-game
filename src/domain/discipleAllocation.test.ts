@@ -5,6 +5,7 @@ import type { Disciple } from '@/types/disciple';
 import { createInitialDisciple } from '@/utils/gameLogic';
 import {
   applyDiscipleAssignment, batchAssignDisciples, fillVacantPosts, countVacantWorkPosts, RESIDENCE_TYPES_SET,
+  removeDiscipleFromResidence,
 } from './discipleAllocation';
 
 let seq = 0;
@@ -180,5 +181,48 @@ describe('一键补位', () => {
     const empty = fillVacantPosts(out.disciples, out.buildings);
     expect(empty.assignments).toHaveLength(0);
     expect(empty.disciples).toBe(out.disciples);
+  });
+});
+
+describe('居所退宿 · removeDiscipleFromResidence', () => {
+  it('从居所移出只动居所床位，不动工作岗位', () => {
+    const d = disciple({ id: 'a', name: '甲', assignedBuilding: 'farm' });
+    const res = building({ id: 'res', type: 'outer_residence', name: '外门居所', discipleCapacity: 5, assignedDisciples: ['a'] });
+    const farm = building({ id: 'farm', type: 'spirit_farm', name: '灵田', assignedDisciples: ['a'] });
+    const r = removeDiscipleFromResidence([d], [res, farm], 'a', 'res');
+    expect(r.ok && r.changed).toBe(true);
+    expect(r.buildings.find(b => b.id === 'res')!.assignedDisciples).toEqual([]);
+    expect(r.buildings.find(b => b.id === 'farm')!.assignedDisciples).toEqual(['a']);
+    expect(r.disciples[0].assignedBuilding).toBe('farm');
+  });
+
+  it('拒绝非居所目标；重复移出无变化', () => {
+    const d = disciple({ id: 'a' });
+    const farm = building({ id: 'farm', type: 'spirit_farm', assignedDisciples: ['a'] });
+    const r = removeDiscipleFromResidence([d], [farm], 'a', 'farm');
+    expect(r.ok).toBe(false);
+    expect(r.changed).toBe(false);
+
+    const res = building({ id: 'res', type: 'outer_residence', assignedDisciples: [] });
+    const r2 = removeDiscipleFromResidence([d], [res], 'a', 'res');
+    expect(r2.ok).toBe(true);
+    expect(r2.changed).toBe(false);
+  });
+
+  it('旧存档把居所 id 写进 assignedBuilding 时顺手清掉', () => {
+    const d = disciple({ id: 'a', assignedBuilding: 'inner' });
+    const inner = building({ id: 'inner', type: 'inner_residence', name: '内门居所', assignedDisciples: ['a'] });
+    const r = removeDiscipleFromResidence([d], [inner], 'a', 'inner');
+    expect(r.disciples[0].assignedBuilding).toBeNull();
+    expect(r.buildings[0].assignedDisciples).toEqual([]);
+  });
+
+  it('入住居所不覆盖工作岗位 assignedBuilding', () => {
+    const d = disciple({ id: 'a', status: 'inner', assignedBuilding: 'farm' });
+    const inner = building({ id: 'inner', type: 'inner_residence', name: '内门居所', discipleCapacity: 5 });
+    const r = applyDiscipleAssignment([d], [inner], 'a', 'inner');
+    expect(r.ok && r.changed).toBe(true);
+    expect(r.buildings[0].assignedDisciples).toEqual(['a']);
+    expect(r.disciples[0].assignedBuilding).toBe('farm');
   });
 });

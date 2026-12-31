@@ -285,7 +285,7 @@ export function BuildingEconomyCard({ building, output, maintenance, upgradeCost
             <ScrollText size={13} className="text-sect-gold shrink-0" />
             <span className="font-display text-[11px] text-sect-gold tracking-wide">建物作用</span>
           </div>
-          <span className="text-[9px] text-sect-jade/70 whitespace-nowrap">{level}/{building.maxLevel} 级 · 在岗 {building.assignedDisciples.length}/{building.discipleCapacity}</span>
+          <span className="text-[9px] text-sect-jade/70 whitespace-nowrap">{level}/{building.maxLevel} 级 · {RESIDENCE_TYPES_WITH_CAVE.includes(building.type) ? '入住' : '在岗'} {building.assignedDisciples.length}/{building.discipleCapacity}</span>
         </div>
         <p className="mt-1 text-[11px] leading-relaxed text-sect-jade/90">{PURPOSE_BY_TYPE[building.type] ?? '宗门设施'}</p>
       </div>
