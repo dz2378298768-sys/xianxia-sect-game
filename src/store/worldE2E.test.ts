@@ -70,7 +70,10 @@ describe('批次 D：区域与外部势力端到端', () => {
     }, before);
     const world = merged.worldState;
     expect(world.sects).toHaveLength(8);
-    expect(world.sects!.every(sect => sect.tradeInvestment === undefined && sect.diplomaticStatus === undefined)).toBe(true);
+    expect(world.sects!.every(sect => {
+      const legacy = sect as unknown as Record<string, unknown>;
+      return legacy.tradeInvestment === undefined && legacy.diplomaticStatus === undefined;
+    })).toBe(true);
     // 关系由好感派生：10 为敌对，90 为盟友；旧 diplomaticStatus 不再驱动任何结果
     expect(world.sects![0].relation).toBe('hostile');
     expect(world.sects![0].favorability).toBe(10);

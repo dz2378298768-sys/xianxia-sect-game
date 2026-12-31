@@ -20,7 +20,7 @@ function withLevy(
       clause: {
         kind: 'private_tribute' as const,
         mode: 'on_demand' as const,
-        items: [{ resourceId: 'herbs', pricePerContribution: price, quota, collected: 0 }],
+        items: [{ resourceId: 'herbs' as const, pricePerContribution: price, quota, collected: 0 }],
         ...overrides,
       },
     };
@@ -116,7 +116,7 @@ describe('征调 · 月结端到端', () => {
         clause: {
           kind: 'private_tribute' as const,
           mode: 'on_demand' as const,
-          items: [{ resourceId: 'herbs', pricePerContribution: 2, quota: 20, collected: 0 }],
+          items: [{ resourceId: 'herbs' as const, pricePerContribution: 2, quota: 20, collected: 0 }],
         },
       }
       : decree));

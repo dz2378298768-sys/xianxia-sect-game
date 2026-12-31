@@ -155,7 +155,7 @@ import { settleLevyFromStock, applyLevyProgress } from '@/domain/tribute';
 import { resourceLabel } from '@/domain/monthlySettlement';
 import { buildRequirementReason } from '@/domain/buildRequirements';
 import type { Faction, FactionState } from '@/types/faction';
-import type { PoliticalState, DecreeClause, DecreeKind } from '@/types/politics';
+import type { PoliticalState, DecreeClause, DecreeKind, TributeResourceId } from '@/types/politics';
 import {
   createEmptyFactionState,
   normalizeFactionState,
@@ -521,7 +521,7 @@ export interface GameState {
   /** 批次 C：发起修法提案。 */
   proposeDecree: (input: { title: string; kind: DecreeKind; clause: DecreeClause; rationale: string; concession?: string }) => void;
   /** 批次 C：紧急授权（须来自现行法）。 */
-  grantEmergencyAuthorization: (input: { situation: string; resourceIds: string[]; expiresAt: { year: number; month: number }; quota: number }) => { ok: boolean; reason: string };
+  grantEmergencyAuthorization: (input: { situation: string; resourceIds: TributeResourceId[]; expiresAt: { year: number; month: number }; quota: number }) => { ok: boolean; reason: string };
   /** 批次 D：区域节点、外部势力、契约与情报。 */
   worldState: WorldState;
   /** 批次 D：跨区域商路与真实资源流。 */

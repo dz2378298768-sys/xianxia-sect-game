@@ -7,6 +7,7 @@ import type {
   TemporaryAuthorization,
   VoteRecord,
   GovernancePolicies,
+  TributeResourceId,
 } from '@/types/politics';
 
 /**
@@ -162,7 +163,7 @@ export function setAgenda(state: PoliticalState, proposalId: string): PoliticalS
 export function grantAuthorization(input: {
   sourceDecreeId: string;
   situation: string;
-  resourceIds: string[];
+  resourceIds: TributeResourceId[];
   expiresAt: GameDate;
   quota: number;
 }): TemporaryAuthorization {

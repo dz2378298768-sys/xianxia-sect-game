@@ -108,16 +108,6 @@ export type SectAlignment = 'righteous' | 'demonic' | 'neutral';
 // 与本宗的关系
 export type SectRelation = 'ally' | 'friendly' | 'neutral' | 'wary' | 'hostile';
 
-// 外交状态（玩家可手动设置）
-export type DiplomaticStatus = 'neutral' | 'ally' | 'rival' | 'vassal';
-
-export const DiplomaticStatusNames: Record<DiplomaticStatus, string> = {
-  neutral: '中立',
-  ally: '同盟',
-  rival: '宿敌',
-  vassal: '附庸',
-};
-
 export interface OtherSect {
   id: string;
   name: string;
@@ -132,28 +122,6 @@ export interface OtherSect {
   /** 好感 0-100：天下宗门往来（遣使/大比/契约）的唯一驱动数值。 */
   favorability: number;
   image?: string;
-  // —— 以下为已停用的旧外交字段（仅旧档迁移与回归夹具兼容，不再驱动任何结算）。 ——
-  // 阶段 4c：全部标记 @deprecated，登记移除期限——下一次存档结构变更（阶段 5 动骨头）时
-  // 由读档规整层（savedGameMigration）统一剥离，届时连同这些类型字段一起删除。
-  // 新代码禁止再读写这些字段；唯一的外交驱动数值是 favorability。
-  /** @deprecated 旧外交基础好感；已由 favorability 取代。阶段 5 结构变更时移除。 */
-  baseFavorability?: number;
-  /** @deprecated 旧业力好感附加；已停用。阶段 5 结构变更时移除。 */
-  karmaFavorApplied?: number;
-  /** @deprecated 旧外交状态机；已由 relation/favorability 取代。阶段 5 结构变更时移除。 */
-  diplomaticStatus?: DiplomaticStatus;
-  /** @deprecated 旧通商开关；已停用。阶段 5 结构变更时移除。 */
-  tradeActive?: boolean;
-  /** @deprecated 旧通商好感加成；已停用。阶段 5 结构变更时移除。 */
-  tradeFavorBonus?: number;
-  /** @deprecated 旧通商投入额；已停用。阶段 5 结构变更时移除。 */
-  tradeInvestment?: number;
-  /** @deprecated 旧通商起始战力快照；已停用。阶段 5 结构变更时移除。 */
-  combatPowerAtTradeStart?: number;
-  /** @deprecated 旧停战年份；已停用。阶段 5 结构变更时移除。 */
-  truceUntilYear?: number | null;
-  /** @deprecated 旧最近交互年份；已停用。阶段 5 结构变更时移除。 */
-  lastInteractionYear?: number | null;
 }
 
 export const SectAlignmentNames: Record<SectAlignment, string> = {

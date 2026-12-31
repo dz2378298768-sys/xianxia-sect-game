@@ -11,12 +11,23 @@ export type LevyMode =
   | 'on_demand'         // 按需征集（新档默认）：公布品类/报价/数量/期限，收满即止
   | 'open_treasury';    // 开库纳资：扩大收取范围，可收私人灵石，设本期发行上限
 
+/**
+ * 政务物资口径（阶段 5 收口）：公库 / 征集 / 临时授权用的物资键。
+ *
+ * ⚠ 与材料 `ResourceId`（types/resource.ts）不是同一命名空间：
+ * - 这里是「政务账的口袋名」：`herbs / iron / paper` 是公库三品，`spiritStones / food / materials` 是政务账其他物资；
+ * - 材料账是 `herb / iron / paper` + 20 种特殊材料（`herbs` 复数、与 `herb` 拼写不同）；
+ * - 两者对应关系显式登记在 `domain/tribute.ts` 的 `TRIBUTE_TO_MATERIAL_ID`，禁止再互相套用。
+ * 取值沿用旧档字符串，不升版本。
+ */
+export type TributeResourceId = 'herbs' | 'iron' | 'paper' | 'spiritStones' | 'food' | 'materials';
+
 /** 私产纳贡令条款。 */
 export interface PrivateTributeClause {
   kind: 'private_tribute';
   mode: LevyMode;
   /** 征集的物资品类与报价。 */
-  items: Array<{ resourceId: string; pricePerContribution: number; quota: number; collected: number }>;
+  items: Array<{ resourceId: TributeResourceId; pricePerContribution: number; quota: number; collected: number }>;
   /** 开库纳资时的本期贡献发行上限；其他模式为 undefined。 */
   issuanceCap?: number;
   /** 征集期限，到期停止接受新交易。 */
@@ -101,8 +112,8 @@ export interface TemporaryAuthorization {
   id: string;
   /** 适用情形。 */
   situation: string;
-  /** 授权物资品类。 */
-  resourceIds: string[];
+  /** 授权物资品类（政务物资口径）。 */
+  resourceIds: TributeResourceId[];
   /** 到期日，按游戏日计算。 */
   expiresAt: GameDate;
   /** 剩余额度。 */

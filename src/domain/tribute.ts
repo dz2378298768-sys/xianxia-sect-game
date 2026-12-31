@@ -1,5 +1,6 @@
 import type { GameDate } from '@/domain/reform/types';
-import type { Decree, PrivateTributeClause, PromotionLawClause } from '@/types/politics';
+import type { Decree, PrivateTributeClause, PromotionLawClause, TributeResourceId } from '@/types/politics';
+import type { ResourceId } from '@/types/resource';
 import { activeDecree, authorizationActive, dateBefore } from './legislation';
 import type { PoliticalState } from '@/types/politics';
 
@@ -313,7 +314,7 @@ export function settleLevyFromStock(input: LevyInput): LevyResult {
  * ========================================================================== */
 
 export interface LevyResourceOption {
-  resourceId: string;
+  resourceId: TributeResourceId;
   label: string;
 }
 
@@ -324,11 +325,22 @@ export const LEVY_RESOURCES: readonly LevyResourceOption[] = [
   { resourceId: 'paper', label: '灵纸' },
 ];
 
-export const LEVY_RESOURCE_IDS: ReadonlySet<string> = new Set(LEVY_RESOURCES.map(r => r.resourceId));
+/**
+ * 政务物资键 → 材料 `ResourceId` 的显式映射（阶段 5 双账口径收口）。
+ * 只有公库可征三品有材料对应：`herbs`→`herb`（复数与单数不同名，不是笔误）、`iron`→`iron`、`paper`→`paper`；
+ * 其余政务键（灵石/口粮/建材）不是材料，不入映射。以后谁要跨账引用必须先走这张表。
+ */
+export const TRIBUTE_TO_MATERIAL_ID: Partial<Record<TributeResourceId, ResourceId>> = {
+  herbs: 'herb',
+  iron: 'iron',
+  paper: 'paper',
+};
+
+export const LEVY_RESOURCE_IDS: ReadonlySet<TributeResourceId> = new Set(LEVY_RESOURCES.map(r => r.resourceId));
 
 /** 单条征集草稿（面板输入）。 */
 export interface LevyItemDraft {
-  resourceId: string;
+  resourceId: TributeResourceId;
   pricePerContribution: number;
   quota: number;
 }

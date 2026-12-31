@@ -127,23 +127,21 @@ describe('阶段 4 守卫：旧档落盘的 talentDisplay 读档即丢', () => {
   });
 });
 
-describe('阶段 4 守卫：OtherSect 停用外交字段登记了移除期限', () => {
-  it('九个旧外交字段全部带 @deprecated 标注', () => {
+describe('阶段 5 守卫：OtherSect 停用外交字段已到期限并移除', () => {
+  it('九个旧外交字段不再出现在 OtherSect 类型里（阶段 4 的 @deprecated 期限已到）', () => {
     const typeSrc = readSource('src/types/game.ts');
     const start = typeSrc.indexOf('export interface OtherSect {');
     const end = typeSrc.indexOf('\n}', start);
     const body = typeSrc.slice(start, end);
-    const lines = body.split(/\r?\n/);
     for (const field of DEPRECATED_SECT_FIELDS) {
-      const idx = lines.findIndex(l => new RegExp(`^\\s*${field}\\?:`).test(l));
-      expect(idx, `${field} 应仍在 OtherSect 类型里登记`).toBeGreaterThanOrEqual(0);
-      const above = lines.slice(Math.max(0, idx - 2), idx).join('\n');
-      expect(above, `${field} 必须带 @deprecated 注释`).toContain('@deprecated');
+      expect(new RegExp(`^\\s*${field}\\?:`, 'm').test(body), `${field} 应从 OtherSect 移除`).toBe(false);
     }
-    expect(body).toMatch(/阶段 5 结构变更时移除/);
+    expect(body).not.toContain('@deprecated');
+    // 旧外交状态机枚举一并未移除
+    expect(typeSrc).not.toContain('DiplomaticStatus');
   });
 
-  it('业务代码不再引用这些停用字段（类型声明与注释除外）', () => {
+  it('业务代码零引用这些旧字段名（旧档夹具只允许出现在测试文件里，由读档规整层剥离）', () => {
     const offenders: string[] = [];
     const fieldPattern = new RegExp(DEPRECATED_SECT_FIELDS.join('|'));
     for (const { rel, content } of SOURCE_FILES) {
