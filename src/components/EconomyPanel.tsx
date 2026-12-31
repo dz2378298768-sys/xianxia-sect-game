@@ -17,6 +17,7 @@ import { CEREMONY_COOLDOWN_MONTHS, CEREMONY_TIERS, checkCeremony } from '@/domai
 import { AUCTION_BID_TIERS, auctionBidAmount, auctionQuarterKey, auctionQuarterLabel, createAuctionOffer } from '@/domain/auction';
 import { RESIDENCE_TYPES_WITH_CAVE } from '@/types/building';
 
+import { buildingCapacity, buildingName, lookupBuildingName } from '@/domain/buildingLookup';
 export const EconomyPanel: React.FC = () => {
   const { isMobile, isCompact, isPortrait } = useDevice();
   const {
@@ -74,7 +75,7 @@ export const EconomyPanel: React.FC = () => {
     if (output.spiritStones > 0) {
       const amount = Math.floor(output.spiritStones * ssMul * effectMul);
       incomeDetails.push({
-        name: building.name,
+        name: buildingName(building),
         spiritStones: amount,
       });
       buildingIncome += amount;
@@ -90,7 +91,7 @@ export const EconomyPanel: React.FC = () => {
       totalPaperIncome += Math.floor(output.paper * effectMul);
     }
 
-    expenseDetails.push({ name: `${building.name}维护`, amount: maintenance });
+    expenseDetails.push({ name: `${buildingName(building)}维护`, amount: maintenance });
   });
 
   // 宗门扩张：每扩张一次全局产出 +5%（结算中对建筑产出总额统一放大）
@@ -127,7 +128,7 @@ export const EconomyPanel: React.FC = () => {
   const projectedNetIncome = Math.round((totalSpiritStoneIncomeFinal - totalMaintenance) * 10) / 10;
   // 入不敷出预警：无人驻守的堂口不产出却仍计维护费，是开局与中期亏空最常见的原因
   const unstaffedBuildings = activeBuildings.filter(b =>
-    b.discipleCapacity > 0
+    buildingCapacity(b) > 0
     && b.assignedDisciples.length === 0
     && !RESIDENCE_TYPES_WITH_CAVE.includes(b.type),
   );
@@ -192,7 +193,7 @@ export const EconomyPanel: React.FC = () => {
                 预计月收入 {totalSpiritStoneIncomeFinal}、月支出 {totalMaintenance}。按当前余额 {Math.floor(spiritStones)} 估算，约可支撑 {deficitRunway} 个月{deficitRunway <= 6 ? '，请尽快开源节流。' : '。'}
                 {unstaffedBuildings.length > 0 && (
                   <span className="block mt-1">
-                    有 {unstaffedBuildings.length} 座堂口无人驻守（{unstaffedBuildings.slice(0, 3).map(b => b.name).join('、')}{unstaffedBuildings.length > 3 ? ' 等' : ''}）：月产为 0，却仍计维护费。可在堂口详情里派驻弟子，或到「领地」停用闲置建筑。
+                    有 {unstaffedBuildings.length} 座堂口无人驻守（{unstaffedBuildings.slice(0, 3).map(b => buildingName(b)).join('、')}{unstaffedBuildings.length > 3 ? ' 等' : ''}）：月产为 0，却仍计维护费。可在堂口详情里派驻弟子，或到「领地」停用闲置建筑。
                   </span>
                 )}
               </div>
@@ -587,14 +588,14 @@ export const EconomyPanel: React.FC = () => {
                 <div className="mt-1 text-[10px] text-[var(--ink-500)]">进度 {order.progress.toFixed(1)}/{order.requiredUnits} · 截止第 {order.deadline.year} 年 {order.deadline.month} 月 · 奖励 {order.rewardSpiritStones} 灵石 / {order.rewardReputation} 声望</div>
                 {order.status === 'active' ? (
                   <div className="mt-2 flex items-center justify-between gap-2">
-                    <span className="text-[11px] text-[var(--ink-300)]">承接：{activeBuilding?.name ?? '未知建筑'}</span>
+                    <span className="text-[11px] text-[var(--ink-300)]">承接：{lookupBuildingName(activeBuilding?.type, '未知建筑')}</span>
                     <button className="btn-secondary !px-2 !py-1 text-[10px]" onClick={() => cancelProductionOrder(order.id)}>撤单</button>
                   </div>
                 ) : (
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {candidates.length === 0
                       ? <span className="text-[10px] text-[var(--ink-500)]">暂无可用的同类生产建筑</span>
-                      : candidates.map(b => <button key={b.id} className="btn-secondary !px-2 !py-1 text-[10px]" onClick={() => { const result = acceptProductionOrder(order.id, b.id); if (!result.ok) alert(result.reason); }}>{b.name} Lv{b.level}</button>)}
+                      : candidates.map(b => <button key={b.id} className="btn-secondary !px-2 !py-1 text-[10px]" onClick={() => { const result = acceptProductionOrder(order.id, b.id); if (!result.ok) alert(result.reason); }}>{buildingName(b)} Lv{b.level}</button>)}
                   </div>
                 )}
               </div>

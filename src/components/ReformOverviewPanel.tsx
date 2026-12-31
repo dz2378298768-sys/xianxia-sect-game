@@ -9,6 +9,7 @@ import { canDemoteCharacter } from '@/domain/reform/candidates';
 import { sectHousingCapacity, sectJobSlots, sectWorkers } from '@/domain/capacity';
 import { STARTING_FOOD_PER_FARMER } from '@/domain/reform/laborRules';
 
+import { buildingCapacity, lookupBuildingName } from '@/domain/buildingLookup';
 // 与 Realm 枚举一一对应：缺键会导致面板直接渲染出 foundation / golden 这类英文枚举值
 const realmLabels: Record<'mortal' | 'qi' | 'foundation' | 'golden' | 'nascent' | 'spirit', string> = { mortal: '凡俗', qi: '引气/炼气', foundation: '筑基', golden: '金丹', nascent: '元婴', spirit: '化神' };
 const sourceLabels = { spirit_test: '年度测灵', work_performance: '劳作表现', lecture: '讲学成绩', steward_recommendation: '管事举荐', exploration: '探索表现', chance_encounter: '偶发机缘' } as const;
@@ -75,7 +76,7 @@ export const ReformOverviewPanel: React.FC = () => {
     // 旧档用 farm:main/workshop:main，新建筑用真实实例 ID；两者都映射到当前第一座同类建筑。
     const building = requestedFacilityId ? (buildings.find(entry => entry.id === requestedFacilityId && entry.status === 'active')
       ?? (expectedType ? buildings.find(entry => entry.type === expectedType && entry.status === 'active') : undefined)) : undefined;
-    const capacity = building ? Math.max(0, building.laborSlots ?? building.discipleCapacity ?? 0) : 0;
+    const capacity = building ? Math.max(0, building.laborSlots ?? buildingCapacity(building) ?? 0) : 0;
     laborByGroup.set(group.id, group.assignedJobType && building ? Math.min(eligible, capacity) : 0);
   }
   const economyText = sectTotalPopulation > housing ? '居所告急' : '居所充足';
@@ -255,7 +256,7 @@ export const ReformOverviewPanel: React.FC = () => {
             <div>{character.name} · {character.identity} · {character.health}</div>
             <div className="mt-1">修炼 {character.attributes.cultivation} · 管理 {character.attributes.management} · 教习 {character.attributes.teaching} · 忠诚 {character.attributes.loyalty}</div>
             <div className="mt-1">履历 {character.history.length} 条 · 来源 {character.originGroupId ? '人口组转修/筛选' : '旧档角色映射'}</div>
-            <div className="mt-1">职位权限：{character.id === reform.organization.leadership.currentMasterCharacterId ? '掌门 · 全宗决策' : (character.positionIds.map(id => reform.organization.positions[id]).filter(position => position && !position.endedAt).map(position => `${positionScopeLabel(position.positionType)}${position.facilityId ? `(${buildings.find(building => building.id === position.facilityId)?.name ?? position.facilityId})` : ''}`).join('、') || '无在任职位')}。掌门交接由玩家确认，不授予堂主/管事全宗权限。</div>
+            <div className="mt-1">职位权限：{character.id === reform.organization.leadership.currentMasterCharacterId ? '掌门 · 全宗决策' : (character.positionIds.map(id => reform.organization.positions[id]).filter(position => position && !position.endedAt).map(position => `${positionScopeLabel(position.positionType)}${position.facilityId ? `(${lookupBuildingName(buildings.find(building => building.id === position.facilityId)?.type, position.facilityId)})` : ''}`).join('、') || '无在任职位')}。掌门交接由玩家确认，不授予堂主/管事全宗权限。</div>
             {character.mentorId && <div className="mt-1">师承上溯：{traceMentorshipLine(character.id, reform.organization.characters).map(item => item.name).join(' ← ')}</div>}
             {Object.values(reform.organization.characters).some(item => item.mentorId === character.id && item.status === 'active') && <div className="mt-1">门下弟子：{Object.values(reform.organization.characters).filter(item => item.mentorId === character.id && item.status === 'active').map(item => item.name).join('、')}</div>}
             <div className="mt-2 flex flex-wrap items-center gap-1.5">

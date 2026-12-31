@@ -7,6 +7,7 @@ import { Crown, Users, Building2, Star, Award, Swords, LogOut } from 'lucide-rea
 import { RESIDENCE_TYPES } from '@/types/building';
 import { calculateDiscipleCombatPower, calculateBuildingOutput } from '@/utils/gameLogic';
 
+import { buildingCapacity, buildingName } from '@/domain/buildingLookup';
 export const EldersPanel: React.FC = () => {
   const { disciples, buildings, challengeCaveMansion, resignElder } = useGameStore();
   const [showVacantModal, setShowVacantModal] = useState(false);
@@ -20,7 +21,7 @@ export const EldersPanel: React.FC = () => {
   const vacantBuildings = buildings.filter(b => 
     b.status === 'active' && 
     !b.managerId && 
-    b.discipleCapacity > 0 &&
+    buildingCapacity(b) > 0 &&
     !RESIDENCE_TYPES.includes(b.type)
   );
   
@@ -99,7 +100,7 @@ export const EldersPanel: React.FC = () => {
                       {cave && <Badge variant="default">洞府</Badge>}
                     </div>
                     <div className="text-sm text-sect-jade/60 mt-0.5">
-                      {building ? `管辖：${building.name}` : '暂未分配堂口'}
+                      {building ? `管辖：${buildingName(building)}` : '暂未分配堂口'}
                     </div>
                   </div>
                   <div className="text-right text-sm">
@@ -137,10 +138,10 @@ export const EldersPanel: React.FC = () => {
         const residents = disciples.filter(d => cave.assignedDisciples.includes(d.id));
         const nonCaveElders = elders.filter(d => !cave.assignedDisciples.includes(d.id));
         return (
-          <Card title={`洞府 (${residents.length}/${cave.discipleCapacity})`}>
+          <Card title={`洞府 (${residents.length}/${buildingCapacity(cave)})`}>
             <div className="space-y-3">
               <div className="text-xs text-sect-jade/60">
-                洞府当前等级 {cave.level} 级，可居住 {cave.discipleCapacity} 位长老。住满后，长老可发起挑战争夺居住权。
+                洞府当前等级 {cave.level} 级，可居住 {buildingCapacity(cave)} 位长老。住满后，长老可发起挑战争夺居住权。
               </div>
               {residents.length > 0 && (
                 <div>
@@ -265,9 +266,9 @@ export const EldersPanel: React.FC = () => {
                       <Building2 size={20} className="text-yellow-400" />
                     </div>
                     <div>
-                      <div className="font-display text-sect-jade">{building.name}</div>
+                      <div className="font-display text-sect-jade">{buildingName(building)}</div>
                       <div className="text-xs text-sect-jade/50 mt-0.5">
-                        弟子：{assignedCount}/{building.discipleCapacity}
+                        弟子：{assignedCount}/{buildingCapacity(building)}
                       </div>
                     </div>
                   </div>

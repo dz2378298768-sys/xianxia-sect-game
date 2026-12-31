@@ -47,6 +47,7 @@ import { cn } from '@/lib/utils';
 import { AMBITION_EFFECTS, BACKGROUND_EFFECTS } from '@/data/discipleGrowth';
 import { SectLevelDiscipleCap } from '@/data/sectLevels';
 
+import { lookupBuildingName } from '@/domain/buildingLookup';
 function getRealmColor(realm: string): string {
   const colors: Record<string, string> = {
     mortal: 'text-gray-400',
@@ -605,7 +606,7 @@ export const DisciplesPanel: React.FC = () => {
             const breakthroughRequired = getStageBreakthroughRequired(disciple.realm, disciple.realmStage);
             const cultivationPct = Math.min(100, (disciple.realmProgress / breakthroughRequired) * 100);
             const assignedBuildingName = disciple.assignedBuilding
-              ? getBuildingById(disciple.assignedBuilding)?.name
+              ? lookupBuildingName(getBuildingById(disciple.assignedBuilding)?.type)
               : null;
 
             const isSelected = selectedIds.has(disciple.id);
@@ -768,7 +769,7 @@ export const DisciplesPanel: React.FC = () => {
             spiritRoots: selectedDisciple.hiddenTalents.spiritRoots,
           });
           const assignedBuildingName = selectedDisciple.assignedBuilding
-            ? getBuildingById(selectedDisciple.assignedBuilding)?.name ?? '未知堂口'
+            ? lookupBuildingName(getBuildingById(selectedDisciple.assignedBuilding)?.type, '未知堂口')
             : null;
           const buffList = selectedDisciple.buffs ?? [];
           const cultivationBuffSum = buffList

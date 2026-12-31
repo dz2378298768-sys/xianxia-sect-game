@@ -17,6 +17,7 @@ import { settlePopulationMonth } from '@/domain/reform/settlement';
 import { defaultFacilityIdForJob, farmSlotsForLevel, farmCarryingCapacity, movePopulationJob } from '@/domain/reform/laborRules';
 import { appointMentor, clearMentor, setCharacterAttention } from '@/domain/reform/mentorship';
 
+import { buildingCapacity } from '@/domain/buildingLookup';
 interface ReformState {
   population: PopulationGroup[];
   roster: CandidateRoster;
@@ -345,7 +346,7 @@ export const useReformStore = create<ReformState>()(persist((set, get) => ({
     const groups = get().population;
     const activeBuildings = gameBuildings.filter(b => b.status === 'active');
     const capacity = (type: string) => activeBuildings.filter(b => b.type === type).reduce((sum, building) => {
-      const perBuilding = type === 'spirit_farm' ? farmSlotsForLevel(building.level) : type === 'servant_hall' ? 30 : (building.laborSlots ?? building.discipleCapacity ?? 0);
+      const perBuilding = type === 'spirit_farm' ? farmSlotsForLevel(building.level) : type === 'servant_hall' ? 30 : (building.laborSlots ?? buildingCapacity(building) ?? 0);
       return sum + perBuilding;
     }, 0);
     const effectiveByType = (type: string, jobType: string) => {
@@ -360,7 +361,7 @@ export const useReformStore = create<ReformState>()(persist((set, get) => ({
             : requested;
           return effectiveFacility === building.id;
         }).reduce((workers, group) => workers + group.ageBands.adult + Math.floor(group.ageBands.youth / 2), 0);
-        const perBuilding = type === 'spirit_farm' ? farmSlotsForLevel(building.level) : type === 'servant_hall' ? 30 : (building.laborSlots ?? building.discipleCapacity ?? 0);
+        const perBuilding = type === 'spirit_farm' ? farmSlotsForLevel(building.level) : type === 'servant_hall' ? 30 : (building.laborSlots ?? buildingCapacity(building) ?? 0);
         return sum + Math.min(perBuilding, assigned);
       }, 0);
     };
@@ -371,7 +372,7 @@ export const useReformStore = create<ReformState>()(persist((set, get) => ({
     const otherWork = activeBuildings.filter(building => ['herb_garden', 'spirit_mine', 'material_workshop'].includes(building.type)).reduce((sum, building) => {
       const jobType = building.type === 'material_workshop' ? 'crafting' : 'gathering';
       const assigned = groups.filter(group => group.assignedJobType === jobType && group.assignedFacilityId === building.id).reduce((workers, group) => workers + group.ageBands.adult + Math.floor(group.ageBands.youth / 2), 0);
-      return sum + Math.min(building.laborSlots ?? building.discipleCapacity ?? 0, assigned);
+      return sum + Math.min(building.laborSlots ?? buildingCapacity(building) ?? 0, assigned);
     }, 0);
     const total = groups.reduce((sum, group) => sum + populationTotal(group), 0);
     const eligible = groups.reduce((sum, group) => sum + group.ageBands.adult + Math.floor(group.ageBands.youth / 2), 0);

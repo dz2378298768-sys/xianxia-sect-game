@@ -8,6 +8,7 @@ import { ArtifactTypeNames } from '@/types/artifact';
 import { TalismanTypeNames } from '@/types/talisman';
 import { getResidenceCapacityByLevel, getResidenceCultivationBonus, getTrainingGroundCapacityByLevel, LECTURE_HALL_BONUS_BY_LEVEL, TRAINING_GROUND_LEVEL_TABLE } from '@/utils/gameLogic';
 
+import { buildingCapacity, buildingConfig } from '@/domain/buildingLookup';
 // 建筑月度产出的展示字段（与 calculateBuildingOutput 的返回结构对齐）
 export interface EconomyOutputView {
   spiritStones: number;
@@ -116,28 +117,28 @@ export function BuildingEconomyCard({ building, output, maintenance, upgradeCost
   const costRows: string[] = [];
   // 升级后容量：等级只提升在岗容量，不乘算产出，需明确告知玩家升级到底买到什么
   const nextCapacity = (() => {
-    if (level >= building.maxLevel) return building.discipleCapacity;
+    if (level >= buildingConfig(building).maxLevel) return buildingCapacity(building);
     // 英灵祠的升级收益是「供奉位」而不是在岗容量，单独展示，这里不参与通用容量行
-    if (building.type === 'enshrinement_hall') return building.discipleCapacity;
+    if (building.type === 'enshrinement_hall') return buildingCapacity(building);
     if (RESIDENCE_TYPES.includes(building.type)) {
       return getResidenceCapacityByLevel(building.type, level + 1);
     }
     if (building.type === 'training_ground') return getTrainingGroundCapacityByLevel(level + 1);
-    if (building.discipleCapacity > 0) return building.discipleCapacity + 10;
-    return building.discipleCapacity;
+    if (buildingCapacity(building) > 0) return buildingCapacity(building) + 10;
+    return buildingCapacity(building);
   })();
   if (isActive) {
     if (maintenance > 0) costRows.push(`维护 ${maintenance} 灵石/月`);
     if (upgradeCost) {
       const reputation = upgradeCost.reputation ? ` + ${upgradeCost.reputation} 声望` : '';
       costRows.push(`升级 ${upgradeCost.spiritStones} 灵石${reputation}`);
-      if (nextCapacity > building.discipleCapacity) {
-        costRows.push(`容量 ${building.discipleCapacity} → ${nextCapacity} 人`);
+      if (nextCapacity > buildingCapacity(building)) {
+        costRows.push(`容量 ${buildingCapacity(building)} → ${nextCapacity} 人`);
       }
       if (building.type === 'enshrinement_hall') {
         costRows.push(`供奉位 ${getEnshrinementCapacity(level)} → ${getEnshrinementCapacity(level + 1)}`);
       }
-    } else if (level >= building.maxLevel) {
+    } else if (level >= buildingConfig(building).maxLevel) {
       costRows.push('已达最高等级');
     }
   } else {
@@ -285,7 +286,7 @@ export function BuildingEconomyCard({ building, output, maintenance, upgradeCost
             <ScrollText size={13} className="text-sect-gold shrink-0" />
             <span className="font-display text-[11px] text-sect-gold tracking-wide">建物作用</span>
           </div>
-          <span className="text-[9px] text-sect-jade/70 whitespace-nowrap">{level}/{building.maxLevel} 级 · {RESIDENCE_TYPES_WITH_CAVE.includes(building.type) ? '入住' : '在岗'} {building.assignedDisciples.length}/{building.discipleCapacity}</span>
+          <span className="text-[9px] text-sect-jade/70 whitespace-nowrap">{level}/{buildingConfig(building).maxLevel} 级 · {RESIDENCE_TYPES_WITH_CAVE.includes(building.type) ? '入住' : '在岗'} {building.assignedDisciples.length}/{buildingCapacity(building)}</span>
         </div>
         <p className="mt-1 text-[11px] leading-relaxed text-sect-jade/90">{PURPOSE_BY_TYPE[building.type] ?? '宗门设施'}</p>
       </div>

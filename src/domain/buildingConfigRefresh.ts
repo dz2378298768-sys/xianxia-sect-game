@@ -1,7 +1,7 @@
 import { BUILDING_CONFIGS } from '@/data/buildings';
 import type { Building, BuildingConfig, BuildingType } from '@/types/building';
-import { isResidenceType } from '@/types/building';
-import { getResidenceCapacityByLevel, getTrainingGroundCapacityByLevel } from '@/utils/gameLogic';
+import { getBuildingCapacityAtLevel } from './buildingLookup';
+export { getBuildingCapacityAtLevel } from './buildingLookup';
 
 /**
  * 阶段 4 · 实例不抄配置：建筑实例只信 `type + level`，
@@ -13,20 +13,6 @@ import { getResidenceCapacityByLevel, getTrainingGroundCapacityByLevel } from '@
  * 实例状态一律保留：status / assignedDisciples / laborSlots / assignedLabor / managerId /
  * managerLocked / starterBedsGranted / elderBonus / productionTargets / contributionSettings / level。
  */
-
-/** 建筑在指定等级的容量口径（与 upgradeBuilding 的升级口径同源）。 */
-export function getBuildingCapacityAtLevel(
-  type: BuildingType,
-  level: number,
-  config: BuildingConfig | undefined = BUILDING_CONFIGS[type],
-): number {
-  const safeLevel = Math.max(1, Math.floor(Number.isFinite(level) ? level : 1));
-  if (isResidenceType(type)) return getResidenceCapacityByLevel(type, safeLevel);
-  if (type === 'training_ground') return getTrainingGroundCapacityByLevel(safeLevel);
-  const base = config?.discipleCapacity ?? 0;
-  if (base <= 0) return 0;
-  return base + (safeLevel - 1) * 10;
-}
 
 export function refreshBuildingFromConfig(
   building: Building,

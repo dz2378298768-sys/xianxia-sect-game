@@ -127,7 +127,7 @@ describe('processMonthlyLineage — 月度生育约束', () => {
   });
 
   it('外门床位已满时不生育', () => {
-    const result = processMonthlyLineage(makeCouple(), [makeOuterResidence(2, ['a', 'b'])], {
+    const result = processMonthlyLineage(makeCouple(), [makeOuterResidence(10, Array.from({ length: 10 }, (_, i) => `occ${i}`))], {
       enabled: true,
       discipleCap: null,
       sectLevel: 'founding',

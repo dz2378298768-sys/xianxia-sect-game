@@ -58,7 +58,7 @@ const STARS = Array.from({ length: 12 }, (_, i) => {
 const PANORAMA_RATIO = 2560 / 1440;
 
 interface Props {
-  buildings: { id: string; type: string; name: string; level: number; status: string }[];
+  buildings: { id: string; type: string; name?: string; level: number; status: string }[];
   onBuildingClick: (id: string) => void;
 }
 
@@ -225,7 +225,7 @@ export const MountainScene: React.FC<Props> = ({ buildings, onBuildingClick }) =
               <div className="building-glow" />
               <div className="building-img-wrap">
                 {img ? (
-                  <img src={img} alt={b.name} className="building-img" draggable={false} />
+                  <img src={img} alt={BuildingTypeNames[b.type] || b.name || ''} className="building-img" draggable={false} />
                 ) : (
                   <div className="building-img-fallback">{BuildingTypeNames[b.type]?.[0] || '建'}</div>
                 )}

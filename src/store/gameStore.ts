@@ -246,6 +246,7 @@ import { PERSONALITY_SATISFACTION_MOD } from '@/data/discipleGrowth';
 import { SectLevelDiscipleCap, SectLevelReputationCap, SectLevelRequirementsMap } from '@/data/sectLevels';
 import { SCHOOL_TALENT_TREES } from '@/data/talents';
 
+import { buildingCapacity, buildingConfig, buildingName, lookupBuildingName } from '@/domain/buildingLookup';
 // ===== 世界事件节拍：所有随机事件都按 5 日一次的节拍掷骰，散布在整月任意时刻 =====
 
 /** 单次节拍的异闻概率：6 次/月折算后 ≈ 24%/月，保留旧版月度手感 */
@@ -2027,7 +2028,7 @@ export const useGameStore = create<GameState>()(
           productionOrders: state.productionOrders.map(o => o.id === orderId
             ? { ...o, status: 'active' as const, buildingId, acceptedAt: date }
             : o),
-          notifications: [createNotification('info', '接下订单', `「${order.title}」已交给${building.name}，材料入库核销。`, date), ...state.notifications].slice(0, 50),
+          notifications: [createNotification('info', '接下订单', `「${order.title}」已交给${buildingName(building)}，材料入库核销。`, date), ...state.notifications].slice(0, 50),
         });
         return { ok: true };
       },
@@ -2192,7 +2193,7 @@ export const useGameStore = create<GameState>()(
           if (output.spiritStones > 0) {
             const mulAmount = Math.floor(output.spiritStones * ssMul * effectMul);
             totalSpiritStoneIncome += mulAmount;
-            spiritStoneIncome.push({ source: building.name, amount: mulAmount });
+            spiritStoneIncome.push({ source: buildingName(building), amount: mulAmount });
           }
           if (output.herbs > 0) {
             const amount = Math.floor(output.herbs * effectMul);
@@ -2208,7 +2209,7 @@ export const useGameStore = create<GameState>()(
 
           const maintenance = Math.ceil(calculateBuildingMaintenance(building) * integratedModifiers.maintenanceMultiplier);
           totalMaintenance += maintenance;
-          spiritStoneExpense.push({ source: `${building.name}维护`, amount: maintenance });
+          spiritStoneExpense.push({ source: `${buildingName(building)}维护`, amount: maintenance });
 
           // 工作建筑按配方生产成品：消耗材料、产出丹药/法器/符箓
           // 弟子自动兑换原材料：贡献值不足时跳过生产
@@ -2236,7 +2237,7 @@ export const useGameStore = create<GameState>()(
                 : prod.talismanType ? TALISMAN_CONFIGS[prod.talismanType]?.name : '未知';
               newNotifications.push(createNotification(
                 'warning', '生产跳过',
-                `${building.name}·「${itemName}」本月未生产：${prod.skippedReason}`,
+                `${buildingName(building)}·「${itemName}」本月未生产：${prod.skippedReason}`,
                 { year, month },
               ));
               continue;
@@ -2248,7 +2249,7 @@ export const useGameStore = create<GameState>()(
             if (prod.contributionCost > 0 && prod.discipleIds.length > 0) {
               const perDisciple = Math.ceil(prod.contributionCost / prod.discipleIds.length);
               for (const did of prod.discipleIds) {
-                pushPendingMatDeduct(did, perDisciple, `自动兑换原材料（${building.name}生产）`);
+                pushPendingMatDeduct(did, perDisciple, `自动兑换原材料（${buildingName(building)}生产）`);
               }
             }
 
@@ -2657,7 +2658,7 @@ export const useGameStore = create<GameState>()(
           }
             d2 = { ...d2, lifetimeWorkMerit: (d2.lifetimeWorkMerit ?? 0) + Math.max(0, baseWorkContribution), contributionPoints: Math.max(0, d2.contributionPoints + workContribution) };
           if (workContribution !== 0) {
-            const buildingName = building?.name || '无工作';
+            const buildingName = lookupBuildingName(building?.type, '无工作');
             pushContributionLog(
               d2.id, workContribution >= 0 ? 'work' : 'deduct', workContribution, d2.contributionPoints,
               `${buildingName}：${workContribution >= 0 ? '+' : ''}${workContribution} 贡献（基础${baseWorkContribution}${settings ? '含手动调整' : ''}）`,
@@ -3073,7 +3074,7 @@ export const useGameStore = create<GameState>()(
                   createNotification(
                     'info',
                     '弟子分配',
-                    `${d.name}晋升为外门弟子，已自动分配至${assignedBuilding?.name || '某岗位'}${cost > 0 ? `（消耗${cost}贡献）` : '（破格提升）'}`,
+                    `${d.name}晋升为外门弟子，已自动分配至${lookupBuildingName(assignedBuilding?.type, '某岗位')}${cost > 0 ? `（消耗${cost}贡献）` : '（破格提升）'}`,
                     currentDate
                   )
                 );
@@ -4878,7 +4879,7 @@ export const useGameStore = create<GameState>()(
         monthsNeg = monthNet < 0 ? (state.monthsConsecutiveNegative || 0) + 1 : 0;
         const unstaffedHallCount = buildings.filter(b =>
           b.status === 'active'
-          && b.discipleCapacity > 0
+          && buildingCapacity(b) > 0
           && b.assignedDisciples.length === 0
           && !RESIDENCE_TYPES_WITH_CAVE.includes(b.type),
         ).length;
@@ -5003,7 +5004,7 @@ export const useGameStore = create<GameState>()(
           const heir = live.disciples.find(d => d.id === heirId);
           const eligible = heir && !heir.onTrialId && !heir.managingBuilding && RealmOrder.indexOf(heir.realm) >= RealmOrder.indexOf('golden') && !RESIDENCE_TYPES_WITH_CAVE.includes(hall.type);
           live.setBuildingManager(hall.id, eligible ? heir.id : null);
-          if (eligible) set(s => ({ notifications: [createNotification('info', '堂口交接', `${heir.name} 接任${hall.name}堂主。`, currentDate), ...s.notifications].slice(0, 50) }));
+          if (eligible) set(s => ({ notifications: [createNotification('info', '堂口交接', `${heir.name} 接任${buildingName(hall)}堂主。`, currentDate), ...s.notifications].slice(0, 50) }));
         }
         // 每月结束后同步排行榜（防抖 30 秒）
         const finalState = get();
@@ -5608,7 +5609,7 @@ export const useGameStore = create<GameState>()(
             if (discipleId &&
                 !RESIDENCE_TYPES_SET.has(b.type) &&
                 !b.assignedDisciples.includes(discipleId) &&
-                b.assignedDisciples.length < b.discipleCapacity) {
+                b.assignedDisciples.length < buildingCapacity(b)) {
               next.assignedDisciples = [...b.assignedDisciples, discipleId];
             }
             return next;
@@ -5679,7 +5680,7 @@ export const useGameStore = create<GameState>()(
         const building = state.buildings.find(b => b.id === buildingId);
 
         if (!building) return false;
-        if (building.level >= building.maxLevel) return false;
+        if (building.level >= buildingConfig(building).maxLevel) return false;
 
         // 统一使用配置中的升级费用。洞府(cave_mansion)单独走升级费用函数
         let upgradeCost;
@@ -5704,15 +5705,15 @@ export const useGameStore = create<GameState>()(
 
         // 计算升级后的新容量
         const newLevel = building.level + 1;
-        let newCapacity = building.discipleCapacity;
+        let newCapacity = buildingCapacity(building);
         if (isCaveMansion || isResidence) {
           newCapacity = getResidenceCapacityByLevel(building.type, newLevel);
         } else if (building.type === 'training_ground') {
           // 演武场容量：Lv1=5, Lv2=8, Lv3=12
           newCapacity = getTrainingGroundCapacityByLevel(newLevel);
-        } else if (building.discipleCapacity > 0) {
+        } else if (buildingCapacity(building) > 0) {
           // 非居所功能建筑升级也增加容量
-          newCapacity = building.discipleCapacity + 10;
+          newCapacity = buildingCapacity(building) + 10;
         }
 
         const historyEntry: SectHistoryEntry = {
@@ -5734,8 +5735,8 @@ export const useGameStore = create<GameState>()(
                   discipleCapacity: newCapacity,
                   // 升级后同步为最新配置费用，保证降级返还与实际支出对称（旧存档的免费档位随之作废）
                   upgradeCosts: isCaveMansion
-                    ? b.upgradeCosts
-                    : (BUILDING_CONFIGS[b.type]?.upgradeCosts ?? b.upgradeCosts),
+                    ? buildingConfig(b).upgradeCosts
+                    : (BUILDING_CONFIGS[b.type]?.upgradeCosts ?? buildingConfig(b).upgradeCosts),
                 }
               : b
           ),
@@ -5776,7 +5777,7 @@ export const useGameStore = create<GameState>()(
           }
         } else if (isResidence) {
           // 优先使用建筑实际记录的升级费用（旧存档为旧价格，避免多退）
-          const storedCost = building.upgradeCosts[building.level - 2];
+          const storedCost = buildingConfig(building).upgradeCosts[building.level - 2];
           if (storedCost) {
             refundSpiritStones = storedCost.spiritStones;
             refundReputation = storedCost.reputation ?? 0;
@@ -5789,7 +5790,7 @@ export const useGameStore = create<GameState>()(
             }
           }
         } else {
-          const cost = building.upgradeCosts[building.level - 2];
+          const cost = buildingConfig(building).upgradeCosts[building.level - 2];
           if (cost) {
             refundSpiritStones = cost.spiritStones;
             refundReputation = cost.reputation ?? 0;
@@ -5797,13 +5798,13 @@ export const useGameStore = create<GameState>()(
         }
 
         const newLevel = building.level - 1;
-        let newCapacity = building.discipleCapacity;
+        let newCapacity = buildingCapacity(building);
         if (isCaveMansion || isResidence) {
           newCapacity = getResidenceCapacityByLevel(building.type, newLevel);
         } else if (building.type === 'training_ground') {
           newCapacity = getTrainingGroundCapacityByLevel(newLevel);
-        } else if (building.discipleCapacity > 0) {
-          newCapacity = Math.max(0, building.discipleCapacity - 10);
+        } else if (buildingCapacity(building) > 0) {
+          newCapacity = Math.max(0, buildingCapacity(building) - 10);
         }
 
         // 居所降级会缩减床位：超出新容量的住户必须迁往其他有空位的居所。
@@ -5991,7 +5992,7 @@ export const useGameStore = create<GameState>()(
         const space = {
           ...result.space,
           placements: result.space.placements.map(p =>
-            p.facilityId === newBuilding.id ? { ...p, capacity: newBuilding.discipleCapacity } : p,
+            p.facilityId === newBuilding.id ? { ...p, capacity: buildingCapacity(newBuilding) } : p,
           ),
         };
 
@@ -6833,7 +6834,7 @@ export const useGameStore = create<GameState>()(
         let currentBuildings = state.buildings;
         // 只能把新弟子派进「启用中且还有空位」的杂役堂：停用/满员的堂口不能接人
         const servantHall = currentBuildings.find(
-          b => b.type === 'servant_hall' && b.status === 'active' && b.assignedDisciples.length < b.discipleCapacity,
+          b => b.type === 'servant_hall' && b.status === 'active' && b.assignedDisciples.length < buildingCapacity(b),
         );
         if (servantHall) {
           currentBuildings = currentBuildings.map(b =>
@@ -7229,7 +7230,7 @@ export const useGameStore = create<GameState>()(
           if (!placed.ok) return false;
           caveBuilding = get().buildings.find(b => b.type === 'cave_mansion');
           if (!caveBuilding) return false;
-        } else if (caveBuilding.assignedDisciples.length >= caveBuilding.discipleCapacity) {
+        } else if (caveBuilding.assignedDisciples.length >= buildingCapacity(caveBuilding)) {
           // 洞府已满，不能直接入住，需通过挑战获取
           return false;
         }
@@ -8724,7 +8725,7 @@ export const useGameStore = create<GameState>()(
         if (!building) return { ok: false, reason: '找不到这座建筑' };
         const isCraftHall = building.type === 'pill_hall' || building.type === 'forge_hall' || building.type === 'talisman_hall';
         if (!isCraftHall) return { ok: false, reason: '只有丹堂、炼器堂、符堂可以开炉' };
-        if (building.status !== 'active') return { ok: false, reason: `${building.name}已停运，请先启用` };
+        if (building.status !== 'active') return { ok: false, reason: `${buildingName(building)}已停运，请先启用` };
 
         const targets = (building.productionTargets || []).filter(t => t && (t.pillType || t.artifactType || t.talismanType));
         if (targets.length === 0) return { ok: false, reason: '尚未设置生产目标，请先选择要炼制的丹方/图谱/符谱' };
@@ -8733,7 +8734,7 @@ export const useGameStore = create<GameState>()(
         const assigned = (building.assignedDisciples || [])
           .map(id => state.disciples.find(d => d.id === id))
           .filter((d): d is Disciple => !!d);
-        if (assigned.length === 0) return { ok: false, reason: `${building.name}没有在岗弟子，请先在「弟子分配」安排人手` };
+        if (assigned.length === 0) return { ok: false, reason: `${buildingName(building)}没有在岗弟子，请先在「弟子分配」安排人手` };
 
         // 预估可支配贡献：与月结一致，避免月初贡献为 0 就一律跳过
         const projected = assigned.map(d => ({
@@ -8823,9 +8824,9 @@ export const useGameStore = create<GameState>()(
         }, { monthlyCraft: 0, pillCraftCount: 0, artifactCraftCount: 0, talismanCraftCount: 0 });
         const summary = produced.map(p => `${p.name}×${p.quantity}`).join('、');
         const notifs = [...state.notifications];
-        notifs.unshift(createNotification('success', '开炉成', `${building.name}开炉，产出 ${summary}`, date));
+        notifs.unshift(createNotification('success', '开炉成', `${buildingName(building)}开炉，产出 ${summary}`, date));
         for (const w of warnings) {
-          notifs.unshift(createNotification('warning', '开炉跳过', `${building.name}·${w}`, date));
+          notifs.unshift(createNotification('warning', '开炉跳过', `${buildingName(building)}·${w}`, date));
         }
 
         set({

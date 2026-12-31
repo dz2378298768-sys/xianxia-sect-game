@@ -20,6 +20,7 @@ import type { SectPlot } from '@/types/space';
 import { getEnshrinementBonus, getSpiritMeritTier } from '@/domain/enshrinement';
 import type { SpiritProjection } from './SectThreeScene';
 
+import { buildingCapacity, buildingName } from '@/domain/buildingLookup';
 const SectThreeScene = lazy(() => import('./SectThreeScene').then(m => ({ default: m.SectThreeScene })));
 const views = { map: '总览', place: '建造', roads: '道路', decor: '装饰', production: '产出' };
 type View = keyof typeof views;
@@ -84,8 +85,8 @@ function BuildingOutput() {
       const placed = space.placements.some(p => p.facilityId === b.id);
       const regionBonus = placed ? facilityRegionEfficiencyBonus(space, b.id) : 0;
       return <article key={b.id}>
-        <b>{b.name} · {b.level} 级</b>
-        <p>{b.status === 'active' ? `在岗 ${crew.length}/${b.discipleCapacity} · ${output || '无资源产出'}` : '已停运'}</p>
+        <b>{buildingName(b)} · {b.level} 级</b>
+        <p>{b.status === 'active' ? `在岗 ${crew.length}/${buildingCapacity(b)} · ${output || '无资源产出'}` : '已停运'}</p>
         <small>维护 {calculateBuildingMaintenance(b)} 灵石/月 · {placed ? `运输 ${facilityTransportMultiplier(space, b.id) * 100}%` : '尚未落位'}{regionBonus > 0 ? ` · 区域 +${regionBonus}%` : ''}</small>
       </article>;
     })}
@@ -366,8 +367,8 @@ export function SectHomeMap() {
             <p className="sect-home-card-desc">{config.description}</p>
             <dl className="sect-home-card-facts">
               {blueprint.housing > 0
-                ? <div><dt>居所</dt><dd>可住 {building?.discipleCapacity ?? blueprint.housing} 人</dd></div>
-                : <div><dt>岗位</dt><dd>在岗 {crew.length}/{building?.discipleCapacity ?? blueprint.laborSlots}</dd></div>}
+                ? <div><dt>居所</dt><dd>可住 {(building ? buildingCapacity(building) : undefined) ?? blueprint.housing} 人</dd></div>
+                : <div><dt>岗位</dt><dd>在岗 {crew.length}/{(building ? buildingCapacity(building) : undefined) ?? blueprint.laborSlots}</dd></div>}
               <div><dt>维护</dt><dd>{building ? calculateBuildingMaintenance(building) : blueprint.maintenance} 灵石/月</dd></div>
               {output && <div><dt>月产</dt><dd>{output}</dd></div>}
               {focusDecor.length > 0 && <div><dt>点缀</dt><dd>{focusDecor.map(d => decorationById(d.type)?.name ?? d.type).join('、')}</dd></div>}

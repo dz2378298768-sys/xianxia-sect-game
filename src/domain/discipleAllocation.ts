@@ -3,6 +3,7 @@ import { RESIDENCE_TYPES_WITH_CAVE } from '@/types/building';
 import type { Disciple, DiscipleStatus } from '@/types/disciple';
 import { autoAssignBuilding, ADULT_AGE } from '@/utils/gameLogic';
 
+import { buildingCapacity, buildingConfig, buildingName, lookupBuildingName } from '@/domain/buildingLookup';
 /**
  * 批量分配与一键补位（第三优先）：把「逐个点」的派工收敛成可复用的纯规则。
  * 单次分配、批量分配、一键补位共用同一套准入 / 容量 / 换房语义，
@@ -17,7 +18,7 @@ const STATUS_ORDER: DiscipleStatus[] = ['mortal', 'servant', 'outer', 'inner', '
 /** 不参与自动补位 / 不算作空岗的堂口（与 autoAssignBuilding 的过滤保持一致）。 */
 function isAssignableWorkBuilding(b: Building): boolean {
   return b.status === 'active'
-    && b.discipleCapacity > 0
+    && buildingCapacity(b) > 0
     && !RESIDENCE_TYPES_SET.has(b.type)
     && b.type !== 'secret_library';
 }
@@ -51,14 +52,14 @@ export function applyDiscipleAssignment(
   const targetIsResidence = !!target && RESIDENCE_TYPES_SET.has(target.type);
 
   if (target) {
-    if (target.minDiscipleStatus) {
-      const need = STATUS_ORDER.indexOf(target.minDiscipleStatus);
+    if (buildingConfig(target).minDiscipleStatus) {
+      const need = STATUS_ORDER.indexOf(buildingConfig(target).minDiscipleStatus);
       const own = STATUS_ORDER.indexOf(disciple.status as DiscipleStatus);
       if (own < need) {
-        return { ok: false, changed: false, reason: `身份不足（${target.name}需更高身份）`, disciples, buildings };
+        return { ok: false, changed: false, reason: `身份不足（${buildingName(target)}需更高身份）`, disciples, buildings };
       }
     }
-    if (!target.assignedDisciples.includes(discipleId) && target.assignedDisciples.length >= target.discipleCapacity) {
+    if (!target.assignedDisciples.includes(discipleId) && target.assignedDisciples.length >= buildingCapacity(target)) {
       return { ok: false, changed: false, reason: targetIsResidence ? '居所已满' : '席位已满', disciples, buildings };
     }
   }
@@ -199,7 +200,7 @@ export function batchAssignDisciples(
 export function countVacantWorkPosts(buildings: Building[]): number {
   return buildings.reduce((sum, b) => {
     if (!isAssignableWorkBuilding(b)) return sum;
-    return sum + Math.max(0, b.discipleCapacity - b.assignedDisciples.length);
+    return sum + Math.max(0, buildingCapacity(b) - b.assignedDisciples.length);
   }, 0);
 }
 
@@ -259,7 +260,7 @@ export function fillVacantPosts(disciples: Disciple[], buildings: Building[]): F
       discipleId: candidate.id,
       discipleName: candidate.name,
       buildingId,
-      buildingName: curBuildings.find(b => b.id === buildingId)?.name ?? '',
+      buildingName: lookupBuildingName(curBuildings.find(b => b.id === buildingId)?.type, ''),
     });
   }
 

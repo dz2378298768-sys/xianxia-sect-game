@@ -257,7 +257,7 @@ describe('assignDiscipleToBuilding — 换房不丢岗位', () => {
     const innerRes = { ...residence, id: 'res-2', type: 'inner_residence', name: '内门居所' } as unknown as Building;
     useGameStore.setState({
       buildings: [makePillHall({ assignedDisciples: ['d-1'] }), residence, innerRes],
-      disciples: [worker],
+      disciples: [Object.assign({}, worker, { status: 'inner' })], // inner_residence 配置门槛为 inner
     });
 
     useGameStore.getState().assignDiscipleToBuilding('d-1', 'res-2');

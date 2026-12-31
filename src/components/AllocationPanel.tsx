@@ -12,6 +12,7 @@ import { calculateDiscipleCombatPower } from '@/utils/gameLogic';
 import { countVacantWorkPosts, RESIDENCE_TYPES_SET } from '@/domain/discipleAllocation';
 import { Users, Building2, Shuffle, Crown, X, Check, Shield } from 'lucide-react';
 
+import { buildingCapacity, buildingConfig, buildingName, lookupBuildingName } from '@/domain/buildingLookup';
 type ViewMode = 'disciples' | 'buildings';
 
 const DiscipleStatusDisplayNames: Record<string, string> = {
@@ -88,7 +89,7 @@ export const AllocationPanel: React.FC = () => {
   }, [disciples]);
   const batchWorkBuildings = useMemo(() =>
     activeBuildings.filter(b =>
-      b.discipleCapacity > 0
+      buildingCapacity(b) > 0
       && b.type !== 'secret_library'
       && !RESIDENCE_TYPES_SET.has(b.type),
     ),
@@ -232,7 +233,7 @@ export const AllocationPanel: React.FC = () => {
               <option value="">— 选择目标堂口 —</option>
               {batchWorkBuildings.map(b => (
                 <option key={b.id} value={b.id}>
-                  {b.name}（{b.assignedDisciples.length}/{b.discipleCapacity}）
+                  {buildingName(b)}（{b.assignedDisciples.length}/{buildingCapacity(b)}）
                 </option>
               ))}
             </select>
@@ -279,7 +280,7 @@ export const AllocationPanel: React.FC = () => {
                     </div>
                     <div>
                       <h3 className="font-display text-sect-jade">
-                        {building.name}
+                        {buildingName(building)}
                       </h3>
                       <Badge variant="gold" size="sm">{building.level} 级</Badge>
                     </div>
@@ -296,16 +297,16 @@ export const AllocationPanel: React.FC = () => {
                   <div className="flex justify-between">
                     <span className="text-sect-jade/60">{buildingIsResidence ? '住户' : '弟子'}</span>
                     <span className="text-sect-jade">
-                      {buildingDisciples.length} / {building.discipleCapacity}
+                      {buildingDisciples.length} / {buildingCapacity(building)}
                     </span>
                   </div>
-                  {building.minDiscipleStatus && (
+                  {buildingConfig(building).minDiscipleStatus && (
                     <div className="flex justify-between">
                       <span className="text-sect-jade/60 flex items-center gap-1">
                         <Shield size={14} /> 准入
                       </span>
                       <span className="text-sect-gold">
-                        {DiscipleStatusDisplayNames[building.minDiscipleStatus]}及以上
+                        {DiscipleStatusDisplayNames[buildingConfig(building).minDiscipleStatus]}及以上
                       </span>
                     </div>
                   )}
@@ -408,13 +409,13 @@ export const AllocationPanel: React.FC = () => {
                   <div className="flex items-center justify-between">
                     <span className="text-sect-jade/50">岗位</span>
                     <span className={assignedBuilding ? 'text-sect-jade' : 'text-sect-jade/40'}>
-                      {assignedBuilding?.name || '未分配'}
+                      {lookupBuildingName(assignedBuilding?.type, '未分配')}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-sect-jade/50">居所</span>
                     <span className={residence ? 'text-sect-jade' : 'text-sect-jade/40'}>
-                      {residence?.name || '无床位'}
+                      {lookupBuildingName(residence?.type, '无床位')}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
@@ -451,13 +452,13 @@ export const AllocationPanel: React.FC = () => {
               </div>
               <div>
                 <div className="font-display text-xl text-sect-gold">
-                  {selectedBuildingForAssignData.name}
+                  {buildingName(selectedBuildingForAssignData)}
                 </div>
                 <div className="text-sm text-sect-jade/60">
-                  容量：{selectedBuildingForAssignData.assignedDisciples.length} / {selectedBuildingForAssignData.discipleCapacity}
-                  {selectedBuildingForAssignData.minDiscipleStatus && (
+                  容量：{selectedBuildingForAssignData.assignedDisciples.length} / {buildingCapacity(selectedBuildingForAssignData)}
+                  {buildingConfig(selectedBuildingForAssignData).minDiscipleStatus && (
                     <span className="ml-2">
-                      准入：{DiscipleStatusDisplayNames[selectedBuildingForAssignData.minDiscipleStatus]}及以上
+                      准入：{DiscipleStatusDisplayNames[buildingConfig(selectedBuildingForAssignData).minDiscipleStatus]}及以上
                     </span>
                   )}
                 </div>
@@ -481,7 +482,7 @@ export const AllocationPanel: React.FC = () => {
                       : disciple.assignedBuilding === targetBuilding.id;
                     const canEnter = canDiscipleEnterBuilding(
                       disciple.status as DiscipleStatus,
-                      selectedBuildingForAssignData.minDiscipleStatus
+                      buildingConfig(selectedBuildingForAssignData).minDiscipleStatus
                     );
                     
                     return (
@@ -560,10 +561,10 @@ export const AllocationPanel: React.FC = () => {
               </div>
               <div>
                 <div className="font-display text-xl text-sect-gold">
-                  {selectedBuildingForManagerData.name}
+                  {buildingName(selectedBuildingForManagerData)}
                 </div>
                 <div className="text-sm text-sect-jade/60">
-                  管理者可提升 {selectedBuildingForManagerData.name} 效率 30%+
+                  管理者可提升 {buildingName(selectedBuildingForManagerData)} 效率 30%+
                 </div>
               </div>
             </div>
@@ -679,17 +680,17 @@ export const AllocationPanel: React.FC = () => {
               </h4>
               <div className="space-y-2 max-h-80 overflow-y-auto pr-2">
                 {activeBuildings
-                  .filter(b => b.discipleCapacity > 0)
+                  .filter(b => buildingCapacity(b) > 0)
                   .map(building => {
                     const buildingIsResidence = isResidenceBuilding(building);
                     const buildingDisciples = membersOfBuilding(building);
-                    const isFull = buildingDisciples.length >= building.discipleCapacity;
+                    const isFull = buildingDisciples.length >= buildingCapacity(building);
                     const isCurrent = buildingIsResidence
                       ? building.assignedDisciples.includes(selectedDiscipleData.id)
                       : selectedDiscipleData.assignedBuilding === building.id;
                     const canEnter = canDiscipleEnterBuilding(
                       selectedDiscipleData.status as DiscipleStatus, 
-                      building.minDiscipleStatus
+                      buildingConfig(building).minDiscipleStatus
                     );
                     const handleRowClick = () => {
                       if (!canEnter) return;
@@ -721,13 +722,13 @@ export const AllocationPanel: React.FC = () => {
                           <Building2 size={18} className="text-sect-gold" />
                           <div>
                             <div className="font-display text-sect-jade text-sm">
-                              {building.name}
+                              {buildingName(building)}
                             </div>
                             <div className="text-xs text-sect-jade/50 flex items-center gap-2">
-                              {building.minDiscipleStatus && (
+                              {buildingConfig(building).minDiscipleStatus && (
                                 <span className="flex items-center gap-1">
                                   <Shield size={12} />
-                                  准入：{DiscipleStatusDisplayNames[building.minDiscipleStatus]}及以上
+                                  准入：{DiscipleStatusDisplayNames[buildingConfig(building).minDiscipleStatus]}及以上
                                 </span>
                               )}
                               {RealmOrder.indexOf(selectedDiscipleData.realm) >= RealmOrder.indexOf('golden') && (
@@ -738,7 +739,7 @@ export const AllocationPanel: React.FC = () => {
                         </div>
                         <div className="flex items-center gap-2">
                           <span className="text-xs text-sect-jade/60">
-                            {buildingDisciples.length}/{building.discipleCapacity}
+                            {buildingDisciples.length}/{buildingCapacity(building)}
                           </span>
                           {isCurrent && (
                             <Badge variant="gold" size="sm">
@@ -785,7 +786,7 @@ export const AllocationPanel: React.FC = () => {
                   }}
                 >
                   <X size={14} className="mr-1" />
-                  移出居所（{currentResidence.name}）
+                  移出居所（{buildingName(currentResidence)}）
                 </Button>
               );
             })()}

@@ -3,6 +3,7 @@ import type { PopulationGroup } from '@/domain/reform/types';
 import type { SectPlot, SectSpaceState } from '@/types/space';
 import type { CapacityReport } from '@/types/production';
 import { isResidenceType } from '@/types/building';
+import { getBuildingCapacityAtLevel } from './buildingLookup';
 import { populationTotal } from '@/domain/reform/population';
 import { blueprintById } from './spacePlanning';
 
@@ -22,19 +23,19 @@ export interface SectBuildingLike {
 
 const isActive = (b: SectBuildingLike) => (b.status ?? 'active') === 'active';
 
-/** 住房容量：在用的居所类建筑，按 discipleCapacity 求和（与弟子安置同一口径）。 */
+/** 住房容量：在用的居所类建筑，按 type+level 现算容量求和（与弟子安置同一口径）。 */
 export function sectHousingCapacity(buildings: SectBuildingLike[]): number {
   return buildings.reduce((sum, b) => {
     if (!isActive(b) || !isResidenceType(b.type ?? '')) return sum;
-    return sum + Math.max(0, b.discipleCapacity ?? 0);
+    return sum + getBuildingCapacityAtLevel(b.type ?? '', b.level ?? 1);
   }, 0);
 }
 
-/** 岗位总数：在用非居所建筑的 discipleCapacity，即“能容纳多少弟子在此做事”。 */
+/** 岗位总数：在用非居所建筑的等级容量，即“能容纳多少弟子在此做事”。 */
 export function sectJobSlots(buildings: SectBuildingLike[]): number {
   return buildings.reduce((sum, b) => {
     if (!isActive(b) || isResidenceType(b.type ?? '')) return sum;
-    return sum + Math.max(0, b.discipleCapacity ?? 0);
+    return sum + getBuildingCapacityAtLevel(b.type ?? '', b.level ?? 1);
   }, 0);
 }
 

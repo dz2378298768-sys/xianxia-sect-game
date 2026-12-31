@@ -32,6 +32,8 @@ import { AMBITION_EFFECTS, BACKGROUND_EFFECTS, BreakthroughData, PERSONALITY_CUL
 import { ReputationGrowthConfig } from '@/data/sectLevels';
 import { SCHOOL_TALENT_TREES } from '@/data/talents';
 
+import { buildingCapacity, buildingConfig } from '@/domain/buildingLookup';
+import { getResidenceCapacityByLevel } from '@/domain/buildingLookup';
 /** 成年年龄：未满此岁的弟子（主要是道侣子嗣）只修炼、不劳作 */
 export const ADULT_AGE = 16;
 
@@ -50,8 +52,8 @@ export function autoAssignBuilding(disciple: Disciple, buildings: Building[]): {
 
   const availableBuildings = buildings.filter(b => {
     if (b.status !== 'active') return false;
-    if (b.discipleCapacity <= 0) return false;
-    if (b.assignedDisciples.length >= b.discipleCapacity) return false;
+    if (buildingCapacity(b) <= 0) return false;
+    if (b.assignedDisciples.length >= buildingCapacity(b)) return false;
 
     // 跳过居所类建筑（居所由专门的函数分配）
     if (RESIDENCE_TYPES_WITH_CAVE.includes(b.type)) return false;
@@ -60,8 +62,8 @@ export function autoAssignBuilding(disciple: Disciple, buildings: Building[]): {
     if (b.type === 'secret_library') return false;
 
     // 检查准入条件
-    if (b.minDiscipleStatus) {
-      const buildingMinIndex = statusOrder.indexOf(b.minDiscipleStatus);
+    if (buildingConfig(b).minDiscipleStatus) {
+      const buildingMinIndex = statusOrder.indexOf(buildingConfig(b).minDiscipleStatus);
       if (discipleIndex < buildingMinIndex) return false;
     }
 
@@ -112,8 +114,8 @@ export function autoAssignBuilding(disciple: Disciple, buildings: Building[]): {
 
     // 3. 空缺系数：越空的堂越优先(0.5 + 空闲比例)，鼓励弟子分散到多座生产堂，
     //    而非全部堆进同一座得分最高的堂。空堂=1.5，半满=1.0，将满=0.6。
-    const freeRatio = building.discipleCapacity > 0
-      ? (building.discipleCapacity - building.assignedDisciples.length) / building.discipleCapacity
+    const freeRatio = buildingCapacity(building) > 0
+      ? (buildingCapacity(building) - building.assignedDisciples.length) / buildingCapacity(building)
       : 0;
     const fillFactor = 0.5 + freeRatio;
 
@@ -122,7 +124,7 @@ export function autoAssignBuilding(disciple: Disciple, buildings: Building[]): {
 
     // 贡献优先级：弟子贡献越低，越倾向去高贡献产出的工作建筑赚贡献
     // 高贡献建筑（如丹堂/炼器堂）monthlyContributionCost 高，意味着贡献产出高
-    const buildingContributionYield = building.monthlyContributionCost ?? 0;
+    const buildingContributionYield = buildingConfig(building).monthlyContributionCost ?? 0;
     const discipleNeedContribution = disciple.contributionPoints < 100 ? 1 : 0; // 贡献不足100视为需要赚贡献
     const contributionPriority = 1 + discipleNeedContribution * (buildingContributionYield / 20);
 
@@ -271,7 +273,7 @@ export function autoAssignResidence(disciple: Disciple, buildings: Building[]): 
     let available = buildingsWithoutDisciple.find(b =>
       b.type === type &&
       b.status === 'active' &&
-      b.assignedDisciples.length < b.discipleCapacity
+      b.assignedDisciples.length < buildingCapacity(b)
     );
 
     if (!available && i === targetIndex) {
@@ -280,7 +282,7 @@ export function autoAssignResidence(disciple: Disciple, buildings: Building[]): 
         b.status === 'closed' &&
         // 复活前必须确认真的有床位：满员的关闭居所一旦复活，下一个人就会被硬塞进去，
         // 造成「外门居所 14/10」这种超编永远消化不掉。
-        b.assignedDisciples.length < b.discipleCapacity
+        b.assignedDisciples.length < buildingCapacity(b)
       );
       if (closedResidence) {
         buildingsWithoutDisciple = buildingsWithoutDisciple.map(b =>
@@ -348,7 +350,7 @@ export function autoAssignManagers(
       } else {
         // 登记该弟子已担任此堂主：managingBuilding 设为此建筑，加入 assignedDisciples，移出他堂
         if (!b.assignedDisciples.includes(b.managerId)) {
-          if (b.assignedDisciples.length < b.discipleCapacity) {
+          if (b.assignedDisciples.length < buildingCapacity(b)) {
             b.assignedDisciples.push(b.managerId);
           } else {
             // 容量不足：仍锁定，但无法将堂主加入 assignedDisciples——跳过以免覆盖他堂
@@ -371,7 +373,7 @@ export function autoAssignManagers(
   // ========== 再处理未锁定的堂主 ==========
   newBuildings = newBuildings.map(b => {
     if (b.status !== 'active') return { ...b, managerId: b.managerLocked ? b.managerId : null };
-    if (b.discipleCapacity <= 0) return { ...b, managerId: b.managerLocked ? b.managerId : null };
+    if (buildingCapacity(b) <= 0) return { ...b, managerId: b.managerLocked ? b.managerId : null };
     if (RESIDENCE_TYPES_SET.has(b.type)) return { ...b, managerId: b.managerLocked ? b.managerId : null };
     if (SKIP_TYPES.has(b.type)) return { ...b, managerId: b.managerLocked ? b.managerId : null };
     if (b.managerLocked) return b; // 已在上面处理
@@ -439,8 +441,8 @@ export function monthlyReassign(
   // 避免超编数字一直挂在界面上、也无法通过正常操作消化。
   currentBuildings = currentBuildings.map(b => {
     const deduped = Array.from(new Set(b.assignedDisciples));
-    if (deduped.length > b.discipleCapacity) {
-      return { ...b, assignedDisciples: deduped.slice(0, Math.max(0, b.discipleCapacity)) };
+    if (deduped.length > buildingCapacity(b)) {
+      return { ...b, assignedDisciples: deduped.slice(0, Math.max(0, buildingCapacity(b))) };
     }
     return deduped.length === b.assignedDisciples.length ? b : { ...b, assignedDisciples: deduped };
   });
@@ -464,12 +466,12 @@ export function monthlyReassign(
       const target = currentBuildings.find(b => b.id === disciple.assignedBuilding);
       if (target && target.status === 'active' && !RESIDENCE_TYPES_SET.has(target.type)) {
         // 身份门槛
-        const minIdx = target.minDiscipleStatus ? statusOrder.indexOf(target.minDiscipleStatus) : 0;
+        const minIdx = buildingConfig(target).minDiscipleStatus ? statusOrder.indexOf(buildingConfig(target).minDiscipleStatus) : 0;
         const myIdx = statusOrder.indexOf(disciple.status as DiscipleStatus);
         if (myIdx >= minIdx) {
           // 若不在 assignedDisciples 中且未满，加入
           if (!target.assignedDisciples.includes(disciple.id) &&
-              target.assignedDisciples.length < target.discipleCapacity) {
+              target.assignedDisciples.length < buildingCapacity(target)) {
             target.assignedDisciples.push(disciple.id);
           }
           // 若此时仍不在该堂（可能满员），就不强行，继续下一个逻辑
@@ -489,7 +491,7 @@ export function monthlyReassign(
       const mgrTarget = currentBuildings.find(b => b.id === disciple.managingBuilding);
       if (mgrTarget && mgrTarget.status === 'active' && !RESIDENCE_TYPES_SET.has(mgrTarget.type)) {
         if (!mgrTarget.assignedDisciples.includes(disciple.id) &&
-            mgrTarget.assignedDisciples.length < mgrTarget.discipleCapacity) {
+            mgrTarget.assignedDisciples.length < buildingCapacity(mgrTarget)) {
           mgrTarget.assignedDisciples.push(disciple.id);
         }
         if (mgrTarget.assignedDisciples.includes(disciple.id)) {
@@ -587,14 +589,7 @@ export function getResidenceCultivationBonus(type: string, level: number): numbe
 // 居所容量公式：
 //  - 普通居所：每级10人（Lv1=10, Lv2=20, Lv3=30...）无上限
 //  - 洞府（cave_mansion）：Lv1=1 人，每级+2 人（Lv2=3, Lv3=5, Lv4=7, Lv5=9），最高 5 级
-export function getResidenceCapacityByLevel(type: string, level: number): number {
-  if (type === 'cave_mansion') {
-    if (level <= 0) return 0;
-    const cappedLevel = Math.min(level, 5);
-    return 1 + (cappedLevel - 1) * 2;
-  }
-  return level * 10;
-}
+export { getResidenceCapacityByLevel } from '@/domain/buildingLookup';
 
 /**
  * 旧档开局居所补床：早期新档把起始外门居所放在 Lv1（10 床），后来标准新局改为 Lv10（100 床）覆盖全宗百人。
@@ -639,12 +634,7 @@ export function calculateRecruitCost(disciple: Disciple): number {
 }
 
 // 演武场容量：Lv1=5, Lv2=8, Lv3=12
-export function getTrainingGroundCapacityByLevel(level: number): number {
-  if (level <= 0) return 0;
-  const TABLE = [5, 8, 12];
-  const idx = Math.min(level - 1, TABLE.length - 1);
-  return TABLE[idx];
-}
+export { getTrainingGroundCapacityByLevel } from '@/domain/buildingLookup';
 
 // 洞府专属升级费用（因其 maxLevel=5，不参与普通居所通用 3 级递增表）
 export function getCaveMansionUpgradeCost(currentLevel: number): { spiritStones: number } | null {
@@ -1070,7 +1060,7 @@ export function processMonthlyLineage(
   // 外门床位不足时暂缓生育（每年正月提示一次，避免刷屏）
   const freeOuterBeds = buildings
     .filter(b => b.type === 'outer_residence')
-    .reduce((sum, b) => sum + Math.max(0, b.discipleCapacity - b.assignedDisciples.length), 0);
+    .reduce((sum, b) => sum + Math.max(0, buildingCapacity(b) - b.assignedDisciples.length), 0);
   if (freeOuterBeds <= 0) {
     if (gameDate.month === 1) {
       const [a, b] = lucky[0];
@@ -1259,9 +1249,9 @@ export function calculateBuildingOutput(building: Building, disciples: Disciple[
       type: building.type,
       level: building.level,
       status: building.status,
-      capacity: building.discipleCapacity,
+      capacity: buildingCapacity(building),
       managerId: building.managerId,
-      baseOutput: building.baseOutput,
+      baseOutput: buildingConfig(building).baseOutput,
     },
     disciples,
   );
@@ -2158,7 +2148,7 @@ export function calculateSectCombatPower(
   // 山门加成：每级满员 +5% 战力，10级满员 +50%（相当于护山大阵）
   const mountainGate = buildings.find(b => b.type === 'mountain_gate' && b.status === 'active');
   const isMountainGateFull = mountainGate &&
-    mountainGate.assignedDisciples.length >= mountainGate.discipleCapacity;
+    mountainGate.assignedDisciples.length >= buildingCapacity(mountainGate);
 
   if (isMountainGateFull && mountainGate) {
     const gateBonus = mountainGate.level * MOUNTAIN_GATE_DEFENSE_PER_LEVEL;

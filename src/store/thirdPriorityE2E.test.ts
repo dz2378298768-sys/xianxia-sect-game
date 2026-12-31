@@ -4,6 +4,7 @@ import { createInitialDisciple } from '@/utils/gameLogic';
 import type { Disciple } from '@/types/disciple';
 import type { Building } from '@/types/building';
 
+import { buildingCapacity } from '@/domain/buildingLookup';
 function adult(id: string, name: string, patch: Partial<Disciple> = {}): Disciple {
   const base = createInitialDisciple('outer', 'qi', 'founding');
   return {
@@ -38,8 +39,6 @@ function workBuilding(
     name,
     type: 'spirit_farm',
     status: 'active',
-    discipleCapacity: 2,
-    minDiscipleStatus: undefined,
     assignedDisciples: [],
     managerId: null,
     ...patch,
@@ -199,19 +198,24 @@ describe('第三优先：批量分配与一键补位 E2E', () => {
     store.getState().newGame('派工测试宗');
     const base = store.getState().buildings[0];
     const farm = workBuilding(base, 'farm', '灵田');
+    const farmCap = buildingCapacity(farm);
     const mine = workBuilding(base, 'mine', '灵矿', { type: 'spirit_mine' });
-    const res = workBuilding(base, 'res', '外门居所', { type: 'outer_residence', discipleCapacity: 5 });
+    const res = workBuilding(base, 'res', '外门居所', { type: 'outer_residence' });
     const elderly = adult('old', '长老', { status: 'elder' });
+    // 多 1 名弟子抢灵田：满 farmCap 席，最后一名溢出
+    const extraIds = Array.from({ length: farmCap - 2 }, (_, i) => `f${i}`);
+    const extraDs = extraIds.map((id, i) => adult(id, `灵田常驻${i}`));
     store.setState({
-      disciples: [adult('a', '阿甲'), adult('b', '阿乙'), adult('c', '阿丙'), elderly],
+      disciples: [adult('a', '阿甲'), adult('b', '阿乙'), adult('c', '阿丙'), ...extraDs, elderly],
       buildings: [farm, mine, res],
     });
+    store.getState().batchAssignDisciples(extraIds, 'farm');
 
     const r1 = store.getState().batchAssignDisciples(['a', 'b', 'c'], 'farm');
     expect(r1.ok).toBe(true);
     expect(r1.assigned).toBe(2);
     expect(r1.skipped).toBe(1);
-    expect(store.getState().buildings.find(x => x.id === 'farm')!.assignedDisciples).toHaveLength(2);
+    expect(store.getState().buildings.find(x => x.id === 'farm')!.assignedDisciples).toHaveLength(farmCap);
     expect(store.getState().disciples.find(d => d.id === 'c')!.assignedBuilding).toBeNull();
 
     const r2 = store.getState().fillVacantPosts();
@@ -232,7 +236,10 @@ describe('第三优先：批量分配与一键补位 E2E', () => {
     const after = store.getState();
     expect(after.disciples.find(d => d.id === 'a')!.assignedBuilding).toBeNull();
     expect(after.disciples.find(d => d.id === 'b')!.assignedBuilding).toBeNull();
-    expect(after.buildings.find(x => x.id === 'farm')!.assignedDisciples).toEqual([]);
+    const farmIds = after.buildings.find(x => x.id === 'farm')!.assignedDisciples;
+    expect(farmIds).not.toContain('a');
+    expect(farmIds).not.toContain('b');
+    expect(farmIds).toEqual(expect.arrayContaining(extraIds));
     expect(after.buildings.find(x => x.id === 'res')!.assignedDisciples).toContain('a');
   });
 
@@ -240,15 +247,14 @@ describe('第三优先：批量分配与一键补位 E2E', () => {
     const store = useGameStore;
     store.getState().newGame('门槛测试宗');
     const base = store.getState().buildings[0];
-    const coreHall = workBuilding(base, 'core-hall', '核心丹房', {
+    // 真实配置门槛：丹堂要求 outer，servant 弟子被门槛拦下
+    const coreHall = workBuilding(base, 'core-hall', '丹堂', {
       type: 'pill_hall',
-      minDiscipleStatus: 'inner',
-      discipleCapacity: 2,
     });
     store.setState({
       disciples: [
-        adult('low', '外门弟子', { status: 'outer' }),
-        adult('high', '内门弟子', { status: 'inner' }),
+        adult('low', '杂役弟子', { status: 'servant' }),
+        adult('high', '外门弟子', { status: 'outer' }),
       ],
       buildings: [coreHall],
     });

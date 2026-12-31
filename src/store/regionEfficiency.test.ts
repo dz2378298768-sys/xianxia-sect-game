@@ -10,6 +10,7 @@ import {
   syncSpaceWithBuildings,
 } from '@/domain/spacePlanning';
 import { createInitialBuildings, calculateBuildingOutput } from '@/utils/gameLogic';
+import { BUILDING_CONFIGS } from '@/data/buildings';
 
 const seededSpace = () => seedInitialSettlement(syncSpaceWithBuildings(createInitialSpace(), createInitialBuildings()));
 
@@ -33,29 +34,35 @@ describe('落位区域效率加成（北岭 +8% / 东市坊 +4% / 后山药圃 +
   it('月结真实按区域加成放大产出：北岭灵材作坊比无加成多出 8%', () => {
     useGameStore.getState().newGame('加成测试宗');
     const st = useGameStore.getState();
-    // 把 10 名弟子全部派驻灵材作坊，并把基础产出调高到足以让 8% 在取整后仍可分辨
-    const workerIds = st.disciples.map(d => d.id);
-    useGameStore.setState({
-      buildings: st.buildings.map(b => b.id === 'material_workshop_5'
-        ? { ...b, baseOutput: { ...b.baseOutput, iron: 100 }, assignedDisciples: workerIds }
-        : b),
-      disciples: st.disciples.map(d => ({ ...d, assignedBuilding: 'material_workshop_5' })),
-    });
-    const before = useGameStore.getState();
-    const workshop = before.buildings.find(b => b.id === 'material_workshop_5')!;
-    const crew = before.disciples.filter(d => workshop.assignedDisciples.includes(d.id));
-    const rawIron = calculateBuildingOutput(workshop, crew).iron;
-    const expectedWithBonus = Math.floor(rawIron * 1.08);
-    const expectedWithoutBonus = Math.floor(rawIron);
-    expect(expectedWithBonus).toBeGreaterThan(expectedWithoutBonus);
-    // 北岭驿道已通，运输 100%，无变故/治理修正 → 月结倍率恰为 1.08
-    expect(before.sectSpace.placements.find(p => p.facilityId === 'material_workshop_5')?.plotIds[0]).toBe('north_ridge:0,1');
+    // 临时调高灵材作坊配置产出使 8% 在取整后仍可分辨；实例只信 type+level，配置为唯一读取源
+    const origIron = BUILDING_CONFIGS.material_workshop.baseOutput.iron;
+    BUILDING_CONFIGS.material_workshop.baseOutput.iron = 100;
+    try {
+      const workerIds = st.disciples.map(d => d.id);
+      useGameStore.setState({
+        buildings: st.buildings.map(b => b.id === 'material_workshop_5'
+          ? { ...b, level: 1, assignedDisciples: workerIds }
+          : b),
+        disciples: st.disciples.map(d => ({ ...d, assignedBuilding: 'material_workshop_5' })),
+      });
+      const before = useGameStore.getState();
+      const workshop = before.buildings.find(b => b.id === 'material_workshop_5')!;
+      const crew = before.disciples.filter(d => workshop.assignedDisciples.includes(d.id));
+      const rawIron = calculateBuildingOutput(workshop, crew).iron;
+      const expectedWithBonus = Math.floor(rawIron * 1.08);
+      const expectedWithoutBonus = Math.floor(rawIron);
+      expect(expectedWithBonus).toBeGreaterThan(expectedWithoutBonus);
+      // 北岭驿道已通，运输 100%，无变故/治理修正 → 月结倍率恰为 1.08
+      expect(before.sectSpace.placements.find(p => p.facilityId === 'material_workshop_5')?.plotIds[0]).toBe('north_ridge:0,1');
 
-    before.nextMonth();
-    const after = useGameStore.getState();
-    const ironGain = after.ironInventory - before.ironInventory;
-    expect(ironGain).toBe(expectedWithBonus);
-    expect(ironGain).not.toBe(expectedWithoutBonus);
+      before.nextMonth();
+      const after = useGameStore.getState();
+      const ironGain = after.ironInventory - before.ironInventory;
+      expect(ironGain).toBe(expectedWithBonus);
+      expect(ironGain).not.toBe(expectedWithoutBonus);
+    } finally {
+      BUILDING_CONFIGS.material_workshop.baseOutput.iron = origIron;
+    }
   });
 
   it('统一修正链同时包含区域效率与运输：未通路北岭设施 = 0.5 × 1.08', async () => {
