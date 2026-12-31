@@ -356,7 +356,7 @@
 ```bash
 npm run check     # 类型检查（tsc -b --noEmit），0 错误
 npx eslint .      # 规范检查，0 错误 0 警告
-npm test          # 全量回归；2026-12-31 验证为 118 文件 / 1023 项全过（串行单进程）
+npm test          # 全量回归；2026-12-31 验证为 119 文件 / 1030 项全过（串行单进程）
 npm run build     # 生产构建成功
 ```
 
@@ -384,6 +384,7 @@ npm run build     # 生产构建成功
 | `src/store/bugHuntFixes.test.ts` | 寻 Bug 专项回归（`docs/BUG_HUNTING_STANDARD.md`）：生产订单按在岗弟子推进、任务奖励材料必须在 `SPECIAL_MATERIALS` 中存在、洞府入住/挑战一人一床、赠礼/兑换装备旧装归还且灵兽同步寿元、长老任命/卸任/逐出清岗位与 `managerLocked`、停用杂役堂不再派新人、居所降级超编住户迁出或拒绝降级 |
 | `src/store/pathIntegrityFixes.test.ts` | 物品与引用路径审计回归（`docs/PATH_LOGIC_STANDARD.md`）：事件/探索/任务授予的材料必须在 `SPECIAL_MATERIALS` 中定义（无幽灵材料）、商店每件可售商品买卖往返逐项对账、每件物品有商品条目+配方+材料定义、配置 `unlocked` 与开局解锁表一致、事件放行堂主弟子后清 `managerId/managerLocked`、上品符箓可在探索遭遇中被消耗且不会误扣普通库存 |
 | `src/store/contentLogicFixes.test.ts` | 文案 / 弟子 / 事件逻辑专项回归（第十透镜）：事件定向效果必配 `targetDisciple`（配置守卫）、D14/D15/D16/S16/O06 群体措辞对群体效果、S05 支持大长老净 +10 其余 -10、W08 收徒不越宗门上榜与床位、事件放行/逐出归还装备与行囊、月结不再留 `status=mortal` 死弟子、杂役无床位同样扣居所不满、连锁事件 `karmaChange` 结算、招收认师写师傅 `apprenticeIds`、W12 赠丹须付回灵丹、事件丹药成本支持上品、飞升/降层人走物留、**`ascension_buff` 24 个月内通天塔渡劫胜率 +15%（过期失效）** |
+| `src/data/materialRefs.test.ts` | 材料引用红旗守卫（`docs/STANDARDIZATION_ROADMAP.md` 阶段 0，7 项）：丹药/法器/符箓配方、商店材料条目（每种特殊材料恰好上架一次）、任务奖励、事件效果（含豪赌成功/失败分支）、探索遭遇奖励里出现的材料名归一后必须命中 `SPECIAL_MATERIALS ∪ 基础材料`，数量为正；特殊材料表不重名、不混入基础材料或旧别名（灵铁/矿石/符纸） |
 | `src/domain/dataContract.test.ts` | 数据契约守卫（`docs/DATA_CONTRACT_STANDARD.md` 第三册，18 项）：身份→居所映射闭集全键、成年年龄单一数字字面量、居所类型数组单一主人；**建筑文案数字 ⟷ 配置/常量**——维护费表唯一来源（无 `baseMaintenanceCost` 副本）且文案「维护约 N 灵石起」= `computeMaintenance`、产出/贡献文案 = `baseOutput`/`BUILDING_CONTRIBUTION_BONUS`、讲经堂/演武场/居所/洞府/英灵祠/山门/阵堂/观星台/百草庐/招贤馆/藏经阁/通天塔全部数值由常量算出后与文案比对；**`eventFlag` 必须已在 `EVENT_FLAG_DURATIONS` 注册**；**`toEventView` 投影键与 `EventStateView` 类型键齐全一致且取自权威字段** |
 
 ### 5.2 已建立的排查习惯
@@ -392,6 +393,7 @@ npm run build     # 生产构建成功
 - 改数据先过 `docs/DATA_CONTRACT_STANDARD.md`（第三册）：五层地图（L0 常量/L1 配置/L2 规则/L3 状态/L4 投影）、八条契约（单一主人、闭集全键 `Record<Key,V>`、字符串走类型、单位周期挂牌、投影派生、配置字段有消费方、文案数字从数据来、哨兵不入库）；改一个事实前先 grep 全仓派生点，改完跑 `dataContract.test.ts`
 - 文案涉及数字 / 群体措辞（弟子们、长老们、全体）/ 方向（赠、赚、捐）时 → 回查配置数值与结算函数同一口径；事件新增定向效果必被「定向效果 ⇒ `targetDisciple`」配置守卫覆盖
 - 物品/奖励/引用类改动先过 `docs/PATH_LOGIC_STANDARD.md` 的路径判定表（来源→地址→去向→回流→终局；外键全可解析），探针见 `pathIntegrityFixes.test.ts`
+- 存量数据整改（中文名键、按名关系、重复类型、数值表归位、实例瘦身、双账收敛）按 `docs/STANDARDIZATION_ROADMAP.md` 的六个阶段推进：一阶段一提交，出口跑全套，阶段 2/3 走 `mergeSavedGame` 规整层映射、不升版本不拒档
 - 看到"测试数莫名变少"→ **先怀疑缓存**（`node_modules/.vite`），不要怀疑自己写了 bug
 - **同一时间只跑一个 vitest 实例**：并发跑多个 `npx vitest run` 会因缓存文件竞争，出现"66~67 文件 / 1~2 errors"的假失败；串行重跑即恢复 68 文件 / 584 项
 - 改 CSS 变量收口后 → 必跑对比度审计，阈值 2.6:1

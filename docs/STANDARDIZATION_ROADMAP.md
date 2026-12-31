@@ -1,0 +1,111 @@
+# 数据标准化整改路线图（第三册 · 路线图）
+
+> 依据：Muse AI《宗门游戏数据梳理与标准化建议》（2026-12-31，基于 `main`）+ 本仓 `feature/sect-continuity` 实测核对。
+> 定位：三册标准（寻 Bug / 路径逻辑 / 数据契约）管「以后怎么写」；本文管「以前的账怎么还」——把契约从「事后校验」推进到「存量清偿」。
+> 终点一句话：同物一名（材料有 ID）、同人一账（关系走 ID）、同数一处（数值单源）、同物一档（实例不抄配置）。
+
+## 零、总原则
+
+1. **红旗先行**：每阶段先补守卫测试，再动存量。
+2. **一段一提交**：每阶段独立提交，出口统一过 `tsc` → `eslint` → `vitest`（串行）→ `build`。
+3. **不拒档**：材料/关系 ID 化**不升 `formatVersion`、不拒档**，走 `mergeSavedGame` 规整层做一次性字段映射（旧字段读一次即弃），旧档样本进 fuzz 夹具。玩家无感，符合现有「字段缺失规整补全」哲学。
+4. **止血优先于根治**：先堵新债（取名去重、材料引用守卫），不等大迁移。
+5. **动骨头单独立项**：双账收敛、`facilityRule` 统一不混进整改批次，留给阶段 5。
+6. **阶段 2 与 3 都改存档形状但不升版本**：映射写在规整层，`mergeSavedGame` 仍是唯一恢复入口。
+
+## 阶段一览
+
+| 阶段 | 主题 | 风险 | 存档影响 | 前置 | 代表动作 |
+|---|---|---|---|---|---|
+| 0 | 立旗：路线图 + 红旗守卫 | 低 | 无 | — | 配方/商店/任务/掉落材料引用守卫 |
+| 1 | 搬家：重复类型 / 数值表归位 / 取名止血 | 低 | 无 | 0 | 合并 4 组同名类型；数值表迁出 `src/types` |
+| 2 | 身份证：材料资源 ID 化 | 中 | 读档映射（不升版本） | 1 | `ResourceId` + `Record<ResourceId, Config>` |
+| 3 | 认人：人物关系 ID 化 + 弱类型收紧 | 中 | 读档映射（不升版本） | 2 | `master` → `masterId`；枚举字段收口 |
+| 4 | 瘦身：实例不抄配置 / 派生不落盘 | 中 | 读档重刷 | 3 | `Building` 读档按 `BUILDING_CONFIGS` 重刷 |
+| 5 | 动骨头：双账收敛 / `facilityRule` 统一 / ID 规范 | 高 | 结构变更 | 4 + 长局矩阵全绿 | 弟子账为权威、政务账降为政治投影 |
+
+---
+
+## 阶段 0 · 立旗（路线图 + 红旗守卫）
+
+**目标**：把 Muse 的七步折进第三册体系，先给「材料引用」这类静默失败挂上报警器，不动存量。
+
+**动作**
+- 本文档入库；第三册 §七 登记四条整改欠账并指向本文。
+- 红旗守卫（新建 `src/data/materialRefs.test.ts`，不迁移只校验；已落地 7 项）：
+  1. 丹药 / 法器 / 符箓三类配方的 `materials[].name` 归一后必须 ∈ `SPECIAL_MATERIALS ∪ BASIC_MATERIALS`；
+  2. 商店 `SHOP_ITEMS` 中材料类条目的 `materialName` 同上；
+  3. 任务奖励 / 事件效果 / 探索掉落里出现的材料名同上；
+  4. 别名（灵铁/矿石/符纸）不得反客为主出现在 `SPECIAL_MATERIALS` 里。
+
+**出口**：红旗测试全绿；若扫出把已坏数据则顺手修掉；`git` 提交一笔记 `chore: roadmap + material reference guards`。
+
+## 阶段 1 · 搬家（零存档风险，tsc 验证）
+
+**目标**：清掉「同名类型漂移」「数值表住 types」「重名止血」三笔低风险账。
+
+**动作**
+- **1a 合并 4 组同名导出类型**（纯机械，tsc 兜全）：
+  - `GameDate`：`domain/reform/types.ts:28` 改为 re-export `types/game.ts:113`；
+  - `BuildingDiscipleEffect`：`data/buildings.ts:3` 删，改 import `types/building.ts:91`；
+  - `DiplomacyPolicyId`：`store/worldBridge.ts:49` 删，改 import `types/politics.ts:116`；
+  - `SectIdentity`：`domain/reform/types.ts:6` 改为 `Exclude<SectIdentity, 'master' | 'departed' | 'deceased'>` 的显式子集（从 `types/disciple.ts` import），值集合不再手抄。
+- **1b 数值表归位**：`src/types/` 只留类型、`*Names` 名称映射、顺序表与阈值联合。把 `PERSONALITY_*_MULT/MOD`、`SectLevelRequirements*`、`BreakthroughData`、`SCHOOL_TALENT_TREES` 迁到 `src/data/`（新建 `levels.ts` / `talents.ts`）或 `domain/balance.ts`；types 只留接口。
+- **1c 拆文件**：`data/buildings.ts` 614 行起的功法书体系（`BOOK_TIER_COSTS` / `INITIAL_LIBRARY_BOOKS` / `LECTURE_CONFIG`）拆到 `data/books.ts`，建筑文件只管建筑。
+- **1d 止血 · 取名去重**：`generateDiscipleName` / `generateChildName` 接受已用名集合并拒绝重名；同时新增守卫测试「新增弟子不得与现存弟子同名」。
+  - ⚠️ 注意：去重会改变随机流，`longRun1200.sim.test.ts` 等种子断言可能需重新校准——照上次「删死路径」的先例，记录校准结果。
+
+**出口**：tsc 0 错；新增守卫「导出类型同名数 = 0」；`src/types` 无连续数值表（白名单为空或仅映射）；全量测试全过。
+
+## 阶段 2 · 身份证（材料 / 资源 ID 化）★ 收益最大
+
+**目标**：消灭「中文名当键」这一整类静默失败。改名只改 `ResourceNames` 一处，写错 ID 编译器报错。
+
+**范围决策**：`ResourceId` 只覆盖**可入配方/库存的材料**——基础材料 3 种（`herb` 灵草 / `iron` 玄铁 / `paper` 灵纸）+ 特殊材料 20 种。灵石、口粮、贡献等「非材料资源」保持标量字段不动，不入本阶段。
+
+**动作**
+- **2a 注册表**：新增 `src/types/resource.ts`：`ResourceId` 联合 + `MATERIAL_NAMES: Record<ResourceId, string>`；`SPECIAL_MATERIALS` 从数组改为 `Record<ResourceId, SpecialMaterialConfig>`（与 `PILL_CONFIGS` 等同构）；`BASIC_MATERIALS` 与别名表只允许出现在迁移/规整代码里。
+- **2b 数据形状**：
+  - 配方 `materials: { name; amount }[]` → `{ resourceId: ResourceId; amount: number }[]`（三类配方同改）；
+  - 库存 `specialMaterials: Record<string, number>` → `Partial<Record<ResourceId, number>>`；统一走 `getMaterialCount(state, id)`；
+  - 商店 `materialName` → `materialId: ResourceId`；任务 / 事件 / 探索掉落 / 秘境奖励同步跟进。
+- **2c 规整层映射**（`mergeSavedGame`）：旧存档中文键（含灵铁/矿石/符纸别名）→ `ResourceId`，一次性写回；**不升 `formatVersion`、不拒档**；手动档 v2 旧样本落成回归夹具进 fuzz。
+- **2d 守卫升级**：阶段 0 的红旗测试改查 `resourceId`；新增 grep 守卫「业务代码不得出现中文材料名作键」；`itemNaming.test.ts` 风格新增「注册表 id 集合 = 配置表 id 集合」。
+
+**出口**：全仓业务代码无中文材料名键；旧档样本读出数量一致；配方 / 商店 / 任务引用全部编译期可查；长局与 fuzz 绿。
+
+## 阶段 3 · 认人（人物关系 ID 化 + 弱类型收紧）
+
+**目标**：消灭「按名找人」与重名串关系；顺带把塞进 string 的枚举收口。
+
+**动作**
+- **3a 字段换轨**：`Disciple.master/friends/daoPartner/rival/parents` → `masterId / friendIds / daoPartnerId / rivalId / parentIds`（与政务账 `mentorId / friendIds / parentCharacterIds` 命名对齐）；`~52` 处 `.master` 引用 + 展示层按 ID 取名。
+- **3b 规整层映射**：旧档按名 → ID；重名取首个并记规整日志（存量歧义只此一次）；与阶段 2 共用旧档样本夹具。
+- **3c 删除按名查找**：`gameStore.ts` 8018 / 8040（师徒 / 道侣）、2476（传功）、1144 / 1150（大比冠军 / 领奖）、`DisciplesPanel.tsx` 415 / 1764 等；「大比结果回填」改为结果对象直接携带 `discipleId`，不再按名反查。
+- **3d 弱类型收紧**（`tsc` 替我们抓漏）：`Pill.targetRealm` → `Realm`；`unlockRequirement.sectLevel` → `SectLevel`；`DiscipleBackpackItem.itemType` → 四类物品并集；`treaty/politics.resourceId` → `ResourceId`（依赖阶段 2）。
+
+**出口**：grep 无 `.master ===` / `name === disciple.*` 类关系比较；构造重名弟子用例，师承 / 道侣关系不串；弱类型字段全部枚举化。
+
+## 阶段 4 · 瘦身（实例不抄配置 / 派生不落盘）
+
+**目标**：调平衡改配置，老档立即生效；派生值不再写进存档。
+
+**动作**
+- **4a 读档重刷**（先做便宜版，不删字段）：`mergeSavedGame` 用 `BUILDING_CONFIGS[type]` 重刷 `Building` 的配置副本（`name / maxLevel / baseOutput / upgradeCosts / discipleCapacity / description / category / primaryOutput / buildCost / ...`），实例只信 `type + level`。
+- **4b 派生不落盘**：`Disciple.talentDisplay` 改为展示层派生（复用 `generateTalentDisplay` 纯函数），实体与存档不再写；读档时丢弃或忽略旧值。
+- **4c 停用字段期限**：`OtherSect` 旧外交字段（`baseFavorability / karmaFavorApplied / diplomaticStatus / tradeActive` 等）标 `@deprecated` 并登记移除期限，下次结构变更时在规整层剥离。
+- **4d（可选，移阶段 5）**：`Building` 真正瘦身只留实例状态——等 4a 稳定、组件全走配置读取后再做。
+
+**出口**：回归测试证明「改 `BUILDING_CONFIGS` 任一数值后读旧档立即生效」；存档不再含 `talentDisplay`；全量绿。
+
+## 阶段 5 · 动骨头（立项级，收益最大风险最高）
+
+**目标**：同一批人一账，同一建筑一套产出描述，ID 全仓有章可循。
+
+**动作**
+- **5a 双账收敛**：先立「重叠字段权威表」常量 + 守卫（姓名 / 年龄 / 身份 / 境界 / 天赋 / 师承 / 好友逐项标权威方）；再让政务账 `Character` 重叠字段改读时派生、只留政治字段（岗位 / 忠诚 / 威望 / 野心 / 履历）；同步器瘦身为「新弟子建投影 + 离宗留档案」。
+- **5b `facilityRule` 统一**：先定设计结论（六字段规则与 `baseOutput` 谁唯一），再让灵石结算走同一口径。
+- **5c ID 规范**：运行时 `newId(prefix)` 统一出口，组件层手拼 `Date.now()` ID（`SectMapPanel.tsx:157/252`、`gameStore.ts:5950`）清零；静态配置 ID 风格成文（事件 `D01` / 任务 `M01` 保留编号规则）；存档三版本号（手动档 v2 / gameStore persist 23 / reformStore 1）语义写进 `PROJECT.md §4.3`。
+
+**前置**：阶段 1~4 全部完成 + 1200 月长局三出口 + century 模拟全绿。
+**出口**：新增字段按权威表登记再合入；全仓无按名找关系、无 `Date.now()` ID；长局与 fuzz 绿。
