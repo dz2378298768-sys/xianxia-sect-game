@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useGameStore } from '@/store/gameStore';
 import { useUIStore } from '@/store/uiStore';
@@ -6,6 +6,7 @@ import { SectIcon } from '@/components/icons/SectIcons';
 import { getSlots, SAVE_SLOT_COUNT, type SaveSlotMeta } from '@/utils/saveSlots';
 import { isMusicEnabled, isSfxEnabled, setMusicEnabled, setSfxEnabled } from '@/utils/audio';
 import { useModalPause } from '@/hooks/useModalPause';
+import { useOverlayModal } from '@/hooks/useOverlayModal';
 
 type SystemVariant = 'inline' | 'rail';
 
@@ -15,7 +16,7 @@ type SystemVariant = 'inline' | 'rail';
  */
 export const SystemMenu: React.FC<{ variant?: SystemVariant }> = ({ variant = 'inline' }) => {
   const {
-    setReturnToMenuConfirm, saveToSlot, redeemCodeUsed,
+    setReturnToMenuConfirm, saveToSlot, loadFromSlot, redeemCodeUsed,
     useRedeemCode: redeemCode,
   } = useGameStore();
   const { setShowOpeningGuide } = useUIStore();
@@ -34,22 +35,43 @@ export const SystemMenu: React.FC<{ variant?: SystemVariant }> = ({ variant = 'i
   const refreshSlots = () => setSlots(getSlots());
   useEffect(() => { refreshSlots(); }, [showSavePicker]);
 
+  const closeSavePicker = useCallback(() => closeSavePicker(), []);
+  const closeRedeemCode = useCallback(() => { closeRedeemCode(); }, []);
+  const closeSettings = useCallback(() => closeSettings(), []);
+
   useModalPause('system-save', showSavePicker);
   useModalPause('system-redeem', showRedeemCode);
   useModalPause('system-settings', showSettings);
+  // 自绘弹窗同样接入共享浮层栈：ESC 只关栈顶，不穿透关掉底层 activePanel（契约 8.1）
+  useOverlayModal(showSavePicker, closeSavePicker);
+  useOverlayModal(showRedeemCode, closeRedeemCode);
+  useOverlayModal(showSettings, closeSettings);
+
+  const showSaveToast = (msg: string, ms = 3600) => {
+    setSaveToast(msg);
+    window.setTimeout(() => setSaveToast(null), ms);
+  };
 
   const handleSave = (slotIndex: number) => {
     const r = saveToSlot(slotIndex);
     if (!r || r.ok === false) {
       const reason = r && r.ok === false ? r.reason : '未知原因';
-      setSaveToast(reason);
-      window.setTimeout(() => setSaveToast(null), 3600);
+      showSaveToast(reason);
       return;
     }
     refreshSlots();
-    setShowSavePicker(false);
-    setSaveToast(`已保存到第 ${slotIndex + 1} 号存档位`);
-    window.setTimeout(() => setSaveToast(null), 2000);
+    closeSavePicker();
+    showSaveToast(`已保存到第 ${slotIndex + 1} 号存档位`, 2000);
+  };
+
+  // 局内读档必须真正调 store action（契约 8.1 / 新 Bug #1）
+  const handleLoad = (slotIndex: number) => {
+    const ok = loadFromSlot(slotIndex);
+    if (!ok) {
+      showSaveToast('读取失败：存档损坏或版本不受支持');
+      return;
+    }
+    closeSavePicker();
   };
 
   const menuItems = (
@@ -103,11 +125,11 @@ export const SystemMenu: React.FC<{ variant?: SystemVariant }> = ({ variant = 'i
           会把 position:fixed 的全屏遮罩困在栏内（实测只盖住右侧 292px）。 */}
       {createPortal(<>
       {showSavePicker && (
-        <div className="system-modal-backdrop" onClick={() => setShowSavePicker(false)}>
+        <div className="system-modal-backdrop" onClick={() => closeSavePicker()}>
           <div className="system-modal system-modal-save" onClick={e => e.stopPropagation()}>
             <div className="system-modal-head">
               <h3>存档 / 读取</h3>
-              <button onClick={() => setShowSavePicker(false)}>关闭</button>
+              <button onClick={() => closeSavePicker()}>关闭</button>
             </div>
             {slots.map((slot, i) => (
               <div key={i} className="system-save-slot">
@@ -124,7 +146,7 @@ export const SystemMenu: React.FC<{ variant?: SystemVariant }> = ({ variant = 'i
                 <div className="flex gap-1 ml-2">
                   <button className="btn-ink text-[10px] px-2 py-1" onClick={() => handleSave(i)}>保存</button>
                   {slot && (
-                    <button className="btn-ink text-[10px] px-2 py-1" onClick={() => setShowSavePicker(false)}>读取</button>
+                    <button className="btn-ink text-[10px] px-2 py-1" onClick={() => handleLoad(i)}>读取</button>
                   )}
                 </div>
               </div>
@@ -134,11 +156,11 @@ export const SystemMenu: React.FC<{ variant?: SystemVariant }> = ({ variant = 'i
       )}
 
       {showRedeemCode && (
-        <div className="system-modal-backdrop" onClick={() => { setShowRedeemCode(false); setRedeemResult(null); }}>
+        <div className="system-modal-backdrop" onClick={() => { closeRedeemCode(); }}>
           <div className="system-modal" onClick={e => e.stopPropagation()}>
             <div className="system-modal-head">
               <h3>兑换码</h3>
-              <button onClick={() => { setShowRedeemCode(false); setRedeemResult(null); }}>关闭</button>
+              <button onClick={() => { closeRedeemCode(); }}>关闭</button>
             </div>
             <input
               className="system-input"
@@ -155,18 +177,18 @@ export const SystemMenu: React.FC<{ variant?: SystemVariant }> = ({ variant = 'i
                 setRedeemResult({ ok: result.ok, msg: result.reason || (result.ok ? '兑换成功' : '兑换失败') });
                 setRedeemInput('');
               }}>兑换</button>
-              <button className="btn-ink flex-1 text-xs" onClick={() => { setShowRedeemCode(false); setRedeemResult(null); }}>取消</button>
+              <button className="btn-ink flex-1 text-xs" onClick={() => { closeRedeemCode(); }}>取消</button>
             </div>
           </div>
         </div>
       )}
 
       {showSettings && (
-        <div className="system-modal-backdrop" onClick={() => setShowSettings(false)}>
+        <div className="system-modal-backdrop" onClick={() => closeSettings()}>
           <div className="system-modal" onClick={e => e.stopPropagation()}>
             <div className="system-modal-head">
               <h3>设置</h3>
-              <button onClick={() => setShowSettings(false)}>关闭</button>
+              <button onClick={() => closeSettings()}>关闭</button>
             </div>
             <div className="system-setting-row">
               <div>

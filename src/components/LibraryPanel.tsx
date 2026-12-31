@@ -5,14 +5,15 @@ import { Button } from '@/components/ui/Button';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Tooltip } from '@/components/ui/Tooltip';
 import { BookTierNames, BookAttributeNames, type BookConfig, type BookTier, type BookType } from '@/data/books';
-import { RealmOrder, RealmNames, DiscipleStatusNames, getRealmDisplay, type Disciple } from '@/types/disciple';
+import { RealmOrder, DiscipleStatusNames, getRealmDisplay, type Disciple } from '@/types/disciple';
 import {
   BookOpen, Sword, Sparkles, Lock, Trash2, Clock, User, ShoppingCart, Settings,
   ScrollText, X, Wand2, Feather
 } from 'lucide-react';
 import { getMaxDeduceTier } from '@/utils/gameLogic';
 import { cn } from '@/lib/utils';
-import { canLearnBook as checkRootMatch, getBookPrice } from '@/utils/bookGenerator';
+import { getBookPrice } from '@/utils/bookGenerator';
+import { getLearnBookAvailability } from '@/domain/learnBookEligibility';
 import { SectIcon } from '@/components/icons/SectIcons';
 import { MiniAvatar, SimpleAvatar } from '@/components/ui/Avatar';
 import { assetUrl } from '@/utils/assetUrl';
@@ -112,38 +113,12 @@ export const LibraryPanel: React.FC<LibraryPanelProps> = ({ buildingId }) => {
   const techniqueBooks = libraryBooks.filter(book => book.tier === selectedTier && book.type === 'technique');
   const battleBooks = libraryBooks.filter(book => book.tier === selectedTier && book.type === 'battle');
 
+  // 与 store.learnBook 共用同一资格与自动替换判定（契约 7.1 / 新 Bug #3）
   const canLearnCheck = (book: BookConfig, discipleId: string): { canLearn: boolean; reason: string } => {
     const disciple = getDiscipleById(discipleId);
     if (!disciple) return { canLearn: false, reason: '弟子不存在' };
-    if (disciple.learningBook) return { canLearn: false, reason: '正在学习其他书籍' };
-
-    const tierRealmMap: Record<BookTier, number> = {
-      qi: RealmOrder.indexOf('qi'),
-      foundation: RealmOrder.indexOf('foundation'),
-      golden: RealmOrder.indexOf('golden'),
-      nascent: RealmOrder.indexOf('nascent'),
-    };
-    const discipleRealmIndex = RealmOrder.indexOf(disciple.realm);
-    if (discipleRealmIndex < tierRealmMap[book.tier]) {
-      return { canLearn: false, reason: `需要${RealmNames[RealmOrder[tierRealmMap[book.tier]]]}以上` };
-    }
-
-    const spiritRoots = disciple.hiddenTalents.spiritRoots || [];
-    if (!checkRootMatch(spiritRoots, book)) {
-      return { canLearn: false, reason: `灵根不符（需${BookAttributeNames[book.attribute]}）` };
-    }
-
-    const cost = libraryCosts[book.tier];
-    if (disciple.contributionPoints < cost) {
-      return { canLearn: false, reason: `贡献点不足（需${cost}）` };
-    }
-    if (book.type === 'technique' && disciple.learnedTechnique) {
-      return { canLearn: false, reason: '已学功法（请先遗忘）' };
-    }
-    if (book.type === 'battle' && disciple.learnedBattles.length >= 2) {
-      return { canLearn: false, reason: '已学2本战技' };
-    }
-    return { canLearn: true, reason: '可以学习' };
+    const availability = getLearnBookAvailability(disciple, book, libraryCosts[book.tier]);
+    return { canLearn: availability.ok, reason: availability.reason ?? '可以学习' };
   };
 
   const handleLearn = (bookId: string) => {

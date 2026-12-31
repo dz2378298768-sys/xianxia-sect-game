@@ -2,6 +2,7 @@ import React from 'react';
 import { useGameStore } from '@/store/gameStore';
 import { Swords, Scale, UserCheck, UserX } from 'lucide-react';
 import { useModalPause } from '@/hooks/useModalPause';
+import { getResourceAffordability } from '@/domain/resourceGuards';
 
 const choiceIcons = [Swords, Scale, UserCheck, UserX];
 
@@ -12,6 +13,8 @@ const choiceIcons = [Swords, Scale, UserCheck, UserX];
 export const ChoiceEventModal: React.FC = () => {
   const choiceEvent = useGameStore(s => s.choiceEvent);
   const reportView = useGameStore(s => s.reportView);
+  const spiritStones = useGameStore(s => s.spiritStones);
+  const reputation = useGameStore(s => s.reputation);
   const resolveChoiceEvent = useGameStore(s => s.resolveChoiceEvent);
 
   // 分支选择需要玩家决策，期间暂停时间
@@ -26,7 +29,14 @@ export const ChoiceEventModal: React.FC = () => {
 
   // 默认选项：配置里标记的下标，缺省取第一项；弹窗里打「默认」标记并支持一键采用
   const defaultIndex = Math.min(choiceEvent.defaultIndex ?? 0, choiceEvent.choices.length - 1);
-  const defaultChoice = choiceEvent.choices[defaultIndex];
+  // 资源可负担性与 store 共用闸门（契约 7.2 / 7.4）：付不起的选项禁用并明示原因
+  const affordances = choiceEvent.choices.map(c => getResourceAffordability(spiritStones, reputation, c.effects));
+  const safeQuickIndex = affordances[defaultIndex]?.ok
+    ? defaultIndex
+    : affordances.findIndex(a => a.ok);
+  const allUnaffordable = safeQuickIndex < 0;
+  const quickIndex = allUnaffordable ? defaultIndex : safeQuickIndex;
+  const quickChoice = choiceEvent.choices[quickIndex];
 
   return (
     <div
@@ -55,6 +65,7 @@ export const ChoiceEventModal: React.FC = () => {
         <div className="space-y-2">
           {choiceEvent.choices.map((choice, i) => {
             const Icon = choiceIcons[i % choiceIcons.length];
+            const afford = affordances[i];
             const effectsText = [];
             if (choice.effects.spiritStoneChange) effectsText.push(`${choice.effects.spiritStoneChange > 0 ? '+' : ''}${choice.effects.spiritStoneChange}灵石`);
             if (choice.effects.reputationChange) effectsText.push(`${choice.effects.reputationChange > 0 ? '+' : ''}${choice.effects.reputationChange}声望`);
@@ -64,13 +75,14 @@ export const ChoiceEventModal: React.FC = () => {
             return (
               <button
                 key={i}
+                disabled={!afford.ok}
                 onClick={() => handleChoice(i)}
-                className="w-full text-left p-3 rounded transition-all duration-200 hover:scale-[1.02] active:scale-[0.98]"
+                className="w-full text-left p-3 rounded transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
                 style={{
                   background: 'var(--ui-paper)',
                   border: '1px solid var(--ui-divider)',
                 }}
-                onMouseEnter={e => { e.currentTarget.style.borderColor = 'var(--ui-cinnabar)'; e.currentTarget.style.background = 'var(--ui-paper-light)'; }}
+                onMouseEnter={e => { if (afford.ok) { e.currentTarget.style.borderColor = 'var(--ui-cinnabar)'; e.currentTarget.style.background = 'var(--ui-paper-light)'; } }}
                 onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--ui-divider)'; e.currentTarget.style.background = 'var(--ui-paper)'; }}
               >
                 <div className="flex items-start gap-2">
@@ -105,6 +117,11 @@ export const ChoiceEventModal: React.FC = () => {
                         ))}
                       </div>
                     )}
+                    {afford && !afford.ok && (
+                      <div className="text-[10px] mt-1" style={{ color: 'var(--ui-cinnabar)' }}>
+                        {afford.reason}
+                      </div>
+                    )}
                   </div>
                 </div>
               </button>
@@ -112,14 +129,16 @@ export const ChoiceEventModal: React.FC = () => {
           })}
         </div>
 
-        {/* 一键采用默认选项：只做决定不做纠结时的高频入口 */}
+        {/* 一键采用可负担的默认/首选项；全部付不起时保留兜底出口（store 钳制不会欠债），避免卡死 */}
         <button
           type="button"
-          onClick={() => handleChoice(defaultIndex)}
+          onClick={() => handleChoice(quickIndex)}
           className="w-full text-[10.5px] py-1.5 rounded transition-colors"
           style={{ border: '1px dashed var(--ui-bronze)', color: 'var(--ui-ink-soft)' }}
         >
-          按默认选项处理（{defaultChoice.label}）
+          {allUnaffordable
+            ? `资源不足，以现有余量处理（${quickChoice.label}，不会欠债）`
+            : `按${quickIndex === defaultIndex ? '默认' : '可负担'}选项处理（${quickChoice.label}）`}
         </button>
       </div>
     </div>

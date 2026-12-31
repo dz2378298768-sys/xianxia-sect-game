@@ -19,7 +19,7 @@ import { RESIDENCE_TYPES, RESIDENCE_TYPES_WITH_CAVE } from '@/types/building';
 import { BUILDING_CONFIGS } from '@/data/buildings';
 import { BookTierNames } from '@/data/books';
 import type { BookConfig, BookTier, BookType } from '@/data/books';
-import { generateInitialLibraryBooks, generateRandomBook, getBookPrice, canLearnBook } from '@/utils/bookGenerator';
+import { generateInitialLibraryBooks, generateRandomBook, getBookPrice } from '@/utils/bookGenerator';
 import type { DiscipleStatus } from '@/types/disciple';
 import { PillTypeNames } from '@/types/pill';
 import type { PillInventory, PillType } from '@/types/pill';
@@ -106,6 +106,8 @@ import { calcRecipeMaterialContribution } from '@/data/specialMaterials';
 import type { MaterialAmount, ResourceId, SpecialResourceId } from '@/types/resource';
 import { getMaterialName, isResourceId } from '@/types/resource';
 import { getMaterialCount, withMaterial } from '@/domain/resources';
+import { boundedResourceChange } from '@/domain/resourceGuards';
+import { getLearnBookAvailability } from '@/domain/learnBookEligibility';
 import { normalizeBackpackItems, normalizeMaterialRewardList, normalizeSavedSpecialMaterials } from '@/domain/resourceMigration';
 import { normalizeSavedDiscipleRelations } from '@/domain/discipleMigration';
 import { stripLegacyBuildingCopies, getBuildingCapacityAtLevel } from '@/domain/buildingLookup';
@@ -1863,8 +1865,8 @@ export const useGameStore = create<GameState>()(
         );
         const updatedChainEvents = [...state.pendingChainEvents, ...newChainEvents];
         set({
-          spiritStones: state.spiritStones + (spiritStoneChange ?? 0),
-          reputation: state.reputation + (reputationChange ?? 0),
+          spiritStones: boundedResourceChange(state.spiritStones, spiritStoneChange ?? 0),
+          reputation: boundedResourceChange(state.reputation, reputationChange ?? 0),
           karma: Math.max(-100, Math.min(100, state.karma + (karmaChange ?? 0))),
           disciples: updatedDisciples,
           choiceEvent: null,
@@ -5184,10 +5186,10 @@ export const useGameStore = create<GameState>()(
           const histories: SectHistoryEntry[] = [];
           const newEffects: SectActiveEffect[] = [];
 
-          // 建筑变故：灵石/声望即时结算，满意度随机落在一名弟子身上
+          // 建筑变故：灵石/声望即时结算并过非负闸门，满意度随机落在一名弟子身上
           for (const ev of buildingEvents) {
-            spiritStones += ev.effects.spiritStoneChange ?? 0;
-            reputation += ev.effects.reputationChange ?? 0;
+            spiritStones = boundedResourceChange(spiritStones, ev.effects.spiritStoneChange ?? 0);
+            reputation = boundedResourceChange(reputation, ev.effects.reputationChange ?? 0);
             notifications.push(createNotification(
               ev.type === 'auspicious' ? 'success' : 'danger',
               `【${ev.title}】`, ev.description, date,
@@ -7053,55 +7055,12 @@ export const useGameStore = create<GameState>()(
         const disciple = state.disciples.find(d => d.id === discipleId);
         if (!disciple) return false;
         
-        // 正在学习中，不能同时学多本
-        if (disciple.learningBook) return false;
-        
-        // 境界检查
-        const tierRealmMap: Record<string, string> = {
-          qi: 'qi',
-          foundation: 'foundation',
-          golden: 'golden',
-          nascent: 'nascent',
-        };
-        const requiredRealm = tierRealmMap[book.tier];
-        if (!requiredRealm) return false;
-        const discipleRealmIndex = RealmOrder.indexOf(disciple.realm);
-        const requiredRealmIndex = (RealmOrder as readonly string[]).indexOf(requiredRealm);
-        if (discipleRealmIndex < requiredRealmIndex) return false;
-        
-        // 灵根检查
-        if (!canLearnBook(disciple.hiddenTalents.spiritRoots || [], book)) return false;
-        
-        // 贡献点检查
+        // 与 LibraryPanel 共用同一资格与自动替换判定（契约 7.1 / 新 Bug #3）
         const cost = state.libraryCosts[book.tier];
-        if (disciple.contributionPoints < cost) return false;
-        
-        // 检查数量限制（支持自动 forget 低级功法/战技）
-        let autoForget: { bookType: 'technique' | 'battle'; bookId: string } | null = null;
-        if (book.type === 'technique') {
-          if (disciple.learnedTechnique) {
-            // 候选更好 → 自动 forget 旧的
-            if (book.cultivationBonus > disciple.learnedTechnique.cultivationBonus) {
-              autoForget = { bookType: 'technique', bookId: disciple.learnedTechnique.bookId };
-            } else {
-              // 不比旧的好 → 拒绝
-              return false;
-            }
-          }
-        }
-        if (book.type === 'battle') {
-          if (disciple.learnedBattles.length >= 2) {
-            // 找 combatBonus 最低的一本，如果候选更好就 forget 它
-            const sorted = [...disciple.learnedBattles].sort((a, b) => a.combatBonus - b.combatBonus);
-            const weakest = sorted[0];
-            if (book.combatBonus > weakest.combatBonus) {
-              autoForget = { bookType: 'battle', bookId: weakest.bookId };
-            } else {
-              return false;
-            }
-          }
-        }
-        
+        const availability = getLearnBookAvailability(disciple, book, cost);
+        if (!availability.ok) return false;
+        const autoForget = availability.autoForget ?? null;
+
         // 开始学习
         const newBalance = disciple.contributionPoints - cost;
         const updatedDisciples = state.disciples.map(d => {

@@ -570,7 +570,7 @@ describe('运行时与跨账完整性守卫（24 条全部正向回归）', () =
     it('Modal 使用共享浮层栈只在栈顶响应 ESC，GameLayout ESC 在浮层打开时让位', () => {
       const modal = readSource('src/components/ui/Modal.tsx');
       const game = readSource('src/pages/Game.tsx');
-      expect(modal).toMatch(/overlayStack|isTopOverlay|isTopOverlay|registerOverlay|pushOverlay/);
+      expect(modal).toMatch(/overlayStack|isTopOverlay|registerOverlay|pushOverlay|useOverlayModal/);
       expect(modal).not.toMatch(/if\s*\(e\.key\s*!==\s*'Escape'\)\s*return;\s*e\.preventDefault\(\);\s*onClose\(\);/);
       expect(game).toMatch(/hasOpenOverlay|isOverlayOpen|overlayStack|openOverlayCount/);
     });

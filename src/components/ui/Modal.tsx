@@ -1,9 +1,9 @@
-import React, { useEffect, useId } from 'react';
+import React, { useId } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '@/lib/utils';
 import { X } from 'lucide-react';
 import { useModalPause } from '@/hooks/useModalPause';
-import { pushOverlay, popOverlay, isTopOverlay } from '@/utils/overlayStack';
+import { useOverlayModal } from '@/hooks/useOverlayModal';
 
 interface ModalProps {
   isOpen: boolean;
@@ -36,22 +36,8 @@ export const Modal: React.FC<ModalProps> = ({
   const modalId = useId();
   useModalPause(modalId, isOpen);
 
-  // ESC 关闭：接入共享浮层栈 overlayStack，只有栈顶 Modal 响应 ESC（避免嵌套/叠层一键全关）
-  useEffect(() => {
-    if (!isOpen) return;
-    pushOverlay(modalId);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (!isTopOverlay(modalId)) return;
-      e.preventDefault();
-      onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      popOverlay(modalId);
-    };
-  }, [isOpen, onClose, modalId]);
+  // ESC 关闭：统一经共享浮层原语，只有栈顶浮层响应 ESC（避免嵌套/叠层一键全关）
+  useOverlayModal(isOpen, onClose);
 
   if (!isOpen) return null;
   

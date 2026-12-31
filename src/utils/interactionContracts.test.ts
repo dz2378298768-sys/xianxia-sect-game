@@ -54,10 +54,24 @@ describe('Bug #14 · ESC 浮层栈栈顶派发（行为级）', () => {
 
     const modal = readFileSync(join(process.cwd(), 'src/components/ui/Modal.tsx'), 'utf-8');
     const game = readFileSync(join(process.cwd(), 'src/pages/Game.tsx'), 'utf-8');
-    expect(modal).toContain('pushOverlay(modalId)');
-    expect(modal).toContain('popOverlay(modalId)');
-    expect(modal).toContain('isTopOverlay(modalId)');
+    const hook = readFileSync(join(process.cwd(), 'src/hooks/useOverlayModal.ts'), 'utf-8');
+    expect(modal).toContain('useOverlayModal(isOpen, onClose)');
+    expect(hook).toContain('pushOverlay(id)');
+    expect(hook).toContain('popOverlay(id)');
+    expect(hook).toContain('isTopOverlay(id)');
     expect(game).toContain('hasOpenOverlay()');
+  });
+});
+
+describe('新 Bug #1 · 局内读档与系统菜单浮层同源（契约 8.1 / R3）', () => {
+  it('SystemMenu 的读取按钮真正调用 loadFromSlot，且三个自绘弹窗全部接入共享浮层原语', () => {
+    const src = readFileSync(join(process.cwd(), 'src/components/SystemMenu.tsx'), 'utf-8');
+    expect(src).toMatch(/loadFromSlot,\s*redeemCodeUsed/);
+    expect(src).toContain('const ok = loadFromSlot(slotIndex)');
+    expect(src).toMatch(/onClick=\{\(\) => handleLoad\(i\)\}>读取<\/button>/);
+    // 三条 useOverlayModal 调用分别对应存档/兑换/设置三个自绘弹窗
+    expect((src.match(/useOverlayModal\(/g) ?? []).length).toBe(3);
+    expect(src).not.toContain("window.addEventListener('keydown'");
   });
 });
 
