@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useGameStore } from '@/store/gameStore';
 import { Compass, Shield, Swords, Award, Sparkles, Map } from 'lucide-react';
 import { TalismanTypeNames, type TalismanType } from '@/types/talisman';
-import { describeEncounterEffect, getTalismanTactic } from '@/domain/craftingEffects';
+import { describeEncounterEffect, getEffectiveTalismanTactic, getTalismanUseAvailability } from '@/domain/craftingEffects';
 import { useModalPause } from '@/hooks/useModalPause';
 
 const encounterIcons = [Swords, Shield, Award, Sparkles, Map];
@@ -48,7 +48,8 @@ export const ExplorationEncounterModal: React.FC = () => {
     : encounter.supportTalisman && availableTalismans.some(i => i.type === encounter.supportTalisman)
       ? encounter.supportTalisman
       : null;
-  const tactic = chosen ? getTalismanTactic(chosen) : undefined;
+  const chosenRefined = chosen ? (refinedItems[`talisman:${chosen}`] ?? 0) > 0 : false;
+  const tactic = chosen ? getEffectiveTalismanTactic(chosen, chosenRefined) : undefined;
 
   return (
     <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/70 px-4">
@@ -74,7 +75,7 @@ export const ExplorationEncounterModal: React.FC = () => {
         {availableTalismans.length > 0 && (
           <div className="rounded p-2" style={{ background: 'rgba(13,17,23,0.45)', border: '1px solid rgba(251,191,36,0.2)' }}>
             <div className="text-[10px] mb-1.5" style={{ color: 'var(--ink-300)' }}>
-              战术符箓 · 选一张后主动使用，结算时消耗 1 张
+              战术符箓 · 先选符再点下方带符按钮才消耗符箓（1 张），点普通选项不用符
             </div>
             <div className="flex flex-wrap gap-1">
               <button
@@ -102,7 +103,7 @@ export const ExplorationEncounterModal: React.FC = () => {
                       color: active ? 'var(--gold-200)' : 'var(--ink-300)',
                     }}
                   >
-                    {TalismanTypeNames[item.type]}×{item.quantity + item.refined}{item.refined > 0 ? '（含上品）' : ''} · {describeEncounterEffect(getTalismanTactic(item.type))}
+                    {TalismanTypeNames[item.type]}×{item.quantity + item.refined}{item.refined > 0 ? '（含上品）' : ''} · {describeEncounterEffect(getEffectiveTalismanTactic(item.type, item.refined > 0 && item.quantity === 0))}
                   </button>
                 );
               })}
@@ -114,7 +115,10 @@ export const ExplorationEncounterModal: React.FC = () => {
           {encounter.choices.map((choice, i) => {
             const Icon = encounterIcons[i % encounterIcons.length];
             const isHighRisk = choice.successChance < 0.4;
-            const boosted = Math.min(0.95, choice.successChance + (tactic?.successChance ?? 0));
+            const talismanAvailability = chosen ? getTalismanUseAvailability(tactic, choice.successChance) : null;
+            const canUseTalisman = talismanAvailability?.canUse ?? false;
+            const disabledReason = talismanAvailability?.reason ?? '';
+            const boosted = talismanAvailability?.boosted ?? choice.successChance;
 
             return (
               <div key={i}>
@@ -156,11 +160,17 @@ export const ExplorationEncounterModal: React.FC = () => {
                 {chosen && (
                   <button
                     type="button"
-                    className="mt-1 w-full rounded border border-amber-500/40 px-2 py-1 text-xs text-amber-200"
+                    disabled={!canUseTalisman}
+                    className={`mt-1 w-full rounded border px-2 py-1 text-xs ${
+                      canUseTalisman
+                        ? 'border-amber-500/40 text-amber-200 hover:bg-amber-500/10'
+                        : 'border-slate-600/30 text-slate-500 cursor-not-allowed opacity-70'
+                    }`}
                     onClick={() => resolveEncounter(i, chosen)}
                   >
                     消耗 1 张{TalismanTypeNames[chosen]} · {tactic?.label ?? ''}
                     {boosted > choice.successChance ? ` · ${Math.round(boosted * 100)}%` : ''}
+                    {!canUseTalisman && disabledReason ? ` · ${disabledReason}（已禁用）` : ''}
                   </button>
                 )}
               </div>

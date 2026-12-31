@@ -10,6 +10,7 @@ import { BASIC_RESOURCE_IDS, SPECIAL_RESOURCE_IDS } from '@/types/resource';
 import type { BasicResourceId, MaterialAmount, ResourceId } from '@/types/resource';
 import { getMaterialName, isBasicResourceId } from '@/types/resource';
 import { getMaterialCount } from '@/domain/resources';
+import { getItemContributionUnitPrice, getMaterialContributionUnitPrice } from '@/domain/contributionPricing';
 import type { PillType } from '@/types/pill';
 import type { ArtifactType } from '@/types/artifact';
 import type { TalismanType } from '@/types/talisman';
@@ -128,7 +129,7 @@ interface ItemData {
   sellPrice?: number;    // 出售回收价（灵石）
   isMaterial?: boolean;  // 是否原材料
   materialId?: ResourceId; // 原材料资源 ID
-  referencePrice?: number; // 贡献兑换参考价
+  referencePrice?: number; // 贡献兑换固定标准单价
   // 配方解锁相关（仅丹药/法器/符箓）
   recipeShopItemId?: string;
   recipePrice?: number;
@@ -179,8 +180,7 @@ export const WarehousePanel: React.FC = () => {
   const [whFollowFilter, setWhFollowFilter] = useState<'all' | 'followed'>('all');
   const [whSearchTerm, setWhSearchTerm] = useState('');
   const { followedDiscipleIds } = useGameStore();
-  // 玩家可手动输入的贡献值（兑换）与满意度增量（赠送，空=默认）
-  const [inputContribution, setInputContribution] = useState<string>('50');
+  // 玩家可手动输入的满意度增量（赠送，空=默认）；兑换贡献改为固定标准单价只读展示
   const [inputSatisfaction, setInputSatisfaction] = useState<string>('');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   // 自动交易设置展开状态（按 shopItemId 暂不用，就一个选中物品就够）
@@ -203,9 +203,8 @@ export const WarehousePanel: React.FC = () => {
   const getBeastQuantity = (type: BeastType): number =>
     beastInventory.find(b => b.type === type)?.quantity || 0;
 
-  // 兑换原材料的数量 & 贡献值输入
+  // 兑换原材料的数量（单价固定由领域层给出）
   const [matQty, setMatQty] = useState<string>('1');
-  const [matContrib, setMatContrib] = useState<string>('20');
 
   // 各分类总数
   const counts = useMemo(() => {
@@ -249,6 +248,7 @@ export const WarehousePanel: React.FC = () => {
           recipeShopItemId: recipeShopId,
           recipePrice: recipeShop?.price,
           recipeUnlocked: (unlockedPillRecipes as readonly string[]).includes(p.type),
+          referencePrice: getItemContributionUnitPrice('pill', p.type),
         };
       });
     }
@@ -273,6 +273,7 @@ export const WarehousePanel: React.FC = () => {
           recipeShopItemId: recipeShopId,
           recipePrice: recipeShop?.price,
           recipeUnlocked: (unlockedArtifactRecipes as readonly string[]).includes(a.type),
+          referencePrice: getItemContributionUnitPrice('artifact', a.type),
         };
       });
     }
@@ -297,6 +298,7 @@ export const WarehousePanel: React.FC = () => {
           recipeShopItemId: recipeShopId,
           recipePrice: recipeShop?.price,
           recipeUnlocked: (unlockedTalismanRecipes as readonly string[]).includes(t.type),
+          referencePrice: getItemContributionUnitPrice('talisman', t.type),
         };
       });
     }
@@ -314,6 +316,7 @@ export const WarehousePanel: React.FC = () => {
           shopItemId: shop?.id,
           buyPrice: shop?.price,
           sellPrice: shop?.sellPrice,
+          referencePrice: getItemContributionUnitPrice('beast', b.type),
         };
       });
     }
@@ -336,7 +339,7 @@ export const WarehousePanel: React.FC = () => {
         sellPrice: shop?.sellPrice,
         isMaterial: true,
         materialId: id,
-        referencePrice: Math.max(5, Math.floor((shop?.price ?? 10) * 0.8)),
+        referencePrice: getMaterialContributionUnitPrice(id),
       });
     }
     // 特殊材料
@@ -367,7 +370,7 @@ export const WarehousePanel: React.FC = () => {
         sellPrice: shop?.sellPrice,
         isMaterial: true,
         materialId: id,
-        referencePrice: Math.max(10, Math.floor((shop?.price ?? 50) * 0.8)),
+        referencePrice: getMaterialContributionUnitPrice(id),
       });
     }
     return matItems;
@@ -855,28 +858,15 @@ export const WarehousePanel: React.FC = () => {
                     </span>
                   </div>
                   <div className="wh-input-row" style={{ flexDirection: 'row', display: 'flex', gap: 8, alignItems: 'center' }}>
-                    <span className="wh-input-label" style={{ minWidth: 80, flexShrink: 0 }}>花费贡献</span>
-                    <input
-                      type="number"
-                      min={0}
-                      value={matContrib}
-                      onChange={e => setMatContrib(e.target.value)}
-                      className="wh-number-input"
-                      style={{ flex: 1 }}
-                      placeholder={`参考 ${selectedItem.referencePrice ?? 20}/件`}
-                    />
-                    {selectedItem.referencePrice && (
-                      <button
-                        type="button"
-                        className="text-[9px] px-1.5 py-0.5 rounded border border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/15"
-                        onClick={() => {
-                          const q = Math.max(1, parseInt(matQty || '1', 10) || 1);
-                          setMatContrib(String(q * selectedItem.referencePrice!));
-                        }}
-                      >
-                        按参考×数量
-                      </button>
-                    )}
+                    <span className="wh-input-label" style={{ minWidth: 80, flexShrink: 0 }}>标准贡献</span>
+                    <span className="text-xs text-emerald-300" style={{ flex: 1 }}>
+                      {(() => {
+                        const unit = selectedItem.referencePrice ?? getMaterialContributionUnitPrice(selectedItem.materialId);
+                        const q = Number(matQty);
+                        const qOk = Number.isInteger(q) && q >= 1;
+                        return `标准单价 ${unit} × 数量 ${qOk ? q : '-'} = 总贡献 ${qOk ? unit * q : 0}`;
+                      })()}
+                    </span>
                   </div>
                   {/* 选弟子 + 确认 */}
                   <div className="wh-disciple-picker mt-1.5">
@@ -909,9 +899,13 @@ export const WarehousePanel: React.FC = () => {
                     onClick={() => {
                       if (!selectedDiscipleId || !selectedItem.materialId) return;
                       const materialId = selectedItem.materialId;
-                      const q = Math.max(1, parseInt(matQty || '1', 10) || 1);
-                      const cost = Math.max(0, parseInt(matContrib || '0', 10) || 0);
-                      const r = exchangeMaterialByDisciple(selectedDiscipleId, materialId, q, cost);
+                      const q = Number(matQty);
+                      if (!Number.isInteger(q) || q < 1) {
+                        showToast('兑换失败：数量必须为大于等于 1 的整数');
+                        return;
+                      }
+                      const cost = getMaterialContributionUnitPrice(materialId) * q;
+                      const r = exchangeMaterialByDisciple(selectedDiscipleId, materialId, q);
                       showToast(
                         r.ok
                           ? `兑换成功：${disciples.find(x => x.id === selectedDiscipleId)?.name} 花 ${cost} 贡献得「${getMaterialName(materialId)}」×${q}`
@@ -951,21 +945,16 @@ export const WarehousePanel: React.FC = () => {
               </div>
             )}
 
-            {/* 展开区：输入贡献值/满意度 + 选弟子 + 执行按钮 */}
+            {/* 展开区：只读固定单价/满意度 + 选弟子 + 执行按钮 */}
             {actionMode && selectedItem.quantity > 0 && (
               <div className="wh-action-panel">
                 {actionMode === 'exchange' && (
-                  <label className="wh-input-row">
-                    <span className="wh-input-label">需花贡献（手动输入）</span>
-                    <input
-                      type="number"
-                      min={0}
-                      value={inputContribution}
-                      onChange={e => setInputContribution(e.target.value)}
-                      className="wh-number-input"
-                      placeholder="输入贡献值，如 50"
-                    />
-                  </label>
+                  <div className="wh-input-row">
+                    <span className="wh-input-label">标准贡献单价</span>
+                    <span className="text-xs text-emerald-300">
+                      {selectedItem.referencePrice ?? 0} 贡献/件（固定单价，兑换 1 件）
+                    </span>
+                  </div>
                 )}
                 {actionMode === 'gift' && (
                   <label className="wh-input-row">
@@ -1080,8 +1069,8 @@ export const WarehousePanel: React.FC = () => {
                       activeTab === 'artifacts' ? 'artifact' :
                       activeTab === 'talismans' ? 'talisman' : 'beast';
                     if (actionMode === 'exchange') {
-                      const cost = Math.max(0, parseInt(inputContribution || '0', 10) || 0);
-                      const r = exchangeItemByDisciple(selectedDiscipleId, kind, selectedItem.id, cost);
+                      const cost = getItemContributionUnitPrice(kind, selectedItem.id);
+                      const r = exchangeItemByDisciple(selectedDiscipleId, kind, selectedItem.id);
                       showToast(r.ok ? `兑换成功：${disciples.find(x => x.id === selectedDiscipleId)?.name} 花 ${cost} 贡献得 ${selectedItem.name}` : `兑换失败：${r.reason || '未知'}`);
                     } else {
                       const bonus = inputSatisfaction.trim() !== ''

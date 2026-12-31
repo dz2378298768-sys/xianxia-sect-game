@@ -67,7 +67,7 @@
    - `restoreSnapshot()` 保持读档后 `paused: true`（等待玩家手动继续），且保留仍挂载弹窗的锁——这样玩家点击「继续」（`setPaused(false)` / `togglePause`）时，`hasModalLock()` 仍强制 `paused = true`，直到最后一个弹窗真正卸载释放锁（`useModalPause` 卸载清理调用 `resumeForModal`）。
    - 这样既防「上一局死弹窗残留锁卡死新局」（新开局/读档若关闭旧 UI 弹窗，旧弹窗 `useEffect` 卸载自然释放对应锁；跨档 `uiStore` 已同步清空），又防「弹窗还开着，锁却没了」。
 
-### 契约 5 · 准入同源、失败回音与价格收归（防「候选骗点 / 静默失败 / 0 价白嫖」）
+### 契约 5 · 准入同源、失败回音与价格收归（防「候选骗点 / 静默失败 / 0 价白嫖」）【✅ 阶段 4 已落地】
 
 1. **资格只有一份**：派遣试炼、外出探索（领队与随行助手分别判定）等资格判断抽为 `src/domain/` 纯函数（如 `canDispatchTrial(disciple, trial)`、`canExplore(disciple, opts)`），包含完整且一致的规则（`age >= ADULT_AGE`、`!onTrialId`、`!isBreakingThrough`、`!isLearningSecret`、探索额外区域解锁/在途区域检查）。store action 与 UI 候选人 filter **共同调用这些函数**，UI 不再手写第二份过滤条件。
 2. **失败必有回音**：
@@ -78,6 +78,7 @@
    - 弟子从宗门仓库兑换原材料（`exchangeMaterialByDisciple`）与成品（`exchangeItemByDisciple`），消耗的贡献值**由 store 内部按固定标准单价计算**（复用/收敛现有 `referencePrice` 参考价公式为 `src/domain/` 共享纯函数，不再依赖 UI 输入框）。
    - UI（`WarehousePanel`）展示「标准单价 × 数量 = 总贡献」，玩家只能选择数量，**移除可任意填写总价/贡献单价的手动输入框**（或改为只读合计展示）。
    - store 对所有数量、价格、数量计算结果先校验 `Number.isFinite` 与整数性（数量 ≥1 整数，标准单价为正整数或 ≥0 整数按配方规定），杜绝 `x < NaN` 为 `false` 穿透校验导致 `contributionPoints` 变 `NaN` 或负数成本倒赚贡献。
+   - **落地口径**：共享单价模块 `src/domain/contributionPricing.ts`——丹/器/符取配置表 `contributionCost`，灵兽取 `max(50, spiritStoneCost × 3)`（弟子自动兑换 AI 亦改为调用同一函数），材料取原 `referencePrice` 公式；第 4 参保留为可选 `legacyCostParam` 仅兼容旧调用，绝不参与定价，显式传入 `NaN`/`Infinity`/负数/非整数直接拒付。资格共享函数位于 `src/domain/dispatchEligibility.ts`；符箓加成与可用性共享函数位于 `src/domain/craftingEffects.ts`。
 4. **符箓按钮与可用性一致**：`ExplorationModal` 的「消耗 1 张xx」按钮绑定 `disabled`：当该符箓对所选选项无法提供任何正向战术收益（如成功率加成 >0 但被 0.95 封顶导致 `boosted <= choice.successChance` 且无其他收益）时禁用并明示「成功率已达上限」；注意**回春符等 `successChance` 加成为 0 但提供免伤/草药收益的辅助符仍须可用**，禁用条件不能一刀切误伤辅助符。文案改为明确说明「点下方带符按钮才消耗符箓，点普通选项不用符」。
 
 ### 契约 6 · 跨 Store 同步状态驱动（防「不开面板就不同步」）
@@ -95,7 +96,7 @@
 | **阶段 1 · 保命** | #24 | Bug #1、#2、#3（主菜单/槽位/自动档继续；persist 与 `saveSlots` 配额容错；`GameClock` try/finally；`mergeSavedGame` 全字段类型兜底；`ErrorBoundary` 逃生口） | 「Bug #1」「Bug #2」「Bug #3」三组共 7 条 | 低，不动月结数值 |
 | **阶段 2 · 钱账一致** | #25 | Bug #4（订单去双入账、月报快照、意外收支入明细、破产/连续赤字月数同口径） | 「Bug #4」1 条（已摘标）+ 新增 `monthlyLedgerConservation.test.ts` 4 条正向守恒测试 | 去双份白嫖使灵石下降，长局灵石基线重标并记档（用户已定案同意） |
 | **阶段 3 · 离场与跨账** ✅ | #26 | Bug #5、#6、#7、#8、#13（唯一离场管线 `domain/departure.ts`、掌门保护、官职任期结束、关系/试炼/遭遇清理、`newGame`/`loadFromSlot` 内聚水合与 `uiStore` 重置、弹窗锁保留）——**已落地** | 「Bug #5」「#6」「#7」「#8」「#13」五组共 8 条（已全部摘标）+ 新增 `departure.test.ts` 8 条正向测试 | 1200 月实测基线零漂移（180,685 / 180,839 / 180,787）；`populationWiring` 单组旧档断言修正为扣除已水合具名人口（总人口仍守恒 100） |
-| **阶段 4 · 准入与价格** | #27 | Bug #9、#10、#11、#12（共享资格函数接入 store+UI、失败 reason 展示、贡献固定单价收归与 NaN 拦截、符箓按钮 `disabled` 与文案） | 「Bug #9」「#10」「#11」「#12」四组共 6 条 | 低 |
+| **阶段 4 · 准入与价格** ✅ | #27 | Bug #9、#10、#11、#12（共享资格函数 `dispatchEligibility.ts` 接入 store+UI、失败 reason 内联展示且不关窗、贡献固定单价 `contributionPricing.ts` 收归与 NaN/非整数/负数拦截、符箓 `getTalismanUseAvailability` 同源禁用与文案）——**已落地** | 「Bug #9」「#10」「#11」「#12」四组共 6 条（已全部摘标）+ 新增 `accessAndPricing.test.ts` 8 条正向测试；剩余挂账仅阶段 5 的 2 条 | 1200 月实测基线零漂移（对照 180,685 / 180,839 / 180,787，掌柜 2,440 / 2,310 / 2,370） |
 | **阶段 5 · 交互与收口** | #28 | Bug #14、#15（ESC 浮层栈只关栈顶、原生 `exitApp`）；升级 `fuzzSchema` 为全字段自动遍历健康检查；全套文档与 `PROJECT.md` 基线销账 | 「Bug #14」「#15」2 条；本文件台账清零（24 条全部转为普通 `it` 正向回归） | 低 |
 
 每阶段独立执行全套验证（`npx tsc --noEmit` → `npx eslint .` → `npx vitest run --no-file-parallelism` → `npm run build`），通过后单独提交推送并确认 GitHub Android 构建工作流成功。

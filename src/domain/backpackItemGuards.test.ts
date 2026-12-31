@@ -6,6 +6,7 @@ import { useClockStore } from '@/store/clockStore';
 import { reclaimDisciplesInventory } from '@/utils/gameLogic';
 import type { Disciple, DiscipleBackpackItem, DiscipleBackpackKind } from '@/types/disciple';
 import type { ResourceId } from '@/types/resource';
+import { getMaterialContributionUnitPrice } from '@/domain/contributionPricing';
 
 /**
  * 阶段 5d 守卫：弟子背包收口成按 kind 判别的联合类型。
@@ -112,7 +113,7 @@ describe('5d 弟子背包存取闭环（store）', () => {
     const target = initial.disciples[0];
     useGameStore.setState({
       disciples: initial.disciples.map(d =>
-        d.id === target.id ? { ...d, contributionPoints: 100, backpack: [] } : d,
+        d.id === target.id ? { ...d, contributionPoints: 5000, backpack: [] } : d,
       ),
       herbInventory: 10,
       specialMaterials: { ...initial.specialMaterials, spirit_jade: 4 },
@@ -125,7 +126,8 @@ describe('5d 弟子背包存取闭环（store）', () => {
 
     let after = useGameStore.getState();
     let updated = after.disciples.find(d => d.id === target.id)!;
-    expect(updated.contributionPoints).toBe(65);
+    const expectedCost = getMaterialContributionUnitPrice('herb') * 3 + getMaterialContributionUnitPrice('spirit_jade') * 2;
+    expect(updated.contributionPoints).toBe(5000 - expectedCost);
     expect(updated.backpack).toEqual([
       { kind: 'material', itemType: 'herb', quantity: 3 },
       { kind: 'material', itemType: 'spirit_jade', quantity: 2 },

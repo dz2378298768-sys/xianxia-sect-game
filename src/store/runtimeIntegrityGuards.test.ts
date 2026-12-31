@@ -390,7 +390,7 @@ describe('运行时与跨账完整性守卫（已知缺陷分阶段台账）', (
 
   // ===== #9 闭关学秘籍弟子可被派去外出探索（阶段 4 · 任务 #27） =====
   describe('Bug #9 · 探索资格与试炼资格同源', () => {
-    knownBug('store 拒绝正在学习秘籍的弟子担任探索领队或随行助手', () => {
+    it('store 拒绝正在学习秘籍的弟子担任探索领队或随行助手', () => {
       useGameStore.getState().newGame('闭关探索宗');
       const ds = useGameStore.getState().disciples;
       const leader = ds[0];
@@ -413,18 +413,20 @@ describe('运行时与跨账完整性守卫（已知缺陷分阶段台账）', (
       expect(rAssist.ok, '正在闭关学秘籍的弟子不应被允许作为探索随行助手').toBe(false);
     });
 
-    knownBug('世界面板探索候选人列表过滤掉正在学秘籍的弟子', () => {
+    it('世界面板探索候选人与 store 共同调用共享资格函数（覆盖学秘籍/未成年等过滤）', () => {
       const wp = readSource('src/components/WorldPanel.tsx');
-      const lines = wp.split('\n');
-      const exploreCandidateLine = lines.find(l => l.includes('d.age >= ADULT_AGE') && l.includes('!d.onTrialId') && l.includes('!d.isBreakingThrough'));
-      expect(exploreCandidateLine, '未找到探索候选人过滤行').toBeTruthy();
-      expect(exploreCandidateLine).toContain('isLearningSecret');
+      const domainSrc = readSource('src/domain/dispatchEligibility.ts');
+      expect(wp).toContain("from '@/domain/dispatchEligibility'");
+      expect(wp).toContain('canExplore(d).ok');
+      expect(wp).toContain('canExploreAssistant(d).ok');
+      expect(domainSrc).toContain('isLearningSecret');
+      expect(domainSrc).toContain('ADULT_AGE');
     });
   });
 
   // ===== #10 兑换贡献价格信任调用方（阶段 4 · 任务 #27；定案：固定标准单价） =====
   describe('Bug #10 · 兑换贡献成本由 store 统一定价', () => {
-    knownBug('原材料兑换按固定单价扣贡献（与调用方传入价格无关），并拒绝 NaN/负数价格', () => {
+    it('原材料兑换按固定单价扣贡献（与调用方传入价格无关），并拒绝 NaN/负数价格', () => {
       useGameStore.getState().newGame('原料定价宗');
       const d = useGameStore.getState().disciples[0];
       const exchange = useGameStore.getState().exchangeMaterialByDisciple as unknown as (...args: unknown[]) => { ok: boolean; reason?: string };
@@ -451,7 +453,7 @@ describe('运行时与跨账完整性守卫（已知缺陷分阶段台账）', (
       expect(Number.isFinite(nanAttempt.afterPoints)).toBe(true);
     });
 
-    knownBug('成品兑换按固定单价扣贡献（与调用方传入价格无关），并拒绝 NaN 价格', () => {
+    it('成品兑换按固定单价扣贡献（与调用方传入价格无关），并拒绝 NaN 价格', () => {
       useGameStore.getState().newGame('成品定价宗');
       const d = useGameStore.getState().disciples[0];
       const pillType = Object.keys(PILL_CONFIGS)[0] as keyof typeof PILL_CONFIGS;
@@ -481,7 +483,7 @@ describe('运行时与跨账完整性守卫（已知缺陷分阶段台账）', (
 
   // ===== #11 普通试炼候选含未成年 & 派遣失败静默关窗（阶段 4 · 任务 #27） =====
   describe('Bug #11 · 试炼候选与失败反馈', () => {
-    knownBug('TrialCard 候选过滤包含成年门槛，且派遣失败展示原因而非静默关闭弹窗', () => {
+    it('TrialCard 候选过滤包含成年门槛，且派遣失败展示原因而非静默关闭弹窗', () => {
       // 先确认 store 底线：未成年确实被拒（这条本身已达标）
       useGameStore.getState().newGame('试炼年龄宗');
       const baseTrial = useGameStore.getState().trials[0];
@@ -498,8 +500,8 @@ describe('运行时与跨账完整性守卫（已知缺陷分阶段台账）', (
       const wp = readSource('src/components/WorldPanel.tsx');
       const cardStart = wp.indexOf('const TrialCard');
       expect(cardStart).toBeGreaterThanOrEqual(0);
-      const cardCandidateBlock = wp.slice(cardStart, cardStart + 800);
-      expect(cardCandidateBlock).toContain('ADULT_AGE');
+      const cardCandidateBlock = wp.slice(cardStart, wp.indexOf('const assignedDisciple', cardStart));
+      expect(cardCandidateBlock).toContain('canDispatchTrial(d).ok');
       expect(wp).not.toContain('should not happen');
       // 派遣回调里 !r.ok 分支必须有实际提示动作（toast / error state / store notification），不能空块关窗
       expect(wp).toMatch(/if\s*\(\s*!\s*r\.ok\s*\)\s*\{[^}]*(?:toast|Toast|Error|error|reason|notify|Notify)[^}]*\}/);
@@ -508,7 +510,7 @@ describe('运行时与跨账完整性守卫（已知缺陷分阶段台账）', (
 
   // ===== #12 遭遇战符箓按钮假死（阶段 4 · 任务 #27） =====
   describe('Bug #12 · 符箓按钮可点性与成功率一致', () => {
-    knownBug('消耗符箓按钮在加成无效时具备 disabled 禁用条件，不再可点却静默无反应', () => {
+    it('消耗符箓按钮在加成无效时具备 disabled 禁用条件，不再可点却静默无反应', () => {
       const modal = readSource('src/components/ExplorationModal.tsx');
       const chosenIdx = modal.indexOf('{chosen && (');
       expect(chosenIdx).toBeGreaterThanOrEqual(0);

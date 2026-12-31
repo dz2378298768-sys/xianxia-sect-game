@@ -5,6 +5,8 @@ import { captureWorldYear } from '@/domain/worldYearReview';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { planDiscipleDepartures, planReformDepartures, isMasterProtectedDisciple, MASTER_DIRECT_KICK_REASON, pickDepartureInventories } from '@/domain/departure';
 import type { DepartureInventoryBag } from '@/domain/departure';
+import { canDispatchTrial, canExplore, canExploreAssistant } from '@/domain/dispatchEligibility';
+import { getItemContributionUnitPrice, getMaterialContributionUnitPrice, isValidExchangeQuantity, legacyExchangeParamError } from '@/domain/contributionPricing';
 import { useUIStore } from '@/store/uiStore';
 import { useReformStore, candidateAge, validReformSnapshot } from '@/store/reformStore';
 import { WORLD_TICKS_PER_MONTH, useClockStore } from '@/store/clockStore';
@@ -110,7 +112,8 @@ import { stripLegacyBuildingCopies, getBuildingCapacityAtLevel } from '@/domain/
 import {
   getArtifactEncounterEffect,
   getBeastEncounterEffect,
-  getTalismanTactic,
+  getEffectiveTalismanTactic,
+  getTalismanUseAvailability,
   mergeEncounterEffects,
 } from '@/domain/craftingEffects';
 import { computeBeastGardenYield, describeBeastGardenYield } from '@/domain/beastEconomy';
@@ -559,12 +562,12 @@ export interface GameState {
     buildingId: string,
     settings: NonNullable<Building['contributionSettings']>,
   ) => void;
-  // 弟子花贡献兑换仓库中的物品（玩家手动输入贡献值）
+  // 弟子花贡献兑换仓库中的物品（固定标准单价由 store 计算；legacyCostParam 仅兼容旧调用并拦截脏参数）
   exchangeItemByDisciple: (
     discipleId: string,
     kind: 'pill' | 'artifact' | 'talisman' | 'beast',
     itemType: string,
-    contributionCost: number,
+    legacyCostParam?: number,
   ) => { ok: boolean; reason?: string };
   // 玩家直接赠送物品给弟子（加满意度，默认按物品等级计算，可手动覆盖）
   giftItemToDisciple: (
@@ -580,7 +583,7 @@ export interface GameState {
   // 弟子背包：从弟子背包取回物品到宗门仓库（含 kind='material' 原材料归还库存）
   takeItemFromDisciple: (discipleId: string, kind: DiscipleBackpackKind, itemType: string, quantity?: number) => { ok: boolean; reason?: string };
   // 弟子用贡献兑换原材料（基础或特殊），从宗门仓库转移到弟子背包
-  exchangeMaterialByDisciple: (discipleId: string, resourceId: ResourceId, quantity: number, contributionCost: number) => { ok: boolean; reason?: string };
+  exchangeMaterialByDisciple: (discipleId: string, resourceId: ResourceId, quantity: number, legacyCostParam?: number) => { ok: boolean; reason?: string };
   // 试炼系统
   refreshTrials: () => void;  // 刷新试炼列表（按本宗战力生成）
   dispatchDiscipleToTrial: (trialId: string, discipleId: string) => { ok: boolean; reason?: string };  // 派遣弟子执行试炼
@@ -1842,13 +1845,16 @@ export const useGameStore = create<GameState>()(
         if (!region) return { ok: false, reason: '区域不存在' };
         const disciple = state.disciples.find(d => d.id === discipleId);
         if (!disciple) return { ok: false, reason: '弟子不存在' };
-        if (disciple.age < ADULT_AGE) return { ok: false, reason: '未成年弟子尚不能外出探索' };
-        if (disciple.onTrialId) return { ok: false, reason: '该弟子已在执行任务' };
-        if (disciple.isBreakingThrough) return { ok: false, reason: '该弟子正在突破' };
+        const leaderCheck = canExplore(disciple);
+        if (!leaderCheck.ok) return { ok: false, reason: leaderCheck.reason || '该弟子当前无法外出探索' };
 
         if (state.trials.some(t => t.type === region.trialType && t.status === 'in_progress')) return { ok: false, reason: '该区域已有探索队' };
         const assistant = state.disciples.find(d => d.id === assistantId);
-        if (assistantId && (!assistant || assistant.id === discipleId || assistant.age < ADULT_AGE || assistant.onTrialId || assistant.isBreakingThrough)) return { ok: false, reason: '随行弟子当前无法出发' };
+        if (assistantId) {
+          if (!assistant || assistant.id === discipleId) return { ok: false, reason: '随行弟子当前无法出发' };
+          const assistantCheck = canExploreAssistant(assistant);
+          if (!assistantCheck.ok) return { ok: false, reason: `随行弟子不可同行：${assistantCheck.reason || '状态不符'}` };
+        }
         if (gatherHerbs && regionId !== 'outer') return { ok: false, reason: '仅山门外围可定向采药' };
         const cost = (gatherHerbs ? 8 : 0) + (assistant ? 5 : 0);
         if (cost > 0 && state.spiritStones < cost) return { ok: false, reason: '出行盘缠不足' };
@@ -1923,26 +1929,12 @@ export const useGameStore = create<GameState>()(
               : undefined;
         const refinedKey = talismanType ? `talisman:${talismanType}` : '';
         const useRefined = !!refinedKey && (state.refinedItems[refinedKey] ?? 0) > 0;
-        const baseTactic = talismanType ? getTalismanTactic(talismanType) : undefined;
-        const tactic = baseTactic && useRefined
-          ? {
-              ...baseTactic,
-              successChance: (baseTactic.successChance ?? 0) * 1.2,
-              injuryReduction: Math.min(0.9, (baseTactic.injuryReduction ?? 0) * 1.2),
-              herbBonus: Math.floor((baseTactic.herbBonus ?? 0) * 1.2),
-              spiritStoneBonus: Math.floor((baseTactic.spiritStoneBonus ?? 0) * 1.2),
-              satisfactionRestore: Math.floor((baseTactic.satisfactionRestore ?? 0) * 1.2),
-              label: `${baseTactic.label}（上品×1.2）`,
-            }
-          : baseTactic;
+        const tactic = talismanType ? getEffectiveTalismanTactic(talismanType, useRefined) : undefined;
         const talismanInventoryIndex = talismanType && !useRefined
           ? state.talismanInventory.findIndex(item => item.type === talismanType && item.quantity > 0)
           : -1;
         if (talismanType && !useRefined && talismanInventoryIndex < 0) return;
-        if (talismanType && tactic && (tactic.successChance ?? 0) > 0) {
-          const boosted = Math.min(0.95, choice.successChance + (tactic.successChance ?? 0));
-          if (boosted <= choice.successChance) return; // 已满成功率时不浪费符
-        }
+        if (talismanType && !getTalismanUseAvailability(tactic, choice.successChance).canUse) return; // 无任何正向收益时不浪费符（UI 同步禁用并提示原因）
         const talismanInventory = talismanInventoryIndex >= 0
           ? state.talismanInventory.map((item, index) => index === talismanInventoryIndex ? { ...item, quantity: item.quantity - 1 } : item)
           : state.talismanInventory;
@@ -2632,7 +2624,7 @@ export const useGameStore = create<GameState>()(
             if (!exchange && !d2.equippedBeast) {
               const beastArr = beastList.map(b => ({
                 cfg: b,
-                contribCost: Math.max(50, b.spiritStoneCost * 3),
+                contribCost: getItemContributionUnitPrice('beast', b.type),
               }));
               beastArr.sort((a, b) => a.contribCost - b.contribCost);
               for (const { cfg, contribCost } of beastArr) {
@@ -8012,10 +8004,8 @@ export const useGameStore = create<GameState>()(
         if (trial.status !== 'available') return { ok: false, reason: '该试炼不可派遣' };
         const disciple = state.disciples.find(d => d.id === discipleId);
         if (!disciple) return { ok: false, reason: '弟子不存在' };
-        if (disciple.age < ADULT_AGE) return { ok: false, reason: '未成年弟子尚不能外出试炼' };
-        if (disciple.onTrialId) return { ok: false, reason: '该弟子正在执行其他试炼' };
-        if (disciple.isBreakingThrough) return { ok: false, reason: '该弟子正在突破中' };
-        if (disciple.isLearningSecret) return { ok: false, reason: '该弟子正在学习秘籍' };
+        const dispatchCheck = canDispatchTrial(disciple);
+        if (!dispatchCheck.ok) return { ok: false, reason: dispatchCheck.reason || '该弟子当前不可派遣试炼' };
 
         set({
           trials: state.trials.map(t =>
@@ -8899,12 +8889,15 @@ export const useGameStore = create<GameState>()(
           ),
         }));
       },
-      exchangeItemByDisciple: (discipleId, kind, itemType, contributionCost) => {
+      exchangeItemByDisciple: (discipleId, kind, itemType, legacyCostParam) => {
         const state = get();
         const disciple = state.disciples.find(d => d.id === discipleId);
         if (!disciple) return { ok: false, reason: '弟子不存在' };
-        if (disciple.contributionPoints < contributionCost) {
-          return { ok: false, reason: `贡献不足（需${contributionCost}，现有${Math.floor(disciple.contributionPoints)}）` };
+        const legacyErr = legacyExchangeParamError(legacyCostParam);
+        if (legacyErr) return { ok: false, reason: legacyErr };
+        const contributionCost = getItemContributionUnitPrice(kind, itemType);
+        if (!Number.isFinite(contributionCost) || !Number.isInteger(contributionCost) || contributionCost <= 0) {
+          return { ok: false, reason: '该物品暂无固定兑换价格' };
         }
         // 校验物品库存
         let invKey: 'pillInventory' | 'artifactInventory' | 'talismanInventory' | 'beastInventory' | null = null;
@@ -8919,6 +8912,9 @@ export const useGameStore = create<GameState>()(
         const refinedKey = `pill:${itemType}`;
         const refinedAvailable = kind === 'pill' && (state.refinedItems[refinedKey] ?? 0) > 0;
         if ((!item || item.quantity <= 0) && !refinedAvailable) return { ok: false, reason: '物品库存不足' };
+        if (disciple.contributionPoints < contributionCost) {
+          return { ok: false, reason: `贡献不足（需${contributionCost}，现有${Math.floor(disciple.contributionPoints)}）` };
+        }
 
         // 扣贡献 + 减库存 + 给弟子物品（直接进弟子装备槽，若弟子已有装备则进不了装备槽——先尝试装备，装备失败则直接丢弃？
         // 按修仙游戏常规：兑换后直接装到对应槽位；若已有则保留在宗门仓库但扣贡献。
@@ -8962,7 +8958,7 @@ export const useGameStore = create<GameState>()(
             type: 'deduct',
             amount: -contributionCost,
             balance: newBalance,
-            description: `兑换物品「${displayItemName(kind, item.type)}」，扣除 ${contributionCost} 贡献`,
+            description: `兑换物品「${displayItemName(kind, itemType)}」，扣除 ${contributionCost} 贡献`,
           };
           return {
             ...state,
@@ -8978,7 +8974,7 @@ export const useGameStore = create<GameState>()(
         const notif = createNotification(
           'info',
           '弟子兑换成功',
-          `${disciple.name} 花费 ${contributionCost} 贡献兑换了一件「${displayItemName(kind, item.type)}」`,
+          `${disciple.name} 花费 ${contributionCost} 贡献兑换了一件「${displayItemName(kind, itemType)}」`,
           { year: st.year, month: st.month }
         );
         set(state => ({ notifications: [notif, ...state.notifications].slice(0, 50) }));
@@ -9266,16 +9262,24 @@ export const useGameStore = create<GameState>()(
       },
 
       // 弟子用贡献兑换原材料（基础或特殊），转移到弟子背包
-      exchangeMaterialByDisciple: (discipleId, resourceId, quantity, contributionCost) => {
+      exchangeMaterialByDisciple: (discipleId, resourceId, quantity, legacyCostParam) => {
         const state = get();
         const disciple = state.disciples.find(d => d.id === discipleId);
         if (!disciple) return { ok: false, reason: '弟子不存在' };
-        if (quantity < 1) return { ok: false, reason: '数量必须大于 0' };
-        if ((disciple.contributionPoints || 0) < contributionCost) return { ok: false, reason: '贡献值不足' };
+        if (!isValidExchangeQuantity(quantity)) return { ok: false, reason: '兑换数量必须为大于等于 1 的整数' };
+        const legacyErr = legacyExchangeParamError(legacyCostParam);
+        if (legacyErr) return { ok: false, reason: legacyErr };
+        const unitPrice = getMaterialContributionUnitPrice(resourceId);
+        const totalCost = unitPrice * quantity;
+        if (!Number.isInteger(unitPrice) || unitPrice <= 0 || !Number.isFinite(totalCost) || !Number.isInteger(totalCost) || totalCost <= 0) {
+          return { ok: false, reason: '该材料暂无固定兑换价格' };
+        }
+        if ((disciple.contributionPoints || 0) < totalCost) return { ok: false, reason: `贡献值不足（需 ${totalCost}）` };
 
         // 库存校验口径统一走 getMaterialCount
         if (getMaterialCount(state, resourceId) < quantity) return { ok: false, reason: '仓库原材料不足' };
         const displayName = getMaterialName(resourceId);
+        const contributionCost = totalCost;
 
         set(state => {
           const newBalance = (disciple.contributionPoints || 0) - contributionCost;

@@ -332,11 +332,12 @@
 - 自动档恢复（`mergeSavedGame`）与手动槽恢复对非空数组/对象字段全量兜底（从初始状态自动派生校验清单），不透传 `null`/`undefined`；恢复已开始的存档时 `showMainMenu` 必须为 `false`，玩家能在仅有自动档时继续游戏，开辟新宗写入所选槽位。
 - 任何 localStorage 读写失败（含 `QuotaExceededError`）不得向业务调用方抛异常；自动档 storage catch 后不得二次裸写重抛；手动保存失败必须如实提示玩家。`GameClock` 循环体异常不得导致下一帧丢注册；`ErrorBoundary` 必须提供「回主菜单」与「清坏自动档」逃生口。
 
-### 3.12 跨账状态驱动同步与准入同源（2026-12-31 定案；跨账水合/UI/锁部分 ✅ 阶段 3 已落地；准入与定价阶段 4 落地）
+### 3.12 跨账状态驱动同步与准入同源（2026-12-31 定案；跨账水合/UI/锁 ✅ 阶段 3 已落地；准入与定价 ✅ 阶段 4 已落地）
 
 - 【✅ 阶段 3 已落地】`reformStore` 水合与跨账同步跟随 `gameStore` 动作触发（`newGame` 后立即完成水合并覆盖在册弟子），不依赖打开 `ReformOverviewPanel`；`newGame`/`loadFromSlot` 重置临时 `uiStore` 弹窗；仍挂载弹窗的时钟锁不被 `reset`/`restoreSnapshot` 偷清。
-- 派遣试炼/探索资格（含 `ADULT_AGE`、`onTrialId`、`isBreakingThrough`、`isLearningSecret`）store 与 UI 调同一个 `domain` 纯函数；玩家动作失败必须展示非空 `reason`（禁 `if (!r.ok){}` 静默关窗）。
-- 弟子兑换原材料与成品的贡献成本按**固定标准单价**由 store 计算，UI 只选数量不可改总价；入参先过 `Number.isFinite`/整数校验，禁 `NaN` 穿透。
+- 【✅ 阶段 4 已落地】派遣试炼/探索资格（含 `ADULT_AGE`、`onTrialId`、`isBreakingThrough`、`isLearningSecret`）统一收口到 `src/domain/dispatchEligibility.ts`（`canDispatchTrial`/`canExplore`/`canExploreAssistant`），store 与 `WorldPanel` 共同调用；`TrialCard` 派遣失败展示 `reason`（内联错误提示），只在 `r.ok` 时收起候选面板，已删除 `'should not happen'` 静默关窗。
+- 【✅ 阶段 4 已落地】弟子兑换原材料与成品的贡献成本按**固定标准单价**由 store 计算（`src/domain/contributionPricing.ts`）：丹/器/符取配置表 `contributionCost`，灵兽取 `max(50, spiritStoneCost × 3)`（与自动兑换 AI 同一公式），材料取原 `referencePrice` 公式；`WarehousePanel` 移除手填贡献输入框与「按参考×数量」按钮，只读展示「标准单价 × 数量 = 总贡献」。数量必须为 `≥1` 有限整数；第 4 参仅作兼容保留、绝不参与定价，显式传入 `NaN`/非整数/负数直接拒付，杜绝 `NaN` 穿透与负数倒赚。
+- 【✅ 阶段 4 已落地】遭遇符箓加成与消耗判断抽为 `getEffectiveTalismanTactic` / `getTalismanUseAvailability`（`craftingEffects.ts`），UI 按钮与 store 结算同源：纯成功率符被 0.95 封顶且无其他收益时禁用并明示「成功率已达上限」，免伤/草药/灵石/满意度类辅助符照常可用；提示文案改为「先选符再点下方带符按钮才消耗符箓，点普通选项不用符」。
 - 详细契约与验收表见第四册 `docs/RUNTIME_INTEGRITY_STANDARD.md`。
 
 ---
@@ -392,7 +393,7 @@
 ```bash
 npm run check     # 类型检查（tsc -b --noEmit），0 错误
 npx eslint .      # 规范检查，0 错误 0 警告
-npx vitest run --no-file-parallelism   # 全量串行回归；2026-12-31 阶段 3 后为 138 文件 / 1156 项全过（16 项台账已摘标转正式回归，另新增 4 项账本守恒 + 8 项离场管线正向测试，含 8 项 it.fails 已知缺陷挂账，单进程串行）
+npx vitest run --no-file-parallelism   # 全量串行回归；2026-12-31 阶段 4 后为 139 文件 / 1164 项全过（22 项台账已摘标转正式回归，另新增 4 项账本守恒 + 8 项离场管线 + 8 项准入定价与符箓正向测试，仅剩 2 项 it.fails 已知缺陷挂账，单进程串行）
 npm run build     # 生产构建成功
 ```
 
@@ -435,7 +436,8 @@ npm run build     # 生产构建成功
 | `src/store/noAdsMonetizationGuards.test.ts` | 无广告/无变现守卫（4 项）：编译期与运行期保证 `GameState` 无 `adRewardTotal`/`grantAdReward`；`mergeSavedGame` 与 `loadFromSlot` 剥离旧档 `adRewardTotal`（不升版本不拒档、不改灵石）；静态核查 `AndroidManifest.xml`（无 `MockAdActivity` 与 8 项广告专属权限，保留 `INTERNET` 与 TapTap 登录）、`app/build.gradle`（无 Dirichlet/穿山甲/优量汇依赖，保留 tap-login/tap-compliance）、ProGuard 无广告 keep、`DirichletAd.java`/`MockAdActivity.java` 不存在、`SectApp` 无广告初始化 |
 | `src/store/monthlyLedgerConservation.test.ts` | 月结账本正向守恒（阶段 2 新增，4 项）：混合订单/试炼/正负连锁连续 6 月逐月断言「余额变动=月报净额=历史净额」与连续赤字同源；月报与季报快照独立不改写；第 6 个赤字月准点破产；源码守卫禁直改 `spiritStones` 与单次 `checkSectCollapse` |
 | `src/domain/departure.test.ts` | 离场唯一管线正向守卫（阶段 3 新增，8 项）：逐出/死亡/叛逃/飞升四类离场 × 全量引用矩阵（关系/岗位/试炼/遭遇/心愿/托付/行囊不双收不污染原对象）、掌门保护双口径、库存袋提取、漏挂 `positionIds` 的任期强结与掌门归档、禁手写 `disciples.filter` 赋值删人源码守卫 |
-| `src/store/runtimeIntegrityGuards.test.ts` | 运行时与跨账完整性台账（第四册标准机器守卫，共 24 条对应 15 个实锤 Bug；截至阶段 2 已摘标 8 条、剩 16 条挂账）：阶段 0 以 `it.fails` 挂账目标行为（修好自动报 `Expect test to fail` 提醒摘标；`KNOWN_BUGS_STRICT=1` 切严格验伤模式），随阶段 1–5 逐步摘标转为正式 `it`：全字段容器兜底、配额容错不抛、`GameClock` finally 保帧、`ErrorBoundary` 逃生口、月报净额=余额变动、掌门保护与新开局自动水合、职位任期/关系/试炼遭遇离场清理、探索学秘籍禁派、兑换固定单价与 NaN 拦截、试炼候选成年过滤、符箓按钮禁用、弹窗锁保留与跨档 UI 重置、ESC 栈顶派发、原生 `exitApp` |
+| `src/domain/accessAndPricing.test.ts` | 准入与定价契约正向守卫（阶段 4 新增，8 项）：三类派遣资格四门槛同源、UI 调共享函数与禁手填价源码守卫、全量成品/材料标准单价正整数、数量 `NaN`/小数/负数拦截、store 固定单价扣款与贡献流水一致、缺贡献不动库存、符箓成功率封顶禁用与辅助符可用、开光上品 ×1.2 |
+| `src/store/runtimeIntegrityGuards.test.ts` | 运行时与跨账完整性台账（第四册标准机器守卫，共 24 条对应 15 个实锤 Bug；截至阶段 4 已摘标 22 条、仅剩阶段 5 的 2 条挂账）：阶段 0 以 `it.fails` 挂账目标行为（修好自动报 `Expect test to fail` 提醒摘标；`KNOWN_BUGS_STRICT=1` 切严格验伤模式），随阶段 1–5 逐步摘标转为正式 `it`：全字段容器兜底、配额容错不抛、`GameClock` finally 保帧、`ErrorBoundary` 逃生口、月报净额=余额变动、掌门保护与新开局自动水合、职位任期/关系/试炼遭遇离场清理、探索学秘籍禁派、兑换固定单价与 NaN 拦截、试炼候选成年过滤、符箓按钮禁用、弹窗锁保留与跨档 UI 重置、ESC 栈顶派发、原生 `exitApp` |
 | `src/domain/derivedStateGuards.test.ts` | 派生不落盘与停用字段守卫（阶段 4→5d，6 项）：`Disciple` 无 `talentDisplay` 字段、grep 禁止业务代码读写 `.talentDisplay`（白名单仅 gameStore 剥离函数）、`deriveTalentDisplay` 现算随天赋变化、旧档落盘值读档丢弃、`OtherSect` 九旧外交字段已到期移除（不再存在于类型） |
 | `src/domain/contractGuards.test.ts` | 类型卫生与数值表归位守卫（路线图阶段 1，11 项）：同名导出声明全仓唯一（`SectIdentity` 派生别名白名单 + `Exclude` 写法）、`src/types` 不得再含 `Record<…, number>` 数值表、迁出表可从 data 模块导入、功法书只在 `data/books.ts`、取名去重（撞名换名、全占满加后缀、未传集合时随机流不变）与调用点静态检查 |
 | `src/domain/dataContract.test.ts` | 数据契约守卫（`docs/DATA_CONTRACT_STANDARD.md` 第三册，21 项）：身份→居所映射闭集全键、成年年龄单一数字字面量、居所类型数组单一主人；**建筑文案数字 ⟷ 配置/常量**——维护费表唯一来源（无 `baseMaintenanceCost` 副本）且文案「维护约 N 灵石起」= `computeMaintenance`、产出/贡献文案 = `baseOutput`/`BUILDING_CONTRIBUTION_BONUS`、讲经堂/演武场/居所/洞府/英灵祠/山门/阵堂/观星台/百草庐/招贤馆/藏经阁/通天塔全部数值由常量算出后与文案比对；**`eventFlag` 必须已在 `EVENT_FLAG_DURATIONS` 注册**；**`toEventView` 投影键与 `EventStateView` 类型键齐全一致，且全量 26 字段经哨兵值逐一断言取自权威字段 + `canTriggerEvent` 端到端触发反证** |

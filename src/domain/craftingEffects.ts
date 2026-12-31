@@ -91,6 +91,47 @@ export function getTalismanTactic(type: TalismanType): EncounterEffect {
   return TALISMAN_TACTICS[type];
 }
 
+/** 实际生效的符箓战术效果：开光上品优先被消耗且全效果 ×1.2 */
+export function getEffectiveTalismanTactic(type: TalismanType, useRefined: boolean): EncounterEffect {
+  const base = TALISMAN_TACTICS[type];
+  if (!base || !useRefined) return base;
+  return {
+    ...base,
+    successChance: (base.successChance ?? 0) * 1.2,
+    injuryReduction: Math.min(0.9, (base.injuryReduction ?? 0) * 1.2),
+    herbBonus: Math.floor((base.herbBonus ?? 0) * 1.2),
+    spiritStoneBonus: Math.floor((base.spiritStoneBonus ?? 0) * 1.2),
+    satisfactionRestore: Math.floor((base.satisfactionRestore ?? 0) * 1.2),
+    label: `${base.label}（上品×1.2）`,
+  };
+}
+
+export interface TalismanUseAvailability {
+  canUse: boolean;
+  reason?: string;
+  boosted: number;
+}
+
+/**
+ * 某符箓对某选项是否值得消耗：成功率有效提升，或附带免伤/草药/灵石/满意度等任一正向收益。
+ * 辅助符（如回春符 successChance=0）不会被「成功率封顶」误伤。
+ */
+export function getTalismanUseAvailability(
+  tactic: EncounterEffect | undefined,
+  baseSuccessChance: number,
+): TalismanUseAvailability {
+  const boosted = Math.min(0.95, baseSuccessChance + (tactic?.successChance ?? 0));
+  if (!tactic) return { canUse: false, reason: '未选择可用符箓', boosted };
+  const successEffective = (tactic.successChance ?? 0) > 0 && boosted > baseSuccessChance;
+  const hasOtherBenefit =
+    (tactic.injuryReduction ?? 0) > 0 ||
+    (tactic.herbBonus ?? 0) > 0 ||
+    (tactic.spiritStoneBonus ?? 0) > 0 ||
+    (tactic.satisfactionRestore ?? 0) > 0;
+  if (successEffective || hasOtherBenefit) return { canUse: true, boosted };
+  return { canUse: false, reason: '成功率已达上限', boosted };
+}
+
 export function getArtifactEncounterEffect(type: ArtifactType): EncounterEffect {
   return ARTIFACT_EFFECTS[type];
 }

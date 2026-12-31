@@ -22,7 +22,8 @@ function getRealmColor(realm: string): string {
   };
   return colors[realm] || 'text-[var(--ink-300)]';
 }
-import { assistantRiskMultiplier, ADULT_AGE, calculateDiscipleCombatPower, estimateTrialSuccessRate } from '@/utils/gameLogic';
+import { assistantRiskMultiplier, calculateDiscipleCombatPower, estimateTrialSuccessRate } from '@/utils/gameLogic';
+import { canDispatchTrial, canExplore, canExploreAssistant } from '@/domain/dispatchEligibility';
 import { observatoryRiskMultiplier } from '@/domain/specialBuildings';
 import { getRealmDisplay, DiscipleStatusNames } from '@/types/disciple';
 import { EXPLORATION_REGIONS } from '@/data/exploration';
@@ -41,11 +42,12 @@ const DIFF_STYLE: Record<TrialDifficulty, string> = {
 const TrialCard: React.FC<{ trial: Trial }> = ({ trial }) => {
   const store = useGameStore();
   const [showDispatch, setShowDispatch] = useState(false);
+  const [dispatchError, setDispatchError] = useState<string | null>(null);
   const { disciples } = useGameStore();
 
-  // 可派遣弟子：非突破中、非学习秘籍、非试炼中，按战力降序
+  // 可派遣弟子：与 store 共用 canDispatchTrial（含 ADULT_AGE 成年门槛与学秘籍/突破/在途过滤），按战力降序
   const availableDisciples = useMemo(() =>
-    [...disciples.filter(d => !d.onTrialId && !d.isBreakingThrough && !d.isLearningSecret)]
+    [...disciples.filter(d => canDispatchTrial(d).ok)]
       .sort((a, b) => calculateDiscipleCombatPower(b) - calculateDiscipleCombatPower(a)),
     [disciples],
   );
@@ -136,7 +138,7 @@ const TrialCard: React.FC<{ trial: Trial }> = ({ trial }) => {
       {/* 可用：派遣按钮 */}
       {trial.status === 'available' && (
         <button
-          onClick={() => setShowDispatch(!showDispatch)}
+          onClick={() => { setDispatchError(null); setShowDispatch(!showDispatch); }}
           className="w-full text-[11px] py-1.5 rounded border border-[var(--gold-300)]/30 text-[var(--gold-300)] hover:bg-[var(--gold-300)]/10 transition-colors flex items-center justify-center gap-1.5"
         >
           <SectIcon name="disciple" size={12} strokeWidth={1.8} />
@@ -147,6 +149,11 @@ const TrialCard: React.FC<{ trial: Trial }> = ({ trial }) => {
       {/* 弟子选择列表 */}
       {showDispatch && trial.status === 'available' && (
         <div className="mt-2 p-2 rounded bg-[rgba(20,28,40,0.8)] border border-[var(--gold-300)]/15 max-h-48 overflow-y-auto">
+          {dispatchError && (
+            <div className="mb-1.5 px-2 py-1 rounded bg-red-500/10 border border-red-400/30 text-[10px] text-red-400">
+              {dispatchError}
+            </div>
+          )}
           {availableDisciples.length === 0 ? (
             <div className="text-center text-[10px] text-[var(--ink-400)] py-2">暂无可派遣弟子</div>
           ) : (
@@ -158,7 +165,11 @@ const TrialCard: React.FC<{ trial: Trial }> = ({ trial }) => {
                   key={d.id}
                   onClick={() => {
                     const r = store.dispatchDiscipleToTrial(trial.id, d.id);
-                    if (!r.ok) { /* should not happen */ }
+                    if (!r.ok) {
+                      setDispatchError(r.reason || '派遣失败，请检查弟子当前状态');
+                      return;
+                    }
+                    setDispatchError(null);
                     setShowDispatch(false);
                   }}
                   className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[var(--gold-300)]/10 transition-colors border border-transparent hover:border-[var(--gold-300)]/20 mb-0.5"
@@ -220,9 +231,9 @@ const ExplorationSection: React.FC<ExplorationSectionProps> = ({
     t => t.type.startsWith('explore_') && t.status === 'in_progress'
   );
 
-  // 可派遣的弟子（非试炼中、非突破中），按战力降序
+  // 可派遣的探索领队：与 store 共用 canExplore（含成年、非在途、非突破、非学秘籍）
   const availableDisciples = [...disciples.filter(
-    d => d.age >= ADULT_AGE && !d.onTrialId && !d.isBreakingThrough
+    d => canExplore(d).ok
   )].sort((a, b) => calculateDiscipleCombatPower(b) - calculateDiscipleCombatPower(a));
 
   const handleDispatch = (regionId: string) => {
@@ -364,7 +375,7 @@ const ExplorationSection: React.FC<ExplorationSectionProps> = ({
                     </select></label>
                     <label className="block">随行弟子 <select value={assistantId} onChange={e => setAssistantId(e.target.value)}>
                       <option value="">队长独行</option>
-                      {availableDisciples.filter(d => d.id !== selectedByRegion.outer).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+                      {availableDisciples.filter(d => d.id !== selectedByRegion.outer && canExploreAssistant(d).ok).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
                     </select></label>
                     <p>{captain ? `预计失败率：独行 ${(100 * Math.max(0.02, region.riskRate * obsRisk / Math.max(0.5, calculateDiscipleCombatPower(captain) / Math.max(1, region.minPower)))).toFixed(1)}%，当前编队 ${(100 * Math.max(0.02, region.riskRate * obsRisk * assistantRiskMultiplier(availableDisciples.find(d => d.id === assistantId), gatherHerbs) / Math.max(0.5, calculateDiscipleCombatPower(captain) / Math.max(1, region.minPower)))).toFixed(1)}%。` : '选择队长后可比较失败率。'}携伴另需5灵石，成功后随行者得1点实战经验。战斗专精擅护队，丹道专精擅采药，实战经验可进一步降险。{obsRisk < 1 ? `观星台已为探索降险 ${Math.round((1 - obsRisk) * 100)}%。` : ''}</p>
                   </div>}

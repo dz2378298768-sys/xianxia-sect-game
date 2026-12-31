@@ -188,7 +188,8 @@ describe('寻 Bug 修复回归', () => {
     expect(useGameStore.getState().exchangeItemByDisciple(target.id, 'artifact', 'defensive_shield', 100).ok).toBe(true);
     const after = useGameStore.getState();
     const d = after.disciples.find(x => x.id === target.id)!;
-    expect(d.contributionPoints).toBe(400);
+    // 固定标准单价：defensive_shield 配置 contributionCost = 350（调用方传 100 不影响定价）
+    expect(d.contributionPoints).toBe(500 - 350);
     expect(d.equippedArtifact).toBe('defensive_shield');
     expect(after.artifactInventory.find(a => a.type === 'flying_sword')?.quantity).toBe(2);
     expect(after.artifactInventory.find(a => a.type === 'defensive_shield')).toBeUndefined();
