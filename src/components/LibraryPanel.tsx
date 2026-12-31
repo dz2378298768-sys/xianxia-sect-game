@@ -4,10 +4,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Tooltip } from '@/components/ui/Tooltip';
-import {
-  BookTierNames, BookAttributeNames,
-  type BookConfig, type BookTier, type BookType
-} from '@/data/buildings';
+import { BookTierNames, BookAttributeNames, type BookConfig, type BookTier, type BookType } from '@/data/books';
 import { RealmOrder, RealmNames, DiscipleStatusNames, getRealmDisplay, type Disciple } from '@/types/disciple';
 import {
   BookOpen, Sword, Sparkles, Lock, Trash2, Clock, User, ShoppingCart, Settings,

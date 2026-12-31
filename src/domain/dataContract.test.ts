@@ -23,7 +23,8 @@ import {
   ARRAY_HALL_DEFENSE_PER_LEVEL,
 } from '@/utils/gameLogic';
 import { RELATION_ADULT_AGE } from '@/domain/discipleRelations';
-import { BUILDING_CONFIGS, BOOK_TIER_COSTS } from '@/data/buildings';
+import { BUILDING_CONFIGS } from '@/data/buildings';
+import { BOOK_TIER_COSTS } from '@/data/books';
 import { GAME_EVENTS } from '@/data/events';
 import { EVENT_FLAG_DURATIONS } from '@/domain/eventFlags';
 import type { EventStateView } from '@/types/event';

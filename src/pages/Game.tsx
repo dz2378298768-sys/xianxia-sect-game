@@ -43,8 +43,9 @@ import { playClick, playCancel } from '@/utils/sound';
 import { playBGM, hasBGMStarted } from '@/utils/audio';
 import { getSectDuties } from '@/domain/sectDuties';
 import { availableRefugeRegions } from '@/domain/regionGraph';
-import { SectLevelNames, SectLevelRequirementsMap } from '@/types/game';
+import { SectLevelNames } from '@/types/game';
 import type { PanelType, PanelView } from '@/store/uiStore';
+import { SectLevelRequirementsMap } from '@/data/sectLevels';
 
 /**
  * 场景分区通用容器（第六轮 UI 重整理）。
@@ -555,7 +556,6 @@ const GameLayout: React.FC = () => {
 
       {/* 底部导航 */}
       <BottomNav />
-
 
       {/* 模态框 */}
       {reportView && <MonthlyReportModal />}

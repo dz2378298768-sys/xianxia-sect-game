@@ -70,6 +70,7 @@ grep -rn "EventStateView\|toEventView\|applyEventEffects" src --include=*.ts | g
 - 建筑等级/百分比/容量文案：讲经堂 20/35/55、演武场三档人数/贡献/经验、居所修炼与床位公式、洞府 35%~55% 与最高 9 人、英灵祠 2+2 位与 1~3 档、山门每级 5%（10 级 50%）、阵堂 10%+5%/级（Lv3 20%）、观星台风险 -10%/级与预警提前 1 月、百草庐耗草 2/4/6 与 -10%/级、招贤馆 +1/+2/+3、200/400/800、≥82/86/90 与 -10%/级、藏经阁 100~2000、通天塔 20 万战力与 500 灵石遗泽——全部由常量算出后再与文案比对，文案改字不改数时必红。
 - 事件标记注册：`GAME_EVENTS` 里所有 `eventFlag`（含 `gamble` 成功/失败分支）必须在 `EVENT_FLAG_DURATIONS` 注册且时长 > 0，避免「写入 `state.eventFlags` 却无人消费」；
 - 事件投影键齐全：`Record<keyof EventStateView, true>` 在编译期卡死键表，运行期把 `toEventView(state)` 返回的键与类型键逐一比对，并抽查投影值取自权威字段（不另存副本）。
+- 类型卫生与数值表归位（`src/domain/contractGuards.test.ts`，阶段 1）：同名导出声明全仓只允许一处定义（派生别名白名单仅 `reform/types.ts` 的 `SectIdentity`，且必须写成 `Exclude<弟子SectIdentity, …>`）；`src/types` 不得出现 `Record<…, number>` 数值表；迁出数值表可从 `@/data/*` 导入；功法书符号只在 `data/books.ts`；取名去重函数与调用点静态检查。
 - 材料引用红旗（`src/data/materialRefs.test.ts`，阶段 0 挂出）：丹药/法器/符箓配方、商店材料条目、任务奖励、事件（含豪赌分支）、探索遭遇里出现的每一个材料名，归一后必须命中 `SPECIAL_MATERIALS ∪ {灵草, 玄铁, 灵纸}`；特殊材料表本身不得重名、不得混入基础材料或旧别名（灵铁/矿石/符纸）；每种特殊材料在商店恰好上架一次。
 
 新契约落地时**先加守卫、再加实现**；守卫允许先红后绿。
@@ -103,9 +104,9 @@ grep -rn "EventStateView\|toEventView\|applyEventEffects" src --include=*.ts | g
 
 ### 存量整改欠账（路线图见 `docs/STANDARDIZATION_ROADMAP.md`，第三册 · 路线图）
 
-1. **材料中文名当键**：配方 `materials[].name`、库存 `specialMaterials: Record<string, number>`、商店 `materialName` 全是裸字符串；别名（灵铁/矿石/符纸）散在业务层。红旗守卫已挂（`src/data/materialRefs.test.ts`），根治在阶段 2。
-2. **人物关系按姓名**：`Disciple.master/friends/daoPartner/rival/parents` 存姓名，与政务账 `mentorId/friendIds` 的 ID 制不一致；取名无去重。止血（取名去重）在阶段 1，根治在阶段 3。
-3. **同名导出类型重复定义 4 组**：`SectIdentity`（`types/disciple.ts` 10 值 vs `domain/reform/types.ts` 7 值）、`GameDate`、`BuildingDiscipleEffect`、`DiplomacyPolicyId`；合并归阶段 1。
-4. **数值表住在 `src/types`**：`PERSONALITY_*` 倍率表、`SectLevelRequirements*`、`BreakthroughData`、`SCHOOL_TALENT_TREES` 等数值表与类型混放；归位在阶段 1。
+1. **材料中文名当键**：配方 `materials[].name`、库存 `specialMaterials: Record<string, number>`、商店 `materialName` 全是裸字符串；别名（灵铁/矿石/符纸）散在业务层。红旗守卫已挂（`src/data/materialRefs.test.ts`，阶段 0），根治在阶段 2。
+2. **人物关系按姓名**：`Disciple.master/friends/daoPartner/rival/parents` 存姓名，与政务账 `mentorId/friendIds` 的 ID 制不一致。**取名去重止血已在阶段 1 落地**（`generateDiscipleName/generateChildName` + 守卫），关系改 ID 在阶段 3。
+3. **同名导出类型重复定义 4 组**：✅ 阶段 1 已合并（`GameDate`/`BuildingDiscipleEffect`/`DiplomacyPolicyId` 各留权威一处；`SectIdentity` 改为 `Exclude` 派生别名），守卫 `src/domain/contractGuards.test.ts` 防复发。
+4. **数值表住在 `src/types`**：✅ 阶段 1 已迁出（`data/discipleGrowth.ts` / `sectLevels.ts` / `talents.ts` / `tournaments.ts` / `events.ts` 的 `EventRarityWeights`）；`src/types` 只留类型、名称映射、顺序表与结构常量（守卫禁止 `Record<…, number>` 常量回流）。
 5. **实例复制配置 / 派生值落盘**：`Building` 实例仍复制 `name/maxLevel/baseOutput/...`（`baseMaintenanceCost` 已清）；`Disciple.talentDisplay` 落盘；处理在阶段 4。
 6. **ID 规范**：运行时 `generateId()` 无前缀、组件层手拼 `Date.now()` ID、静态配置五种风格并存；成文与统一在阶段 5。

@@ -2,8 +2,8 @@ import type {
   EventChoice, EventEffect, EventResolution, EventStateView, GameEventConfig,
   PendingEvent,
 } from '@/types/event';
-import { EventRarityWeights, getAbsMonth, getLevelMultiplier, getTargetStatus } from '@/types/event';
-import { SectLevelDiscipleCap, SectLevelOrder } from '@/types/game';
+import { getAbsMonth, getLevelMultiplier, getTargetStatus } from '@/types/event';
+import { SectLevelOrder } from '@/types/game';
 import type { SectLevel } from '@/types/game';
 import { RealmOrder } from '@/types/disciple';
 import type { Disciple } from '@/types/disciple';
@@ -11,6 +11,8 @@ import type { PillType } from '@/types/pill';
 import type { ArtifactType } from '@/types/artifact';
 import type { TalismanType } from '@/types/talisman';
 import { hasAlliance, hasVassal, liveTreatyCount } from '@/domain/diplomacyFacts';
+import { EventRarityWeights } from '@/data/events';
+import { SectLevelDiscipleCap } from '@/data/sectLevels';
 
 type Rng = () => number;
 

@@ -1,7 +1,8 @@
 import type { GameDate } from '@/domain/reform/types';
 import type { LedgerDraft } from '@/domain/ledger';
 import type { SectEvent, WorldState } from '@/types/region';
-import type { GovernancePolicyId } from '@/types/politics';
+import type { DiplomacyPolicyId, GovernancePolicyId } from '@/types/politics';
+export type { DiplomacyPolicyId } from '@/types/politics';
 import { createEmptyWorld, normalizeWorld, defaultPowers, defaultRegions } from '@/types/region';
 import type { Treaty } from '@/types/treaty';
 import { normalizeTreaties, treatyActive } from '@/types/treaty';
@@ -45,8 +46,6 @@ export function normalizeWorldState(value: unknown, legacySects?: unknown): Worl
 export function normalizeWorldTreaties(value: unknown): Treaty[] {
   return normalizeTreaties(value);
 }
-
-export type DiplomacyPolicyId = 'isolation' | 'allies' | 'trade_first';
 
 export interface WorldMonthlyInput {
   date: GameDate;

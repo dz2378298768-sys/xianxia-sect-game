@@ -1,4 +1,13 @@
-import type { GameEventConfig } from '@/types/event';
+import type { GameEventConfig, GameEventRarity } from '@/types/event';
+
+/** 事件稀有度权重（原住 src/types/event.ts，归位配置层；事件自带 weight 时优先用它） */
+export const EventRarityWeights: Record<GameEventRarity, number> = {
+  common: 100,
+  uncommon: 45,
+  rare: 15,
+  legendary: 4,
+};
+
 
 /**
  * 事件池 v1.5：57 个事件（弟子 16 / 宗门 16 / 天下 14 / 机遇 5 / 剧情 6）。

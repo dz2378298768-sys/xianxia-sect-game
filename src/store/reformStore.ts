@@ -186,7 +186,14 @@ export const useReformStore = create<ReformState>()(persist((set, get) => ({
   discoverRecruits: (date, maxCandidates = 4) => {
     const current = get();
     const result = generateAnnualCandidates({ date, groups: current.population, roster: current.roster, seed: current.randomSeed, maxCandidates, recruitment: true });
-    for (const candidate of result.candidates) candidate.displayName = generateDiscipleName();
+    const usedNames = new Set<string>([
+      ...Object.values(current.organization.characters).map(c => c.name),
+      ...Object.values(result.roster.candidates).map(c => c.displayName),
+    ]);
+    for (const candidate of result.candidates) {
+      candidate.displayName = generateDiscipleName(usedNames);
+      usedNames.add(candidate.displayName);
+    }
     set({ roster: result.roster, randomSeed: result.seed });
     return result.candidates;
   },

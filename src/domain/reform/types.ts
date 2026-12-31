@@ -1,16 +1,13 @@
-import type { Realm, RealmStage } from '@/types/disciple';
+import type { Realm, RealmStage, SectIdentity as DiscipleSectIdentity } from '@/types/disciple';
 import type { Faction } from '@/types/faction';
+import type { GameDate } from '@/types/game';
 
 export type CharacterStatus = 'active' | 'retired' | 'ascended' | 'departed' | 'deceased';
 
-export type SectIdentity =
-  | 'mortal'
-  | 'servant'
-  | 'outer'
-  | 'inner'
-  | 'core'
-  | 'elder'
-  | 'guest';
+export type SectIdentity = Exclude<
+  DiscipleSectIdentity,
+  'master' | 'departed' | 'deceased'
+>;
 
 export type PositionType =
   | 'sect_master'
@@ -25,10 +22,7 @@ export type PositionType =
 export type AttentionLevel = 'roster' | 'focused' | 'core';
 export type HealthState = 'healthy' | 'injured' | 'ill' | 'frail' | 'critical';
 
-export interface GameDate {
-  year: number;
-  month: number;
-}
+export type { GameDate } from '@/types/game';
 
 export interface CharacterAttributes {
   cultivation: number;

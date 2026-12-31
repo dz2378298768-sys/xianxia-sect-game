@@ -7,17 +7,13 @@ import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { Tooltip } from '@/components/ui/Tooltip';
 import { DiscipleAvatar, SimpleAvatar } from '@/components/ui/Avatar';
-import {
-  DiscipleStatus, DiscipleStatusNames, RealmNames, RealmOrder, SpiritRootNames, getRealmDisplay,
-  AmbitionNames, AmbitionDescriptions, AMBITION_EFFECTS,
-  PersonalityNames, BackgroundStoryNames, BACKGROUND_EFFECTS,
-} from '@/types/disciple';
+import { DiscipleStatus, DiscipleStatusNames, RealmNames, RealmOrder, SpiritRootNames, getRealmDisplay, AmbitionNames, AmbitionDescriptions, PersonalityNames, BackgroundStoryNames } from '@/types/disciple';
 import type { Realm, Disciple, DiscipleBackpackItem, Ambition, Personality } from '@/types/disciple';
 import { SectIdentityNames } from '@/types/disciple';
 import { resolveIdentity, deriveIdentityFromStatus } from '@/domain/identityAuthority';
 import { BuildingTypeNames } from '@/types/building';
 import type { ContributionLogType } from '@/types/game';
-import { SectLevelDiscipleCap } from '@/types/game';
+
 import { ArtifactTypeNames } from '@/types/artifact';
 import { TalismanTypeNames } from '@/types/talisman';
 import { BeastTypeNames } from '@/types/beast';
@@ -36,7 +32,7 @@ import { characterCultivationMultiplier, calculateDiscipleCombatPower, calculate
 import { CombatPowerBreakdownView } from '@/components/CombatPowerBreakdown';
 import { CONSTITUTIONS, RARITY_COLORS, RARITY_NAMES } from '@/data/constitutions';
 import { SectIcon } from '@/components/icons/SectIcons';
-import { getRootBoneEffectiveness, BookTierNames, BookAttributeNames, BookTypeNames } from '@/data/buildings';
+import { getRootBoneEffectiveness, BookTierNames, BookAttributeNames, BookTypeNames } from '@/data/books';
 import { applySatisfactionPenalty } from '@/domain/balance';
 import { getEffectiveWishStoneCost } from '@/utils/wishes';
 import {
@@ -46,6 +42,8 @@ import {
 import { getDiscipleSpecialty, SpecialtyNames, SpecialtyDescriptions, SPECIALTY_BUILDINGS } from '@/domain/specialty';
 import { Section, StatCell, DetailBar, DetailRow, DetailChip } from '@/components/DiscipleDetailSections';
 import { cn } from '@/lib/utils';
+import { AMBITION_EFFECTS, BACKGROUND_EFFECTS } from '@/data/discipleGrowth';
+import { SectLevelDiscipleCap } from '@/data/sectLevels';
 
 function getRealmColor(realm: string): string {
   const colors: Record<string, string> = {

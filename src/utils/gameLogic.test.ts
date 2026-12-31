@@ -3,7 +3,7 @@ import { autoAssignBuilding, autoAssignManagers, autoLearnTechniqueOnBreakthroug
 import type { SectActiveEffect, Notification } from '@/types/game';
 import { BUILDING_CONFIGS } from '@/data/buildings';
 import type { Building, BuildingType } from '@/types/building';
-import type { BookConfig, BookTier, BookType } from '@/data/buildings';
+import type { BookConfig, BookTier, BookType } from '@/data/books';
 import type { Disciple, HiddenTalents } from '@/types/disciple';
 
 // 构造测试弟子。默认 outer / 炼气 / 满意度100 / 贡献0

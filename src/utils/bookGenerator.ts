@@ -1,5 +1,5 @@
-import type { BookConfig, BookTier, BookType, BookAttribute } from '@/data/buildings';
-import { BookAttributeNames, BOOK_TIER_BONUSES, BOOK_TIER_COSTS, INITIAL_LIBRARY_BOOKS } from '@/data/buildings';
+import type { BookConfig, BookTier, BookType, BookAttribute } from '@/data/books';
+import { BookAttributeNames, BOOK_TIER_BONUSES, BOOK_TIER_COSTS, INITIAL_LIBRARY_BOOKS } from '@/data/books';
 import { generateId, randomInt, pickRandom } from '@/utils/random';
 
 // 功法名称前缀

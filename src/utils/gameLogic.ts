@@ -2,15 +2,16 @@ import type { Disciple, HiddenTalents, Realm, DiscipleStatus, PromotionRules, Re
 import type { FallenDisciple } from '@/types/enshrinement';
 import { getEnshrinementBonus } from '@/domain/enshrinement';
 import type { SectSchool } from '@/types/game';
-import { SCHOOL_TALENT_TREES, SectLevelOrder, ReputationGrowthConfig } from '@/types/game';
+import { SectLevelOrder } from '@/types/game';
 import type { CombatPowerBreakdown, SectCombatSummary } from '@/types/combat';
-import { RealmOrder, RealmStageOrder, DiscipleStatusNames, BreakthroughData, RealmNames, PERSONALITY_CULTIVATION_MULT, PERSONALITY_DEFECTION_MULT, PERSONALITY_FRIEND_MULT, BACKGROUND_EFFECTS, AMBITION_EFFECTS } from '@/types/disciple';
+import { RealmOrder, RealmStageOrder, DiscipleStatusNames, RealmNames } from '@/types/disciple';
 import type { Ambition } from '@/types/disciple';
 import type { Building, BuildingType } from '@/types/building';
 import { RESIDENCE_TYPES_WITH_CAVE } from '@/types/building';
-import { BUILDING_CONFIGS, INITIAL_BUILDING_TYPES, getRootBoneEffectiveness, BOOK_TIER_BONUSES } from '@/data/buildings';
+import { BUILDING_CONFIGS, INITIAL_BUILDING_TYPES } from '@/data/buildings';
+import { getRootBoneEffectiveness, BOOK_TIER_BONUSES } from '@/data/books';
 import { laborCapacityOf } from '@/domain/laborPool';
-import type { BookConfig, BookTier, BookType, BookAttribute } from '@/data/buildings';
+import type { BookConfig, BookTier, BookType, BookAttribute } from '@/data/books';
 import { getRandomConstitution, CONSTITUTIONS } from '@/data/constitutions';
 import { generateId, generateDiscipleName, generateChildName, randomInt, randomFloat, clamp } from '@/utils/random';
 import { generateTalentDisplay, calculateLifespan, generateSpiritRoots } from '@/utils/calculations';
@@ -27,6 +28,9 @@ import type { BeastInventory, BeastType } from '@/types/beast';
 import { SPECIAL_MATERIALS } from '@/data/specialMaterials';
 import { getDiscipleSpecialty, specialtyMatchesBuilding } from '@/domain/specialty';
 import { deriveIdentityFromStatus } from '@/domain/identityAuthority';
+import { AMBITION_EFFECTS, BACKGROUND_EFFECTS, BreakthroughData, PERSONALITY_CULTIVATION_MULT, PERSONALITY_DEFECTION_MULT, PERSONALITY_FRIEND_MULT } from '@/data/discipleGrowth';
+import { ReputationGrowthConfig } from '@/data/sectLevels';
+import { SCHOOL_TALENT_TREES } from '@/data/talents';
 
 /** 成年年龄：未满此岁的弟子（主要是道侣子嗣）只修炼、不劳作 */
 export const ADULT_AGE = 16;
@@ -828,6 +832,7 @@ export function createInitialDisciple(
   sectLevel: SectLevel = 'founding',
   rootBone?: number,
   profile?: import('@/data/startingDisciples').StartingDiscipleProfile,
+  usedNames?: Iterable<string>,
 ): Disciple {
   const spiritRoots = generateSpiritRoots();
   const constitution = getRandomConstitution();
@@ -853,7 +858,7 @@ export function createInitialDisciple(
 
   // 以下随机值与原本在对象字面量内各消费一次，提前取出以维持随机流总量不变；
   // 开局档案存在时只覆盖结果，不影响后续月结的随机序列。
-  const rolledName = generateDiscipleName();
+  const rolledName = generateDiscipleName(usedNames);
   const rolledAge = status === 'mortal' ? randomInt(12, 18) : randomInt(16, 30);
   const rolledContribution = randomInt(0, 30);
   const rolledAvatarSeed = randomInt(1, 1000);
@@ -969,6 +974,7 @@ function blendTalent(a: number, b: number, random: () => number): number {
 export function createChildDisciple(
   parentA: Disciple, parentB: Disciple, gameDate: GameDate,
   sectLevel: SectLevel, random: () => number = Math.random,
+  usedNames?: Iterable<string>,
 ): Disciple {
   const child = createInitialDisciple('servant', 'mortal', sectLevel);
 
@@ -988,7 +994,7 @@ export function createChildDisciple(
   const constitution = CONSTITUTIONS.find(c => c.id === (random() < 0.5 ? parentA : parentB).constitutionId)
     ?? getRandomConstitution();
 
-  child.name = generateChildName([parentA.name, parentB.name]);
+  child.name = generateChildName([parentA.name, parentB.name], usedNames);
   child.age = 0;
   child.hiddenTalents = hiddenTalents;
   child.talentDisplay = generateTalentDisplay(hiddenTalents);
@@ -1048,6 +1054,7 @@ export function processMonthlyLineage(
   const { enabled, discipleCap, sectLevel, gameDate, createNotification, random = Math.random } = options;
   const result: LineageResult = { newborns: [], buildings, notifications: [] };
   if (!enabled) return result;
+  const usedNames = new Set(disciples.map(d => d.name));
   if (discipleCap !== null && disciples.length >= discipleCap) return result;
 
   // 收集互为道侣的成对弟子（按姓名去重，只处理一次）
@@ -1082,7 +1089,7 @@ export function processMonthlyLineage(
   }
 
   const [parentA, parentB] = lucky[Math.floor(random() * lucky.length)];
-  const child = createChildDisciple(parentA, parentB, gameDate, sectLevel, random);
+  const child = createChildDisciple(parentA, parentB, gameDate, sectLevel, random, usedNames);
   const { buildingId, newBuildings } = autoAssignResidence(child, buildings);
   if (!buildingId) return result;
 
@@ -2345,7 +2352,6 @@ export function calculateMonthlyDeductionProgress(
   const levelFactor = 1 + (libraryLevel - 1) * 0.1; // 1.0 ~ 1.3
   return base * talentFactor * levelFactor;
 }
-
 
 // ============================================================================
 // 弟子自然流失：寿命死亡 + 叛逃

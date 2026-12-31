@@ -15,14 +15,14 @@
 
 ## 阶段一览
 
-| 阶段 | 主题 | 风险 | 存档影响 | 前置 | 代表动作 |
-|---|---|---|---|---|---|
-| 0 | 立旗：路线图 + 红旗守卫 | 低 | 无 | — | 配方/商店/任务/掉落材料引用守卫 |
-| 1 | 搬家：重复类型 / 数值表归位 / 取名止血 | 低 | 无 | 0 | 合并 4 组同名类型；数值表迁出 `src/types` |
-| 2 | 身份证：材料资源 ID 化 | 中 | 读档映射（不升版本） | 1 | `ResourceId` + `Record<ResourceId, Config>` |
-| 3 | 认人：人物关系 ID 化 + 弱类型收紧 | 中 | 读档映射（不升版本） | 2 | `master` → `masterId`；枚举字段收口 |
-| 4 | 瘦身：实例不抄配置 / 派生不落盘 | 中 | 读档重刷 | 3 | `Building` 读档按 `BUILDING_CONFIGS` 重刷 |
-| 5 | 动骨头：双账收敛 / `facilityRule` 统一 / ID 规范 | 高 | 结构变更 | 4 + 长局矩阵全绿 | 弟子账为权威、政务账降为政治投影 |
+| 阶段 | 主题 | 状态 | 风险 | 存档影响 | 前置 | 代表动作 |
+|---|---|---|---|---|---|---|
+| 0 | 立旗：路线图 + 红旗守卫 | ✅ 完成（`c62f4fd`） | 低 | 无 | — | 配方/商店/任务/掉落材料引用守卫 |
+| 1 | 搬家：重复类型 / 数值表归位 / 取名止血 | ✅ 完成 | 低 | 无 | 0 | 合并 4 组同名类型；数值表迁出 `src/types` |
+| 2 | 身份证：材料资源 ID 化 | ⏳ 待开工 | 中 | 读档映射（不升版本） | 1 | `ResourceId` + `Record<ResourceId, Config>` |
+| 3 | 认人：人物关系 ID 化 + 弱类型收紧 | ⏳ 待开工 | 中 | 读档映射（不升版本） | 2 | `master` → `masterId`；枚举字段收口 |
+| 4 | 瘦身：实例不抄配置 / 派生不落盘 | ⏳ 待开工 | 中 | 读档重刷 | 3 | `Building` 读档按 `BUILDING_CONFIGS` 重刷 |
+| 5 | 动骨头：双账收敛 / `facilityRule` 统一 / ID 规范 | ⏳ 待开工 | 高 | 结构变更 | 4 + 长局矩阵全绿 | 弟子账为权威、政务账降为政治投影 |
 
 ---
 
@@ -56,6 +56,14 @@
   - ⚠️ 注意：去重会改变随机流，`longRun1200.sim.test.ts` 等种子断言可能需重新校准——照上次「删死路径」的先例，记录校准结果。
 
 **出口**：tsc 0 错；新增守卫「导出类型同名数 = 0」；`src/types` 无连续数值表（白名单为空或仅映射）；全量测试全过。
+
+**已落地（阶段 1 完成记录）**
+- 守卫：`src/domain/contractGuards.test.ts`（11 项）——同名导出只允许一处定义（`reform/types.ts` 的 `SectIdentity` 为白名单派生别名，且断言其 `Exclude` 写法）；`src/types` 不得再有 `Record<…, number>` 常量；迁出表可从 data 模块导入；建筑文件不含功法书符号；`generateDiscipleName/generateChildName` 去重与「调用点都传已用名集合」静态检查。
+- 1a：`GameDate` → `types/game.ts`（reform/types 再导出）；`BuildingDiscipleEffect` → `types/building.ts`（data/buildings 删定义）；`DiplomacyPolicyId` → `types/politics.ts`（worldBridge 再导出）；`SectIdentity` → `Exclude<DiscipleSectIdentity, 'master'|'departed'|'deceased'>`。
+- 1b：数值表迁至 `data/discipleGrowth.ts`（性格 4 表 + 背景/志向效果 + `BreakthroughData`）、`data/sectLevels.ts`（门槛/解锁/上限/声望增长）、`data/talents.ts`（`SCHOOL_TALENT_TREES`）、`data/tournaments.ts`（频率间隔/月份）、`data/events.ts`（`EventRarityWeights`）。
+- 1c：`data/books.ts` 拆出功法书体系（书种/品阶/属性/价格/加成/初始藏书/讲经堂配置/`getRootBoneEffectiveness`），`data/buildings.ts` 只剩建筑；8 个引用文件改导入。
+- 1d：`generateDiscipleName(usedNames?)` / `generateChildName(parentNames, usedNames?)` 先去重：随机重抽 100 次 → 固定顺序扫 1600 组合 → 仍占满加 `·N` 后缀；不传 usedNames 时随机流与旧行为一致。接入点：`createInitialDisciple`（第 6 参）、`createChildDisciple`（第 6 参）、`processMonthlyLineage`、事件收徒、悬赏保底弟子、`reformStore.discoverRecruits`。
+- 全量回归：120 文件 / 1041 项全过；长局 3 种子未因去重偏流需要重校准。
 
 ## 阶段 2 · 身份证（材料 / 资源 ID 化）★ 收益最大
 

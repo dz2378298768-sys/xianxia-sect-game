@@ -45,18 +45,64 @@ const givenNames = [
   '思远', '知微', '守拙', '怀瑾', '握瑜', '云帆', '沧海', '巫山',
 ];
 
-export function generateDiscipleName(): string {
-  const surname = surnames[randomInt(0, surnames.length - 1)];
-  const givenName = givenNames[randomInt(0, givenNames.length - 1)];
-  return surname + givenName;
+function randomDiscipleName(): string {
+  return surnames[randomInt(0, surnames.length - 1)] + givenNames[randomInt(0, givenNames.length - 1)];
 }
 
-/** 血脉子嗣取名：随机继承父母之一的姓氏，再配一个新名 */
-export function generateChildName(parentNames: string[]): string {
+/**
+ * 随机取名。传入 usedNames（现存所有同名人）时保证不撞名：
+ * 先随机重抽（最多 100 次），再按固定顺序找第一个未占用的组合，极端情况加序号后缀。
+ * 不传 usedNames 时与旧行为完全一致（随机流不变）。
+ */
+export function generateDiscipleName(usedNames?: Iterable<string>): string {
+  if (!usedNames) return randomDiscipleName();
+  const used = usedNames instanceof Set ? (usedNames as ReadonlySet<string>) : new Set(usedNames);
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const name = randomDiscipleName();
+    if (!used.has(name)) return name;
+  }
+  for (const surname of surnames) {
+    for (const given of givenNames) {
+      const name = surname + given;
+      if (!used.has(name)) return name;
+    }
+  }
+  const base = randomDiscipleName();
+  let name = base;
+  let suffix = 2;
+  while (used.has(name)) name = `${base}·${suffix++}`;
+  return name;
+}
+
+/** 血脉子嗣取名：随机继承父母之一的姓氏，再配一个新名；按 usedNames 去重 */
+export function generateChildName(parentNames: string[], usedNames?: Iterable<string>): string {
   const valid = parentNames.filter(n => typeof n === 'string' && n.length > 0);
-  const surname = valid.length > 0
-    ? valid[randomInt(0, valid.length - 1)][0]
-    : surnames[randomInt(0, surnames.length - 1)];
-  const givenName = givenNames[randomInt(0, givenNames.length - 1)];
-  return surname + givenName;
+  const roll = () => {
+    const surname = valid.length > 0
+      ? valid[randomInt(0, valid.length - 1)][0]
+      : surnames[randomInt(0, surnames.length - 1)];
+    return surname + givenNames[randomInt(0, givenNames.length - 1)];
+  };
+  if (!usedNames) return roll();
+  const used = usedNames instanceof Set ? (usedNames as ReadonlySet<string>) : new Set(usedNames);
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const name = roll();
+    if (!used.has(name)) return name;
+  }
+  const preferredSurname = valid.length > 0 ? valid[0][0] : surnames[0];
+  for (const given of givenNames) {
+    const name = preferredSurname + given;
+    if (!used.has(name)) return name;
+  }
+  for (const surname of surnames) {
+    for (const given of givenNames) {
+      const name = surname + given;
+      if (!used.has(name)) return name;
+    }
+  }
+  const base = roll();
+  let name = base;
+  let suffix = 2;
+  while (used.has(name)) name = `${base}·${suffix++}`;
+  return name;
 }

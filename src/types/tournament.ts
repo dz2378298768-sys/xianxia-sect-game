@@ -13,19 +13,6 @@ export const TournamentFrequencyNames: Record<TournamentFrequency, string> = {
   every10years: '每十年一比',
 };
 
-export const TournamentFrequencyIntervals: Record<TournamentFrequency, number> = {
-  yearly: 1,
-  every5years: 5,
-  every10years: 10,
-};
-
-/** 自动举办月份：三种频率错开，避免同月连办数场 */
-export const TournamentFrequencyMonths: Record<TournamentFrequency, number> = {
-  yearly: 1,
-  every5years: 7,
-  every10years: 10,
-};
-
 // 大比分组维度：按境界 / 按身份 / 全员
 export type TournamentDivisionKind = 'realm' | 'status' | 'all';
 

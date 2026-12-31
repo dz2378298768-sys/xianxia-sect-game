@@ -2,14 +2,12 @@ import { getTraditionRequirement } from '@/domain/sectContinuity';
 import React from 'react';
 import { useGameStore } from '@/store/gameStore';
 import { calculateSectCombatPower, getSchoolTalentBonuses, estimateReputationGrowth } from '@/utils/gameLogic';
-import {
-  SectLevelNames, SectLevelDescriptions, SectLevelReputationCap,
-  SectLevelRequirementsMap, SectSchoolNames, SectSchoolDescriptions,
-  SCHOOL_TALENT_TREES, CalamityTypeNames,
-} from '@/types/game';
+import { SectLevelNames, SectLevelDescriptions, SectSchoolNames, SectSchoolDescriptions, CalamityTypeNames } from '@/types/game';
 import type { SectHistoryEntry, SectSchool } from '@/types/game';
 import { getSectDuties } from '@/domain/sectDuties';
 import { useUIStore } from '@/store/uiStore';
+import { SectLevelReputationCap, SectLevelRequirementsMap } from '@/data/sectLevels';
+import { SCHOOL_TALENT_TREES } from '@/data/talents';
 
 const HISTORY_TYPE_STYLES: Record<SectHistoryEntry['type'], { icon: string; color: string }> = {
   building_upgrade: { icon: '▲', color: 'text-blue-400' },

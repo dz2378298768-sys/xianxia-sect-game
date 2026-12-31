@@ -6,7 +6,7 @@ import type { PillInventory, PillType } from '@/types/pill';
 import type { ArtifactInventory, ArtifactType } from '@/types/artifact';
 import type { TalismanInventory, TalismanType } from '@/types/talisman';
 import type { BeastInventory } from '@/types/beast';
-import type { BookConfig } from '@/data/buildings';
+import type { BookConfig } from '@/data/books';
 
 export type GameEventCategory = 'disciple' | 'sect' | 'world' | 'opportunity' | 'story';
 export type GameEventRarity = 'common' | 'uncommon' | 'rare' | 'legendary';
@@ -24,13 +24,6 @@ export const EventRarityNames: Record<GameEventRarity, string> = {
   uncommon: '少见',
   rare: '罕见',
   legendary: '传说',
-};
-
-export const EventRarityWeights: Record<GameEventRarity, number> = {
-  common: 100,
-  uncommon: 45,
-  rare: 15,
-  legendary: 4,
 };
 
 export interface EventCondition {

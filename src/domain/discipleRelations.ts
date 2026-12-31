@@ -1,6 +1,7 @@
 import type { Disciple } from '@/types/disciple';
-import { RealmOrder, PERSONALITY_FRIEND_MULT } from '@/types/disciple';
+import { RealmOrder } from '@/types/disciple';
 import { ADULT_AGE } from '@/utils/gameLogic';
+import { PERSONALITY_FRIEND_MULT } from '@/data/discipleGrowth';
 
 /**
  * 人情往来（第三优先 · 温度与手感）：撮合良缘 / 调解宿怨 / 托付照拂。

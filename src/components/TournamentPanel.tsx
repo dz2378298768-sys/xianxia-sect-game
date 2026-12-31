@@ -9,10 +9,7 @@ import type {
   TournamentDivision, TournamentFrequency,
   TournamentReward, TournamentRewardType, TournamentResult,
 } from '@/types/tournament';
-import {
-  TournamentFrequencyNames, TournamentRewardTypeNames,
-  TournamentFrequencyIntervals, TournamentFrequencyMonths,
-} from '@/types/tournament';
+import { TournamentFrequencyNames, TournamentRewardTypeNames } from '@/types/tournament';
 import {
   getDivisionName, generateInterSectRewards, rewardToText,
   canManuallyHoldTournament, estimateOpponentRange, discipleMatchesDivision,
@@ -26,6 +23,7 @@ import type { TalismanType } from '@/types/talisman';
 import { TalismanTypeNames } from '@/types/talisman';
 import type { ArtifactType } from '@/types/artifact';
 import { ArtifactTypeNames } from '@/types/artifact';
+import { TournamentFrequencyIntervals, TournamentFrequencyMonths } from '@/data/tournaments';
 
 interface TournamentPanelProps {
   scope: 'sect' | 'inter-sect';

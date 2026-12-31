@@ -12,8 +12,9 @@ import { STARTING_DISCIPLE_PROFILES, deriveRecruitTraits } from '@/data/starting
 import type { Building, BuildingType, ProductionTarget } from '@/types/building';
 import { BuildingTypeNames } from '@/types/building';
 import { RESIDENCE_TYPES, RESIDENCE_TYPES_WITH_CAVE } from '@/types/building';
-import { BUILDING_CONFIGS, BookTierNames } from '@/data/buildings';
-import type { BookConfig, BookTier, BookType } from '@/data/buildings';
+import { BUILDING_CONFIGS } from '@/data/buildings';
+import { BookTierNames } from '@/data/books';
+import type { BookConfig, BookTier, BookType } from '@/data/books';
 import { generateInitialLibraryBooks, generateRandomBook, getBookPrice, canLearnBook } from '@/utils/bookGenerator';
 import type { DiscipleStatus } from '@/types/disciple';
 import { PillTypeNames } from '@/types/pill';
@@ -35,10 +36,7 @@ import { getAbsMonth } from '@/types/event';
 import { TASK_MAP, MONTHLY_TASK_POOL } from '@/data/tasks';
 import type { TaskStateView } from '@/types/task';
 import { canClaimTask, incCounter, selectMonthlyTaskIds } from '@/domain/taskEngine';
-import {
-  SectLevelNames, SectLevelRequirementsMap, SectLevelOrder,
-  SectLevelDiscipleCap, SectLevelReputationCap, SectRelationNames,
-} from '@/types/game';
+import { SectLevelNames, SectLevelOrder, SectRelationNames } from '@/types/game';
 import type { Trial, TrialReward, ContributionLog, ContributionLogType, SectHistoryEntry, AutoTradeRule, ChoiceEvent, ExplorationEncounter, ExplorationEncounterChoice, TrialType, PendingChainEvent, SectSchool, CalamityEvent, SectActiveEffect } from '@/types/game';
 import {
   createInitialDisciple, createInitialBuildings, getDefaultPromotionRules, autoAssignBuilding,
@@ -78,7 +76,7 @@ import {
 } from '@/utils/gameLogic';
 import { randomInt, generateId } from '@/utils/random';
 import { recomputeCultivationSpeed, applySatisfactionPenalty, recomputeLifespan, computeMonthlyContribution, computeDiscipleStipend, computeGovernanceIncome, openingSubsidyAmount, OPENING_SUBSIDY_TOTAL } from '@/domain/balance';
-import { PERSONALITY_SATISFACTION_MOD } from '@/types/disciple';
+
 import { computeDebtPressure } from '@/domain/debtPressure';
 import { applyBackground, assistantRiskMultiplier } from '@/utils/gameLogic';
 import { generateTrials } from '@/utils/worldGenerator';import {
@@ -211,7 +209,7 @@ import {
 import { getDefaultProductionTargets } from '@/domain/productionDefaults';
 import { populationTotal } from '@/domain/reform/population';
 import type { AgeBand, RealmBand } from '@/domain/reform/types';
-import { SCHOOL_TALENT_TREES } from '@/types/game';
+
 import type { WorldState } from '@/types/region';
 import type { TreatyProposal } from '@/types/treaty';
 import {
@@ -238,6 +236,9 @@ import {
   laborCapacityOf,
   availableLaborFromPopulation, totalAssignedLabor,
 } from '@/domain/laborPool';
+import { PERSONALITY_SATISFACTION_MOD } from '@/data/discipleGrowth';
+import { SectLevelDiscipleCap, SectLevelReputationCap, SectLevelRequirementsMap } from '@/data/sectLevels';
+import { SCHOOL_TALENT_TREES } from '@/data/talents';
 
 // ===== 世界事件节拍：所有随机事件都按 5 日一次的节拍掷骰，散布在整月任意时刻 =====
 
@@ -3191,7 +3192,6 @@ export const useGameStore = create<GameState>()(
           });
         }
 
-
         // ⚠️ 需求1：取消"每月自动招收弟子"。弟子仅由玩家在「弟子管理」面板手动招募，
         // 不再由系统随机拜师进入宗门。
 
@@ -5219,7 +5219,7 @@ export const useGameStore = create<GameState>()(
         const extraNotices: Notification[] = [];
         let addDiscipleFailed = !!patch.addDiscipleBlocked;
         if (patch.addDiscipleRequest) {
-          const nd = createInitialDisciple('outer', 'qi');
+          const nd = createInitialDisciple('outer', 'qi', 'founding', undefined, undefined, new Set(disciples.map(d => d.name)));
           const bonus = patch.addDiscipleRequest.talentBonus;
           nd.hiddenTalents = {
             ...nd.hiddenTalents,
@@ -6467,7 +6467,8 @@ export const useGameStore = create<GameState>()(
         }
         const date = { year: state.year, month: state.month };
         // 悬赏保底：先按常规生成一名弟子，再把最高一项天赋抬到招贤馆保底线（82/86/90）
-        const boosted = enhanceFundedCandidate(createInitialDisciple('servant', 'qi', state.sectLevel), state.buildings);
+        const usedNames = new Set([...state.disciples.map(d => d.name), ...state.recruitCandidates.map(c => c.name)]);
+        const boosted = enhanceFundedCandidate(createInitialDisciple('servant', 'qi', state.sectLevel, undefined, undefined, usedNames), state.buildings);
         const topTalent = Math.max(
           boosted.hiddenTalents.rootBone,
           boosted.hiddenTalents.spiritRhythm,
@@ -7360,7 +7361,6 @@ export const useGameStore = create<GameState>()(
       } => {
         const state = get();
 
-
         const tower = state.buildings.find(b => b.type === 'skyscraper_tower' && b.status === 'active');
         if (!tower) return { success: false, reason: '宗门内无通天塔' };
 
@@ -8144,7 +8144,6 @@ export const useGameStore = create<GameState>()(
         const current = state.autoExploreRegions[regionId] ?? true;
         set({ autoExploreRegions: { ...state.autoExploreRegions, [regionId]: !current } });
       },
-
 
       // ===== 灵兽系统 =====
       buyBeast: (type) => {

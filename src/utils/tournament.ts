@@ -6,7 +6,7 @@ import type {
   FrequencyTournamentConfig, TournamentConfig, TournamentDivision, TournamentOpponent,
   TournamentMatch, TournamentResult, TournamentReward, TournamentFrequency,
 } from '@/types/tournament';
-import { TournamentFrequencyIntervals, TournamentFrequencyMonths } from '@/types/tournament';
+
 import type { PillType } from '@/types/pill';
 import { PillTypeNames } from '@/types/pill';
 import type { TalismanType } from '@/types/talisman';
@@ -15,6 +15,7 @@ import type { ArtifactType } from '@/types/artifact';
 import { ArtifactTypeNames } from '@/types/artifact';
 import { randomInt, pickRandom } from './random';
 import { calculateDiscipleCombatPower, ADULT_AGE } from './gameLogic';
+import { TournamentFrequencyIntervals, TournamentFrequencyMonths } from '@/data/tournaments';
 
 // 弟子名字片段
 const NAME_SURNAMES = ['李', '王', '张', '刘', '陈', '杨', '赵', '黄', '周', '吴', '徐', '孙', '胡', '朱', '高', '林', '何', '郭', '马', '罗', '梁', '宋', '郑', '谢', '韩', '唐', '冯', '于', '董', '萧'];

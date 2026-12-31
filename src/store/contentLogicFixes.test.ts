@@ -4,7 +4,7 @@ import { useReformStore } from '@/store/reformStore';
 import { useClockStore } from '@/store/clockStore';
 import { GAME_EVENTS, GAME_EVENT_MAP } from '@/data/events';
 import { applyEventEffects, canAffordChoice } from '@/domain/eventEngine';
-import { SectLevelDiscipleCap } from '@/types/game';
+
 import type { EventEffect, EventStateView, PendingEvent } from '@/types/event';
 import type { Disciple } from '@/types/disciple';
 import type { Building } from '@/types/building';
@@ -13,6 +13,7 @@ import { createInitialDisciple, getMaintenanceCostByLevel, calculateDiscipleComb
 import { computeMaintenance, computeMonthlyContribution } from '@/domain/balance';
 import { getAbsMonth } from '@/types/event';
 import { eventFlagRemainingMonths } from '@/domain/eventFlags';
+import { SectLevelDiscipleCap } from '@/data/sectLevels';
 
 /**
  * 文案 / 弟子 / 事件逻辑专项回归（docs/BUG_HUNTING_STANDARD.md 续篇）。
