@@ -22,7 +22,7 @@
 | 2 | 身份证：材料资源 ID 化 | ✅ 完成 | 中 | 读档映射（不升版本） | 1 | `ResourceId` + `Record<SpecialResourceId, Config>` |
 | 3 | 认人：人物关系 ID 化 + 弱类型收紧 | ✅ 完成 | 中 | 读档映射（不升版本） | 2 | `master` → `masterId`；枚举字段收口 |
 | 4 | 瘦身：实例不抄配置 / 派生不落盘 | ✅ 完成 | 中 | 读档重刷 | 3 | `Building` 读档按 `BUILDING_CONFIGS` 重刷 |
-| 5 | 动骨头：双账收敛 / `facilityRule` 统一 / ID 规范 | ⏳ 待开工 | 高 | 结构变更 | 4 + 长局矩阵全绿 | 弟子账为权威、政务账降为政治投影 |
+| 5 | 动骨头：双账收敛 / `facilityRule` 统一 / ID 规范 | ✅ 完成（实现至 `b496cc6`；4d 物理瘦身留专项） | 高 | 结构变更（不升版本） | 4 + 长局矩阵全绿 | 弟子账为权威、政务账降为政治投影 |
 
 ---
 
@@ -148,3 +148,32 @@
 
 **前置**：阶段 1~4 全部完成 + 1200 月长局三出口 + century 模拟全绿。
 **出口**：新增字段按权威表登记再合入；全仓无按名找关系、无 `Date.now()` ID；长局与 fuzz 绿。
+
+### 阶段 5 立项与落地记录（2026-12-31）
+
+按 5a / 5b / 5c / 5d 四段推进，每段一提交、单独过出口，最后统一收口文档；全程**不升 `saveFormatVersion`、不拒档**。
+
+- **5a 双账收敛（`ae68c1d`）**
+  - 新建 `src/domain/reform/characterAuthority.ts`：`CHARACTER_FIELD_AUTHORITY` 给 `Character` 除 `attributes` 外 20 个键逐项登记权威方——`id/name/birthYear/age/realm/realmStage/mentorId/friendIds/politicalBias` 归弟子账，`status/identity/roleIds/positionIds/originGroupId/parentCharacterIds/mentorPinned/knownTalents/hiddenPotential/health/attention/history` 归政务账；`CHARACTER_ATTRIBUTE_AUTHORITY` 给 9 个属性分账（天赋四项 `cultivation/physique/comprehension/craft` 归弟子，`management/teaching/loyalty/prestige/ambition` 归政务）。类型级派生 `DISCIPLE_OWNED_CHARACTER_FIELDS` / `POLITICAL_OWNED_CHARACTER_FIELDS` / `DiscipleCharacterProjection`，并提供 `projectDiscipleToCharacterFields`、`mergeCharacterFromDisciple(existing, disciple, currentYear, { syncMentor })`（`mentorId` 归弟子但 `mentorPinned` 时不覆盖）。
+  - `src/domain/reform/characters.ts` 改为表驱动同步，`characters.ts` 不再手写逐字段搬运；`talentToAttributes` / `derivePoliticalBias` 等纯函数 re-export 自 `characterAuthority.ts`。
+  - 守卫 `characterAuthority.test.ts`（12 项）：全键登记、逐字段漂移自愈、属性重算、政治字段保留、钉住师承不被覆盖、新弟子建档播种、离宗留档、幂等、grep 守卫 `characters.ts` 不得再直接读弟子侧字段（`masterId/friendIds/realmStage/hiddenTalents/politicalBias`）。
+- **5b `facilityRule` 统一（`d0fc359`）**
+  - 定案：`BUILDING_CONFIGS` 的产出/容量 + `computeMaintenance` 的月维护为唯一数值源；`FacilityRule` 只是派生视图，不跨存档持久化。
+  - `src/domain/reform/facilities.ts`：新增 `standardFacilityRule(type, capacity)`；`facilityRule(f)` 缺失规则时现推兜底；`deriveFacilityRuleFromBuilding` 入参改为 `maintenance`（月维护，去掉调用方手传 `baseMaintenance` 再 `/3`），新增可选 `inputRequirements`；`createStandardFacilities` 与 `facilitiesFromBuildings` 的 `rule` 统一由它派生。
+  - 守卫 `facilityRuleGuards.test.ts`（5 项）：月维护不再二次 `/3`、非零 `baseOutput` 必须进 `outputProfile`、标准设施与建筑派生设施维护费 === `computeMaintenance`、规则缺失现推兜底、grep 守卫 `facilities.ts` 无 `baseMaintenance` 与二次折算；`secondStepBuildings.test.ts` 用例同步传月维护。
+- **5c ID 规范（`4104311`）**
+  - `src/utils/random.ts`：`generateId` 改为私有不再导出，新增唯一出口 `newId(prefix)`（形如 `prefix:随机`）。
+  - 全仓业务代码 `generateId()` 全部替换为带语义前缀的 `newId('trial' | 'contribution' | 'tournament' | 'history' | 'effect' | 'notification' | 'disciple' | 'milestone' | 'book' | 'wish' | 'sect' | 'road' | 'facility' | 'decor')`；组件层手拼的 `road:${Date.now()}`、`facility:${blueprint.id}:${Date.now()}`、`decor:${type}:${Date.now()}:${Math.random()…}` 清零；`deduced_${generateId()}` / `joined-${generateId()}` 改成 `newId('book')` / `newId('milestone')`。
+  - 守卫 `idGuards.test.ts`（5 项）：`newId` 形状与唯一性、业务代码不得调 `generateId(`、`generateId` 不导出、不得用 `Date.now()` 手拼实体 ID（时间戳字段豁免）、`SectMapPanel` 无 `Date.now()`。静态配置 ID 仍保留语义编号（事件 `D01`、任务 `M01`），与运行时 `newId` 分工成文见 `PROJECT.md §4.3 / §5.2`。
+- **5d 收尾骨头（`44492c6` + `b496cc6`）**
+  - 旧外交字段到期：`OtherSect` 九个停用字段（`baseFavorability/karmaFavorApplied/diplomaticStatus/tradeActive/tradeFavorBonus/tradeInvestment/combatPowerAtTradeStart/truceUntilYear/lastInteractionYear`）与 `DiplomaticStatus/DiplomaticStatusNames` 从 `types/game.ts` 删除；读档 `toWorldSect` 只挑现行字段天然剥离（守卫 `derivedStateGuards.test.ts` 改写为「已移除」+ `legacySectFields.test.ts` 2 项验证顶层与 `worldState.sects` 残余字段读档剥离）。
+  - 政务物资口径：`types/politics.ts` 新增 `TributeResourceId = 'herbs' | 'iron' | 'paper' | 'spiritStones' | 'food' | 'materials'`，`PrivateTributeClause.items[].resourceId`、`TemporaryAuthorization.resourceIds` 同步收紧；`tribute.ts` 新增显式材料映射 `TRIBUTE_TO_MATERIAL_ID`（`herbs→herb` 拼写差异显式登记，`spiritStones/food/materials` 不入表）；`legislation.grantAuthorization`、`gameStore.grantEmergencyAuthorization`、`LEVY_RESOURCES` / `LevyItemDraft` 全链收紧。守卫 `politicsResourceGuards.test.ts`（3 项）。
+  - 弟子背包收口：`DiscipleBackpackItem` 由宽接口改为五类判别联合——`pill/artifact/talisman/beast` 各自 `itemType` 为对应字面量联合（`PillType` 等），原材料独立 `kind: 'material'` 且 `itemType: ResourceId`；不再把材料伪装成 `kind:'artifact' + 'material:<中文名>'`。
+    - 读档：`resourceMigration.normalizeBackpackItems` 统一升级（旧 `artifact + material:` → `kind:'material'` + ResourceId；旧中文名/别名归一；无法识别的旧材料键按灵草兜底与旧离宗口径一致；未知/脏条目丢弃、同类合并、幂等），`gameStore.mergeSavedGame` 接入，替换旧 `normalizeBackpackMaterialItemType`。
+    - 业务：`gameStore`（`giveToPrize`/`giveItemToDisciple`/`takeItemFromDisciple`/`exchangeMaterialByDisciple`）、`gameLogic.transferEquipToHeirOrWarehouse`（`backpackItem` 统一处理五类含 material）、`DisciplesPanel` 展示全部改判别联合；业务代码不再出现 `material:` 前缀判断与 `resolveLegacyResourceKey`（白名单仅 `resourceMigration.ts`）；`types/resource.ts` 新增 `isResourceId` 供 `takeItemFromDisciple` 运行时收口。
+    - 守卫 `backpackItemGuards.test.ts`（7 项）：类型定义判别联合（含 `@ts-expect-error` 错配反证）、业务代码无 `material:` 前缀/旧键解析、离宗回收按 ResourceId 结算、store 兑换→取回→库存回滚闭环、仓库命中校验、材料不占 `artifact` 库存筒。
+
+**阶段 5 偏差与欠账（留档）**
+1. **4d「删除 `Building` 配置副本字段」未落地，留作独立专项「Building 真瘦身」**：实测一次性删除 14 个配置副本字段（`name/maxLevel/baseOutput/upgradeCosts/discipleCapacity/description/category/primaryOutput/buildCost/minDiscipleStatus/monthlyContributionCost/unlockRequirement/discipleEffect/facilityRule`）会炸出约 200 处 `TS2339/TS2353`，横跨 `BuildingsPanel.tsx`（40）、`gameStore.ts`（30）、`gameLogic.ts`（25）、`AllocationPanel.tsx`（24）及 10+ 测试夹具；而 4a 读档重刷（`refreshBuildingFromConfig`）已保证「改配置 → 旧档立即生效」，物理删字段只剩代码整洁收益，与跨 10+ 文件迁移风险不成比例，回退后记录在案。现状：`Building` 仍保留配置副本字段，但读档强制重刷、实例只信 `type + level`；后续做组件层全量走配置读取后再删。
+2. **3d 两处偏差已在 5d 收口**：`DiscipleBackpackItem.itemType` 收为判别联合（见上）；`treaty/politics.resourceId` 独立成 `TributeResourceId` + 显式映射，不再与材料 `ResourceId` 混用。
+3. **阶段 5 全量回归**：134 文件 / 1113 项全过（串行）；`tsc --noEmit` 0 错；`eslint .` 0 错；`npm run build` 通过。

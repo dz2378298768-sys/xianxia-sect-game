@@ -336,9 +336,13 @@
 
 ### 4.3 存档模型
 
-- `saveFormatVersion = 2`（`src/utils/saveSlots.ts`），persist version 23
-- **版本不匹配 → 明确拒绝并提示重开新档**，不迁移
+- **三个版本号各管一段，语义成文（阶段 5c）**：
+  - `saveFormatVersion = 2`（`src/utils/saveSlots.ts`）——手动存档槽与自动档共用的**结构版本**；只在破坏性格式变更时升。版本不匹配 → 明确拒绝并提示重开新档（`unsupported_version`），不做跨大版本迁移。
+  - persist version `23`（`gameStore.ts` zustand persist）——localStorage 自动缓存版本，仅用于丢弃不兼容的旧自动缓存，与手动档版本独立。
+  - persist version `1`（`reformStore.ts`）——政务/人口投影账自己的缓存版本。
+- **改存档形状不升版本**：阶段 2~5 的材料/关系 ID 化、背包判别联合升级、建筑配置读档重刷、停用字段剥离，一律**不升 `saveFormatVersion`、不拒档**，全部在 `mergeSavedGame()` 规整层做一次性旧字段映射（读一次即弃，规整幂等）；玩家无感。
 - **但字段缺失必须规整补全，绝不能崩**：`mergeSavedGame()` 是唯一恢复入口，整段 try/catch，失败降级为"存档不支持"
+- **运行时 ID 规范（阶段 5c）**：业务实体 ID 一律走 `newId(prefix)`（`src/utils/random.ts` 唯一出口，形如 `disciple:xxxx` / `history:xxxx` / `book:xxxx`）；禁止 `Date.now()` 或手拼随机串；静态配置 ID 保留语义编号（事件 `D01`、任务 `M01`、建筑 `type`）。
 - 6 个手动存档档位（`SAVE_SLOT_COUNT = 6`），全部过同一套规整
 
 ### 4.4 云服务与存档上云（2026-12-12 接入，2026-12-15 移除）
@@ -356,7 +360,7 @@
 ```bash
 npm run check     # 类型检查（tsc -b --noEmit），0 错误
 npx eslint .      # 规范检查，0 错误 0 警告
-npm test          # 全量回归；2026-12-31 验证为 128 文件 / 1078 项全过（串行单进程）
+npm test          # 全量回归；2026-12-31 阶段 5 出口验证为 134 文件 / 1113 项全过（串行单进程）
 npm run build     # 生产构建成功
 ```
 
@@ -385,12 +389,18 @@ npm run build     # 生产构建成功
 | `src/store/pathIntegrityFixes.test.ts` | 物品与引用路径审计回归（`docs/PATH_LOGIC_STANDARD.md`）：事件/探索/任务授予的材料必须在 `SPECIAL_MATERIALS` 中定义（无幽灵材料）、商店每件可售商品买卖往返逐项对账、每件物品有商品条目+配方+材料定义、配置 `unlocked` 与开局解锁表一致、事件放行堂主弟子后清 `managerId/managerLocked`、上品符箓可在探索遭遇中被消耗且不会误扣普通库存 |
 | `src/store/contentLogicFixes.test.ts` | 文案 / 弟子 / 事件逻辑专项回归（第十透镜）：事件定向效果必配 `targetDisciple`（配置守卫）、D14/D15/D16/S16/O06 群体措辞对群体效果、S05 支持大长老净 +10 其余 -10、W08 收徒不越宗门上榜与床位、事件放行/逐出归还装备与行囊、月结不再留 `status=mortal` 死弟子、杂役无床位同样扣居所不满、连锁事件 `karmaChange` 结算、招收认师写师傅 `apprenticeIds`、W12 赠丹须付回灵丹、事件丹药成本支持上品、飞升/降层人走物留、**`ascension_buff` 24 个月内通天塔渡劫胜率 +15%（过期失效）** |
 | `src/data/materialRefs.test.ts` | 材料 ResourceId 卫士（路线图阶段 0→2，6 项）：注册表 ID 集 = `SPECIAL_MATERIALS` 键集、中文名唯一不混旧别名；配方/商店（基础+特殊每种恰好一件）/任务/事件/探索都查 `resourceId`；grep 守卫禁止业务代码以中文材料名作键（白名单仅 `types/resource.ts` 与 `domain/resourceMigration.ts`） |
-| `src/domain/resourceMigration.test.ts` | 材料旧键规整层（阶段 2，6 项）：`resolveLegacyResourceKey` 新 ID/中文名/旧别名归一，旧档 `specialMaterials` 中文键 → ResourceId（基础旧别名折成标量增量、脏键丢弃），背包 `material:<旧名>` 与奖励列表 `{name,amount}` 归一且幂等 |
-| `src/store/materialSaveMigration.test.ts` | 旧档材料读档回归（阶段 2，4 项）：`mergeSavedGame` 读旧中文键存档后库存数量一致、背包与试炼奖励归一、幂等、不拒档不升版本 |
+| `src/domain/resourceMigration.test.ts` | 材料旧键规整层（阶段 2，6 项）：`resolveLegacyResourceKey` 新 ID/中文名/旧别名归一，旧档 `specialMaterials` 中文键 → ResourceId（基础旧别名折成标量增量、脏键丢弃），`normalizeBackpackItems` 旧档背包升级/合并/脏条目丢弃且幂等，奖励列表 `{name,amount}` 归一 |
+| `src/store/materialSaveMigration.test.ts` | 旧档材料读档回归（阶段 2/5d，4 项）：`mergeSavedGame` 读旧中文键存档后库存数量一致，旧 `artifact + material:` 背包升级为 `kind:'material'` + ResourceId，试炼奖励归一、幂等、不拒档不升版本 |
+| `src/domain/backpackItemGuards.test.ts` | 弟子背包判别联合守卫（阶段 5d，7 项）：`DiscipleBackpackItem` 五类判别联合（material 的 itemType 为 ResourceId，错配编译期报错）；业务代码不得再认 `material:` 前缀/引用 `resolveLegacyResourceKey`（白名单仅 `resourceMigration.ts`）；离宗回收按 ResourceId 结算；store 兑换→取回→库存回滚闭环、仓库命中校验、材料不占 artifact 库存筒 |
+| `src/domain/reform/characterAuthority.test.ts` | 双账权威表守卫（阶段 5a，12 项）：`CHARACTER_FIELD_AUTHORITY` 20 键 + `CHARACTER_ATTRIBUTE_AUTHORITY` 9 属性全键登记；`mergeCharacterFromDisciple` 逐字段漂移自愈、政治字段保留、`mentorPinned` 不覆盖师承、新弟子播种、离宗留档、幂等；grep 守卫 `characters.ts` 不直接读弟子侧字段 |
+| `src/domain/facilityRuleGuards.test.ts` | 设施规则派生守卫（阶段 5b，5 项）：维护费只认 `computeMaintenance` 不再二次 `/3`、非零 `baseOutput` 全进 `outputProfile`、`standardFacilityRule`/`deriveFacilityRuleFromBuilding` 维护费一致、规则缺失现推兜底、grep 守卫 `facilities.ts` 无 `baseMaintenance` 与二次折算 |
+| `src/domain/idGuards.test.ts` | ID 规范守卫（阶段 5c，5 项）：`newId(prefix)` 形状与唯一性；业务代码不得调 `generateId(`、`generateId` 不导出、不得用 `Date.now()` 手拼实体 ID（时间戳豁免）、`SectMapPanel` 无 `Date.now()` |
+| `src/domain/politicsResourceGuards.test.ts` | 政务物资口径守卫（阶段 5d，3 项）：`politics.ts` 资源字段全为 `TributeResourceId`（无裸 `string`/`string[]`）；`LEVY_RESOURCES` 每项在 `TRIBUTE_TO_MATERIAL_ID` 有映射；映射值 ∈ `RESOURCE_IDS`、`herbs→herb` 显式、`spiritStones/food/materials` 不入表 |
+| `src/store/legacySectFields.test.ts` | 停用外交字段读档剥离（阶段 5d，2 项）：顶层 `otherSects` 与 `worldState.sects` 残余九个旧字段经 `mergeSavedGame` 后全部剥离 |
 | `src/domain/relationIdGuards.test.ts` | 人物关系 ID 卫士（阶段 3，6 项）：业务代码不得再访问旧关系字段（白名单 `domain/discipleMigration.ts`），`Disciple` 只暴露 ID 关系字段，政务投影无 `buildDiscipleNameIndex`/`nameToId`，丹药 `targetRealm` 为 `Realm` 且配置合法，解锁 `sectLevel` 为 `SectLevel` 无 `as never` |
 | `src/domain/discipleMigration.test.ts` + `src/store/discipleSaveMigration.test.ts` | 人物关系旧档规整（阶段 3，7+3 项）：姓名→ID（重名第一个胜出、查无此人丢弃、自指/脏值过滤、旧键剥离、幂等）；`mergeSavedGame` 后重名不串，同名两位师傅的修炼加成只认 `masterId` 指向者 |
 | `src/domain/buildingConfigRefresh.test.ts` + `src/store/buildingSaveRefresh.test.ts` | 建筑配置重刷（路线图阶段 4，5+2 项）：读档时 `Building` 配置副本按当前 `BUILDING_CONFIGS` 重刷（实例状态保留）、容量按居所/洞府/演武场/每级+10 口径重算、临时改配置数值后读旧档立即生效 |
-| `src/domain/derivedStateGuards.test.ts` | 派生不落盘与停用字段守卫（阶段 4，6 项）：`Disciple` 无 `talentDisplay` 字段、grep 禁止业务代码读写 `.talentDisplay`（白名单仅 gameStore 剥离函数）、`deriveTalentDisplay` 现算随天赋变化、旧档落盘值读档丢弃、`OtherSect` 九旧外交字段带 `@deprecated` 且零引用 |
+| `src/domain/derivedStateGuards.test.ts` | 派生不落盘与停用字段守卫（阶段 4→5d，6 项）：`Disciple` 无 `talentDisplay` 字段、grep 禁止业务代码读写 `.talentDisplay`（白名单仅 gameStore 剥离函数）、`deriveTalentDisplay` 现算随天赋变化、旧档落盘值读档丢弃、`OtherSect` 九旧外交字段已到期移除（不再存在于类型） |
 | `src/domain/contractGuards.test.ts` | 类型卫生与数值表归位守卫（路线图阶段 1，11 项）：同名导出声明全仓唯一（`SectIdentity` 派生别名白名单 + `Exclude` 写法）、`src/types` 不得再含 `Record<…, number>` 数值表、迁出表可从 data 模块导入、功法书只在 `data/books.ts`、取名去重（撞名换名、全占满加后缀、未传集合时随机流不变）与调用点静态检查 |
 | `src/domain/dataContract.test.ts` | 数据契约守卫（`docs/DATA_CONTRACT_STANDARD.md` 第三册，18 项）：身份→居所映射闭集全键、成年年龄单一数字字面量、居所类型数组单一主人；**建筑文案数字 ⟷ 配置/常量**——维护费表唯一来源（无 `baseMaintenanceCost` 副本）且文案「维护约 N 灵石起」= `computeMaintenance`、产出/贡献文案 = `baseOutput`/`BUILDING_CONTRIBUTION_BONUS`、讲经堂/演武场/居所/洞府/英灵祠/山门/阵堂/观星台/百草庐/招贤馆/藏经阁/通天塔全部数值由常量算出后与文案比对；**`eventFlag` 必须已在 `EVENT_FLAG_DURATIONS` 注册**；**`toEventView` 投影键与 `EventStateView` 类型键齐全一致且取自权威字段** |
 
@@ -405,8 +415,13 @@ npm run build     # 生产构建成功
 - 人物关系一律存 ID（`masterId` / `friendIds` / `daoPartnerId` / `rivalId` / `parentIds`）：展示层需要姓名时按 ID 查人（查不到显示「已不在宗门」），不要按姓名反查；旧姓名只在 `domain/discipleMigration.ts`（读档归一），守卫 `relationIdGuards.test.ts`
 - 派生值不落盘：能从权威字段算出来的展示文案（如 `deriveTalentDisplay(hiddenTalents)`）只在展示层现算，不进 `Disciple`/存档；读档剥掉旧落盘值（守卫 `derivedStateGuards.test.ts`）
 - 建筑实例只信 `type + level`：配置副本（名称/产出/升级费/容量/描述/解锁条件）读档时由 `domain/buildingConfigRefresh.ts` 按当前 `BUILDING_CONFIGS` 重刷；加新配置字段同步加进重刷清单与容量口径，别让实例变成第二份配置
-- 停用字段必须标 `@deprecated` 并登记移除期限（第三册 §七 停用字段登记表），业务代码零引用；`OtherSect` 旧外交字段期限＝阶段 5 结构变更
-- 存量数据整改（中文名键、按名关系、重复类型、数值表归位、实例瘦身、双账收敛）按 `docs/STANDARDIZATION_ROADMAP.md` 的六个阶段推进：一阶段一提交，出口跑全套，阶段 2/3/4 走 `mergeSavedGame` 规整层映射/重刷、不升版本不拒档（阶段 0/1/2/3/4 ✅）
+- 停用字段必须登记移除期限（第三册 §七 停用字段登记表），业务代码零引用，到期后从类型删除并由读档规整层剥离（`OtherSect` 九旧外交字段已于阶段 5d 到期移除）
+- 运行时实体 ID 一律 `newId(prefix)`（`utils/random.ts` 唯一出口，`generateId` 私有）；禁止 `Date.now()` 或手拼随机串造 ID，静态配置 ID 保留语义编号（事件 `D01` / 任务 `M01`）；守卫 `idGuards.test.ts`
+- 双账（弟子账 `Disciple` ↔ 政务投影账 `Character`）重叠字段以 `domain/reform/characterAuthority.ts` 的 `CHARACTER_FIELD_AUTHORITY` / `CHARACTER_ATTRIBUTE_AUTHORITY` 为准：新增重叠字段先在权威表登记归属，同步只走 `mergeCharacterFromDisciple` 表驱动，别在 `characters.ts` 手写搬运或直接读弟子侧字段
+- 设施规则（`FacilityRule`）是派生视图，不跨存档持久化：数值唯一源是 `BUILDING_CONFIGS` 产出/容量 + `computeMaintenance` 月维护；构造规则走 `standardFacilityRule` / `deriveFacilityRuleFromBuilding`，别手传 `baseMaintenance` 再折算
+- 弟子背包 `DiscipleBackpackItem` 是五类判别联合：原材料用 `kind: 'material'` + `ResourceId`，丹药/法器/符箓/灵兽各用对应字面量类型；业务代码不得再认 `material:` 前缀，旧档升级只在 `domain/resourceMigration.ts` 的 `normalizeBackpackItems`
+- 政务物资（征集/临时授权）用 `TributeResourceId`（`types/politics.ts`），只有需要落到材料库存时才查 `domain/tribute.ts` 的 `TRIBUTE_TO_MATERIAL_ID` 显式映射，别和材料 `ResourceId` 混用
+- 存量数据整改（中文名键、按名关系、重复类型、数值表归位、实例瘦身、双账收敛、设施规则、ID 规范）按 `docs/STANDARDIZATION_ROADMAP.md` 的六个阶段推进：一阶段一提交，出口跑全套，阶段 2~5 走 `mergeSavedGame` 规整层映射/重刷、不升版本不拒档（阶段 0/1/2/3/4/5 ✅；4d `Building` 物理瘦身留独立专项）
 - 看到"测试数莫名变少"→ **先怀疑缓存**（`node_modules/.vite`），不要怀疑自己写了 bug
 - **同一时间只跑一个 vitest 实例**：并发跑多个 `npx vitest run` 会因缓存文件竞争，出现"66~67 文件 / 1~2 errors"的假失败；串行重跑即恢复 68 文件 / 584 项
 - 改 CSS 变量收口后 → 必跑对比度审计，阈值 2.6:1
