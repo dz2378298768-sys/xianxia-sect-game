@@ -11,7 +11,7 @@ import { DiscipleStatusNames, RealmNames, RealmOrder, RealmStageOrder, getRealmD
 import { STARTING_DISCIPLE_PROFILES, deriveRecruitTraits } from '@/data/startingDisciples';
 import type { Building, BuildingType, ProductionTarget } from '@/types/building';
 import { BuildingTypeNames } from '@/types/building';
-import { RESIDENCE_TYPES } from '@/types/building';
+import { RESIDENCE_TYPES, RESIDENCE_TYPES_WITH_CAVE } from '@/types/building';
 import { BUILDING_CONFIGS, BookTierNames } from '@/data/buildings';
 import type { BookConfig, BookTier, BookType } from '@/data/buildings';
 import { generateInitialLibraryBooks, generateRandomBook, getBookPrice, canLearnBook } from '@/utils/bookGenerator';
@@ -623,6 +623,74 @@ function displayItemName(kind: 'pill' | 'artifact' | 'talisman' | 'beast', type:
     : kind === 'talisman' ? (TalismanTypeNames as Record<string, string>)[type]
     : (BeastTypeNames as Record<string, string>)[type];
   return name ?? '物品';
+}
+
+/**
+ * 清空某弟子的堂主身份：managerId 置空时必须同步解除 managerLocked。
+ * 只置空 managerId 会留下「无堂主但已锁定」的建筑，autoAssignManagers 会永久跳过它，
+ * 堂口从此再也选不出堂主（玩家手动指派也会发现此前无人管理）。
+ */
+function clearManager(b: Building, discipleId: string): Building {
+  if (b.managerId !== discipleId) return b;
+  return { ...b, managerId: null, managerLocked: false };
+}
+
+/**
+ * 把仓库中的一件装备装到弟子槽位（赠礼 / 贡献兑换 / 直接装备共用同一套结算）：
+ *  - 旧装备归还对应仓库，绝不凭空消失；
+ *  - 新装备从仓库扣 1 件（数量归零自动清条目）；
+ *  - 灵兽类同步增减寿元上限（与 equipItem / unequipItem 同口径）。
+ */
+function equipFromWarehouse(
+  state: GameState,
+  disciple: Disciple,
+  slot: 'artifact' | 'talisman' | 'beast',
+  type: string,
+): { inventory: Partial<GameState>; equipped: Partial<Disciple> } {
+  const oldEquipped = slot === 'artifact'
+    ? disciple.equippedArtifact
+    : slot === 'talisman'
+      ? disciple.equippedTalisman
+      : disciple.equippedBeast;
+  const equipped: Partial<Disciple> = {};
+
+  if (slot === 'artifact') {
+    const list = state.artifactInventory.map(a => ({ ...a }));
+    if (oldEquipped) {
+      const ex = list.find(a => a.type === oldEquipped);
+      if (ex) ex.quantity += 1; else list.push({ type: oldEquipped as ArtifactType, quantity: 1 });
+    }
+    const target = list.find(a => a.type === type);
+    if (target) target.quantity -= 1;
+    equipped.equippedArtifact = type as ArtifactType;
+    return { inventory: { artifactInventory: list.filter(a => a.quantity > 0) }, equipped };
+  }
+
+  if (slot === 'talisman') {
+    const list = state.talismanInventory.map(t => ({ ...t }));
+    if (oldEquipped) {
+      const ex = list.find(t => t.type === oldEquipped);
+      if (ex) ex.quantity += 1; else list.push({ type: oldEquipped as TalismanType, quantity: 1 });
+    }
+    const target = list.find(t => t.type === type);
+    if (target) target.quantity -= 1;
+    equipped.equippedTalisman = type as TalismanType;
+    return { inventory: { talismanInventory: list.filter(t => t.quantity > 0) }, equipped };
+  }
+
+  const list = state.beastInventory.map(b => ({ ...b }));
+  let lifespanDelta = 0;
+  if (oldEquipped) {
+    const ex = list.find(b => b.type === oldEquipped);
+    if (ex) ex.quantity += 1; else list.push({ type: oldEquipped as BeastType, quantity: 1 });
+    lifespanDelta -= BEAST_CONFIGS[oldEquipped as BeastType]?.lifespanBonus ?? 0;
+  }
+  const target = list.find(b => b.type === type);
+  if (target) target.quantity -= 1;
+  lifespanDelta += BEAST_CONFIGS[type as BeastType]?.lifespanBonus ?? 0;
+  equipped.equippedBeast = type as BeastType;
+  if (lifespanDelta !== 0) equipped.maxAge = disciple.maxAge + lifespanDelta;
+  return { inventory: { beastInventory: list.filter(b => b.quantity > 0) }, equipped };
 }
 
 // 库存累加辅助：找到同类型则 +1，否则新增条目
@@ -3119,16 +3187,21 @@ export const useGameStore = create<GameState>()(
               from: DiscipleStatusNames[d.status],
               to: DiscipleStatusNames.elder,
             });
-            // 从工作建筑移除
+            // 从工作建筑移除（长老不再参与生产/管理）：解除堂主锁定并清掉残留岗位
             currentBuildings = currentBuildings.map(b => ({
-              ...b,
+              ...clearManager(b, d.id),
               assignedDisciples: b.assignedDisciples.filter(id => id !== d.id),
-              managerId: b.managerId === d.id ? null : b.managerId,
             }));
             // 重分居所（长老→核心居所）
             const resRes = autoAssignResidence({ ...d, status: 'elder' }, currentBuildings);
             currentBuildings = resRes.newBuildings;
-            return { ...d, contributionPoints: newBal, status: 'elder' as DiscipleStatus };
+            return {
+              ...d,
+              contributionPoints: newBal,
+              status: 'elder' as DiscipleStatus,
+              assignedBuilding: null,
+              managingBuilding: null,
+            };
           });
         }
 
@@ -5687,10 +5760,45 @@ export const useGameStore = create<GameState>()(
 
         const newMaintenanceCost = getMaintenanceCostByLevel(building.type, newLevel);
 
+        // 居所降级会缩减床位：超出新容量的住户必须迁往其他有空位的居所。
+        // 若全宗已没有空床位，则拒绝降级——不能既不迁人（超编）又把人赶成无床可睡。
+        let relocatedBuildings: Building[] | null = null;
+        if (isResidence || isCaveMansion) {
+          const residents = building.assignedDisciples;
+          if (residents.length > newCapacity) {
+            let working: Building[] = state.buildings.map(b =>
+              b.id === buildingId
+                ? {
+                    ...b,
+                    level: newLevel,
+                    discipleCapacity: newCapacity,
+                    baseMaintenanceCost: newMaintenanceCost,
+                    assignedDisciples: residents.slice(0, newCapacity),
+                  }
+                : b,
+            );
+            for (const id of residents.slice(newCapacity)) {
+              const evicted = state.disciples.find(d => d.id === id);
+              if (!evicted) continue;
+              const res = autoAssignResidence(evicted, working);
+              if (!res.buildingId) {
+                return {
+                  success: false,
+                  refundSpiritStones: 0,
+                  refundReputation: 0,
+                  reason: `降级后床位不足（现有 ${residents.length} 人，新容量 ${newCapacity} 人），其他居所也已满员，请先腾出床位或扩建其他居所。`,
+                };
+              }
+              working = res.newBuildings;
+            }
+            relocatedBuildings = working;
+          }
+        }
+
         set(state => ({
           spiritStones: state.spiritStones + refundSpiritStones,
           reputation: state.reputation + refundReputation,
-          buildings: state.buildings.map(b =>
+          buildings: relocatedBuildings ?? state.buildings.map(b =>
             b.id === buildingId
               ? { ...b, level: newLevel, discipleCapacity: newCapacity, baseMaintenanceCost: newMaintenanceCost }
               : b
@@ -5736,11 +5844,10 @@ export const useGameStore = create<GameState>()(
         const state = get();
         const d = state.disciples.find(x => x.id === discipleId);
         if (!d) return { ok: false, reason: '弟子不存在' };
-        // 从所有建筑中移除（包括经理）
+        // 从所有建筑中移除（包括经理），堂主身份一并解除锁定
         const newBuildings = state.buildings.map(b => ({
-          ...b,
+          ...clearManager(b, discipleId),
           assignedDisciples: b.assignedDisciples.filter(id => id !== discipleId),
-          managerId: b.managerId === discipleId ? null : b.managerId,
         }));
         const newDisciples = state.disciples.filter(x => x.id !== discipleId);
         const kickNotif = createNotification(
@@ -6530,9 +6637,8 @@ export const useGameStore = create<GameState>()(
         if (!result.ok) return result;
         const d = state.disciples.find(x => x.id === characterId);
         const newBuildings = d ? state.buildings.map(b => ({
-          ...b,
+          ...clearManager(b, characterId),
           assignedDisciples: b.assignedDisciples.filter(id => id !== characterId),
-          managerId: b.managerId === characterId ? null : b.managerId,
         })) : state.buildings;
         const notif = createNotification(
           'info',
@@ -6630,14 +6736,20 @@ export const useGameStore = create<GameState>()(
         }
 
         let currentBuildings = state.buildings;
-        const servantHall = currentBuildings.find(b => b.type === 'servant_hall');
-        if (servantHall && servantHall.assignedDisciples.length < servantHall.discipleCapacity) {
+        // 只能把新弟子派进「启用中且还有空位」的杂役堂：停用/满员的堂口不能接人
+        const servantHall = currentBuildings.find(
+          b => b.type === 'servant_hall' && b.status === 'active' && b.assignedDisciples.length < b.discipleCapacity,
+        );
+        if (servantHall) {
           currentBuildings = currentBuildings.map(b =>
             b.id === servantHall.id
               ? { ...b, assignedDisciples: [...b.assignedDisciples, newDisciple.id] }
               : b
           );
           newDisciple.assignedBuilding = servantHall.id;
+        } else {
+          // 没有可用杂役堂时保持未分配岗位，等月结重排或玩家手动安排
+          newDisciple.assignedBuilding = null;
         }
         // 3) 床位：杂役也要睡外门通铺，没有空床位就不能再招人
         const { buildingId: bedBuildingId, newBuildings } = autoAssignResidence(newDisciple, currentBuildings);
@@ -7042,16 +7154,23 @@ export const useGameStore = create<GameState>()(
         };
 
         set(s => ({
-          buildings: s.buildings.map(b =>
-            b.id === caveBuilding!.id
-              ? {
-                  ...b,
-                  assignedDisciples: [...b.assignedDisciples, elderId],
-                  // 洞府的 managerId 由第一位入住长老担任；若已有则保留
-                  managerId: b.managerId ?? elderId,
-                }
-              : b,
-          ),
+          buildings: s.buildings.map(b => {
+            if (b.id === caveBuilding!.id) {
+              return {
+                ...b,
+                assignedDisciples: b.assignedDisciples.includes(elderId)
+                  ? b.assignedDisciples
+                  : [...b.assignedDisciples, elderId],
+                // 洞府的 managerId 由第一位入住长老担任；若已有则保留
+                managerId: b.managerId ?? elderId,
+              };
+            }
+            // 一人一床：入住洞府必须同时退出原居所，否则会在两处各占一个床位
+            if (RESIDENCE_TYPES_WITH_CAVE.includes(b.type) && b.assignedDisciples.includes(elderId)) {
+              return { ...b, assignedDisciples: b.assignedDisciples.filter(id => id !== elderId) };
+            }
+            return b;
+          }),
           disciples: newDisciples,
           contributionLogs: [logEntry, ...s.contributionLogs].slice(0, 5000),
         }));
@@ -7099,7 +7218,13 @@ export const useGameStore = create<GameState>()(
 
         // 更新洞府内的居住者：胜者入住，败者移出
         let newBuildings = state.buildings.map(b => {
-          if (b.id !== cave.id) return b;
+          if (b.id !== cave.id) {
+            // 一人一床：胜者入住洞府时退出原居所
+            if (RESIDENCE_TYPES_WITH_CAVE.includes(b.type) && b.assignedDisciples.includes(winner.id)) {
+              return { ...b, assignedDisciples: b.assignedDisciples.filter(id => id !== winner.id) };
+            }
+            return b;
+          }
           const filtered = b.assignedDisciples.filter(id => id !== loser.id);
           if (!filtered.includes(winner.id)) filtered.push(winner.id);
           return {
@@ -7183,9 +7308,8 @@ export const useGameStore = create<GameState>()(
           const newBuildings = state.buildings.map(b =>
             (b.assignedDisciples.includes(discipleId) || b.managerId === discipleId)
               ? {
-                  ...b,
+                  ...clearManager(b, discipleId),
                   assignedDisciples: b.assignedDisciples.filter(id => id !== discipleId),
-                  managerId: b.managerId === discipleId ? null : b.managerId,
                 }
               : b
           );
@@ -7379,13 +7503,18 @@ export const useGameStore = create<GameState>()(
         const cost = rule.minContribution;
         const newBalance = disciple.contributionPoints - cost;
 
-        // 从工作建筑移除（长老不再参与生产）
-        let newBuildings = state.buildings.map(b => ({
-          ...b,
-          assignedDisciples: b.assignedDisciples.filter(id => id !== discipleId),
-          managerId: b.managerId === discipleId ? null : b.managerId,
-        }));
-        // 重分居所（长老→核心居所/洞府，autoAssignResidence 会按身份映射）
+        // 从工作建筑移除（长老不再参与生产/管理）：同时解除被指向堂口的堂主锁定，
+        // 否则 managerId 置空后 managerLocked 仍为 true，自动任命堂主会永远跳过该堂。
+        let newBuildings: Building[] = state.buildings.map(b => {
+          const isManager = b.managerId === discipleId;
+          return {
+            ...b,
+            assignedDisciples: b.assignedDisciples.filter(id => id !== discipleId),
+            managerId: isManager ? null : b.managerId,
+            managerLocked: isManager ? false : b.managerLocked,
+          };
+        });
+        // 重分居所（长老→核心居所/洞府，autoAssignResidence 会按身份映射并移除原居所床位）
         const residenceResult = autoAssignResidence({ ...disciple, status: 'elder' }, newBuildings);
         newBuildings = residenceResult.newBuildings;
 
@@ -7404,7 +7533,14 @@ export const useGameStore = create<GameState>()(
         set({
           disciples: state.disciples.map(d =>
             d.id === discipleId
-              ? { ...d, status: 'elder' as DiscipleStatus, contributionPoints: newBalance }
+              ? {
+                  ...d,
+                  status: 'elder' as DiscipleStatus,
+                  contributionPoints: newBalance,
+                  // 长老不再占岗位；保留残余 assignedBuilding 会让界面显示「仍在该堂任职」
+                  assignedBuilding: null,
+                  managingBuilding: null,
+                }
               : d
           ),
           buildings: newBuildings,
@@ -7420,19 +7556,39 @@ export const useGameStore = create<GameState>()(
         if (!disciple) return { success: false, reason: '弟子不存在' };
         if (disciple.status !== 'elder') return { success: false, reason: '仅长老可卸任' };
 
-        // 从管理建筑移除
-        const newBuildings = state.buildings.map(b => ({
-          ...b,
-          managerId: b.managerId === discipleId ? null : b.managerId,
-        }));
+        // 从管理建筑移除并解除锁定（managerId 置空但 managerLocked 仍为 true 会让该堂口
+        // 永远被自动任命跳过，且弟子 managingBuilding 残留指向已不再管理的堂口）
+        let newBuildings: Building[] = state.buildings.map(b => {
+          const isManager = b.managerId === discipleId;
+          return {
+            ...b,
+            managerId: isManager ? null : b.managerId,
+            managerLocked: isManager ? false : b.managerLocked,
+          };
+        });
 
         // 满意度-30
         const newSatisfaction = Math.max(0, Math.min(100, (disciple.satisfaction ?? 80) - 30));
+        const resigned: Disciple = {
+          ...disciple,
+          status: 'core',
+          satisfaction: newSatisfaction,
+          assignedBuilding: null,
+          managingBuilding: null,
+        };
+        // 卸任后按核心弟子重排居所：不再占着长老洞府/长老居所的床位（与 appointElder 对称）
+        newBuildings = autoAssignResidence(resigned, newBuildings).newBuildings;
 
         set({
           disciples: state.disciples.map(d =>
             d.id === discipleId
-              ? { ...d, status: 'core' as DiscipleStatus, satisfaction: newSatisfaction }
+              ? {
+                  ...d,
+                  status: 'core' as DiscipleStatus,
+                  satisfaction: newSatisfaction,
+                  assignedBuilding: null,
+                  managingBuilding: null,
+                }
               : d
           ),
           buildings: newBuildings,
@@ -8654,7 +8810,8 @@ export const useGameStore = create<GameState>()(
         // 丹药类不进装备槽，直接给弟子加 buff（恢复/增寿等简单实现：加满意度+小额突破加成）
         const newBalance = disciple.contributionPoints - contributionCost;
         set(state => {
-          const useRefined = (state.refinedItems[refinedKey] ?? 0) > 0;
+          const useRefined = slot === null && (state.refinedItems[refinedKey] ?? 0) > 0;
+          const invPatch: Partial<GameState> = {};
           const nextDisciples = state.disciples.map(d => {
             if (d.id !== discipleId) return d;
             const patch: Partial<Disciple> = {
@@ -8662,15 +8819,20 @@ export const useGameStore = create<GameState>()(
               // 兑换物品奖励小幅满意度（物品到手本身就是一种激励）
               satisfaction: Math.min(100, d.satisfaction + 2),
             };
-            if (slot === 'artifact') patch.equippedArtifact = itemType as ArtifactType;
-            else if (slot === 'talisman') patch.equippedTalisman = itemType as TalismanType;
-            else if (slot === 'beast') patch.equippedBeast = itemType as BeastType;
-            else {
+            if (slot) {
+              // 装备槽：旧装备归还仓库、新装备扣 1 件、灵兽同步寿元上限
+              const eq = equipFromWarehouse(state, d, slot, itemType);
+              Object.assign(invPatch, eq.inventory);
+              Object.assign(patch, eq.equipped);
+            } else {
               // 丹药类：复用唯一服用算法（含首次延寿幂等）
               Object.assign(patch, computePillConsumptionPatch(d, itemType as PillType, useRefined));
             }
             return { ...d, ...patch };
           });
+          if (slot === null && !useRefined) {
+            Object.assign(invPatch, adjustInventoryInState(state, invKey!, itemType, -1));
+          }
           // 兑换物品扣贡献流水
           const logEntry: ContributionLog = {
             id: generateId(),
@@ -8682,7 +8844,8 @@ export const useGameStore = create<GameState>()(
             description: `兑换物品「${displayItemName(kind, item.type)}」，扣除 ${contributionCost} 贡献`,
           };
           return {
-            ...(useRefined ? state : adjustInventoryInState(state, invKey!, itemType, -1)),
+            ...state,
+            ...invPatch,
             refinedItems: useRefined
               ? { ...state.refinedItems, [refinedKey]: (state.refinedItems[refinedKey] ?? 0) - 1 }
               : state.refinedItems,
@@ -8726,23 +8889,30 @@ export const useGameStore = create<GameState>()(
         else if (kind === 'beast') slot = 'beast';
 
         set(state => {
-          const useRefined = (state.refinedItems[`pill:${itemType}`] ?? 0) > 0;
+          const useRefined = slot === null && (state.refinedItems[`pill:${itemType}`] ?? 0) > 0;
+          const invPatch: Partial<GameState> = {};
           const nextDisciples = state.disciples.map(d => {
             if (d.id !== discipleId) return d;
             const patch: Partial<Disciple> = {
               satisfaction: Math.min(100, d.satisfaction + gain),
             };
-            if (slot === 'artifact') patch.equippedArtifact = itemType as ArtifactType;
-            else if (slot === 'talisman') patch.equippedTalisman = itemType as TalismanType;
-            else if (slot === 'beast') patch.equippedBeast = itemType as BeastType;
-            else {
+            if (slot) {
+              // 装备槽：旧装备归还仓库、新装备扣 1 件、灵兽同步寿元上限
+              const eq = equipFromWarehouse(state, d, slot, itemType);
+              Object.assign(invPatch, eq.inventory);
+              Object.assign(patch, eq.equipped);
+            } else {
               // 丹药类：复用唯一服用算法（含首次延寿幂等）
               Object.assign(patch, computePillConsumptionPatch(d, itemType as PillType, useRefined));
             }
             return { ...d, ...patch };
           });
+          if (slot === null && !useRefined) {
+            Object.assign(invPatch, adjustInventoryInState(state, invKey!, itemType, -1));
+          }
           return {
-            ...(useRefined ? state : adjustInventoryInState(state, invKey!, itemType, -1)),
+            ...state,
+            ...invPatch,
             refinedItems: useRefined
               ? { ...state.refinedItems, [`pill:${itemType}`]: (state.refinedItems[`pill:${itemType}`] ?? 0) - 1 }
               : state.refinedItems,
@@ -9209,13 +9379,14 @@ export const useGameStore = create<GameState>()(
         }
         const newBalance = Math.max(0, d.contributionPoints - cost);
 
-        // 调整建筑：从旧工作建筑中移除（居所保留，等下 autoAssignResidence 覆盖）
+        // 调整建筑：从旧工作建筑中移除（居所保留，等下 autoAssignResidence 覆盖）；
+        // 若该弟子是堂主则同步解除 managerLocked 与 managingBuilding
+        const wasManager = st.buildings.some(b => b.managerId === discipleId);
         let newBuildings = st.buildings.map(b => ({
-          ...b,
+          ...clearManager(b, discipleId),
           assignedDisciples: (b.type === 'outer_residence' || b.type === 'inner_residence' || b.type === 'core_residence' || b.type === 'cave_mansion')
             ? b.assignedDisciples
             : b.assignedDisciples.filter(id => id !== discipleId),
-          managerId: b.managerId === discipleId ? null : b.managerId,
         }));
 
         // 如果新身份是长老：不再参与生产（居所由 autoAssignResidence 处理）
@@ -9260,7 +9431,7 @@ export const useGameStore = create<GameState>()(
         set(state => ({
           disciples: state.disciples.map(x =>
             x.id === discipleId
-              ? { ...x, status: nextStatus, contributionPoints: newBalance, assignedBuilding: newAssignedBuilding, milestones: [{ id: `promotion-${x.id}-${st.year}-${st.month}-${nextStatus}`, date: currentDate, type: 'promotion' as const, title: `晋升为${DiscipleStatusNames[nextStatus]}`, description: `${x.name} 凭贡献晋升身份。` }, ...(x.milestones ?? [])].slice(0, 30) }
+              ? { ...x, status: nextStatus, contributionPoints: newBalance, assignedBuilding: newAssignedBuilding, managingBuilding: wasManager ? null : x.managingBuilding, milestones: [{ id: `promotion-${x.id}-${st.year}-${st.month}-${nextStatus}`, date: currentDate, type: 'promotion' as const, title: `晋升为${DiscipleStatusNames[nextStatus]}`, description: `${x.name} 凭贡献晋升身份。` }, ...(x.milestones ?? [])].slice(0, 30) }
               : x
           ),
           buildings: newBuildings,
