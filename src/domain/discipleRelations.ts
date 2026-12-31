@@ -1,5 +1,6 @@
 import type { Disciple } from '@/types/disciple';
 import { RealmOrder, PERSONALITY_FRIEND_MULT } from '@/types/disciple';
+import { ADULT_AGE } from '@/utils/gameLogic';
 
 /**
  * 人情往来（第三优先 · 温度与手感）：撮合良缘 / 调解宿怨 / 托付照拂。
@@ -7,8 +8,8 @@ import { RealmOrder, PERSONALITY_FRIEND_MULT } from '@/types/disciple';
  * 所有函数不修改入参，任何拒绝都要给玩家一句中文原因。
  */
 
-/** 人情往来最小成年年龄（与 gameLogic 的 ADULT_AGE 一致，避免循环依赖）。 */
-export const RELATION_ADULT_AGE = 16;
+/** 人情往来最小成年年龄：直接引用 ADULT_AGE，不再另写一份字面量（docs/DATA_CONTRACT_STANDARD.md §二.1）。 */
+export const RELATION_ADULT_AGE = ADULT_AGE;
 /** 撮合良缘：一次谢媒礼 80 灵石。 */
 export const MATCHMAKE_COST = 80;
 /** 撮合未成后，同一对同门需隔 12 个月再提。 */

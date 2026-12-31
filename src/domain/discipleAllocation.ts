@@ -1,4 +1,5 @@
 import type { Building } from '@/types/building';
+import { RESIDENCE_TYPES_WITH_CAVE } from '@/types/building';
 import type { Disciple, DiscipleStatus } from '@/types/disciple';
 import { autoAssignBuilding, ADULT_AGE } from '@/utils/gameLogic';
 
@@ -9,9 +10,7 @@ import { autoAssignBuilding, ADULT_AGE } from '@/utils/gameLogic';
  */
 
 /** 居所类建筑：分配语义是「换房」，不覆盖工作岗位。 */
-export const RESIDENCE_TYPES_SET: ReadonlySet<string> = new Set([
-  'outer_residence', 'inner_residence', 'core_residence', 'cave_mansion',
-]);
+export const RESIDENCE_TYPES_SET: ReadonlySet<string> = new Set<string>(RESIDENCE_TYPES_WITH_CAVE);
 
 const STATUS_ORDER: DiscipleStatus[] = ['mortal', 'servant', 'outer', 'inner', 'core', 'elder'];
 

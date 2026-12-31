@@ -15,6 +15,7 @@ import { useReformStore } from '@/store/reformStore';
 import { STARTING_FOOD_PER_FARMER } from '@/domain/reform/laborRules';
 import { CEREMONY_COOLDOWN_MONTHS, CEREMONY_TIERS, checkCeremony } from '@/domain/grandCeremony';
 import { AUCTION_BID_TIERS, auctionBidAmount, auctionQuarterKey, auctionQuarterLabel, createAuctionOffer } from '@/domain/auction';
+import { RESIDENCE_TYPES_WITH_CAVE } from '@/types/building';
 
 export const EconomyPanel: React.FC = () => {
   const { isMobile, isCompact, isPortrait } = useDevice();
@@ -128,7 +129,7 @@ export const EconomyPanel: React.FC = () => {
   const unstaffedBuildings = activeBuildings.filter(b =>
     b.discipleCapacity > 0
     && b.assignedDisciples.length === 0
-    && !['outer_residence', 'inner_residence', 'core_residence', 'cave_mansion'].includes(b.type),
+    && !RESIDENCE_TYPES_WITH_CAVE.includes(b.type),
   );
   const deficitRunway = projectedNetIncome < 0 && spiritStones >= 0
     ? Math.floor(spiritStones / -projectedNetIncome)

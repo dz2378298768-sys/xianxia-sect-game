@@ -51,6 +51,7 @@ import {
   TRAINING_GROUND_LEVEL_TABLE,
   processDiscipleDepartures, mergeDepartureInventories, reclaimDisciplesInventory,
   processMonthlyLineage, ADULT_AGE, getAmbitionEffects,
+  requiredResidenceTypeOf, RESIDENCE_TIER_ORDER,
   checkSectCollapse, generateBuildingEvents, generateDiscipleRelationships, generateChoiceEvent,
 } from '@/utils/gameLogic';
 import {
@@ -2737,21 +2738,12 @@ export const useGameStore = create<GameState>()(
              b.type === 'cave_mansion') && b.assignedDisciples.includes(d2.id)
           );
 
-          // 各身份对应的居所类型（与 monthlyReassign 的 requiredResidenceType 同口径：
-          // 杂役/凡人同样要住外门居所通铺，无床位即视为居所不匹配）
-          const requiredResidenceTypeMap: Record<string, string> = {
-            mortal: 'outer_residence',
-            servant: 'outer_residence',
-            outer: 'outer_residence',
-            inner: 'inner_residence',
-            core: 'core_residence',
-            elder: 'cave_mansion',
-          };
-          const residenceTypeOrder = ['outer_residence', 'inner_residence', 'core_residence', 'cave_mansion'];
-          const requiredType = requiredResidenceTypeMap[d2.status] || '';
-          const requiredIndex = requiredType ? residenceTypeOrder.indexOf(requiredType) : -1;
+          // 各身份对应的居所类型：唯一来源见 gameLogic.requiredResidenceTypeOf（闭集全键，
+          // 漏一种身份会编译报错）；杂役/凡人同样要住外门居所通铺，无床位即视为居所不匹配
+          const requiredType = requiredResidenceTypeOf(d2.status);
+          const requiredIndex = RESIDENCE_TIER_ORDER.indexOf(requiredType);
           const actualType = currentResidence ? currentResidence.type : null;
-          const actualIndex = actualType ? residenceTypeOrder.indexOf(actualType) : -1;
+          const actualIndex = actualType ? RESIDENCE_TIER_ORDER.indexOf(actualType) : -1;
           
           // 无工作满意度损失：每月-1%，上限20%
           if (!hasWork) {
@@ -4863,7 +4855,7 @@ export const useGameStore = create<GameState>()(
           b.status === 'active'
           && b.discipleCapacity > 0
           && b.assignedDisciples.length === 0
-          && !['outer_residence', 'inner_residence', 'core_residence', 'cave_mansion'].includes(b.type),
+          && !RESIDENCE_TYPES_WITH_CAVE.includes(b.type),
         ).length;
         const topExpenses = [...spiritStoneExpense]
           .sort((a, b) => b.amount - a.amount)
@@ -4984,7 +4976,7 @@ export const useGameStore = create<GameState>()(
           if (!currentHall || (currentHall.managerId && currentHall.managerId !== hall.managerId)) continue;
           const heirId = depResult.fallenDisciples.find(f => f.id === hall.managerId)?.heirId;
           const heir = live.disciples.find(d => d.id === heirId);
-          const eligible = heir && !heir.onTrialId && !heir.managingBuilding && RealmOrder.indexOf(heir.realm) >= RealmOrder.indexOf('golden') && !['outer_residence', 'inner_residence', 'core_residence', 'cave_mansion'].includes(hall.type);
+          const eligible = heir && !heir.onTrialId && !heir.managingBuilding && RealmOrder.indexOf(heir.realm) >= RealmOrder.indexOf('golden') && !RESIDENCE_TYPES_WITH_CAVE.includes(hall.type);
           live.setBuildingManager(hall.id, eligible ? heir.id : null);
           if (eligible) set(s => ({ notifications: [createNotification('info', '堂口交接', `${heir.name} 接任${hall.name}堂主。`, currentDate), ...s.notifications].slice(0, 50) }));
         }
@@ -5556,7 +5548,7 @@ export const useGameStore = create<GameState>()(
             !position.endedAt && position.positionType === 'hall_master' && position.characterId === discipleId && position.facilityId !== buildingId,
           )) return;
         }
-        const RESIDENCE_TYPES_SET = new Set(['outer_residence', 'inner_residence', 'core_residence', 'cave_mansion']);
+        const RESIDENCE_TYPES_SET = new Set<string>(RESIDENCE_TYPES_WITH_CAVE);
 
         set(state => {
           // 1. 移除该弟子在其他建筑的管理身份（含锁定）
@@ -5946,7 +5938,7 @@ export const useGameStore = create<GameState>()(
         if (!result.ok) return { ok: false, reason: result.reason };
 
         const level = input.level ?? 1;
-        const isResidence = ['outer_residence', 'inner_residence', 'core_residence', 'cave_mansion'].includes(input.blueprintId);
+        const isResidence = (RESIDENCE_TYPES_WITH_CAVE as readonly string[]).includes(input.blueprintId);
         const newBuilding: Building = {
           id: input.facilityId,
           type: input.blueprintId as BuildingType,

@@ -218,20 +218,36 @@ export function autoAssignMasters(disciples: Disciple[]): Disciple[] {
   return result;
 }
 
-const RESIDENCE_STATUS_MAP: Record<string, BuildingType> = {
-  elder: 'cave_mansion',
-  core: 'core_residence',
-  inner: 'inner_residence',
-  outer: 'outer_residence',
-  // 杂役/凡人同样要占床位（睡外门居所通铺），否则宗门可以无限招收杂役刷灵石
-  servant: 'outer_residence',
+/**
+ * 各身份对应的"应住居所"类型——唯一来源（闭集全键映射，漏一种身份 TS 直接报错；
+ * 见 docs/DATA_CONTRACT_STANDARD.md §二.2）。
+ * 杂役/凡人同样要占床位（睡外门居所通铺），否则宗门可以无限招收杂役刷灵石。
+ */
+export const RESIDENCE_STATUS_MAP: Record<DiscipleStatus, BuildingType> = {
   mortal: 'outer_residence',
+  servant: 'outer_residence',
+  outer: 'outer_residence',
+  inner: 'inner_residence',
+  core: 'core_residence',
+  elder: 'cave_mansion',
 };
+
+/** 居所等级从低到高的唯一顺序（满意度判定与自动分配共用，不要在别处手抄）。 */
+export const RESIDENCE_TIER_ORDER: readonly BuildingType[] = [
+  'outer_residence',
+  'inner_residence',
+  'core_residence',
+  'cave_mansion',
+] as const;
+
+/** 某身份应住的居所类型（唯一入口）。 */
+export function requiredResidenceTypeOf(status: DiscipleStatus): BuildingType {
+  return RESIDENCE_STATUS_MAP[status];
+}
 
 export function autoAssignResidence(disciple: Disciple, buildings: Building[]): { buildingId: string | null; newBuildings: Building[] } {
   // 局部有序数组：cave_mansion→core→inner→outer（降序），用于"从弟子身份对应居所往低级居所回退查找空位"
-  // 注意：导出常量 RESIDENCE_TYPES 顺序为 outer→inner→core（升序），语义不同，故此处保留局部有序数组
-  const RESIDENCE_ORDERED: BuildingType[] = ['cave_mansion', 'core_residence', 'inner_residence', 'outer_residence'];
+  const RESIDENCE_ORDERED: readonly BuildingType[] = [...RESIDENCE_TIER_ORDER].reverse();
 
   const targetType = RESIDENCE_STATUS_MAP[disciple.status];
   if (!targetType) {
@@ -514,18 +530,10 @@ export function monthlyReassign(
     const currentResidence = currentBuildings.find(b =>
       RESIDENCE_TYPES_SET.has(b.type) && b.assignedDisciples.includes(disciple.id)
     );
-    const requiredResidenceType: Record<string, string> = {
-      servant: 'outer_residence',
-      outer: 'outer_residence',
-      inner: 'inner_residence',
-      core: 'core_residence',
-      elder: 'cave_mansion',
-    };
-    const requiredType = requiredResidenceType[disciple.status];
-    if (!requiredType) continue;
-    const residenceOrder = ['outer_residence', 'inner_residence', 'core_residence', 'cave_mansion'];
-    const requiredIdx = residenceOrder.indexOf(requiredType);
-    const actualIdx = currentResidence ? residenceOrder.indexOf(currentResidence.type) : -1;
+    // 身份→居所口径唯一来源（循环开头已跳过凡人身份）
+    const requiredType = requiredResidenceTypeOf(disciple.status);
+    const requiredIdx = RESIDENCE_TIER_ORDER.indexOf(requiredType);
+    const actualIdx = currentResidence ? RESIDENCE_TIER_ORDER.indexOf(currentResidence.type) : -1;
 
     // 居所不匹配或没有居所，尝试重新分配
     if (actualIdx < requiredIdx) {

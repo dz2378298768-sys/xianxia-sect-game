@@ -356,7 +356,7 @@
 ```bash
 npm run check     # 类型检查（tsc -b --noEmit），0 错误
 npx eslint .      # 规范检查，0 错误 0 警告
-npm test          # 全量回归；2026-12-31 验证为 117 文件 / 1000 项全过（串行单进程）
+npm test          # 全量回归；2026-12-31 验证为 118 文件 / 1004 项全过（串行单进程）
 npm run build     # 生产构建成功
 ```
 
@@ -384,10 +384,12 @@ npm run build     # 生产构建成功
 | `src/store/bugHuntFixes.test.ts` | 寻 Bug 专项回归（`docs/BUG_HUNTING_STANDARD.md`）：生产订单按在岗弟子推进、任务奖励材料必须在 `SPECIAL_MATERIALS` 中存在、洞府入住/挑战一人一床、赠礼/兑换装备旧装归还且灵兽同步寿元、长老任命/卸任/逐出清岗位与 `managerLocked`、停用杂役堂不再派新人、居所降级超编住户迁出或拒绝降级 |
 | `src/store/pathIntegrityFixes.test.ts` | 物品与引用路径审计回归（`docs/PATH_LOGIC_STANDARD.md`）：事件/探索/任务授予的材料必须在 `SPECIAL_MATERIALS` 中定义（无幽灵材料）、商店每件可售商品买卖往返逐项对账、每件物品有商品条目+配方+材料定义、配置 `unlocked` 与开局解锁表一致、事件放行堂主弟子后清 `managerId/managerLocked`、上品符箓可在探索遭遇中被消耗且不会误扣普通库存 |
 | `src/store/contentLogicFixes.test.ts` | 文案 / 弟子 / 事件逻辑专项回归（第十透镜）：事件定向效果必配 `targetDisciple`（配置守卫）、D14/D15/D16/S16/O06 群体措辞对群体效果、S05 支持大长老净 +10 其余 -10、W08 收徒不越宗门上榜与床位、事件放行/逐出归还装备与行囊、月结不再留 `status=mortal` 死弟子、杂役无床位同样扣居所不满、连锁事件 `karmaChange` 结算、招收认师写师傅 `apprenticeIds`、W12 赠丹须付回灵丹、事件丹药成本支持上品 |
+| `src/domain/dataContract.test.ts` | 数据契约守卫（`docs/DATA_CONTRACT_STANDARD.md` 第三册）：身份→居所映射闭集全键（六种身份逐一过 `requiredResidenceTypeOf`）、成年年龄 `RELATION_ADULT_AGE === ADULT_AGE` 且全仓只允许一处数字字面量、居所类型数组仅允许在 `types/building.ts` 与 `gameLogic.ts` 常量定义处出现 |
 
 ### 5.2 已建立的排查习惯
 
 - 找 bug 先按 `docs/BUG_HUNTING_STANDARD.md` 的十条透镜逐项过，别靠猜；修完一处要同仓扫同模式、留永久回归、回填本节 §5.1
+- 改数据先过 `docs/DATA_CONTRACT_STANDARD.md`（第三册）：五层地图（L0 常量/L1 配置/L2 规则/L3 状态/L4 投影）、八条契约（单一主人、闭集全键 `Record<Key,V>`、字符串走类型、单位周期挂牌、投影派生、配置字段有消费方、文案数字从数据来、哨兵不入库）；改一个事实前先 grep 全仓派生点，改完跑 `dataContract.test.ts`
 - 文案涉及数字 / 群体措辞（弟子们、长老们、全体）/ 方向（赠、赚、捐）时 → 回查配置数值与结算函数同一口径；事件新增定向效果必被「定向效果 ⇒ `targetDisciple`」配置守卫覆盖
 - 物品/奖励/引用类改动先过 `docs/PATH_LOGIC_STANDARD.md` 的路径判定表（来源→地址→去向→回流→终局；外键全可解析），探针见 `pathIntegrityFixes.test.ts`
 - 看到"测试数莫名变少"→ **先怀疑缓存**（`node_modules/.vite`），不要怀疑自己写了 bug
