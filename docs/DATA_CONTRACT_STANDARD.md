@@ -69,7 +69,7 @@ grep -rn "EventStateView\|toEventView\|applyEventEffects" src --include=*.ts | g
 - 建筑贡献文案：文案「每月+N贡献」必须等于 `BUILDING_CONTRIBUTION_BONUS`，表里每个正值堂口文案必须写出该数（讲经堂负值写「约耗 N 贡献」）；
 - 建筑等级/百分比/容量文案：讲经堂 20/35/55、演武场三档人数/贡献/经验、居所修炼与床位公式、洞府 35%~55% 与最高 9 人、英灵祠 2+2 位与 1~3 档、山门每级 5%（10 级 50%）、阵堂 10%+5%/级（Lv3 20%）、观星台风险 -10%/级与预警提前 1 月、百草庐耗草 2/4/6 与 -10%/级、招贤馆 +1/+2/+3、200/400/800、≥82/86/90 与 -10%/级、藏经阁 100~2000、通天塔 20 万战力与 500 灵石遗泽——全部由常量算出后再与文案比对，文案改字不改数时必红。
 - 事件标记注册：`GAME_EVENTS` 里所有 `eventFlag`（含 `gamble` 成功/失败分支）必须在 `EVENT_FLAG_DURATIONS` 注册且时长 > 0，避免「写入 `state.eventFlags` 却无人消费」；
-- 事件投影键齐全：`Record<keyof EventStateView, true>` 在编译期卡死键表，运行期把 `toEventView(state)` 返回的键与类型键逐一比对，并抽查投影值取自权威字段（不另存副本）。
+- 事件投影键齐全与值源正确（`dataContract.test.ts` 该组 4 项）：`Record<keyof EventStateView, true>` 在编译期卡死键表，运行期把 `toEventView(state)` 返回的键与类型键逐一比对；**全量 26 个字段**用非空且互不相同的哨兵值逐一断言取自各自权威源（标量比值、引用型比引用，杜绝串字段与「两边都是 undefined」假通过）；`worldState.sects/treaties` 空/缺省回退安全；并把哨兵视图喂给 `canTriggerEvent` 做端到端验证（年份/等级/灵石/丹药/建筑/同盟/敌对宗门/冷却/历史/待处理逐一单点破坏反证）。后续 `EventStateView` 扩展新字段时，`EVENT_VIEW_KEYS` 与哨兵映射断言必须同步补齐。
 - 类型卫生与数值表归位（`src/domain/contractGuards.test.ts`，阶段 1）：同名导出声明全仓只允许一处定义（派生别名白名单仅 `reform/types.ts` 的 `SectIdentity`，且必须写成 `Exclude<弟子SectIdentity, …>`）；`src/types` 不得出现 `Record<…, number>` 数值表；迁出数值表可从 `@/data/*` 导入；功法书符号只在 `data/books.ts`；取名去重函数与调用点静态检查。
 - 材料 ResourceId 卫士（`src/data/materialRefs.test.ts`，阶段 0 红旗 → 阶段 2 升级，6 项）：注册表 ID 集合 = `SPECIAL_MATERIALS` 键集合、`MATERIAL_NAMES` 覆盖全 ResourceId 且中文名唯一不混旧别名；丹药/法器/符箓配方、商店材料条目（基础+特殊每种恰好上架一次）、任务奖励、事件（含豪赌分支）、探索遭遇都改查 `resourceId`；grep 守卫「业务代码不得再把中文材料名当键」（下标/比较/`name:` 写法、`materialName` 字段残留），白名单仅 `types/resource.ts`（唯一中文名表）与 `domain/resourceMigration.ts`（唯一旧键归一入口）。
 - 材料读档规整（`src/domain/resourceMigration.test.ts` 6 项 + `src/store/materialSaveMigration.test.ts` 4 项）：旧档 `specialMaterials` 中文键/旧别名（灵铁·矿石·符纸·spirit_*）→ ResourceId，基础材料旧别名折算成标量库存增量，脏键丢弃；背包统一走 `normalizeBackpackItems`——旧 `kind:'artifact' + 'material:<旧名>'` 升级为 `kind:'material' + ResourceId`（中文名/别名归一、同类合并、无法识别的旧材料键按灵草兜底、未知/脏条目丢弃）；试炼奖励材料列表旧 `{name,amount}` → `{resourceId,amount}`；规整幂等、不升版本不拒档。
@@ -102,7 +102,7 @@ grep -rn "EventStateView\|toEventView\|applyEventEffects" src --include=*.ts | g
 | 2026-12-31 | `demoteReformCharacter` 摘名册、`challengeSkyscraperTower` 飞升后带走装备与行囊（同 kick/事件放行漏项） | §二.8 之外的生命周期 | 两处都回收装备 + 行囊到库房，清关注与任务 | `contentLogicFixes.test.ts` 飞升用例 |
 | 2026-12-31 | `eventFlag: 'ascension_buff'` 写入 `state.eventFlags` 后全仓无读取点（事件文本承诺「气运为之一振」落空） | §二.6 | 新建 `domain/eventFlags.ts` 注册时长 24 个月 + 通天塔渡劫胜率 +15% 消费点，UI 显示剩余月数与加成 | eventFlag 注册守卫 + `contentLogicFixes.test.ts` 气运用例 + 投影守卫 |
 | 2026-12-31 | `baseMaintenanceCost` 在配置、建筑实例、维护表存了三份；升级时还把月维护费覆写进 `baseMaintenanceCost`，facilities 再 /3 又打一次折 | §二.1 + §二.4 | 删除字段，`MAINTENANCE_COST_TABLE` 唯一来源；`getBaseMaintenanceCost` 派生；`getMaintenanceCostByLevel` 与 `computeMaintenance` 合并为一份实现；`facilitiesFromBuildings` 直接按 `computeMaintenance(type, level)` | 维护表守卫 + grep 守卫（无 `.baseMaintenanceCost` / 数字副本） |
-| 2026-12-31 | `EventStateView` 手抄 26 个字段，无键齐全守卫（漏同步只能靠碰巧的用例发现） | §二.5 | 导出 `toEventView`，`Record<keyof EventStateView, true>` 编译期卡键 + 运行期比对键集合与权威源引用 | 投影键齐全守卫 |
+| 2026-12-31 | `EventStateView` 手抄 26 个字段，无键齐全守卫（漏同步只能靠碰巧的用例发现） | §二.5 | 导出 `toEventView`，`Record<keyof EventStateView, true>` 编译期卡键 + 运行期比对键集合；后续已补全量 26 字段哨兵值源断言与 `canTriggerEvent` 端到端反证 | 投影键齐全与全量值源守卫（`dataContract.test.ts`） |
 | 2026-12-31 | 通天塔 UI 胜率未计护法气运加成，且「20 万」「500 灵石」在 JSX 里又写了一遍数字 | §二.4 + §二.7 | 胜率改走 `winRateOf`（含 `ASCENSION_BUFF_WIN_RATE_BONUS`），数字改引 `SKYSCRAPER_TOWER_COMBAT_POWER` / `SKYSCRAPER_ASCENSION_STONES` | 文案守卫 + 气运用例 |
 | 2026-12-31 | 材料以中文名当键（配方 `materials[].name`、库存 `specialMaterials`、商店 `materialName`、背包 `material:灵玉`），写错一个字静默失败，旧别名（灵铁/矿石/符纸）散在业务层 | §二.1 + §二.2 + §二.8 | 阶段 2 全面 ResourceId 化：`types/resource.ts` 注册表 + `domain/resources.ts` 统一读写；旧中文键只在 `domain/resourceMigration.ts` 读档归一 | `materialRefs.test.ts`（resourceId + grep 守卫）、`resourceMigration.test.ts`、`materialSaveMigration.test.ts` |
 | 2026-12-31 | 人物关系按姓名存（`master/friends/daoPartner/rival/parents`），重名串关系；师徒/道侣/传功/大比冠军/继承全按名反查 | §二.1 + §二.2 | 阶段 3 全面 ID 化：`masterId/friendIds/daoPartnerId/rivalId/parentIds`，旧名只在 `domain/discipleMigration.ts` 读档归一；政务投影直传 ID、大比奖励只认 `ourChampionId/ourPodiumId`；`Pill.targetRealm`→`Realm`、`unlockRequirement.sectLevel`→`SectLevel` | `relationIdGuards.test.ts`、`discipleMigration.test.ts`、`discipleSaveMigration.test.ts`、`master.test.ts` |
@@ -117,7 +117,6 @@ grep -rn "EventStateView\|toEventView\|applyEventEffects" src --include=*.ts | g
 
 - `eventFlag` 已有注册表 + 首个消费点（`ascension_buff` → 通天塔渡劫胜率），后续新增标记必须同时在 `EVENT_FLAG_DURATIONS` 注册并在对应系统接消费点（守卫会在漏注册时红）；
 - `deriveFacilityRuleFromBuilding` 的 `maintenance` 已收口为月维护（阶段 5b）：调用方直接传 `computeMaintenance(type, level)`，函数内不再做二次折算；新增设施规则一律走 `standardFacilityRule` / `deriveFacilityRuleFromBuilding`；
-- `EventStateView` 键齐全已闭合（编译期键表 + 运行期键集合比对），但只有 6 个抽查字段验证了「值取自哪个源字段」；扩展投影字段时建议顺手补进抽查；
 
 ### 存量整改欠账（路线图见 `docs/STANDARDIZATION_ROADMAP.md`，第三册 · 路线图）
 

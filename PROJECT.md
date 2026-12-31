@@ -360,7 +360,7 @@
 ```bash
 npm run check     # 类型检查（tsc -b --noEmit），0 错误
 npx eslint .      # 规范检查，0 错误 0 警告
-npm test          # 全量回归；2026-12-31 Building 真瘦身 6b 验证为 134 文件 / 1113 项全过（串行单进程）
+npm test          # 全量回归；2026-12-31 EventStateView 全量值源抽查后为 134 文件 / 1116 项全过（串行单进程）
 npm run build     # 生产构建成功
 ```
 
@@ -402,7 +402,7 @@ npm run build     # 生产构建成功
 | `src/domain/buildingSlimmingGuards.test.ts` + `src/store/buildingSaveRefresh.test.ts` | Building 真瘦身守卫与读档剥离（4+3 项）：编译期 `Extract<keyof Building, 14 副本键> = never` 反证、开局/建造/升降级实例纯净断言、`stripLegacyBuildingCopies` 幂等不改入参；自动档 `mergeSavedGame` 与手动档 `loadFromSlot` 均剥离 14 个旧副本字段且不升版本不拒档、实例状态保留、临时改 `BUILDING_CONFIGS` 立即生效 |
 | `src/domain/derivedStateGuards.test.ts` | 派生不落盘与停用字段守卫（阶段 4→5d，6 项）：`Disciple` 无 `talentDisplay` 字段、grep 禁止业务代码读写 `.talentDisplay`（白名单仅 gameStore 剥离函数）、`deriveTalentDisplay` 现算随天赋变化、旧档落盘值读档丢弃、`OtherSect` 九旧外交字段已到期移除（不再存在于类型） |
 | `src/domain/contractGuards.test.ts` | 类型卫生与数值表归位守卫（路线图阶段 1，11 项）：同名导出声明全仓唯一（`SectIdentity` 派生别名白名单 + `Exclude` 写法）、`src/types` 不得再含 `Record<…, number>` 数值表、迁出表可从 data 模块导入、功法书只在 `data/books.ts`、取名去重（撞名换名、全占满加后缀、未传集合时随机流不变）与调用点静态检查 |
-| `src/domain/dataContract.test.ts` | 数据契约守卫（`docs/DATA_CONTRACT_STANDARD.md` 第三册，18 项）：身份→居所映射闭集全键、成年年龄单一数字字面量、居所类型数组单一主人；**建筑文案数字 ⟷ 配置/常量**——维护费表唯一来源（无 `baseMaintenanceCost` 副本）且文案「维护约 N 灵石起」= `computeMaintenance`、产出/贡献文案 = `baseOutput`/`BUILDING_CONTRIBUTION_BONUS`、讲经堂/演武场/居所/洞府/英灵祠/山门/阵堂/观星台/百草庐/招贤馆/藏经阁/通天塔全部数值由常量算出后与文案比对；**`eventFlag` 必须已在 `EVENT_FLAG_DURATIONS` 注册**；**`toEventView` 投影键与 `EventStateView` 类型键齐全一致且取自权威字段** |
+| `src/domain/dataContract.test.ts` | 数据契约守卫（`docs/DATA_CONTRACT_STANDARD.md` 第三册，21 项）：身份→居所映射闭集全键、成年年龄单一数字字面量、居所类型数组单一主人；**建筑文案数字 ⟷ 配置/常量**——维护费表唯一来源（无 `baseMaintenanceCost` 副本）且文案「维护约 N 灵石起」= `computeMaintenance`、产出/贡献文案 = `baseOutput`/`BUILDING_CONTRIBUTION_BONUS`、讲经堂/演武场/居所/洞府/英灵祠/山门/阵堂/观星台/百草庐/招贤馆/藏经阁/通天塔全部数值由常量算出后与文案比对；**`eventFlag` 必须已在 `EVENT_FLAG_DURATIONS` 注册**；**`toEventView` 投影键与 `EventStateView` 类型键齐全一致，且全量 26 字段经哨兵值逐一断言取自权威字段 + `canTriggerEvent` 端到端触发反证** |
 
 ### 5.2 已建立的排查习惯
 

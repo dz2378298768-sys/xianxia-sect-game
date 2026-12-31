@@ -28,6 +28,7 @@ import { BOOK_TIER_COSTS } from '@/data/books';
 import { GAME_EVENTS } from '@/data/events';
 import { EVENT_FLAG_DURATIONS } from '@/domain/eventFlags';
 import type { EventStateView } from '@/types/event';
+import { canTriggerEvent } from './eventEngine';
 import { toEventView, useGameStore } from '@/store/gameStore';
 import type { BuildingType } from '@/types/building';
 import { computeMaintenance, BUILDING_CONTRIBUTION_BONUS, MAINTENANCE_MONTHLY_SCALE } from '@/domain/balance';
@@ -377,5 +378,144 @@ describe('数据契约：EventStateView 投影键齐全', () => {
     expect(view.refinedItems).toBe(state.refinedItems);
     expect(view.otherSects).toBe(state.worldState?.sects ?? []);
     expect(view.treaties).toBe(state.worldState?.treaties ?? []);
+  });
+
+  type StateSnapshot = ReturnType<typeof useGameStore.getState>;
+
+  /**
+   * 构造 26 个字段全部非空且互不相同的「哨兵状态」。
+   * 避免默认态下两个字段恰好同值/同为 undefined 导致接错源字段也能假通过。
+   */
+  function makeSentinelState(): StateSnapshot {
+    useGameStore.getState().newGame('哨兵投影宗');
+    const base = useGameStore.getState();
+    const sentinelBuildings = [
+      { ...base.buildings.find(b => b.status === 'active')!, id: 'sentinel-b-1' },
+    ];
+    const overrides = {
+      year: 73,
+      month: 8,
+      sectLevel: 'famous',
+      reputation: 4321,
+      karma: 123,
+      spiritStones: 987654,
+      herbInventory: 111,
+      ironInventory: 222,
+      paperInventory: 333,
+      specialMaterials: { spirit_crystal: 7, void_stone: 3 },
+      disciples: [base.disciples[0]],
+      buildings: sentinelBuildings,
+      pillInventory: [{ type: 'recovery_pill', quantity: 7 }],
+      artifactInventory: [{ type: 'sentinel-artifact', quantity: 4 }],
+      talismanInventory: [{ type: 'sentinel-talisman', quantity: 5 }],
+      beastInventory: [{ type: 'sentinel-beast', quantity: 6 }],
+      unlockedPillRecipes: ['recovery_pill'],
+      unlockedArtifactRecipes: ['sentinel-artifact-recipe'],
+      unlockedTalismanRecipes: ['sentinel-talisman-recipe'],
+      refinedItems: { 'pill:recovery_pill': 9 },
+      libraryBooks: [{ id: 'sentinel-book', name: '哨兵功法' }],
+      pendingEvents: [{ eventId: 'sentinel-pending-other', triggeredAt: { year: 73, month: 7 }, expiresAt: 999 }],
+      eventHistory: [{ eventId: 'sentinel-history-other', year: 72, month: 12 }],
+      eventCooldowns: { 'sentinel-cooldown-other': 870 },
+      worldState: {
+        ...base.worldState,
+        sects: [{ id: 'sentinel-sect', alignment: 'demonic', relation: 'hostile' }],
+        treaties: [{ id: 'sentinel-treaty', breachState: 'valid', terms: [{ kind: 'protection' }] }],
+      },
+    } as unknown as Partial<StateSnapshot>;
+    return { ...base, ...overrides };
+  }
+
+  it('全量 26 字段逐一抽查：值取自各自权威源字段（引用/数值精确对应，无串字段）', () => {
+    const state = makeSentinelState();
+    const view = toEventView(state);
+
+    // 标量：值各不相同，错接相邻字段必红
+    expect(view.year).toBe(73);
+    expect(view.month).toBe(8);
+    expect(view.sectLevel).toBe('famous');
+    expect(view.reputation).toBe(4321);
+    expect(view.karma).toBe(123);
+    expect(view.spiritStones).toBe(987654);
+    expect(view.herbInventory).toBe(111);
+    expect(view.ironInventory).toBe(222);
+    expect(view.paperInventory).toBe(333);
+
+    // 引用型：与对应权威源引用严格一致（非深拷贝副本、非其他库存/列表顶替）
+    expect(view.specialMaterials).toBe(state.specialMaterials);
+    expect(view.disciples).toBe(state.disciples);
+    expect(view.buildings).toBe(state.buildings);
+    expect(view.otherSects).toBe(state.worldState.sects);
+    expect(view.treaties).toBe(state.worldState.treaties);
+    expect(view.pillInventory).toBe(state.pillInventory);
+    expect(view.artifactInventory).toBe(state.artifactInventory);
+    expect(view.talismanInventory).toBe(state.talismanInventory);
+    expect(view.beastInventory).toBe(state.beastInventory);
+    expect(view.unlockedPillRecipes).toBe(state.unlockedPillRecipes);
+    expect(view.unlockedArtifactRecipes).toBe(state.unlockedArtifactRecipes);
+    expect(view.unlockedTalismanRecipes).toBe(state.unlockedTalismanRecipes);
+    expect(view.refinedItems).toBe(state.refinedItems);
+    expect(view.libraryBooks).toBe(state.libraryBooks);
+    expect(view.pendingEvents).toBe(state.pendingEvents);
+    expect(view.eventHistory).toBe(state.eventHistory);
+    expect(view.eventCooldowns).toBe(state.eventCooldowns);
+    expect(Object.keys(view).sort()).toEqual(Object.keys(EVENT_VIEW_KEYS).sort());
+  });
+
+  it('空集合/缺省兜底：worldState 契约与外门列表为空时投影安全不抛错', () => {
+    const base = makeSentinelState();
+    const emptyWorld = {
+      ...base,
+      worldState: { ...base.worldState, sects: [], treaties: [] },
+    };
+    const viewEmpty = toEventView(emptyWorld);
+    expect(viewEmpty.otherSects).toEqual([]);
+    expect(viewEmpty.treaties).toEqual([]);
+
+    const missingWorld = {
+      ...base,
+      worldState: { ...base.worldState, sects: undefined, treaties: undefined },
+    } as unknown as StateSnapshot;
+    const viewMissing = toEventView(missingWorld);
+    expect(viewMissing.otherSects).toEqual([]);
+    expect(viewMissing.treaties).toEqual([]);
+  });
+
+  it('端到端抽查：哨兵视图喂给 canTriggerEvent，各条件读取的就是投影出来的源值', () => {
+    const state = makeSentinelState();
+    const view = toEventView(state);
+    const event = {
+      ...GAME_EVENTS[0],
+      id: 'sentinel-event-guard',
+      conditions: {
+        minYear: 70,              // view.year = 73
+        minSectLevel: 'known' as const, // 'famous' 高于 'known'
+        minReputation: 4000,      // view.reputation = 4321
+        minDisciples: 1,
+        minSpiritStones: 900000,  // view.spiritStones = 987654
+        maxSpiritStones: 999999,
+        needsBuilding: view.buildings[0].type,
+        minPills: 5,              // view.pillInventory = 7 枚
+        requiresAlly: true,       // view.treaties 含 protection 条款
+        requiresDemonicHostile: true, // view.otherSects 含 demonic + hostile
+        oncePerGame: true,
+        cooldownMonths: 12,
+      },
+    };
+    expect(canTriggerEvent(event, view)).toBe(true);
+
+    // 逐一破坏单一源字段，确认触发判定确实受该投影字段驱动
+    expect(canTriggerEvent(event, toEventView({ ...state, year: 69 }))).toBe(false);
+    expect(canTriggerEvent(event, toEventView({ ...state, sectLevel: 'founding' }))).toBe(false);
+    expect(canTriggerEvent(event, toEventView({ ...state, spiritStones: 10 }))).toBe(false);
+    expect(canTriggerEvent(event, toEventView({ ...state, pillInventory: [{ type: 'recovery_pill', quantity: 2 }] }))).toBe(false);
+    expect(canTriggerEvent(event, toEventView({ ...state, buildings: [{ ...state.buildings[0], status: 'closed' }] }))).toBe(false);
+    expect(canTriggerEvent(event, toEventView({ ...state, worldState: { ...state.worldState, treaties: [] } }))).toBe(false);
+    expect(canTriggerEvent(event, toEventView({ ...state, worldState: { ...state.worldState, sects: [] } }))).toBe(false);
+
+    const absNow = 73 * 12 + 8;
+    expect(canTriggerEvent(event, toEventView({ ...state, eventCooldowns: { [event.id]: absNow - 1 } }))).toBe(false);
+    expect(canTriggerEvent(event, toEventView({ ...state, eventHistory: [{ eventId: event.id, year: 70, month: 1 } as StateSnapshot['eventHistory'][number]] }))).toBe(false);
+    expect(canTriggerEvent(event, toEventView({ ...state, pendingEvents: [{ eventId: event.id, triggeredAt: { year: 73, month: 8 }, expiresAt: absNow + 2 } as StateSnapshot['pendingEvents'][number]] }))).toBe(false);
   });
 });
