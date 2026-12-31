@@ -56,7 +56,7 @@ describe('运行时与跨账完整性守卫（已知缺陷分阶段台账）', (
 
   // ===== #1 返回主菜单/读档主菜单状态污染、槽位选择与自动档继续断裂（阶段 1 · 任务 #24） =====
   describe('Bug #1 · 自动档与主菜单/槽位闭环', () => {
-    knownBug('读档恢复带 showMainMenu:true 的快照时，应进入游戏而非停在主菜单遮罩', () => {
+    it('读档恢复带 showMainMenu:true 的快照时，应进入游戏而非停在主菜单遮罩', () => {
       useGameStore.getState().newGame('主菜单闭环宗');
       const base = useGameStore.getState();
       const merged = mergeSavedGame(
@@ -68,7 +68,7 @@ describe('运行时与跨账完整性守卫（已知缺陷分阶段台账）', (
       expect(merged.gameStarted).toBe(true);
     });
 
-    knownBug('主菜单开辟新宗传递所选槽位并写入手动槽，且提供自动档继续能力', () => {
+    it('主菜单开辟新宗传递所选槽位并写入手动槽，且提供自动档继续能力', () => {
       const mainMenu = readSource('src/components/MainMenu.tsx');
       const gamePage = readSource('src/pages/Game.tsx');
       // 1) 选定的新建槽位不能丢给空气
@@ -84,7 +84,7 @@ describe('运行时与跨账完整性守卫（已知缺陷分阶段台账）', (
 
   // ===== #2 写盘配额满向外抛异常 & GameClock 单帧异常永久停走（阶段 1 · 任务 #24） =====
   describe('Bug #2 · 持久化容错与时钟循环心跳', () => {
-    knownBug('localStorage 配额写满时，自动档 persist set 不得向业务调用方抛异常', async () => {
+    it('localStorage 配额写满时，自动档 persist set 不得向业务调用方抛异常', async () => {
       const backing = new Map<string, string>();
       let quotaFull = false;
       const fakeLocalStorage: Storage = {
@@ -124,7 +124,7 @@ describe('运行时与跨账完整性守卫（已知缺陷分阶段台账）', (
       }
     });
 
-    knownBug('手动槽保存/删除在写满时返回失败不抛异常，读取在 getItem 报错时不向外抛', () => {
+    it('手动槽保存/删除在写满时返回失败不抛异常，读取在 getItem 报错时不向外抛', () => {
       const throwingStorage = {
         getItem() { throw new Error('SecurityError: storage blocked'); },
         setItem() { throw new Error('QuotaExceededError'); },
@@ -143,7 +143,7 @@ describe('运行时与跨账完整性守卫（已知缺陷分阶段台账）', (
       expect(() => deleteSlot(0, throwingStorage)).not.toThrow();
     });
 
-    knownBug('GameClock rAF 循环体业务步骤有异常保护，下一帧调度在 finally 中不丢帧', () => {
+    it('GameClock rAF 循环体业务步骤有异常保护，下一帧调度在 finally 中不丢帧', () => {
       const clockSrc = readSource('src/components/GameClock.tsx');
       expect(clockSrc).toMatch(/const loop =[\s\S]*?try\s*\{/);
       expect(clockSrc).toMatch(/finally\s*\{[^}]*requestAnimationFrame\(loop\)/);
@@ -152,7 +152,7 @@ describe('运行时与跨账完整性守卫（已知缺陷分阶段台账）', (
 
   // ===== #3 存档非空字段兜底漏项 & ErrorBoundary 只有刷新死路（阶段 1 · 任务 #24） =====
   describe('Bug #3 · 读档字段类型契约与崩溃逃生口', () => {
-    knownBug('mergeSavedGame 对所有非空数组/对象字段（除骨架三件套）兜底 null 与 undefined，不透传坏值', () => {
+    it('mergeSavedGame 对所有非空数组/对象字段（除骨架三件套）兜底 null 与 undefined，不透传坏值', () => {
       useGameStore.getState().newGame('字段契约宗');
       const base = useGameStore.getState();
       // 骨架三件套有明确拒档语义（缺失即 unsupported_version/拒档），不在此列
@@ -179,7 +179,7 @@ describe('运行时与跨账完整性守卫（已知缺陷分阶段台账）', (
       expect(badKeys, `以下非空字段被塞 null/undefined 后透传坏值：${badKeys.join('、')}`).toEqual([]);
     });
 
-    knownBug('ErrorBoundary 崩溃兜底页除重新载入外，提供返回主菜单与清理坏自动档的逃生口', () => {
+    it('ErrorBoundary 崩溃兜底页除重新载入外，提供返回主菜单与清理坏自动档的逃生口', () => {
       const eb = readSource('src/components/ErrorBoundary.tsx');
       // 需要清理损坏自动档的出口（显式触碰自动档 key 或调用专门的清自动档方法）
       expect(eb).toMatch(/sect-game-save|clearAutoSave|removeItem\(/);

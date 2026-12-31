@@ -39,7 +39,14 @@ export const SystemMenu: React.FC<{ variant?: SystemVariant }> = ({ variant = 'i
   useModalPause('system-settings', showSettings);
 
   const handleSave = (slotIndex: number) => {
-    saveToSlot(slotIndex);
+    const r = saveToSlot(slotIndex);
+    if (!r || r.ok === false) {
+      const reason = r && r.ok === false ? r.reason : '未知原因';
+      setSaveToast(reason);
+      window.setTimeout(() => setSaveToast(null), 3600);
+      return;
+    }
+    refreshSlots();
     setShowSavePicker(false);
     setSaveToast(`已保存到第 ${slotIndex + 1} 号存档位`);
     window.setTimeout(() => setSaveToast(null), 2000);

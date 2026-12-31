@@ -475,8 +475,9 @@ export interface GameState {
   triggerSectTournament: (frequency: TournamentFrequency) => TournamentResult | null;       // 手动触发山门大比（指定频率），返回结果或 null（CD中）
   triggerInterSectTournament: (frequency: TournamentFrequency) => TournamentResult | null;  // 手动触发宗门大比（指定频率），返回结果或 null（CD中）
   // 存档槽系统
-  saveToSlot: (slotIndex: number) => void;                              // 保存当前游戏到指定槽位
+  saveToSlot: (slotIndex: number) => { ok: boolean; reason?: string };    // 保存当前游戏到指定槽位（写盘失败返回 ok:false 不抛异常）
   loadFromSlot: (slotIndex: number) => boolean;                         // 从槽位读取游戏（成功返回 true）
+  continueAutoSave: () => boolean;                                      // 从主菜单继续当前已恢复的自动档进度
   acknowledgeUnsupportedSave: () => void;
   saveFormatVersion: number;
   /** 日/月批次幂等游标；只保存稳定 ID，保证读档续跑不会重复结算。 */
@@ -1592,7 +1593,7 @@ export function mergeSavedGame(saved: unknown, current: GameState): GameState {
       if (!rewards || !rewards.specialMaterials?.length) return trial;
       return { ...trial, rewards: { ...rewards, specialMaterials: normalizeMaterialRewardList(rewards.specialMaterials) as TrialReward['specialMaterials'] } };
     });
-    return stripLegacyAdReward({
+    const merged = stripLegacyAdReward({
       ...current,
       ...snapshot,
       // 旧档顶层 otherSects 已在上面迁入 worldState.sects，这里清掉顶层副本，避免出现第二个事实源。
@@ -1654,6 +1655,8 @@ export function mergeSavedGame(saved: unknown, current: GameState): GameState {
       activeEffects: safeArray(snapshot.activeEffects),
       // 灭亡标记只认显式 true，防止字符串 'false' 之类把玩家锁在灭亡界面
       sectCollapsed: snapshot.sectCollapsed === true,
+      // 主菜单属于会话导航态：恢复「已开始的存档」时直接进入游戏，绝不把 showMainMenu:true 持久恢复成主菜单死胡同
+      showMainMenu: snapshot.gameStarted === false ? snapshot.showMainMenu !== false : false,
       rebuildSect: current.rebuildSect,
       // 分系统状态：交给各自的规整函数
       sectLedger: normalizeSectLedger((snapshot as { sectLedger?: unknown }).sectLedger),
@@ -1667,6 +1670,32 @@ export function mergeSavedGame(saved: unknown, current: GameState): GameState {
       historyState: normalizeHistoryState((snapshot as { historyState?: unknown }).historyState),
       eventChains: normalizeChains((snapshot as { eventChains?: unknown }).eventChains),
     } as GameState);
+
+    // 全量非空容器字段契约兜底：手抄 safeArray 名单漏了 24 个对象/数组字段（曾导致 null 透传后 TopBar 读 .length 白屏）。
+    // 从 createInitialState() 自动派生「初始为非空数组/普通对象」的键集合，统一拦截 null / undefined / 类型错位；
+    // 骨架三件套（disciples/buildings/settlementGuard）有上方明确拒档语义，不在兜底之列。
+    const initialTemplate = createInitialState() as unknown as Record<string, unknown>;
+    const mergedRec = merged as unknown as Record<string, unknown>;
+    const currentRec = current as unknown as Record<string, unknown>;
+    const skeletonKeys = new Set(['disciples', 'buildings', 'settlementGuard']);
+    for (const [key, initVal] of Object.entries(initialTemplate)) {
+      if (skeletonKeys.has(key)) continue;
+      const v = mergedRec[key];
+      if (Array.isArray(initVal)) {
+        if (!Array.isArray(v)) {
+          const cur = currentRec[key];
+          mergedRec[key] = Array.isArray(cur) ? [...cur] : [...initVal];
+        }
+      } else if (initVal !== null && typeof initVal === 'object') {
+        if (v === null || typeof v !== 'object' || Array.isArray(v)) {
+          const cur = currentRec[key];
+          mergedRec[key] = cur !== null && typeof cur === 'object' && !Array.isArray(cur)
+            ? { ...(cur as Record<string, unknown>) }
+            : { ...(initVal as Record<string, unknown>) };
+        }
+      }
+    }
+    return merged;
   } catch {
     return reject();
   }
@@ -1708,6 +1737,13 @@ export const useGameStore = create<GameState>()(
       
       returnToMenu: () => {
         set({ showMainMenu: true });
+      },
+
+      continueAutoSave: () => {
+        const s = get();
+        if (!s.gameStarted || !Array.isArray(s.disciples) || s.disciples.length === 0) return false;
+        set({ showMainMenu: false, gameStarted: true });
+        return true;
       },
 
       setReturnToMenuConfirm: (value: boolean) => {
@@ -8333,12 +8369,14 @@ export const useGameStore = create<GameState>()(
         const state = get();
         const reformSnapshot = useReformStore.getState().exportSnapshot();
         const snapshot = { ...state, saveFormatVersion: CURRENT_SAVE_FORMAT_VERSION, reformSnapshot };
-        useReformStore.getState().syncSlotSnapshot(slotIndex, reformSnapshot);
         const clockSnapshot = useClockStore.getState().getSnapshot();
-        saveToSlotUtil(slotIndex, snapshot, undefined, clockSnapshot);
-        // 保存后同步排行榜
+        const r = saveToSlotUtil(slotIndex, snapshot, undefined, clockSnapshot);
+        if (!r.ok) return { ok: false, reason: 'reason' in r && r.reason ? r.reason : '保存失败：本地存储不可用' };
+        // 主存档确认落盘后再同步政务槽快照与排行榜，避免主档没写上、政务副档先挂到槽位上的不一致
+        useReformStore.getState().syncSlotSnapshot(slotIndex, reformSnapshot);
         const totalPower = calculateSectCombatPower(state.disciples, state.buildings).totalPower;
         syncLeaderboardScores(state.spiritStones, totalPower);
+        return { ok: true };
       },
       acknowledgeUnsupportedSave: () => set({ unsupportedSaveNotice: false }),
       loadFromSlot: (slotIndex: number) => {
@@ -9513,18 +9551,25 @@ export const useGameStore = create<GameState>()(
       name: 'sect-game-save',
       storage: createJSONStorage(() => {
         const storage = localStorage;
+        let autoSaveWarned = false;
         return {
         getItem: key => {
-          const raw = storage.getItem(key);
-          if (raw === null) return null;
           try {
-            const envelope = JSON.parse(raw);
-            if (envelope && Number.isInteger(envelope.version) && envelope.state) return raw;
-          } catch { /* 无法解析的自动档使用同一版本提示 */ }
-          return JSON.stringify({ version: -1, state: {} });
+            const raw = storage.getItem(key);
+            if (raw === null) return null;
+            try {
+              const envelope = JSON.parse(raw);
+              if (envelope && Number.isInteger(envelope.version) && envelope.state) return raw;
+            } catch { /* 无法解析的自动档使用同一版本提示 */ }
+            return JSON.stringify({ version: -1, state: {} });
+          } catch {
+            // 隐私模式/存储被禁用时读取也不外抛
+            return null;
+          }
         },
         setItem: (key, value) => {
-          // 自动档与手动槽在同一提交边界记录日内进度：写入时注入当前时钟快照
+          // 契约 3：配额满（QuotaExceededError）或隐私模式下，自动档写盘失败绝不向业务调用方抛异常。
+          // 否则 zustand persist 的 set 链会先改内存再抛错，造成 newGame/nextMonth 半途崩溃与半更新状态。
           try {
             const envelope = JSON.parse(value);
             if (envelope && envelope.state) {
@@ -9532,10 +9577,20 @@ export const useGameStore = create<GameState>()(
               storage.setItem(key, JSON.stringify(envelope));
               return;
             }
-          } catch { /* 序列化异常时退回原样写入 */ }
-          storage.setItem(key, value);
+          } catch { /* 序列化/注入异常或写盘失败时走下方原样兜底写入 */ }
+          try {
+            storage.setItem(key, value);
+          } catch (err) {
+            // 吞掉写盘异常，内存状态已完整更新、游戏可继续；仅打一次警告不刷屏
+            if (!autoSaveWarned) {
+              autoSaveWarned = true;
+              console.warn('[存档] 自动档写入本地存储失败（可能空间已满），游戏将在内存中继续；建议立即手动保存或清理旧存档。', err);
+            }
+          }
         },
-        removeItem: key => storage.removeItem(key),
+        removeItem: key => {
+          try { storage.removeItem(key); } catch { /* 存储禁用时忽略 */ }
+        },
         };
       }),
       version: 23,

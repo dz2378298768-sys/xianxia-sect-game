@@ -12,8 +12,10 @@ import { playClick, playCancel } from '@/utils/sound';
 import { assetUrl } from '@/utils/assetUrl';
 
 interface MainMenuProps {
-  onStartNew: (sectName: string) => void;
+  onStartNew: (sectName: string, slotIndex?: number) => void;
   onContinue: (slotIndex: number) => void;
+  onContinueAutoSave?: () => void;
+  hasAutoSave?: boolean;
 }
 
 /** 装饰性金印徽记：八卦外框 + 旋转金环 + 朱砂心 + 书法字 */
@@ -55,7 +57,7 @@ const SectEmblem: React.FC<{ size?: number }> = ({ size = 80 }) => (
   </div>
 );
 
-export const MainMenu: React.FC<MainMenuProps> = ({ onStartNew, onContinue }) => {
+export const MainMenu: React.FC<MainMenuProps> = ({ onStartNew, onContinue, onContinueAutoSave, hasAutoSave = false }) => {
   // TapTap 排行榜 ID（在 TapTap 开发者中心 → 游戏服务 → 排行榜 创建后获得）
   const LEADERBOARDS = LEADERBOARD_IDS;
   const [slots, setSlots] = useState<(SaveSlotMeta | null)[]>(new Array(SAVE_SLOT_COUNT).fill(null));
@@ -212,10 +214,12 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onStartNew, onContinue }) =>
     setSectName('');
   };
 
-  // 确认开辟新宗
+  // 确认开辟新宗：把玩家选定的槽位一起交出去（进入游戏后立即写入该手动槽，不再选而不用）
   const confirmNewGame = () => {
+    if (newSlotIndex === null) return;
     const name = sectName.trim() || '修仙宗门';
-    onStartNew(name);
+    onStartNew(name, newSlotIndex);
+    setNewSlotIndex(null);
   };
 
   // 删除存档槽位
@@ -317,9 +321,22 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onStartNew, onContinue }) =>
           {/* 准入：APK 内必须登录 TapTap 并完成实名认证后才能选档进入 */}
           {authState === 'ready' ? (
             <>
-              {/* 主入口：只放两个按钮，存档位收在「继续游戏」里 */}
+              {/* 主入口：自动档与手动槽并存时都能一键回到山门 */}
               {!showSlots ? (
                 <div className="flex flex-col items-center gap-3 w-full max-w-xs mb-3">
+                  {hasAutoSave && onContinueAutoSave && (
+                    <Button
+                      variant="gold"
+                      size="lg"
+                      className="w-full justify-center"
+                      title="直接继续最近一次自动保存的修行进度"
+                      onClick={() => { playClick(); onContinueAutoSave(); }}
+                    >
+                      <Play size={18} className="mr-2" />
+                      继续上次修行
+                      <span className="ml-2 text-[11px] opacity-80">· 自动存档</span>
+                    </Button>
+                  )}
                   <Button
                     variant="gold"
                     size="lg"
@@ -467,7 +484,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onStartNew, onContinue }) =>
               </div>
               <h3 className="font-display text-lg text-sect-gold mb-1">开辟新宗</h3>
               <p className="text-sect-jade/60 text-xs">
-                进入游戏后，打开菜单中的「保存 / 读取」，选择存档位保存。
+                开辟后将自动保存到第 {newSlotIndex !== null ? newSlotIndex + 1 : 1} 号存档位，之后也可随时在菜单「保存 / 读取」另存。
               </p>
             </div>
             <div className="mb-4">

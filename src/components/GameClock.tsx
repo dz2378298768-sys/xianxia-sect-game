@@ -16,32 +16,38 @@ export const GameClock: React.FC = () => {
     let last = performance.now();
 
     const loop = (now: number) => {
-      const dt = Math.min(now - last, 250);
-      last = now;
+      try {
+        const dt = Math.min(Math.max(0, now - last), 250);
+        last = now;
 
-      const gs = useGameStore.getState();
-      const blocked = !gs.gameStarted
-        || gs.showMainMenu
-        || !!gs.reportView
-        || !!gs.choiceEvent
-        || gs.pendingEncounters.length > 0
-        || gs.returnToMenuConfirm
-        || gs.sectCollapsed
-        || !!useUIStore.getState().siegeReport;
+        const gs = useGameStore.getState();
+        const blocked = !gs.gameStarted
+          || gs.showMainMenu
+          || !!gs.reportView
+          || !!gs.choiceEvent
+          || gs.pendingEncounters.length > 0
+          || gs.returnToMenuConfirm
+          || gs.sectCollapsed
+          || !!useUIStore.getState().siegeReport;
 
-      if (!blocked) {
-        const { months, worldTicks } = useClockStore.getState().advance(dt);
-        // 单帧最多补算 2 个月，防止卡顿后长时间阻塞
-        for (let i = 0; i < Math.min(months, 2); i++) {
-          useGameStore.getState().nextMonth();
+        if (!blocked) {
+          const { months, worldTicks } = useClockStore.getState().advance(dt);
+          // 单帧最多补算 2 个月，防止卡顿后长时间阻塞
+          for (let i = 0; i < Math.min(months, 2); i++) {
+            useGameStore.getState().nextMonth();
+          }
+          // 节拍补算同上：最多补 2 次，避免切回页面时事件连发
+          for (let i = 0; i < Math.min(worldTicks, 2); i++) {
+            useGameStore.getState().tickWorldEvents();
+          }
         }
-        // 节拍补算同上：最多补 2 次，避免切回页面时事件连发
-        for (let i = 0; i < Math.min(worldTicks, 2); i++) {
-          useGameStore.getState().tickWorldEvents();
-        }
+      } catch (err) {
+        // 任何单帧结算异常都必须保护下一帧心跳：进保护性暂停并打印原因，绝不静默永久停走
+        console.error('[GameClock] 时钟循环内出现异常，已切换为保护性暂停：', err);
+        useClockStore.getState().setPaused(true);
+      } finally {
+        raf = requestAnimationFrame(loop);
       }
-
-      raf = requestAnimationFrame(loop);
     };
 
     raf = requestAnimationFrame(loop);

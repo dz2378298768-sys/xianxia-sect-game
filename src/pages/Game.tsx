@@ -362,7 +362,7 @@ const PortraitQuickItem: React.FC<{ icon: IconName; label: string; onClick: () =
 );
 
 const GameLayout: React.FC = () => {
-  const { buildings, gameStarted, showMainMenu, newGame, reportView, loadFromSlot, unsupportedSaveNotice, acknowledgeUnsupportedSave } = useGameStore();
+  const { buildings, gameStarted, showMainMenu, newGame, reportView, loadFromSlot, saveToSlot, continueAutoSave, unsupportedSaveNotice, acknowledgeUnsupportedSave } = useGameStore();
   const { activePanel, setActivePanel, setSelectedBuildingId, requestView } = useUIStore();
   const device = useDevice();
   const isCompact = device.isCompact;
@@ -464,10 +464,18 @@ const GameLayout: React.FC = () => {
     return (
       <>
       <MainMenu
-        onStartNew={(name) => newGame(name)}
+        onStartNew={(name, slotIndex) => {
+          newGame(name);
+          // 玩家在「开辟新宗」弹窗里选定的槽位必须真正落盘，不能只留在界面 state 里
+          if (typeof slotIndex === 'number') saveToSlot(slotIndex);
+        }}
         onContinue={(slotIndex) => {
           const loaded = loadFromSlot(slotIndex);
           if (!loaded) return;
+        }}
+        hasAutoSave={gameStarted}
+        onContinueAutoSave={() => {
+          continueAutoSave();
         }}
       />
       {unsupportedSaveNotice && (
