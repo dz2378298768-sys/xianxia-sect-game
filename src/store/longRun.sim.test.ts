@@ -62,7 +62,7 @@ describe('长跑回归：36 个月', () => {
       // 玩家最低限度操作：卖掉超出 20 的灵草
       for (let sold = 0; sold < 20; sold++) {
         if (useGameStore.getState().herbInventory <= 20) break;
-        if (!useGameStore.getState().sellShopItem('material:灵草').success) break;
+        if (!useGameStore.getState().sellShopItem('material:herb').success) break;
       }
 
       // 模拟实时的世界事件节拍（一月 6 次）

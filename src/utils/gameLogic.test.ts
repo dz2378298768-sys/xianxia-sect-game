@@ -512,8 +512,8 @@ describe('processDiscipleDepartures — 英灵祠寿终记录', () => {
   it('两徒同门时法器和贡献仅交接一次，与传人履历一致', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     const master = makeDisciple({ id: 'master', name: '师父', age: 100, maxAge: 100, contributionPoints: 1000, equippedArtifact: 'flying_sword' });
-    const first = makeDisciple({ id: 'first', name: '青竹', master: '师父', contributionPoints: 10 });
-    const second = makeDisciple({ id: 'second', name: '松泉', master: '师父', contributionPoints: 500 });
+    const first = makeDisciple({ id: 'first', name: '青竹', masterId: 'master', contributionPoints: 10 });
+    const second = makeDisciple({ id: 'second', name: '松泉', masterId: 'master', contributionPoints: 500 });
     const result = processDiscipleDepartures([master, first, second], { year: 3, month: 5 }, notify);
     expect(result.fallenDisciples[0].heirId).toBe('first');
     expect(result.survivors[0]).toMatchObject({ contributionPoints: 110, equippedArtifact: 'flying_sword' });

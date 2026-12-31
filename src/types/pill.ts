@@ -1,4 +1,5 @@
 import type { MaterialAmount } from '@/types/resource';
+import type { Realm } from '@/types/disciple';
 export type PillType =
   | 'foundation_pill'
   | 'golden_pill'
@@ -28,7 +29,7 @@ export interface Pill {
   description: string;
   effect: string;
   breakthroughBonus: number;
-  targetRealm?: string;
+  targetRealm?: Realm;
   materials: MaterialAmount[];
   spiritStoneCost: number;
   craftTimeDays: number;

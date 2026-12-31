@@ -272,8 +272,8 @@ describe('文案 / 弟子 / 事件逻辑专项回归', () => {
     const after = useGameStore.getState();
     const newcomer = after.disciples.find(d => d.name === '新弟子甲')!;
     expect(newcomer).toBeTruthy();
-    expect(newcomer.master).toBeTruthy();
-    const masterAfter = after.disciples.find(d => d.name === newcomer.master)!;
+    expect(newcomer.masterId).toBeTruthy();
+    const masterAfter = after.disciples.find(d => d.id === newcomer.masterId)!;
     expect(masterAfter).toBeTruthy();
     expect(masterAfter.apprenticeIds).toContain(newcomer.id);
   });

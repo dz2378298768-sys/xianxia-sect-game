@@ -13,10 +13,10 @@ function adult(id: string, name: string, patch: Partial<Disciple> = {}): Discipl
     age: 24,
     satisfaction: 80,
     personality: 'friendly',
-    friends: [],
-    rival: null,
-    daoPartner: null,
-    master: null,
+    friendIds: [],
+    rivalId: null,
+    daoPartnerId: null,
+    masterId: null,
     apprenticeIds: [],
     milestones: [],
     buffs: [],
@@ -66,9 +66,9 @@ describe('第三优先：关系动作 E2E', () => {
       expect(after.spiritStones).toBe(420);
       const na = after.disciples.find(d => d.id === 'a')!;
       const nb = after.disciples.find(d => d.id === 'b')!;
-      expect(na.daoPartner).toBe('苏白');
-      expect(nb.daoPartner).toBe('林青');
-      expect(na.friends).toContain('苏白');
+      expect(na.daoPartnerId).toBe('b');
+      expect(nb.daoPartnerId).toBe('a');
+      expect(na.friendIds).toContain('b');
       expect(na.milestones.some(m => m.title.includes('喜结道侣'))).toBe(true);
       expect(after.sectHistory[0].type).toBe('relation_action');
       expect(after.pendingLedgerNotes.some(n => n.includes('80 灵石'))).toBe(true);
@@ -94,8 +94,8 @@ describe('第三优先：关系动作 E2E', () => {
       expect(res.success).toBe(false);
       expect(store.getState().spiritStones).toBe(420);
       const na = store.getState().disciples.find(d => d.id === 'a')!;
-      expect(na.daoPartner).toBeNull();
-      expect(na.friends).toContain('苏白');
+      expect(na.daoPartnerId).toBeNull();
+      expect(na.friendIds).toContain('b');
       expect(store.getState().pendingLedgerNotes.some(n => n.includes('撮合良缘'))).toBe(true);
       expect(store.getState().notifications[0].title).toContain('撮合未成');
 
@@ -117,9 +117,9 @@ describe('第三优先：关系动作 E2E', () => {
     store.getState().newGame('调解测试宗');
     store.setState({
       disciples: [
-        adult('a', '石烈', { rival: '云舒' }),
-        adult('b', '云舒', { rival: '石烈' }),
-        adult('c', '旁人', { rival: '云舒' }),
+        adult('a', '石烈', { rivalId: 'b' }),
+        adult('b', '云舒', { rivalId: 'a' }),
+        adult('c', '旁人', { rivalId: 'b' }),
       ],
       spiritStones: 500,
       karma: 0,
@@ -134,11 +134,11 @@ describe('第三优先：关系动作 E2E', () => {
     const na = after.disciples.find(d => d.id === 'a')!;
     const nb = after.disciples.find(d => d.id === 'b')!;
     const nc = after.disciples.find(d => d.id === 'c')!;
-    expect(na.rival).toBeNull();
-    expect(nb.rival).toBeNull();
-    expect(nc.rival).toBe('云舒');
-    expect(na.friends).toContain('云舒');
-    expect(nb.friends).toContain('石烈');
+    expect(na.rivalId).toBeNull();
+    expect(nb.rivalId).toBeNull();
+    expect(nc.rivalId).toBe('b');
+    expect(na.friendIds).toContain('b');
+    expect(nb.friendIds).toContain('a');
     expect(na.satisfaction).toBe(86);
     expect(na.milestones.some(m => m.title === '宿怨冰释')).toBe(true);
     expect(after.sectHistory[0].type).toBe('relation_action');
@@ -181,8 +181,8 @@ describe('第三优先：关系动作 E2E', () => {
     expect(done.entrustments ?? []).toHaveLength(0);
     const h = done.disciples.find(d => d.id === 'h')!;
     const t = done.disciples.find(d => d.id === 't')!;
-    expect(h.friends).toContain('小满');
-    expect(t.friends).toContain('柳师');
+    expect(h.friendIds).toContain('t');
+    expect(t.friendIds).toContain('h');
     expect(h.contributionPoints).toBeGreaterThanOrEqual(20);
     expect(h.milestones?.some(m => m.title === '托付·照拂期满')).toBe(true);
     expect(t.milestones?.some(m => m.title === '承蒙照拂')).toBe(true);

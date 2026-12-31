@@ -1,12 +1,13 @@
 import type { Building, BuildingType } from '@/types/building';
 import { BUILDING_CONFIGS } from '@/data/buildings';
 import { SectLevelNames, SectLevelOrder } from '@/types/game';
+import type { SectLevel } from '@/types/game';
 
 /** 内部 id → 玩家可读的中文名；未知 id 兜底，绝不把英文枚举泄漏到界面。 */
 const buildingDisplayName = (type: BuildingType): string =>
   BUILDING_CONFIGS[type]?.name ?? '该建筑';
-const levelDisplayName = (level: string): string =>
-  SectLevelNames[level as keyof typeof SectLevelNames] ?? '更高宗门等级';
+const levelDisplayName = (level: SectLevel): string =>
+  SectLevelNames[level] ?? '更高宗门等级';
 
 /**
  * 建造前置条件（单一实现）。
@@ -16,13 +17,13 @@ const levelDisplayName = (level: string): string =>
  */
 
 export interface BuildRequirementInput {
-  sectLevel: string;
+  sectLevel: SectLevel;
   reputation: number;
   buildings: Pick<Building, 'type' | 'level'>[];
 }
 
 export interface BuildRequirementConfig {
-  sectLevel?: string;
+  sectLevel?: SectLevel;
   reputation?: number;
   buildings?: { type: BuildingType; level: number }[];
 }
@@ -34,8 +35,8 @@ export function buildRequirementReason(
 ): string | null {
   if (!config) return null;
   if (config.sectLevel) {
-    const required = SectLevelOrder.indexOf(config.sectLevel as never);
-    const current = SectLevelOrder.indexOf(input.sectLevel as never);
+    const required = SectLevelOrder.indexOf(config.sectLevel);
+    const current = SectLevelOrder.indexOf(input.sectLevel);
     if (current < required) return `需宗门等级达到「${levelDisplayName(config.sectLevel)}」`;
   }
   if (config.reputation && input.reputation < config.reputation) {

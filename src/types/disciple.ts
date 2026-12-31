@@ -408,14 +408,15 @@ export interface Disciple {
   milestones?: DiscipleMilestone[]; // 关键节点，旧存档缺省为空
   /** 已服用的"首次有效"丹药类型（增寿类），防止重复赠送无限刷寿命。旧存档缺省为空。 */
   consumedPills?: PillType[];
-  master: string | null;        // 师傅名称
-  friends: string[];            // 好友名称列表
-  daoPartner: string | null;    // 道侣名称（新增）
+  // ===== 人物关系（阶段 3 起一律存 ID，不存姓名；按名认人会因重名串关系）=====
+  masterId: string | null;      // 师傅 ID
+  friendIds: string[];          // 好友 ID 列表
+  daoPartnerId: string | null;  // 道侣 ID
   // ===== 血脉系统：嫡传子嗣的父母与代数（普通弟子无此字段）=====
-  parents?: string[];           // 父母名称（用于族谱展示）
+  parentIds?: string[];         // 父母 ID（用于族谱展示）
   generation?: number;          // 宗族代数：开宗/外来弟子为 1，子嗣逐代 +1
-  rival: string | null;         // 宿敌名称（新增）
-  apprenticeIds: string[];      // 弟子ID列表（由 master 字段关联，新增）
+  rivalId: string | null;       // 宿敌 ID
+  apprenticeIds: string[];      // 徒弟 ID 列表（由 masterId 关联）
   tournamentHistory: DiscipleTournamentRecord[];  // 大比历史记录
   // 自然流失追踪：连续低满意度月数（用于叛逃判定，老存档自动填0）
   lowSatisfactionMonths?: number;

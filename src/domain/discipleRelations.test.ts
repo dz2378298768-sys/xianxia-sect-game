@@ -23,10 +23,10 @@ function disciple(over: Partial<Disciple> = {}): Disciple {
     status: 'outer',
     realm: 'qi',
     satisfaction: 60,
-    friends: [],
-    rival: null,
-    daoPartner: null,
-    master: null,
+    friendIds: [],
+    rivalId: null,
+    daoPartnerId: null,
+    masterId: null,
     apprenticeIds: [],
     milestones: [],
     ...over,
@@ -55,8 +55,8 @@ describe('撮合良缘 · 规则', () => {
     const ok = disciple({ name: '甲' });
     expect(matchmakeEligibility(disciple({ status: 'mortal' }), ok, DATE).reason).toContain('凡俗');
     expect(matchmakeEligibility(disciple({ age: RELATION_ADULT_AGE - 1 }), ok, DATE).reason).toContain('年岁尚幼');
-    expect(matchmakeEligibility(disciple({ daoPartner: '旧人' }), ok, DATE).reason).toContain('道侣');
-    expect(matchmakeEligibility(disciple({ master: ok.name }), ok, DATE).reason).toContain('师徒');
+    expect(matchmakeEligibility(disciple({ daoPartnerId: '旧人' }), ok, DATE).reason).toContain('道侣');
+    expect(matchmakeEligibility(disciple({ masterId: ok.id }), ok, DATE).reason).toContain('师徒');
     expect(matchmakeEligibility(disciple({ realm: 'nascent' }), ok, DATE).reason).toContain('境界相差太远');
     expect(matchmakeEligibility(ok, ok, DATE).reason).toContain('自己');
     expect(matchmakeEligibility(undefined, ok, DATE).reason).toContain('不在宗门');
@@ -68,11 +68,11 @@ describe('撮合良缘 · 规则', () => {
     const lonerA = disciple({ personality: 'loner', satisfaction: 40 });
     const lonerB = disciple({ personality: 'loner', satisfaction: 40 });
     expect(matchCompatibility(friendlyA, friendlyB)).toBeGreaterThan(matchCompatibility(lonerA, lonerB));
-    const friendsA = disciple({ personality: 'friendly', satisfaction: 80, friends: [friendlyB.name] });
+    const friendsA = disciple({ personality: 'friendly', satisfaction: 80, friendIds: [friendlyB.id] });
     expect(matchCompatibility(friendsA, friendlyB)).toBeGreaterThan(matchCompatibility(friendlyA, friendlyB));
     const siblings = [
-      disciple({ personality: 'friendly', satisfaction: 80, master: '掌门' }),
-      disciple({ personality: 'friendly', satisfaction: 80, master: '掌门' }),
+      disciple({ personality: 'friendly', satisfaction: 80, masterId: '掌门' }),
+      disciple({ personality: 'friendly', satisfaction: 80, masterId: '掌门' }),
     ];
     expect(matchCompatibility(siblings[0], siblings[1])).toBeGreaterThan(matchCompatibility(friendlyA, friendlyB));
     const farGap = disciple({ realm: 'nascent', satisfaction: 80 });
@@ -96,20 +96,20 @@ describe('撮合良缘 · 规则', () => {
   });
 
   it('撮合成功：双方互为道侣与好友、清掉彼此宿怨、满意度 +8、留履历；不改原数组', () => {
-    const a = disciple({ name: '林清', satisfaction: 60, rival: '苏晚' });
-    const b = disciple({ name: '苏晚', satisfaction: 55, rival: '林清' });
+    const a = disciple({ id: 'lin', name: '林清', satisfaction: 60, rivalId: 'su' });
+    const b = disciple({ id: 'su', name: '苏晚', satisfaction: 55, rivalId: 'lin' });
     const before = [a, b];
     const out = applyMatchmake(before, a.id, b.id, true, DATE);
-    expect(before[0].daoPartner).toBeNull();
+    expect(before[0].daoPartnerId).toBeNull();
     expect(out.changed).toBe(true);
     const na = out.disciples.find(d => d.id === a.id)!;
     const nb = out.disciples.find(d => d.id === b.id)!;
-    expect(na.daoPartner).toBe('苏晚');
-    expect(nb.daoPartner).toBe('林清');
-    expect(na.friends).toContain('苏晚');
-    expect(nb.friends).toContain('林清');
-    expect(na.rival).toBeNull();
-    expect(nb.rival).toBeNull();
+    expect(na.daoPartnerId).toBe('su');
+    expect(nb.daoPartnerId).toBe('lin');
+    expect(na.friendIds).toContain('su');
+    expect(nb.friendIds).toContain('lin');
+    expect(na.rivalId).toBeNull();
+    expect(nb.rivalId).toBeNull();
     expect(na.satisfaction).toBe(68);
     expect(nb.satisfaction).toBe(63);
     expect(na.milestones?.[0].title).toBe('喜结道侣');
@@ -122,9 +122,9 @@ describe('撮合良缘 · 规则', () => {
     const out = applyMatchmake([a, b], a.id, b.id, false, DATE);
     const na = out.disciples.find(d => d.id === a.id)!;
     const nb = out.disciples.find(d => d.id === b.id)!;
-    expect(na.daoPartner).toBeNull();
-    expect(nb.daoPartner).toBeNull();
-    expect(na.friends).toContain('乙');
+    expect(na.daoPartnerId).toBeNull();
+    expect(nb.daoPartnerId).toBeNull();
+    expect(na.friendIds).toContain(b.id);
     expect(na.satisfaction).toBe(52);
     expect(na.milestones?.some(m => m.title === '喜结道侣')).toBe(false);
   });
@@ -132,8 +132,8 @@ describe('撮合良缘 · 规则', () => {
 
 describe('调解宿怨 · 规则', () => {
   it('只有存在宿怨（任一方向）时才可调解，无关或自己都不行', () => {
-    const a = disciple({ name: '甲', rival: '乙' });
-    const b = disciple({ name: '乙' });
+    const a = disciple({ id: 'a', name: '甲', rivalId: 'b' });
+    const b = disciple({ id: 'b', name: '乙' });
     const c = disciple({ name: '丙' });
     expect(mediateEligibility(a, b).ok).toBe(true);
     expect(mediateEligibility(b, a).ok).toBe(true);
@@ -143,18 +143,18 @@ describe('调解宿怨 · 规则', () => {
   });
 
   it('调解成功：双向解开彼此宿怨（不误伤第三方宿敌）、互为好友、满意度 +6、留履历', () => {
-    const a = disciple({ name: '甲', rival: '乙', satisfaction: 40 });
-    const b = disciple({ name: '乙', rival: '丙', satisfaction: 45 }); // 乙的宿敌其实是丙，只是被甲单方面记恨
-    const c = disciple({ name: '丙', rival: '乙' });
+    const a = disciple({ id: 'a', name: '甲', rivalId: 'b', satisfaction: 40 });
+    const b = disciple({ id: 'b', name: '乙', rivalId: 'c', satisfaction: 45 }); // 乙的宿敌其实是丙，只是被甲单方面记恨
+    const c = disciple({ id: 'c', name: '丙', rivalId: 'b' });
     const out = applyMediation([a, b, c], a.id, b.id, DATE);
     const na = out.disciples.find(d => d.id === a.id)!;
     const nb = out.disciples.find(d => d.id === b.id)!;
     const nc = out.disciples.find(d => d.id === c.id)!;
-    expect(na.rival).toBeNull();
-    expect(nb.rival).toBe('丙'); // 不误清乙对丙的宿怨
-    expect(nc.rival).toBe('乙');
-    expect(na.friends).toContain('乙');
-    expect(nb.friends).toContain('甲');
+    expect(na.rivalId).toBeNull();
+    expect(nb.rivalId).toBe('c'); // 不误清乙对丙的宿怨
+    expect(nc.rivalId).toBe('b');
+    expect(na.friendIds).toContain('b');
+    expect(nb.friendIds).toContain('a');
     expect(na.satisfaction).toBe(46);
     expect(nb.satisfaction).toBe(51);
     expect(na.milestones?.[0].title).toBe('宿怨冰释');
@@ -171,8 +171,8 @@ describe('托付·照拂 · 规则', () => {
     expect(entrustEligibility(disciple({ status: 'mortal' }), junior, []).reason).toContain('凡俗');
     expect(entrustEligibility(disciple({ age: 12 }), junior, []).reason).toContain('尚幼');
     expect(entrustEligibility(senior, senior, []).reason).toContain('自己');
-    expect(entrustEligibility(senior, disciple({ rival: '师兄' }), []).reason).toContain('嫌隙');
-    expect(entrustEligibility(senior, disciple({ master: '师兄' }), []).reason).toContain('师徒');
+    expect(entrustEligibility(senior, disciple({ rivalId: senior.id }), []).reason).toContain('嫌隙');
+    expect(entrustEligibility(senior, disciple({ masterId: senior.id }), []).reason).toContain('师徒');
 
     const e1: Entrustment = {
       id: 'e1', holderId: 'x', holderName: '某甲', targetId: 'y', targetName: '某乙',
@@ -204,8 +204,8 @@ describe('托付·照拂 · 规则', () => {
   });
 
   it('月结推进：每月双方满意度 +1、剩余月数递减；第 6 个月期满结为好友、照拂者贡献 +20、双方留履历', () => {
-    const holder = disciple({ name: '师兄', realm: 'foundation', satisfaction: 50, contributionPoints: 10, friends: [] });
-    const target = disciple({ name: '师弟', realm: 'qi', satisfaction: 50, friends: [] });
+    const holder = disciple({ name: '师兄', realm: 'foundation', satisfaction: 50, contributionPoints: 10, friendIds: [] });
+    const target = disciple({ name: '师弟', realm: 'qi', satisfaction: 50, friendIds: [] });
     let list = [holder, target];
     let entrustments: Entrustment[] = [createEntrustment(holder, target, DATE)];
 
@@ -220,7 +220,7 @@ describe('托付·照拂 · 规则', () => {
     const after5 = { holder: list.find(d => d.id === holder.id)!, target: list.find(d => d.id === target.id)! };
     expect(after5.holder.satisfaction).toBe(55);
     expect(after5.target.satisfaction).toBe(55);
-    expect(after5.holder.friends).not.toContain('师弟');
+    expect(after5.holder.friendIds).not.toContain(target.id);
 
     const final = advanceEntrustments(entrustments, list, { year: 1, month: 12 });
     expect(final.completed).toHaveLength(1);
@@ -231,8 +231,8 @@ describe('托付·照拂 · 规则', () => {
     expect(fh.satisfaction).toBe(60);
     expect(ft.satisfaction).toBe(62);
     expect(fh.contributionPoints).toBe(30);
-    expect(fh.friends).toContain('师弟');
-    expect(ft.friends).toContain('师兄');
+    expect(fh.friendIds).toContain(target.id);
+    expect(ft.friendIds).toContain(holder.id);
     expect(fh.milestones?.some(m => m.title === '托付·照拂期满')).toBe(true);
     expect(ft.milestones?.some(m => m.title === '承蒙照拂')).toBe(true);
     expect(final.notes[0]).toContain('托付·照拂期满');

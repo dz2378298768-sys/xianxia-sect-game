@@ -163,7 +163,7 @@ export const MAX_APPRENTICES_PER_MASTER = 3;
  *  - 优先同堂口，其次徒弟少、境界高者。
  *  - 未成年稚子、杂役与凡人不在收徒范围内。
  *
- * 以 disciple.master（师傅名称）为唯一数据源，同时维护师傅的 apprenticeIds 便于展示。
+ * 以 disciple.masterId 为唯一数据源，同时维护师傅的 apprenticeIds 便于展示。
  */
 export function autoAssignMasters(disciples: Disciple[]): Disciple[] {
   const masters = disciples.filter(d =>
@@ -173,22 +173,21 @@ export function autoAssignMasters(disciples: Disciple[]): Disciple[] {
 
   const result = disciples.map(d => ({ ...d }));
   const byId = new Map(result.map(d => [d.id, d]));
-  const existingNames = new Set(result.map(d => d.name));
 
-  // 师傅已离宗/身故：解除陈旧师承，本月经脉可另投名师
+  // 师傅已离宗/身故：解除陈旧师承，本月起可另投名师（按 ID 判在册，重名不误绑）
   for (const d of result) {
-    if (d.master && !existingNames.has(d.master)) d.master = null;
+    if (d.masterId && !byId.has(d.masterId)) d.masterId = null;
   }
 
-  // 现有徒弟数（按师傅名称统计）
+  // 现有徒弟数（按师傅 ID 统计）
   const apprenticeCount = new Map<string, number>();
   for (const d of result) {
-    if (d.master) apprenticeCount.set(d.master, (apprenticeCount.get(d.master) || 0) + 1);
+    if (d.masterId) apprenticeCount.set(d.masterId, (apprenticeCount.get(d.masterId) || 0) + 1);
   }
 
   // 待收徒弟子：高境界优先，便于强者先拜入名师
   const candidates = result
-    .filter(d => !d.master && d.age >= ADULT_AGE && (d.status === 'outer' || d.status === 'inner'))
+    .filter(d => !d.masterId && d.age >= ADULT_AGE && (d.status === 'outer' || d.status === 'inner'))
     .sort((a, b) => RealmOrder.indexOf(b.realm) - RealmOrder.indexOf(a.realm));
 
   for (const apprentice of candidates) {
@@ -197,10 +196,10 @@ export function autoAssignMasters(disciples: Disciple[]): Disciple[] {
       .map(m => byId.get(m.id)!)
       .filter(m =>
         m.id !== apprentice.id &&
-        m.daoPartner !== apprentice.name &&
-        apprentice.daoPartner !== m.name &&
+        m.daoPartnerId !== apprentice.id &&
+        apprentice.daoPartnerId !== m.id &&
         RealmOrder.indexOf(m.realm) >= apprenticeRealmIndex + 1 &&
-        (apprenticeCount.get(m.name) || 0) < MAX_APPRENTICES_PER_MASTER,
+        (apprenticeCount.get(m.id) || 0) < MAX_APPRENTICES_PER_MASTER,
       );
     if (available.length === 0) continue;
 
@@ -208,16 +207,16 @@ export function autoAssignMasters(disciples: Disciple[]): Disciple[] {
       const aSame = a.assignedBuilding && a.assignedBuilding === apprentice.assignedBuilding ? 1 : 0;
       const bSame = b.assignedBuilding && b.assignedBuilding === apprentice.assignedBuilding ? 1 : 0;
       if (aSame !== bSame) return bSame - aSame;
-      const aCount = apprenticeCount.get(a.name) || 0;
-      const bCount = apprenticeCount.get(b.name) || 0;
+      const aCount = apprenticeCount.get(a.id) || 0;
+      const bCount = apprenticeCount.get(b.id) || 0;
       if (aCount !== bCount) return aCount - bCount;
       return RealmOrder.indexOf(b.realm) - RealmOrder.indexOf(a.realm);
     });
 
     const master = available[0];
-    apprentice.master = master.name;
+    apprentice.masterId = master.id;
     master.apprenticeIds = [...(master.apprenticeIds || []), apprentice.id];
-    apprenticeCount.set(master.name, (apprenticeCount.get(master.name) || 0) + 1);
+    apprenticeCount.set(master.id, (apprenticeCount.get(master.id) || 0) + 1);
   }
 
   return result;
@@ -918,10 +917,10 @@ export function createInitialDisciple(
     crit: Math.floor(2 + hiddenTalents.spiritRhythm * 0.05 + realmIndex * 1 + (constitution.effects.critBonus || 0)),
     maxHp: Math.floor(100 + hiddenTalents.constitution * 5 + realmIndex * 50 + (constitution.effects.hpBonus || 0)),
     // 人物经历
-    master: null,
-    friends: [],
-    daoPartner: null,
-    rival: null,
+    masterId: null,
+    friendIds: [],
+    daoPartnerId: null,
+    rivalId: null,
     apprenticeIds: [],
     tournamentHistory: [],
     // 自动推演默认关闭，避免藏经阁爆库
@@ -1011,7 +1010,7 @@ export function createChildDisciple(
   child.assignedBuilding = null;
   child.managingBuilding = null;
   child.joinDate = { ...gameDate };
-  child.parents = [parentA.name, parentB.name];
+  child.parentIds = [parentA.id, parentB.id];
   child.generation = Math.max(parentA.generation ?? 1, parentB.generation ?? 1) + 1;
   child.background = 'cultivation_family';
   // 志向随机继承父母一方；父母均无志向时随机生成
@@ -1058,14 +1057,14 @@ export function processMonthlyLineage(
   const usedNames = new Set(disciples.map(d => d.name));
   if (discipleCap !== null && disciples.length >= discipleCap) return result;
 
-  // 收集互为道侣的成对弟子（按姓名去重，只处理一次）
-  const byName = new Map(disciples.map(d => [d.name, d]));
+  // 收集互为道侣的成对弟子（按 ID 认人、按 ID 去重，只处理一次；重名也不会串）
+  const byId = new Map(disciples.map(d => [d.id, d]));
   const couples: [Disciple, Disciple][] = [];
   for (const d of disciples) {
-    if (!d.daoPartner || d.age < 18) continue;
-    const p = byName.get(d.daoPartner);
-    if (!p || p.daoPartner !== d.name || p.age < 18) continue;
-    if (d.name > p.name) continue;
+    if (!d.daoPartnerId || d.age < 18) continue;
+    const p = byId.get(d.daoPartnerId);
+    if (!p || p.daoPartnerId !== d.id || p.age < 18) continue;
+    if (d.id > p.id) continue;
     couples.push([d, p]);
   }
   if (couples.length === 0) return result;
@@ -2434,23 +2433,20 @@ function makeDepartureHistory(
 
 /**
  * 寻找继承候选人（优先级：亲传弟子→师傅→道侣→同门好友→无继承人）
- * 注意：师傅/好友/道侣现在用的是「名字」字段，通过 name 反查弟子 id；
- *       这与当前 Disciple 类型定义一致（master: string|null, friends: string[]）。
+ * 关系字段全部存 ID（masterId / friendIds），按 ID 认人，重名不会认错。
  */
 function findHeirId(decedent: Disciple, survivors: Disciple[]): string | null {
-  const byName = (n: string | null | undefined): Disciple | undefined =>
-    n ? survivors.find(d => d.name === n) : undefined;
   // 1) 亲传弟子：优先让明确的下一代接班
-  const apprentices = survivors.filter(d => d.master === decedent.name);
+  const apprentices = survivors.filter(d => d.masterId === decedent.id);
   const apprentice = apprentices.find(d => d.id === decedent.designatedHeirId) ?? apprentices[0];
   if (apprentice) return apprentice.id;
   // 2) 师傅
-  const master = byName(decedent.master);
+  const master = decedent.masterId ? survivors.find(d => d.id === decedent.masterId) : undefined;
   if (master) return master.id;
   // 3) 同门好友（取第一个能找到的）
-  for (const fn of decedent.friends || []) {
-    const f = byName(fn);
-    if (f) return f.id;
+  for (const friendId of decedent.friendIds || []) {
+    const friend = survivors.find(d => d.id === friendId);
+    if (friend) return friend.id;
   }
   return null;
 }
@@ -2529,8 +2525,8 @@ function transferEquipToHeirOrWarehouse(
  * 计算师徒修炼加成
  */
 export function getMasterDiscipleCultivationBonus(disciple: Disciple, allDisciples: Disciple[]): number {
-  if (!disciple.master) return 0;
-  const master = allDisciples.find(d => d.name === disciple.master);
+  if (!disciple.masterId) return 0;
+  const master = allDisciples.find(d => d.id === disciple.masterId);
   if (!master) return 0;
   const bonusMap: Record<string, number> = {
     qi: 0.05, foundation: 0.10, golden: 0.15, nascent: 0.20, spirit: 0.30,
@@ -2555,14 +2551,14 @@ export function generateDiscipleRelationships(
       const a = active[i]; const b = active[j];
       // 关系去重必须双向检查：调解/结契等路径可能只单向清理过一条边，只看 a 侧会重复建关系
       if (
-        a.friends.includes(b.name) || a.rival === b.name || a.daoPartner === b.name ||
-        b.friends.includes(a.name) || b.rival === a.name || b.daoPartner === a.name
+        a.friendIds.includes(b.id) || a.rivalId === b.id || a.daoPartnerId === b.id ||
+        b.friendIds.includes(a.id) || b.rivalId === a.id || b.daoPartnerId === a.id
       ) continue;
       const affinity = ((a.personality ? PERSONALITY_FRIEND_MULT[a.personality] : 1) + (b.personality ? PERSONALITY_FRIEND_MULT[b.personality] : 1)) / 2;
       if (random() >= Math.min(1, chancePerPair * affinity)) continue;
       const realmGap = Math.abs(RealmOrder.indexOf(a.realm) - RealmOrder.indexOf(b.realm));
       if (realmGap <= 1 && random() < 0.5) {
-        if (random() < 0.2 && !a.daoPartner && !b.daoPartner) {
+        if (random() < 0.2 && !a.daoPartnerId && !b.daoPartnerId) {
           results.push({ type: 'dao_partner', a, b });
         } else {
           results.push({ type: 'friend', a, b });
@@ -3295,7 +3291,7 @@ export function processDiscipleDepartures(
         if (idx >= 0) {
           living[idx] = { ...living[idx] };
           heir = living[idx];
-          if (heir.master === dep.name) {
+          if (heir.masterId === dep.id) {
             const inheritedContribution = Math.max(1, Math.floor((dep.contributionPoints ?? 0) * 0.1));
             heir.contributionPoints = (heir.contributionPoints ?? 0) + inheritedContribution;
             heir.combatExperience = Math.max(heir.combatExperience ?? 0, Math.floor((dep.combatExperience ?? 0) / 2));
@@ -3373,8 +3369,8 @@ export function processDiscipleDepartures(
 
       // 英灵祠收录：记录寿终弟子的生前功绩（叛逃者不记录）
       result.fallenDisciples.push({
-        heirId: heir && heir.master === dep.name ? heir.id : undefined,
-        heirName: heir && heir.master === dep.name ? heir.name : undefined,
+        heirId: heir && heir.masterId === dep.id ? heir.id : undefined,
+        heirName: heir && heir.masterId === dep.id ? heir.name : undefined,
         milestones: dep.milestones,
         id: dep.id,
         name: dep.name,

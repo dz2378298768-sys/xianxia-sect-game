@@ -57,7 +57,7 @@ describe('数值体检：120 月曲线', () => {
         // 自动卖掉超出 20 的灵草，避免仓库无限堆积（模拟最低玩家操作）
         for (let sold = 0; sold < 40; sold++) {
           if (useGameStore.getState().herbInventory <= 20) break;
-          if (!useGameStore.getState().sellShopItem('material:灵草').success) break;
+          if (!useGameStore.getState().sellShopItem('material:herb').success) break;
         }
         for (let tick = 0; tick < WORLD_TICKS_PER_MONTH; tick++) {
           useGameStore.getState().tickWorldEvents();

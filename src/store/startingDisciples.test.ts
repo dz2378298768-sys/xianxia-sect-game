@@ -107,16 +107,16 @@ describe('开局车间：newGame 后的 10 名弟子', () => {
       const d = disciples[i];
       const higherBefore = disciples.slice(0, i).some(m => realmRank(m) > realmRank(d));
       if (higherBefore) {
-        expect(d.master).toBeTruthy();
-        const teacher = disciples.find(m => m.name === d.master);
+        expect(d.masterId).toBeTruthy();
+        const teacher = disciples.find(m => m.id === d.masterId);
         expect(teacher).toBeDefined();
         expect(realmRank(teacher!)).toBeGreaterThan(realmRank(d));
       } else {
-        expect(d.master).toBeFalsy();
+        expect(d.masterId).toBeFalsy();
       }
     }
     // 至少要有师承关系，不能像改动前那样 10 人全无师傅。
-    expect(disciples.filter(d => d.master).length).toBeGreaterThan(0);
+    expect(disciples.filter(d => d.masterId).length).toBeGreaterThan(0);
   });
 
   it('开局满意度全部高于离宗线，且不再人人 100', () => {

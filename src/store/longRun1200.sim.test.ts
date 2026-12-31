@@ -92,7 +92,7 @@ function runLongGame(seed: number, mode: Mode): RunResult {
       useGameStore.getState().nextMonth();
       for (let sold = 0; sold < 40; sold++) {
         if (useGameStore.getState().herbInventory <= 20) break;
-        if (!useGameStore.getState().sellShopItem('material:灵草').success) break;
+        if (!useGameStore.getState().sellShopItem('material:herb').success) break;
       }
       if (mode === 'active') {
         // 区域兴修：三处重地优先，逐级拨款（留 2000 灵石家底）。

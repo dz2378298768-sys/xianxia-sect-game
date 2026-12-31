@@ -229,7 +229,10 @@ describe('assignDiscipleToBuilding — 换房不丢岗位', () => {
     learnedSecrets: [],
     learnedBattles: [],
     buffs: [],
-    friends: [],
+    masterId: null,
+    friendIds: [],
+    daoPartnerId: null,
+    rivalId: null,
     apprenticeIds: [],
   } as unknown as never;
 

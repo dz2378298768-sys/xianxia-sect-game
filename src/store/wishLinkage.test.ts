@@ -22,10 +22,11 @@ function makeDisciple(overrides: Partial<Disciple> = {}): Disciple {
     personality: 'peaceful',
     background: 'common_folk',
     assignedBuilding: null,
-    master: null,
-    daoPartner: null,
+    masterId: null,
+    daoPartnerId: null,
+    rivalId: null,
     apprenticeIds: [],
-    friends: [],
+    friendIds: [],
     learnedSecrets: [],
     learnedBattles: [],
     learnedTechnique: null,
@@ -67,7 +68,7 @@ describe('acceptWish — 师徒/道侣联动', () => {
   });
 
   it('有师傅时灵石花费折半，师徒双方满意度提升', () => {
-    const apprentice = makeDisciple({ id: 'a', name: '徒弟', master: '师父' });
+    const apprentice = makeDisciple({ id: 'a', name: '徒弟', masterId: 'm' });
     const master = makeDisciple({ id: 'm', name: '师父', status: 'core', realm: 'golden' });
     useGameStore.setState({
       disciples: [apprentice, master],
@@ -99,7 +100,7 @@ describe('acceptWish — 师徒/道侣联动', () => {
   });
 
   it('结伴历练时道侣同行，获得满意度与战斗经验', () => {
-    const explorer = makeDisciple({ id: 'e', name: '探险者', daoPartner: '道侣' });
+    const explorer = makeDisciple({ id: 'e', name: '探险者', daoPartnerId: 'p' });
     const partner = makeDisciple({ id: 'p', name: '道侣' });
     useGameStore.setState({
       disciples: [explorer, partner],

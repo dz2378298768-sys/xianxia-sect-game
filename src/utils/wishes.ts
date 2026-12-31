@@ -68,17 +68,17 @@ export interface WishProcessResult {
  */
 function createWish(
   disciple: Disciple,
-  options: Pick<WishProcessOptions, 'pillInventory' | 'spiritStones' | 'unlockedRegions' | 'year' | 'month'>,
+  options: Pick<WishProcessOptions, 'disciples' | 'pillInventory' | 'spiritStones' | 'unlockedRegions' | 'year' | 'month'>,
   random: () => number,
 ): Wish | null {
-  const { pillInventory, spiritStones, unlockedRegions, year, month } = options;
+  const { disciples, pillInventory, spiritStones, unlockedRegions, year, month } = options;
 
   const availablePills = pillInventory.filter(p => p.quantity > 0).map(p => p.type);
   const candidates: WishKind[] = [];
   if (availablePills.length > 0) candidates.push('pill');
   if (spiritStones >= 150) candidates.push('book');
   candidates.push('home_visit');
-  if (disciple.rival) candidates.push('reconcile');
+  if (disciple.rivalId) candidates.push('reconcile');
   if (unlockedRegions.length > 0) candidates.push('explore');
   if (candidates.length === 0) return null;
 
@@ -113,7 +113,9 @@ function createWish(
     }
     case 'reconcile': {
       title = '化解宿怨';
-      description = `${disciple.name}与${disciple.rival}积怨已久，希望宗门出面调停，从此了断恩怨。`;
+      // 宿敌按 ID 认人：姓名只用于文案展示，对方已不在宗门时退回「宿敌」二字
+      const rivalName = disciples.find(d => d.id === disciple.rivalId)?.name ?? '宿敌';
+      description = `${disciple.name}与${rivalName}积怨已久，希望宗门出面调停，从此了断恩怨。`;
       cost.spiritStones = 150;
       break;
     }
@@ -188,7 +190,7 @@ export function processMonthlyWishes(options: WishProcessOptions): WishProcessRe
 
     if (random() >= WISH_MONTHLY_CHANCE) continue;
 
-    const wish = createWish(d, { pillInventory, spiritStones, unlockedRegions, year, month }, random);
+    const wish = createWish(d, { disciples, pillInventory, spiritStones, unlockedRegions, year, month }, random);
     if (!wish) continue;
 
     newWishes.push(wish);

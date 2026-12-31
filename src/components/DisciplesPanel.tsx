@@ -403,14 +403,19 @@ export const DisciplesPanel: React.FC = () => {
 
   const selectedDisciple = disciples.find(d => d.id === selectedDiscipleId);
   const apprenticeList = selectedDisciple
-    ? disciples.filter(d => d.master === selectedDisciple.name)
+    ? disciples.filter(d => d.masterId === selectedDisciple.id)
     : [];
   const pendingWish = selectedDisciple
     ? wishes.find(w => w.discipleId === selectedDisciple.id && w.status === 'pending')
     : undefined;
+  // 阶段 3：人物关系一律存 ID，展示时按 ID 认人取名；对方已不在宗门时退回占位文案
+  const nameOfDiscipleId = (id: string) => disciples.find(d => d.id === id)?.name ?? '已不在宗门';
   // 师徒联动：师傅在宗门内时，心愿灵石花费减半展示
-  const wishMaster = selectedDisciple?.master
-    ? disciples.find(d => d.name === selectedDisciple.master)
+  const wishMaster = selectedDisciple?.masterId
+    ? disciples.find(d => d.id === selectedDisciple.masterId)
+    : undefined;
+  const rivalDisciple = selectedDisciple?.rivalId
+    ? disciples.find(d => d.id === selectedDisciple.rivalId)
     : undefined;
   const wishEffectiveCost = pendingWish
     ? { ...pendingWish.cost, spiritStones: getEffectiveWishStoneCost(pendingWish.cost, !!wishMaster) }
@@ -1073,8 +1078,8 @@ export const DisciplesPanel: React.FC = () => {
                         />
                         <DetailChip icon={<Building2 />} label="堂口" value={assignedBuildingName ?? '未分配'} />
                         <DetailChip icon={<ScrollText />} label="在册劳绩" value={selectedDisciple.lifetimeWorkMerit ?? 0} />
-                        {disciples.some(d => d.master === selectedDisciple.name) && <label>指定传人 <select value={selectedDisciple.designatedHeirId ?? ''} onChange={e => { const id = e.target.value; useGameStore.setState(s => ({ disciples: s.disciples.map(d => d.id === selectedDisciple.id ? { ...d, designatedHeirId: id || undefined } : d) })); }}><option value="">自动（在宗亲传名单首位）</option>{disciples.filter(d => d.master === selectedDisciple.name).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select> · 传人学成师父已掌握的秘籍，即完成生前传艺。</label>}
-                        <DetailChip icon={<User />} label="师傅" value={selectedDisciple.master || '无师承'} />
+                        {apprenticeList.length > 0 && <label>指定传人 <select value={selectedDisciple.designatedHeirId ?? ''} onChange={e => { const id = e.target.value; useGameStore.setState(s => ({ disciples: s.disciples.map(d => d.id === selectedDisciple.id ? { ...d, designatedHeirId: id || undefined } : d) })); }}><option value="">自动（在宗亲传名单首位）</option>{apprenticeList.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select> · 传人学成师父已掌握的秘籍，即完成生前传艺。</label>}
+                        <DetailChip icon={<User />} label="师傅" value={selectedDisciple.masterId ? nameOfDiscipleId(selectedDisciple.masterId) : '无师承'} />
                         <DetailChip
                           icon={<Sparkles />}
                           label="心愿"
@@ -1680,10 +1685,10 @@ export const DisciplesPanel: React.FC = () => {
                         <div className="flex items-start gap-2">
                           <span className="w-8 shrink-0 pt-0.5 text-[10px] text-sect-jade/45">师傅</span>
                           <div className="flex min-w-0 flex-wrap items-center gap-1">
-                            {selectedDisciple.master ? (
+                            {selectedDisciple.masterId ? (
                               <>
-                                <Badge variant="gold" size="sm">{selectedDisciple.master}</Badge>
-                                {!disciples.some(d => d.name === selectedDisciple.master) && (
+                                <Badge variant="gold" size="sm">{nameOfDiscipleId(selectedDisciple.masterId)}</Badge>
+                                {!wishMaster && (
                                   <span className="text-[10px] italic text-sect-jade/40">已不在宗门</span>
                                 )}
                               </>
@@ -1711,10 +1716,10 @@ export const DisciplesPanel: React.FC = () => {
                         <div className="flex items-start gap-2">
                           <span className="w-8 shrink-0 pt-0.5 text-[10px] text-sect-jade/45">好友</span>
                           <div className="min-w-0 flex-1">
-                            {(selectedDisciple.friends?.length ?? 0) > 0 ? (
+                            {(selectedDisciple.friendIds?.length ?? 0) > 0 ? (
                               <div className="flex flex-wrap gap-1">
-                                {selectedDisciple.friends.map((fname, idx) => (
-                                  <Badge key={idx} variant="herb" size="sm">{fname}</Badge>
+                                {selectedDisciple.friendIds.map((fid, idx) => (
+                                  <Badge key={idx} variant="herb" size="sm">{nameOfDiscipleId(fid)}</Badge>
                                 ))}
                               </div>
                             ) : (
@@ -1725,19 +1730,19 @@ export const DisciplesPanel: React.FC = () => {
                         <div className="flex items-start gap-2">
                           <span className="w-8 shrink-0 pt-0.5 text-[10px] text-sect-jade/45">道侣</span>
                           <div className="min-w-0 flex-1">
-                            {selectedDisciple.daoPartner ? (
-                              <Badge variant="gold" size="sm">{selectedDisciple.daoPartner}</Badge>
+                            {selectedDisciple.daoPartnerId ? (
+                              <Badge variant="gold" size="sm">{nameOfDiscipleId(selectedDisciple.daoPartnerId)}</Badge>
                             ) : (
                               <span className="text-[11px] italic text-sect-jade/40">尚未结为道侣</span>
                             )}
                           </div>
                         </div>
-                        {(selectedDisciple.parents?.length ?? 0) > 0 && (
+                        {(selectedDisciple.parentIds?.length ?? 0) > 0 && (
                           <div className="flex items-start gap-2">
                             <span className="w-8 shrink-0 pt-0.5 text-[10px] text-sect-jade/45">血脉</span>
                             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
-                              {selectedDisciple.parents!.map((pname, idx) => (
-                                <Badge key={idx} variant="spirit" size="sm">{pname}</Badge>
+                              {selectedDisciple.parentIds!.map((pid, idx) => (
+                                <Badge key={idx} variant="spirit" size="sm">{nameOfDiscipleId(pid)}</Badge>
                               ))}
                               <span className="text-[10px] text-sect-jade/50">
                                 第 {selectedDisciple.generation ?? 2} 代嫡传
@@ -1758,11 +1763,10 @@ export const DisciplesPanel: React.FC = () => {
 
                         <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                           <span className="w-8 shrink-0 text-[10px] text-sect-jade/45">宿怨</span>
-                          {selectedDisciple.rival ? (() => {
-                            const rivalDisciple = disciples.find(d => d.name === selectedDisciple.rival);
+                          {selectedDisciple.rivalId ? (() => {
                             return (
                               <>
-                                <Badge variant="pill" size="sm">{selectedDisciple.rival}</Badge>
+                                <Badge variant="pill" size="sm">{nameOfDiscipleId(selectedDisciple.rivalId)}</Badge>
                                 {rivalDisciple ? (
                                   <Button
                                     size="sm"

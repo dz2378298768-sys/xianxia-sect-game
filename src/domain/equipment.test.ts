@@ -16,7 +16,7 @@ function makeDisciple(overrides: Partial<Disciple> = {}): Disciple {
     buffs: [], avatarSeed: 1, constitutionId: 'normal',
     satisfaction: 100, maxSatisfactionLossWork: 0, maxSatisfactionLossResidence: 0,
     attack: 10, defense: 10, dodge: 5, crit: 5, maxHp: 100,
-    master: null, friends: [], tournamentHistory: [],
+    masterId: null, friendIds: [], daoPartnerId: null, rivalId: null, tournamentHistory: [],
     ...overrides,
   } as Disciple;
 }

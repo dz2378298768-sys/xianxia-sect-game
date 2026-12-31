@@ -13,7 +13,7 @@ function makeDisciple(over: Partial<Disciple> = {}): Disciple {
       spiritRoots: [],
     },
     personality: 'aggressive', ambition: 'revenge', background: 'beast_tamer',
-    master: '乙', friends: ['乙', '丙'],
+    masterId: 'd2', friendIds: ['d2', 'd3'],
     milestones: [], joinedDate: { year: 1, month: 1 },
     ...over,
   } as unknown as Disciple;
@@ -53,7 +53,7 @@ describe('增量同步：政务账持续跟随弟子账', () => {
   it('四项天赋/政治画像/境界阶段/好友/师承按弟子账刷新', () => {
     const org = makeOrg([makeCharacter(), makeCharacter({ id: 'd2', name: '乙' }), makeCharacter({ id: 'd3', name: '丙' })]);
     const d = makeDisciple({ realm: 'qi', realmStage: 'late', age: 26 });
-    const next = syncOrganizationFromDisciples(org, [d, makeDisciple({ id: 'd2', name: '乙', master: undefined }), makeDisciple({ id: 'd3', name: '丙', master: undefined })], YEAR);
+    const next = syncOrganizationFromDisciples(org, [d, makeDisciple({ id: 'd2', name: '乙', masterId: null }), makeDisciple({ id: 'd3', name: '丙', masterId: null })], YEAR);
     const c = next.characters.d1;
     expect(c.attributes).toMatchObject({ cultivation: 40, physique: 55, comprehension: 76, craft: 82 });
     expect(c.realmStage).toBe('late');
@@ -67,7 +67,7 @@ describe('增量同步：政务账持续跟随弟子账', () => {
   it('政务账自治字段原样保留：岗位/身份/忠诚/威望/管理/传道/履历/关注度', () => {
     const before = makeCharacter();
     const org = makeOrg([before]);
-    const next = syncOrganizationFromDisciples(org, [makeDisciple({ master: undefined, friends: [] })], YEAR);
+    const next = syncOrganizationFromDisciples(org, [makeDisciple({ masterId: null, friendIds: [] })], YEAR);
     const c = next.characters.d1;
     expect(c.roleIds).toEqual(['pill_hall']);
     expect(c.positionIds).toEqual(['pos-1']);
@@ -80,17 +80,17 @@ describe('增量同步：政务账持续跟随弟子账', () => {
     expect(c.history).toEqual(before.history);
   });
 
-  it('玩家手动钉住的师承不被弟子账 master 覆盖', () => {
+  it('玩家手动钉住的师承不被弟子账 masterId 覆盖', () => {
     const pinned = makeCharacter({ mentorId: 'd9', mentorPinned: true });
     const org = makeOrg([pinned, makeCharacter({ id: 'd2', name: '乙' })]);
-    const next = syncOrganizationFromDisciples(org, [makeDisciple(), makeDisciple({ id: 'd2', name: '乙', master: undefined })], YEAR);
+    const next = syncOrganizationFromDisciples(org, [makeDisciple(), makeDisciple({ id: 'd2', name: '乙', masterId: null })], YEAR);
     expect(next.characters.d1.mentorId).toBe('d9');
   });
 
   it('后续新弟子整条投影进政务账（此前根本不在账里）', () => {
     const org = makeOrg([makeCharacter({ id: 'd2', name: '乙' })]);
-    const newcomer = makeDisciple({ id: 'new', name: '后来者', master: '乙', friends: ['乙'] });
-    const next = syncOrganizationFromDisciples(org, [newcomer, makeDisciple({ id: 'd2', name: '乙', master: undefined })], YEAR);
+    const newcomer = makeDisciple({ id: 'new', name: '后来者', masterId: 'd2', friendIds: ['d2'] });
+    const next = syncOrganizationFromDisciples(org, [newcomer, makeDisciple({ id: 'd2', name: '乙', masterId: null })], YEAR);
     expect(next.characters.new).toBeDefined();
     expect(next.characters.new.attributes).toMatchObject({ comprehension: 76, craft: 82 });
     expect(next.characters.new.mentorId).toBe('d2');

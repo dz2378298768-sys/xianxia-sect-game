@@ -20,7 +20,10 @@ function makeDisciple(overrides: Partial<Disciple> = {}): Disciple {
     satisfaction: 100,
     contributionPoints: 0,
     constitutionId: 'normal_1',
-    friends: [],
+    friendIds: [],
+    masterId: null,
+    daoPartnerId: null,
+    rivalId: null,
     ...overrides,
   } as unknown as Disciple;
 }
@@ -29,12 +32,12 @@ function makeDisciple(overrides: Partial<Disciple> = {}): Disciple {
 function makeCouple(): Disciple[] {
   const a = makeDisciple({
     id: 'a', name: '李青云', age: 30,
-    daoPartner: '王紫烟',
+    daoPartnerId: 'b',
     hiddenTalents: { rootBone: 60, spiritRhythm: 60, daoFate: 60, constitution: 60, spiritRoots: [] },
   });
   const b = makeDisciple({
     id: 'b', name: '王紫烟', age: 28,
-    daoPartner: '李青云',
+    daoPartnerId: 'a',
     hiddenTalents: { rootBone: 80, spiritRhythm: 80, daoFate: 80, constitution: 80, spiritRoots: [] },
   });
   return [a, b];
@@ -94,7 +97,7 @@ describe('createChildDisciple — 血脉天赋继承', () => {
     expect(child.age).toBeLessThan(ADULT_AGE);
     expect(['李', '王']).toContain(child.name[0]);
     expect(child.generation).toBe(2);
-    expect(child.parents).toEqual(['李青云', '王紫烟']);
+    expect(child.parentIds).toEqual(['a', 'b']);
     expect(child.assignedBuilding).toBeNull();
   });
 });

@@ -102,15 +102,14 @@ export function derivePoliticalBias(disciple: Readonly<Disciple>): Bias {
 }
 
 /**
- * 将在册弟子投影为组织角色。旧档中的师父姓名不能直接当作角色 ID。
+ * 将在册弟子投影为组织角色。
  *
- * @param nameToId 弟子姓名 → 角色 ID 的映射，用于把师承/好友从姓名解析为 ID。
- *   缺省时只保留名字，不强行挂关系（兼容旧调用与单测）。
+ * 阶段 3 起弟子层关系字段本身就是 ID（masterId / friendIds），投影不再需要
+ * 「姓名 → 角色 ID」反查，直接从弟子账搬运；过滤掉自指关系。
  */
 export function adaptDiscipleToCharacter(
   disciple: Readonly<Disciple>,
   currentYear: number,
-  nameToId?: ReadonlyMap<string, string>,
 ): Character {
   const ageYears = Math.floor(disciple.age);
   const t = disciple.hiddenTalents;
@@ -119,30 +118,19 @@ export function adaptDiscipleToCharacter(
     identity: disciple.status, realm: disciple.realm,
     attributes: talentToAttributes(t),
   });
-  const mentorId = disciple.master ? nameToId?.get(disciple.master) : undefined;
-  const friendIds = nameToId
-    ? (disciple.friends ?? []).map(name => nameToId.get(name)).filter((id): id is string => !!id)
-    : [];
+  const mentorId = disciple.masterId ?? undefined;
+  const friendIds = (disciple.friendIds ?? []).filter(id => !!id && id !== disciple.id);
   return {
     ...character, age: ageYears, realmStage: disciple.realmStage,
     roleIds: disciple.assignedBuilding ? [disciple.assignedBuilding] : [],
     mentorId: mentorId && mentorId !== disciple.id ? mentorId : undefined,
-    friendIds,
+    friendIds: Array.from(new Set(friendIds)),
     politicalBias: derivePoliticalBias(disciple),
     history: (disciple.milestones ?? []).map(event => ({
       id: event.id, type: event.type, date: { ...event.date },
       summary: `${event.title}：${event.description}`, importance: 'major',
     })),
   };
-}
-
-/** 由弟子名册构建姓名 → 角色 ID；同名时先到者胜，避免关系挂错人。 */
-export function buildDiscipleNameIndex(disciples: readonly Disciple[]): Map<string, string> {
-  const index = new Map<string, string>();
-  for (const disciple of disciples) {
-    if (disciple.name && !index.has(disciple.name)) index.set(disciple.name, disciple.id);
-  }
-  return index;
 }
 
 /**
@@ -164,7 +152,6 @@ export function syncOrganizationFromDisciples(
   currentYear: number,
   options: { syncMentor?: boolean } = {},
 ): ReformOrganizationState {
-  const nameToId = buildDiscipleNameIndex(disciples);
   const syncMentor = options.syncMentor !== false;
   const characters: Record<string, Character> = {};
   let changed = false;
@@ -173,7 +160,7 @@ export function syncOrganizationFromDisciples(
     const existing = organization.characters[disciple.id];
     if (!existing) {
       // 新弟子（后续招募/事件/子女）——整条投影进政务账。
-      characters[disciple.id] = adaptDiscipleToCharacter(disciple, currentYear, nameToId);
+      characters[disciple.id] = adaptDiscipleToCharacter(disciple, currentYear);
       changed = true;
       continue;
     }
@@ -181,10 +168,12 @@ export function syncOrganizationFromDisciples(
     // 权威字段：境界 / 阶段 / 年龄 / 生日 / 四项天赋 / 政治画像 / 好友。
     const nextTalents = talentToAttributes(disciple.hiddenTalents);
     const nextBias = derivePoliticalBias(disciple);
-    const nextFriendIds = (disciple.friends ?? [])
-      .map(name => nameToId.get(name))
-      .filter((id): id is string => !!id);
-    const mentorIdFromDisciple = disciple.master ? nameToId.get(disciple.master) : undefined;
+    const nextFriendIds = Array.from(new Set(
+      (disciple.friendIds ?? []).filter(id => !!id && id !== disciple.id),
+    ));
+    const mentorIdFromDisciple = disciple.masterId && disciple.masterId !== disciple.id
+      ? disciple.masterId
+      : undefined;
     const nextMentorId = syncMentor && !existing.mentorPinned
       ? (mentorIdFromDisciple && mentorIdFromDisciple !== disciple.id ? mentorIdFromDisciple : undefined)
       : existing.mentorId;

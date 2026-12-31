@@ -18,7 +18,7 @@ describe('弟子AI — 贡献足够时自动学习功法', () => {
         buffs: [], avatarSeed: 1, constitutionId: 'normal',
         satisfaction: 100, maxSatisfactionLossWork: 0, maxSatisfactionLossResidence: 0,
         attack: 10, defense: 10, dodge: 5, crit: 5, maxHp: 100,
-        master: null, friends: [], tournamentHistory: [],
+        masterId: null, friendIds: [], daoPartnerId: null, rivalId: null, tournamentHistory: [],
       } as unknown as GameState['disciples'][number]],
       libraryBooks: [], // 藏经阁需有可学功法
       libraryCosts: { qi: 100, foundation: 300, golden: 800, nascent: 2000 } as unknown as GameState['libraryCosts'],

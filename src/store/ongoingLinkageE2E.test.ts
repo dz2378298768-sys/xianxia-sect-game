@@ -50,8 +50,8 @@ describe('后续招募弟子带差异化与派系联动', () => {
     useGameStore.getState().recruitConfirmDisciple(candidate, '后来者乙');
     const disciple = useGameStore.getState().disciples.find(d => d.name === '后来者乙')!;
     const character = useReformStore.getState().organization.characters[disciple.id];
-    // 弟子账里设了 master/friends，政务账应同步成 mentorId/friendIds。
-    if (disciple.master) expect(character.mentorId).toBeTruthy();
+    // 弟子账里设了 masterId/friendIds，政务账应同步成 mentorId/friendIds。
+    if (disciple.masterId) expect(character.mentorId).toBeTruthy();
     expect(character.friendIds?.length ?? 0).toBeGreaterThan(0);
   });
 
@@ -61,7 +61,7 @@ describe('后续招募弟子带差异化与派系联动', () => {
     // 人为让一名弟子突破到筑基后期并结交新人，模拟「后续游戏过程」的变化。
     const target = g.disciples[0];
     const mutated = g.disciples.map(d => d.id === target.id
-      ? { ...d, realm: 'foundation' as const, realmStage: 'late' as const, friends: [g.disciples[1].name] }
+      ? { ...d, realm: 'foundation' as const, realmStage: 'late' as const, friendIds: [g.disciples[1].id] }
       : d);
     useGameStore.setState({ disciples: mutated });
     useReformStore.getState().syncFromDisciples(mutated, g.year);

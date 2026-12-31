@@ -18,10 +18,11 @@ function makeDisciple(overrides: Partial<Disciple> = {}): Disciple {
     satisfaction: 100,
     contributionPoints: 0,
     assignedBuilding: null,
-    master: null,
-    daoPartner: null,
+    masterId: null,
+    daoPartnerId: null,
+    rivalId: null,
     apprenticeIds: [],
-    friends: [],
+    friendIds: [],
     ...overrides,
   } as unknown as Disciple;
 }
@@ -35,10 +36,10 @@ describe('autoAssignMasters — 每月自动收徒', () => {
 
     const a = result.find(d => d.id === 'a')!;
     const m = result.find(d => d.id === 'm')!;
-    expect(a.master).toBe('云长老');
+    expect(a.masterId).toBe('m');
     expect(m.apprenticeIds).toContain('a');
     // 不修改入参
-    expect(apprentice.master).toBeNull();
+    expect(apprentice.masterId).toBeNull();
   });
 
   it('金丹核心弟子可以收筑基内门弟子为徒（高出 1 个大境界）', () => {
@@ -47,7 +48,7 @@ describe('autoAssignMasters — 每月自动收徒', () => {
 
     const result = autoAssignMasters([apprentice, master]);
 
-    expect(result.find(d => d.id === 'a')!.master).toBe('云长老');
+    expect(result.find(d => d.id === 'a')!.masterId).toBe('m');
   });
 
   it('境界不高于对方时不收徒', () => {
@@ -56,27 +57,27 @@ describe('autoAssignMasters — 每月自动收徒', () => {
 
     const result = autoAssignMasters([apprentice, master]);
 
-    expect(result.find(d => d.id === 'a')!.master).toBeNull();
+    expect(result.find(d => d.id === 'a')!.masterId).toBeNull();
   });
 
   it(`单个师傅最多收 ${MAX_APPRENTICES_PER_MASTER} 名徒弟`, () => {
     const master = makeDisciple({ id: 'm', name: '云长老', status: 'core', realm: 'golden' });
     const existing = Array.from({ length: MAX_APPRENTICES_PER_MASTER }, (_, i) =>
-      makeDisciple({ id: `e${i}`, name: `旧徒${i}`, realm: 'qi', master: '云长老' }));
+      makeDisciple({ id: `e${i}`, name: `旧徒${i}`, realm: 'qi', masterId: 'm' }));
     const newcomer = makeDisciple({ id: 'new', name: '新弟子', realm: 'qi' });
 
     const result = autoAssignMasters([master, ...existing, newcomer]);
 
-    expect(result.find(d => d.id === 'new')!.master).toBeNull();
+    expect(result.find(d => d.id === 'new')!.masterId).toBeNull();
   });
 
   it('道侣之间不结师徒', () => {
-    const apprentice = makeDisciple({ id: 'a', name: '林小子', realm: 'qi', daoPartner: '云长老' });
-    const master = makeDisciple({ id: 'm', name: '云长老', status: 'core', realm: 'golden', daoPartner: '林小子' });
+    const apprentice = makeDisciple({ id: 'a', name: '林小子', realm: 'qi', daoPartnerId: 'm' });
+    const master = makeDisciple({ id: 'm', name: '云长老', status: 'core', realm: 'golden', daoPartnerId: 'a' });
 
     const result = autoAssignMasters([apprentice, master]);
 
-    expect(result.find(d => d.id === 'a')!.master).toBeNull();
+    expect(result.find(d => d.id === 'a')!.masterId).toBeNull();
   });
 
   it('未成年弟子不参与收徒', () => {
@@ -85,16 +86,16 @@ describe('autoAssignMasters — 每月自动收徒', () => {
 
     const result = autoAssignMasters([apprentice, master]);
 
-    expect(result.find(d => d.id === 'a')!.master).toBeNull();
+    expect(result.find(d => d.id === 'a')!.masterId).toBeNull();
   });
 
   it('师傅已不在宗门时解除旧师承并另投名师', () => {
-    const apprentice = makeDisciple({ id: 'a', name: '林小子', realm: 'qi', master: '已故长老' });
+    const apprentice = makeDisciple({ id: 'a', name: '林小子', realm: 'qi', masterId: '已故长老' });
     const master = makeDisciple({ id: 'm', name: '云长老', status: 'core', realm: 'golden' });
 
     const result = autoAssignMasters([apprentice, master]);
 
-    expect(result.find(d => d.id === 'a')!.master).toBe('云长老');
+    expect(result.find(d => d.id === 'a')!.masterId).toBe('m');
   });
 
   it('优先拜入同堂口的师傅', () => {
@@ -104,6 +105,16 @@ describe('autoAssignMasters — 每月自动收徒', () => {
 
     const result = autoAssignMasters([apprentice, sameHall, otherHall]);
 
-    expect(result.find(d => d.id === 'a')!.master).toBe('丹堂长老');
+    expect(result.find(d => d.id === 'a')!.masterId).toBe('m1');
+  });
+
+  it('重名师傅不顶包：旧师傅 ID 不在册就解除师承，同名的在册者不会误认', () => {
+    const apprentice = makeDisciple({ id: 'a', name: '林小子', realm: 'qi', masterId: 'ghost' });
+    const namesake = makeDisciple({ id: 'm', name: '云长老', status: 'core', realm: 'golden' });
+
+    const result = autoAssignMasters([apprentice, namesake]);
+
+    // 旧代码按姓名判在册，会把 ghost 误判成在册的「云长老」而不解除；按 ID 判才会先解除再另投
+    expect(result.find(d => d.id === 'a')!.masterId).toBe('m');
   });
 });

@@ -9,6 +9,7 @@ import { calculateIntegratedModifiers, buildingOutputMultiplier } from '@/domain
 import { DECORATION_DEFS, decorationAtCell, decorationById, decorationsOf, decorationsOnPlot } from '@/domain/decorations';
 import { BUILDING_CONFIGS } from '@/data/buildings';
 import { SectLevelNames, SectLevelOrder } from '@/types/game';
+import type { SectLevel } from '@/types/game';
 import type { Building, BuildingType } from '@/types/building';
 import type { DecorationType, SectSpaceState } from '@/types/space';
 import { buildCapacityReport } from '@/domain/capacity';
@@ -31,7 +32,7 @@ const isUniqueFacility = (id: string, buildings: Building[]) =>
 
 /** 设施在本区是否可建：未重复占唯一名额、已解锁、且本区地形满足蓝图标签要求。 */
 function blueprintUsableInRegion(
-  space: SectSpaceState, buildings: Building[], regionId: string, blueprintId: string, sectLevel: string, reputation: number,
+  space: SectSpaceState, buildings: Building[], regionId: string, blueprintId: string, sectLevel: SectLevel, reputation: number,
 ): boolean {
   const config = BUILDING_CONFIGS[blueprintId as BuildingType];
   if (!config || isUniqueFacility(blueprintId, buildings)) return false;
@@ -48,7 +49,7 @@ function blueprintUsableInRegion(
  * 避免一打开建造页就默认选中需要矿脉/未解锁的设施、把"本区无地可建"当成默认反馈。
  */
 function defaultBlueprintFor(
-  space: SectSpaceState, buildings: Building[], regionId: string, sectLevel: string, reputation: number,
+  space: SectSpaceState, buildings: Building[], regionId: string, sectLevel: SectLevel, reputation: number,
 ): string {
   const usable = FACILITY_BLUEPRINTS.filter(b => blueprintUsableInRegion(space, buildings, regionId, b.id, sectLevel, reputation));
   return (usable.find(b => !buildings.some(item => item.type === b.id)) ?? usable[0]
@@ -608,11 +609,11 @@ export function SectMapPanel({ embedded = false }: { embedded?: boolean }) {
           {lockedRegions.map(r => {
             const req = r.unlockRequirement;
             if (!req) return null;
-            const levelOk = SectLevelOrder.indexOf(sectLevel) >= SectLevelOrder.indexOf(req.sectLevel as never);
+            const levelOk = SectLevelOrder.indexOf(sectLevel) >= SectLevelOrder.indexOf(req.sectLevel);
             const repOk = reputation >= req.reputation;
             const fundOk = funds >= req.cost;
             const ready = levelOk && repOk && fundOk;
-            const reason = !levelOk ? `需宗门晋升至「${SectLevelNames[req.sectLevel as never]}」`
+            const reason = !levelOk ? `需宗门晋升至「${SectLevelNames[req.sectLevel]}」`
               : !repOk ? `声望不足（需 ${req.reputation}，现有 ${Math.floor(reputation)}）`
               : !fundOk ? `灵石不足（需 ${req.cost}，现有 ${Math.floor(funds)}）`
               : `开垦后可获 ${REGION_GRID.cols * REGION_GRID.rows} 格新地（${spaceTagText(r.tags)}）`;

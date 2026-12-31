@@ -1,4 +1,5 @@
 import type { GameDate } from '@/domain/reform/types';
+import type { SectLevel } from '@/types/game';
 
 /** 宗门区域：限制可建造地块与区域加成，纯数据配置。 */
 export interface SectRegion {
@@ -17,7 +18,7 @@ export interface SectRegion {
   locked?: boolean;
   /** 解锁条件：宗门等级 + 声望 + 灵石花费。 */
   unlockRequirement?: {
-    sectLevel: string;
+    sectLevel: SectLevel;
     reputation: number;
     cost: number;
   };

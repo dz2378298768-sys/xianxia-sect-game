@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  adaptDiscipleToCharacter, buildDiscipleNameIndex, derivePoliticalBias,
+  adaptDiscipleToCharacter, derivePoliticalBias,
   personalityPoliticalBias, ambitionPoliticalBias, backgroundPoliticalBias, createCharacter,
 } from './characters';
 import { relationTotalFromMembers } from '../factionPolitics';
@@ -11,7 +11,7 @@ import type { Character } from './types';
 function makeDisciple(overrides: Partial<Disciple> = {}): Disciple {
   return {
     id: 'd1', name: '沈砚舟', age: 20, status: 'servant', realm: 'qi', realmStage: 'late',
-    master: null, friends: [], assignedBuilding: null, milestones: [],
+    masterId: null, friendIds: [], rivalId: null, daoPartnerId: null, assignedBuilding: null, milestones: [],
     hiddenTalents: {
       rootBone: 60, spiritRhythm: 40, constitution: 50, daoFate: 80,
       spiritRoots: [],
@@ -42,21 +42,20 @@ describe('弟子 → 政务角色：天赋与政治画像映射', () => {
   });
 });
 
-describe('师承与好友：姓名解析为角色 ID', () => {
-  it('师傅/好友姓名解析成角色 ID，写进政务角色', () => {
+describe('师承与好友：直接搬运弟子 ID', () => {
+  it('师傅/好友 ID 原样写进政务角色', () => {
     const disciples = [
-      makeDisciple({ id: 'd1', name: '沈砚舟', master: null, friends: ['苏清蘅'] }),
-      makeDisciple({ id: 'd2', name: '苏清蘅', master: '沈砚舟', friends: ['沈砚舟'] }),
+      makeDisciple({ id: 'd1', name: '沈砚舟', masterId: null, friendIds: ['d2'] }),
+      makeDisciple({ id: 'd2', name: '苏清蘅', masterId: 'd1', friendIds: ['d1'] }),
     ];
-    const index = buildDiscipleNameIndex(disciples);
-    const chars = disciples.map(d => adaptDiscipleToCharacter(d, 1, index));
+    const chars = disciples.map(d => adaptDiscipleToCharacter(d, 1));
     expect(chars[0].friendIds).toEqual(['d2']);
     expect(chars[1].mentorId).toBe('d1');
     expect(chars[1].friendIds).toEqual(['d1']);
   });
 
-  it('老档姓名无法解析时不挂关系，不产生自环', () => {
-    const c = adaptDiscipleToCharacter(makeDisciple({ master: '沈砚舟', friends: ['沈砚舟'] }), 1);
+  it('自指关系被过滤：不把弟子自己挂成师傅或好友', () => {
+    const c = adaptDiscipleToCharacter(makeDisciple({ masterId: 'd1', friendIds: ['d1'] }), 1);
     expect(c.mentorId).toBeUndefined();
     expect(c.friendIds ?? []).toHaveLength(0);
   });

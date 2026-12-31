@@ -20,7 +20,7 @@
 | 0 | 立旗：路线图 + 红旗守卫 | ✅ 完成（`c62f4fd`） | 低 | 无 | — | 配方/商店/任务/掉落材料引用守卫 |
 | 1 | 搬家：重复类型 / 数值表归位 / 取名止血 | ✅ 完成 | 低 | 无 | 0 | 合并 4 组同名类型；数值表迁出 `src/types` |
 | 2 | 身份证：材料资源 ID 化 | ✅ 完成 | 中 | 读档映射（不升版本） | 1 | `ResourceId` + `Record<SpecialResourceId, Config>` |
-| 3 | 认人：人物关系 ID 化 + 弱类型收紧 | ⏳ 待开工 | 中 | 读档映射（不升版本） | 2 | `master` → `masterId`；枚举字段收口 |
+| 3 | 认人：人物关系 ID 化 + 弱类型收紧 | ✅ 完成 | 中 | 读档映射（不升版本） | 2 | `master` → `masterId`；枚举字段收口 |
 | 4 | 瘦身：实例不抄配置 / 派生不落盘 | ⏳ 待开工 | 中 | 读档重刷 | 3 | `Building` 读档按 `BUILDING_CONFIGS` 重刷 |
 | 5 | 动骨头：双账收敛 / `facilityRule` 统一 / ID 规范 | ⏳ 待开工 | 高 | 结构变更 | 4 + 长局矩阵全绿 | 弟子账为权威、政务账降为政治投影 |
 
@@ -104,6 +104,18 @@
 - **3d 弱类型收紧**（`tsc` 替我们抓漏）：`Pill.targetRealm` → `Realm`；`unlockRequirement.sectLevel` → `SectLevel`；`DiscipleBackpackItem.itemType` → 四类物品并集；`treaty/politics.resourceId` → `ResourceId`（依赖阶段 2）。
 
 **出口**：grep 无 `.master ===` / `name === disciple.*` 类关系比较；构造重名弟子用例，师承 / 道侣关系不串；弱类型字段全部枚举化。
+
+**已落地（阶段 3 完成记录）**
+- 3a 字段换轨：`Disciple.master/friends/daoPartner/rival/parents` → `masterId / friendIds / daoPartnerId / rivalId / parentIds`（`types/disciple.ts` 只留 ID 关系字段）。调用点全部换轨：`autoAssignMasters`（陈旧师承按 ID 判在册、徒弟数按师傅 ID 统计、道侣不结师徒按 ID）、`findHeirId`（亲传/师傅/好友全按 ID）、`getMasterDiscipleCultivationBonus`、`generateDiscipleRelationships`、`processMonthlyLineage`（道侣配对按 ID）、`processDiscipleDepartures`（衣钵继承判 `heir.masterId === dep.id`）、`discipleRelations.ts`（撮合/调解/托付全按 ID；`matchmakeEligibility` 已有道侣的拒绝文案改为「已有道侣，不可再结良缘」）、`gameStore.ts`（开局师承/好友、事件结交、招募师承好友、传功亲传判定、心愿师徒贴补与道侣同行、`sanitizeDisciples`）、`wishes.ts`（宿敌按 ID 取姓名写文案）、`DisciplesPanel.tsx`（师傅/徒弟/好友/道侣/血脉/宿怨全部按 ID 取名，对方不在宗门时显示「已不在宗门」）。
+- 3b 规整层：新建 `src/domain/discipleMigration.ts`（与 `resourceMigration.ts` 同定位，唯一允许读旧字段名处）：`normalizeSavedDiscipleRelations` 把旧档姓名 → ID（新键有效用新键、旧键回落，兼容半迁移对象），重名归第一个出现者并记 `duplicateNames`，查无此人/失效 ID 丢弃并记 `unresolvedNames`，脏值/自指过滤，旧键剥离；`mergeSavedGame` 在 `normalizeDiscipleIdentities` 之前接入。不升 `formatVersion`、不拒档、幂等。
+- 3c 删按名查找：政务投影 `adaptDiscipleToCharacter` 直接搬运 `masterId/friendIds`，删除 `buildDiscipleNameIndex` 与 `nameToId` 参数（`reformStore.ts` 三处调用同步去掉）；大比奖励 `applyTournamentRewards` 只按结果对象携带的 `ourChampionId / ourPodiumId` 认人，删除按 `ourChampionName / ourPodiumName` 反查兜底；`gameStore` 传功亲传判定、心愿师徒/道侣查找全部改按 ID。
+- 3d 弱类型收紧：`Pill.targetRealm` → `Realm`；`unlockRequirement.sectLevel`（`types/building.ts` 两处、`types/space.ts`、`domain/buildRequirements.ts` 输入/配置）→ `SectLevel`，`SectMapPanel` 去掉对 `SectLevelOrder.indexOf` 的 `as never`。
+- **与路线图原案的两处偏差（留档）**：
+  1. `DiscipleBackpackItem.itemType` 未收口为四类物品并集——原材料目前以 `kind:'artifact' + itemType:'material:<id>'` 借住背包（阶段 2 规整层围绕这个约定写），要收成严格并集须先给材料一个独立的 `kind: 'material'`，属结构变更，留阶段 5；
+  2. `treaty/politics.resourceId` 未改为 `ResourceId`——它实际是政务/物资口径（`spiritStones` / `herbs` / `iron` / `paper` / `food` / `materials`，且 `herbs` 与材料 `herb` 拼写都不同），与材料 `ResourceId` 不是同一命名空间；贸然套用会错。归阶段 5「双账收敛」一并统一口径。
+- 守卫：`src/domain/relationIdGuards.test.ts`（6 项）——业务代码不得再访问旧关系字段（白名单仅 `discipleMigration.ts`）；`Disciple` 类型只暴露 ID 字段；`buildDiscipleNameIndex` / `nameToId` 绝迹；规整层剥离全部五个旧键；`Pill.targetRealm` 为 `Realm` 且配置值合法；`sectLevel` 为 `SectLevel` 且建造判断无 `as never`。新增 `src/domain/discipleMigration.test.ts`（7 项）与 `src/store/discipleSaveMigration.test.ts`（3 项，旧档样本含重名、已故师傅、父母，并验证同名的两位师傅修炼加成只认 ID 指向的那位）；`master.test.ts` 增重名不顶包用例。
+- 顺手清一笔阶段 2 残留：`numericAudit.sim` / `longRun.sim` / `longRun1200.sim` 三个模拟脚本的「自动卖草」仍调用 `sellShopItem('material:灵草')`，阶段 2 改名为 `material:herb` 后该调用静默失败（模拟里草堆积到 1000+，少了一块预期收入）；改回 `material:herb` 后模拟真正执行卖草。数值体检 3 种子最深赤字由 -346 回到 +198 / +747 / +27（区间），长局两脚本仍全绿。
+- 全量回归：125 文件 / 1065 项全过（串行）；tsc 0 错；eslint 0 条；build 通过。
 
 ## 阶段 4 · 瘦身（实例不抄配置 / 派生不落盘）
 

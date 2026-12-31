@@ -51,17 +51,17 @@ export function matchmakePairKey(aId: string, bId: string): string {
   return aId < bId ? `match:${aId}|${bId}` : `match:${bId}|${aId}`;
 }
 
-/** 两人是否互为直系师徒（师徒名分不可撮合，也不再另立托付）。 */
+/** 两人是否互为直系师徒（师徒名分不可撮合，也不再另立托付）。按 ID 认人，重名不误判。 */
 export function isDirectMasterApprentice(a: Disciple, b: Disciple): boolean {
-  return a.master === b.name
-    || b.master === a.name
+  return a.masterId === b.id
+    || b.masterId === a.id
     || (a.apprenticeIds ?? []).includes(b.id)
     || (b.apprenticeIds ?? []).includes(a.id);
 }
 
-function addFriend(friends: string[] | undefined, name: string): string[] {
-  const list = friends ?? [];
-  return list.includes(name) ? list : [...list, name];
+function addFriend(friendIds: string[] | undefined, id: string): string[] {
+  const list = friendIds ?? [];
+  return list.includes(id) ? list : [...list, id];
 }
 
 function withMilestone(disciple: Disciple, entry: { id: string; date: RelationDate; title: string; description: string }): Disciple {
@@ -82,8 +82,8 @@ export function matchCompatibility(a: Disciple, b: Disciple): number {
   const pa = a.personality ? PERSONALITY_FRIEND_MULT[a.personality] : 1;
   const pb = b.personality ? PERSONALITY_FRIEND_MULT[b.personality] : 1;
   let score = 38 + ((pa + pb) / 2 - 1) * 40;
-  if ((a.friends ?? []).includes(b.name) || (b.friends ?? []).includes(a.name)) score += 16;
-  if (a.master && a.master === b.master) score += 8;
+  if ((a.friendIds ?? []).includes(b.id) || (b.friendIds ?? []).includes(a.id)) score += 16;
+  if (a.masterId && a.masterId === b.masterId) score += 8;
   const gap = Math.abs(RealmOrder.indexOf(a.realm) - RealmOrder.indexOf(b.realm));
   score -= Math.max(0, gap - 1) * 14;
   const satAvg = ((a.satisfaction ?? 60) + (b.satisfaction ?? 60)) / 2;
@@ -120,9 +120,9 @@ export function matchmakeEligibility(
   if (a.age < RELATION_ADULT_AGE || b.age < RELATION_ADULT_AGE) {
     return { ok: false, reason: '年岁尚幼，不宜谈婚论嫁', chance: 0 };
   }
-  if (a.daoPartner || b.daoPartner) {
-    const bound = a.daoPartner ? a : b;
-    return { ok: false, reason: `${bound.name}已与${bound.daoPartner}结为道侣`, chance: 0 };
+  if (a.daoPartnerId || b.daoPartnerId) {
+    const bound = a.daoPartnerId ? a : b;
+    return { ok: false, reason: `${bound.name}已有道侣，不可再结良缘`, chance: 0 };
   }
   if (isDirectMasterApprentice(a, b)) {
     return { ok: false, reason: '师徒名分已定，不可乱了辈分', chance: 0 };
@@ -165,14 +165,14 @@ export function applyMatchmake(
     const satGain = success ? 8 : 2;
     let updated: Disciple = {
       ...d,
-      friends: addFriend(d.friends, other.name),
+      friendIds: addFriend(d.friendIds, other.id),
       satisfaction: Math.max(0, Math.min(100, (d.satisfaction ?? 0) + satGain)),
     };
     if (success) {
       updated = {
         ...updated,
-        daoPartner: other.name,
-        rival: updated.rival === other.name ? null : updated.rival,
+        daoPartnerId: other.id,
+        rivalId: updated.rivalId === other.id ? null : updated.rivalId,
       };
       updated = withMilestone(updated, {
         id: `match-${aId}-${bId}-${date.year}-${date.month}-${d.id}`,
@@ -199,7 +199,7 @@ export interface MediationEligibility {
 export function mediateEligibility(a: Disciple | undefined, b: Disciple | undefined): MediationEligibility {
   if (!a || !b) return { ok: false, reason: '弟子不在宗门名册' };
   if (a.id === b.id) return { ok: false, reason: '不能与自己调解' };
-  if (a.rival !== b.name && b.rival !== a.name) {
+  if (a.rivalId !== b.id && b.rivalId !== a.id) {
     return { ok: false, reason: '两人之间并无宿怨' };
   }
   return { ok: true };
@@ -227,8 +227,8 @@ export function applyMediation(disciples: Disciple[], aId: string, bId: string, 
     const other = d.id === aId ? b : a;
     let updated: Disciple = {
       ...d,
-      rival: d.rival === other.name ? null : d.rival,
-      friends: addFriend(d.friends, other.name),
+      rivalId: d.rivalId === other.id ? null : d.rivalId,
+      friendIds: addFriend(d.friendIds, other.id),
       satisfaction: Math.max(0, Math.min(100, (d.satisfaction ?? 0) + 6)),
     };
     updated = withMilestone(updated, {
@@ -283,7 +283,7 @@ export function entrustEligibility(
   if (active.some(e => e.holderId === target.id || e.targetId === target.id)) {
     return { ok: false, reason: `${target.name}身上已有一桩托付未了` };
   }
-  if (holder.rival === target.name || target.rival === holder.name) {
+  if (holder.rivalId === target.id || target.rivalId === holder.id) {
     return { ok: false, reason: '两人素有嫌隙，先调解宿怨再谈托付' };
   }
   if (isDirectMasterApprentice(holder, target)) {
@@ -353,13 +353,13 @@ export function advanceEntrustments(
   const completed: EntrustCompletion[] = [];
   const broken: EntrustCompletion[] = [];
   const notes: string[] = [];
-  /** discipleId → { satisfaction, contribution, friendNames, milestones } 累积增量，最后统一写回。 */
-  const deltas = new Map<string, { sat: number; contribution: number; friends: string[]; milestones: { id: string; date: RelationDate; title: string; description: string }[] }>();
-  const bump = (id: string, patch: { sat?: number; contribution?: number; friend?: string; milestone?: { id: string; date: RelationDate; title: string; description: string } }) => {
-    const cur = deltas.get(id) ?? { sat: 0, contribution: 0, friends: [], milestones: [] };
+  /** discipleId → { satisfaction, contribution, friendIds, milestones } 累积增量，最后统一写回。 */
+  const deltas = new Map<string, { sat: number; contribution: number; friendIds: string[]; milestones: { id: string; date: RelationDate; title: string; description: string }[] }>();
+  const bump = (id: string, patch: { sat?: number; contribution?: number; friendId?: string; milestone?: { id: string; date: RelationDate; title: string; description: string } }) => {
+    const cur = deltas.get(id) ?? { sat: 0, contribution: 0, friendIds: [], milestones: [] };
     if (patch.sat) cur.sat += patch.sat;
     if (patch.contribution) cur.contribution += patch.contribution;
-    if (patch.friend && !cur.friends.includes(patch.friend)) cur.friends.push(patch.friend);
+    if (patch.friendId && !cur.friendIds.includes(patch.friendId)) cur.friendIds.push(patch.friendId);
     if (patch.milestone) cur.milestones.push(patch.milestone);
     deltas.set(id, cur);
   };
@@ -387,7 +387,7 @@ export function advanceEntrustments(
     bump(holder.id, {
       sat: 5,
       contribution: 20,
-      friend: target.name,
+      friendId: target.id,
       milestone: {
         id: `entrust-done-${e.id}-holder`,
         date,
@@ -397,7 +397,7 @@ export function advanceEntrustments(
     });
     bump(target.id, {
       sat: 7,
-      friend: holder.name,
+      friendId: holder.id,
       milestone: {
         id: `entrust-done-${e.id}-target`,
         date,
@@ -418,7 +418,7 @@ export function advanceEntrustments(
         ...d,
         satisfaction: Math.max(0, Math.min(100, (d.satisfaction ?? 0) + delta.sat)),
         contributionPoints: (d.contributionPoints ?? 0) + delta.contribution,
-        friends: delta.friends.reduce((list, name) => addFriend(list, name), d.friends ?? []),
+        friendIds: delta.friendIds.reduce((list, friendId) => addFriend(list, friendId), d.friendIds ?? []),
       };
       for (const m of delta.milestones) updated = withMilestone(updated, m);
       return updated;

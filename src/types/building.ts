@@ -1,3 +1,5 @@
+import type { SectLevel } from '@/types/game';
+
 export type BuildingType =
   | 'mountain_gate'
   | 'lecture_hall'
@@ -108,7 +110,7 @@ export interface BuildingConfig {
   minDiscipleStatus?: 'servant' | 'outer' | 'inner' | 'core' | 'elder';
   monthlyContributionCost?: number;
   unlockRequirement?: {
-    sectLevel?: string;
+    sectLevel?: SectLevel;
     reputation?: number;
     buildings?: { type: BuildingType; level: number }[];
   };
@@ -142,7 +144,7 @@ export interface Building {
   minDiscipleStatus?: 'servant' | 'outer' | 'inner' | 'core' | 'elder';
   monthlyContributionCost?: number;
   unlockRequirement?: {
-    sectLevel?: string;
+    sectLevel?: SectLevel;
     reputation?: number;
     buildings?: { type: BuildingType; level: number }[];
   };

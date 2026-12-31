@@ -147,7 +147,7 @@ it('指定亲传学成同一本书时写入履历，并在师父生前满足传�
     cultivationBonus: 1, combatBonus: 0, progress: 100, totalDays: 2, isLearned: true };
   teacher.designatedHeirId = student.id;
   teacher.learnedTechnique = book;
-  student.master = teacher.name;
+  student.masterId = teacher.id;
   student.learningBook = { ...book, progress: 0, isLearned: false };
   teacher.age = student.age = 25;
   store.setState({ disciples: [teacher, student], libraryBooks: [], taskCounters: {}, settlementGuard: {} });

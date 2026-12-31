@@ -103,6 +103,7 @@ import type { MaterialAmount, ResourceId, SpecialResourceId } from '@/types/reso
 import { getMaterialName } from '@/types/resource';
 import { getMaterialCount, withMaterial } from '@/domain/resources';
 import { normalizeBackpackMaterialItemType, normalizeMaterialRewardList, normalizeSavedSpecialMaterials, resolveLegacyResourceKey } from '@/domain/resourceMigration';
+import { normalizeSavedDiscipleRelations } from '@/domain/discipleMigration';
 import {
   getArtifactEncounterEffect,
   getBeastEncounterEffect,
@@ -927,8 +928,8 @@ const createInitialState = () => {
     RealmOrder.indexOf(d.realm) * 3 + RealmStageOrder.indexOf(d.realmStage);
   // 前两位弟子互为好友（掌事与炼气后期的首席，亦师亦友）。
   if (disciples.length >= 2) {
-    disciples[0].friends.push(disciples[1].name);
-    disciples[1].friends.push(disciples[0].name);
+    disciples[0].friendIds.push(disciples[1].id);
+    disciples[1].friendIds.push(disciples[0].id);
   }
   // 每位弟子从前面选一位境界严格更高者拜师（含境界阶段比较），
   // 找不到才留空——开局梯队保证除掌事外人人有师承。
@@ -938,20 +939,20 @@ const createInitialState = () => {
       m => realmRank(m) > realmRank(disciples[i]),
     );
     if (candidate) {
-      disciples[i].master = candidate.name;
-      if (!candidate.friends.includes(disciples[i].name)) {
-        candidate.friends.push(disciples[i].name);
+      disciples[i].masterId = candidate.id;
+      if (!candidate.friendIds.includes(disciples[i].id)) {
+        candidate.friendIds.push(disciples[i].id);
       }
     } else {
-      disciples[i].master = null;
+      disciples[i].masterId = null;
     }
     // 前两位已互为好友，其余随机选一位同辈结交。
     if (i >= 2) {
       const friendIdx = randomInt(0, i - 1);
-      if (friendIdx !== i && !disciples[i].friends.includes(disciples[friendIdx].name)) {
-        disciples[i].friends.push(disciples[friendIdx].name);
-        if (!disciples[friendIdx].friends.includes(disciples[i].name)) {
-          disciples[friendIdx].friends.push(disciples[i].name);
+      if (friendIdx !== i && !disciples[i].friendIds.includes(disciples[friendIdx].id)) {
+        disciples[i].friendIds.push(disciples[friendIdx].id);
+        if (!disciples[friendIdx].friendIds.includes(disciples[i].id)) {
+          disciples[friendIdx].friendIds.push(disciples[i].id);
         }
       }
     }
@@ -1123,18 +1124,14 @@ function applyTournamentRewards(
   const isSect = result.scope === 'sect';
   // 实际发放的奖赏（山门大比从库存扣，库存不足时按实际扣减记录）
   const payout = { spiritStones: 0, pills: 0, talismans: 0, artifacts: 0 };
-  // 冠军按 id 认人，只有旧存档缺 id 时才退回按名字匹配
+  // 冠军与领奖者一律按结果对象携带的弟子 ID 认人（阶段 3：不再按姓名反查，重名不串）
   const championDisciple = result.ourChampionId
     ? newDisciples.find(d => d.id === result.ourChampionId)
-    : result.ourChampionName
-      ? newDisciples.find(d => d.name === result.ourChampionName)
-      : undefined;
-  // 奖赏发给本宗名次最高的弟子（冠/亚/季军都可能），旧存档缺字段时退回冠军
+    : undefined;
+  // 奖赏发给本宗名次最高的弟子（冠/亚/季军都可能）；结果缺 podiumId 时退回冠军
   const prizeDisciple = result.ourPodiumId
     ? newDisciples.find(d => d.id === result.ourPodiumId)
-    : result.ourPodiumName
-      ? newDisciples.find(d => d.name === result.ourPodiumName)
-      : championDisciple;
+    : championDisciple;
 
   // 实物奖赏打进获奖弟子的行囊：山门大比扣的是宗门库存，必须真的给到人
   const giveToPrize = (kind: 'pill' | 'artifact' | 'talisman', itemType: string, qty: number) => {
@@ -1474,7 +1471,11 @@ function sanitizeDisciples(disciples: Disciple[]): Disciple[] {
         learnedSecrets: safeArray(d.learnedSecrets),
         learnedBattles: safeArray(d.learnedBattles),
         buffs: safeArray(d.buffs),
-        friends: safeArray(d.friends),
+        masterId: typeof d.masterId === 'string' && d.masterId ? d.masterId : null,
+        friendIds: safeArray(d.friendIds).filter((id): id is string => typeof id === 'string' && !!id),
+        daoPartnerId: typeof d.daoPartnerId === 'string' && d.daoPartnerId ? d.daoPartnerId : null,
+        rivalId: typeof d.rivalId === 'string' && d.rivalId ? d.rivalId : null,
+        ...(Array.isArray(d.parentIds) ? { parentIds: d.parentIds.filter((id): id is string => typeof id === 'string' && !!id) } : {}),
         apprenticeIds: safeArray(d.apprenticeIds),
         backpack: safeArray(d.backpack),
         milestones: safeArray(d.milestones),
@@ -1557,7 +1558,9 @@ export function mergeSavedGame(saved: unknown, current: GameState): GameState {
     );
     // 阶段 2 读档规整：旧档材料中文键/别名 → ResourceId；背包 material: 条目、试炼奖励材料列表同步归一
     const savedMaterials = normalizeSavedSpecialMaterials((snapshot as { specialMaterials?: unknown }).specialMaterials);
-    const restoredDisciples = sanitizeDisciples(normalizeDiscipleIdentities(snapshot.disciples)).map(d =>
+    // 阶段 3 读档规整：人物关系旧档按姓名存 → 按 ID 存（重名归首个，找不到的丢弃；旧键剥离）
+    const savedRelations = normalizeSavedDiscipleRelations(snapshot.disciples);
+    const restoredDisciples = sanitizeDisciples(normalizeDiscipleIdentities(savedRelations.disciples)).map(d =>
       d.backpack?.length
         ? {
             ...d,
@@ -2479,7 +2482,7 @@ export const useGameStore = create<GameState>()(
           d2 = processMonthlyLearning(d2);
           if (learning && !d2.learningBook) {
             counterDelta.booksCompleted = (counterDelta.booksCompleted ?? 0) + 1;
-            const teacher = disciples.find(t => t.name === d2.master && t.designatedHeirId === d2.id && (t.learnedTechnique?.bookId === learning.bookId || t.learnedBattles?.some(b => b.bookId === learning.bookId)));
+            const teacher = disciples.find(t => t.id === d2.masterId && t.designatedHeirId === d2.id && (t.learnedTechnique?.bookId === learning.bookId || t.learnedBattles?.some(b => b.bookId === learning.bookId)));
             if (teacher) {
               counterDelta.livingHeritage = (counterDelta.livingHeritage ?? 0) + 1;
               d2.milestones = [{ id: `transmit-${year}-${month}-${d2.id}`, date: currentDate, type: 'event' as const, title: '亲传出师', description: `学成师父${teacher.name}掌握的秘籍，完成生前传艺。` }, ...(d2.milestones ?? [])].slice(0, 30);
@@ -5094,24 +5097,25 @@ export const useGameStore = create<GameState>()(
 
           // 弟子结交：好友 / 道侣 / 宿敌写回双向关系
           if (relations.length > 0) {
-            const relMap = new Map<string, { type: 'friend' | 'dao_partner' | 'rival'; other: string }[]>();
+            const relMap = new Map<string, { type: 'friend' | 'dao_partner' | 'rival'; otherId: string }[]>();
             for (const rel of relations) {
-              const add = (id: string, other: string) => {
+              const add = (id: string, otherId: string) => {
                 const list = relMap.get(id) ?? [];
-                list.push({ type: rel.type, other });
+                list.push({ type: rel.type, otherId });
                 relMap.set(id, list);
               };
-              add(rel.a.id, rel.b.name);
-              add(rel.b.id, rel.a.name);
+              add(rel.a.id, rel.b.id);
+              add(rel.b.id, rel.a.id);
             }
             disciples = disciples.map(d => {
               const rels = relMap.get(d.id);
               if (!rels) return d;
               let next = d;
               for (const r of rels) {
-                if (r.type === 'friend') next = { ...next, friends: [...next.friends, r.other] };
-                else if (r.type === 'dao_partner') next = { ...next, daoPartner: r.other };
-                else next = { ...next, rival: r.other };
+                if (r.type === 'friend') {
+                  if (!next.friendIds.includes(r.otherId)) next = { ...next, friendIds: [...next.friendIds, r.otherId] };
+                } else if (r.type === 'dao_partner') next = { ...next, daoPartnerId: r.otherId };
+                else next = { ...next, rivalId: r.otherId };
               }
               return next;
             });
@@ -6801,20 +6805,18 @@ export const useGameStore = create<GameState>()(
         const potentialMasters = state.disciples.filter(
           d => d.id !== newDisciple.id && RealmOrder.indexOf(d.realm) > RealmOrder.indexOf(newDisciple.realm),
         );
-        let masterId: string | null = null;
         if (potentialMasters.length > 0) {
           const master = potentialMasters[randomInt(0, potentialMasters.length - 1)];
-          newDisciple.master = master.name;
-          masterId = master.id;
+          newDisciple.masterId = master.id;
         }
-        // 好友
+        // 好友（排除师傅，按 ID 排除，重名不误伤）
         const potentialFriends = state.disciples.filter(
-          d => d.id !== newDisciple.id && d.name !== newDisciple.master,
+          d => d.id !== newDisciple.id && d.id !== newDisciple.masterId,
         );
         if (potentialFriends.length > 0) {
           const friendCount = Math.min(randomInt(1, 2), potentialFriends.length);
           const shuffled = [...potentialFriends].sort(() => Math.random() - 0.5);
-          newDisciple.friends = shuffled.slice(0, friendCount).map(d => d.name);
+          newDisciple.friendIds = shuffled.slice(0, friendCount).map(d => d.id);
         }
 
         let currentBuildings = state.buildings;
@@ -6853,7 +6855,7 @@ export const useGameStore = create<GameState>()(
         set(state => ({
           // 师承双向登记：与 autoAssignMasters 同口径，师傅的 apprenticeIds 不能漏记这名亲传弟子
           disciples: [
-            ...state.disciples.map(d => (masterId && d.id === masterId
+            ...state.disciples.map(d => (newDisciple.masterId && d.id === newDisciple.masterId
               ? { ...d, apprenticeIds: [...new Set([...(d.apprenticeIds || []), newDisciple.id])] }
               : d)),
             newDisciple,
@@ -8024,8 +8026,8 @@ export const useGameStore = create<GameState>()(
         if (!disciple) return { ok: false, reason: '该弟子已不在宗门' };
 
         // 师徒联动：师傅在宗门内时替徒弟贴补一半灵石（无灵石花费的心愿不触发）
-        const master = disciple.master
-          ? state.disciples.find(d => d.name === disciple.master)
+        const master = disciple.masterId
+          ? state.disciples.find(d => d.id === disciple.masterId)
           : undefined;
         const baseStoneCost = wish.cost.spiritStones ?? 0;
         const subsidized = !!master && baseStoneCost > 0;
@@ -8046,8 +8048,8 @@ export const useGameStore = create<GameState>()(
         }
 
         // 道侣同行：道侣空闲（不在进行中的试炼）时一同前往，获得历练收益
-        const daoPartner = wish.kind === 'explore' && disciple.daoPartner
-          ? state.disciples.find(d => d.name === disciple.daoPartner)
+        const daoPartner = wish.kind === 'explore' && disciple.daoPartnerId
+          ? state.disciples.find(d => d.id === disciple.daoPartnerId)
           : undefined;
         const partnerAvailable = !!daoPartner && !state.trials.some(
           t => t.status === 'in_progress' && t.assignedDiscipleId === daoPartner.id,
@@ -8091,7 +8093,7 @@ export const useGameStore = create<GameState>()(
               case 'home_visit':
                 return { ...d, satisfaction: Math.min(100, d.satisfaction + 15 + extra) };
               case 'reconcile':
-                return { ...d, satisfaction: Math.min(100, d.satisfaction + 10 + extra), rival: null };
+                return { ...d, satisfaction: Math.min(100, d.satisfaction + 10 + extra), rivalId: null };
               case 'explore':
                 return { ...d, satisfaction: Math.min(100, d.satisfaction + 8 + extra) };
               default:
