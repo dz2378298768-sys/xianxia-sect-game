@@ -360,7 +360,7 @@
 ```bash
 npm run check     # 类型检查（tsc -b --noEmit），0 错误
 npx eslint .      # 规范检查，0 错误 0 警告
-npm test          # 全量回归；2026-12-31 阶段 5 出口验证为 134 文件 / 1113 项全过（串行单进程）
+npm test          # 全量回归；2026-12-31 Building 真瘦身 6b 验证为 134 文件 / 1113 项全过（串行单进程）
 npm run build     # 生产构建成功
 ```
 
@@ -399,7 +399,7 @@ npm run build     # 生产构建成功
 | `src/store/legacySectFields.test.ts` | 停用外交字段读档剥离（阶段 5d，2 项）：顶层 `otherSects` 与 `worldState.sects` 残余九个旧字段经 `mergeSavedGame` 后全部剥离 |
 | `src/domain/relationIdGuards.test.ts` | 人物关系 ID 卫士（阶段 3，6 项）：业务代码不得再访问旧关系字段（白名单 `domain/discipleMigration.ts`），`Disciple` 只暴露 ID 关系字段，政务投影无 `buildDiscipleNameIndex`/`nameToId`，丹药 `targetRealm` 为 `Realm` 且配置合法，解锁 `sectLevel` 为 `SectLevel` 无 `as never` |
 | `src/domain/discipleMigration.test.ts` + `src/store/discipleSaveMigration.test.ts` | 人物关系旧档规整（阶段 3，7+3 项）：姓名→ID（重名第一个胜出、查无此人丢弃、自指/脏值过滤、旧键剥离、幂等）；`mergeSavedGame` 后重名不串，同名两位师傅的修炼加成只认 `masterId` 指向者 |
-| `src/domain/buildingConfigRefresh.test.ts` + `src/store/buildingSaveRefresh.test.ts` | 建筑配置重刷（路线图阶段 4，5+2 项）：读档时 `Building` 配置副本按当前 `BUILDING_CONFIGS` 重刷（实例状态保留）、容量按居所/洞府/演武场/每级+10 口径重算、临时改配置数值后读旧档立即生效 |
+| `src/domain/buildingSlimmingGuards.test.ts` + `src/store/buildingSaveRefresh.test.ts` | Building 真瘦身守卫与读档剥离（4+3 项）：编译期 `Extract<keyof Building, 14 副本键> = never` 反证、开局/建造/升降级实例纯净断言、`stripLegacyBuildingCopies` 幂等不改入参；自动档 `mergeSavedGame` 与手动档 `loadFromSlot` 均剥离 14 个旧副本字段且不升版本不拒档、实例状态保留、临时改 `BUILDING_CONFIGS` 立即生效 |
 | `src/domain/derivedStateGuards.test.ts` | 派生不落盘与停用字段守卫（阶段 4→5d，6 项）：`Disciple` 无 `talentDisplay` 字段、grep 禁止业务代码读写 `.talentDisplay`（白名单仅 gameStore 剥离函数）、`deriveTalentDisplay` 现算随天赋变化、旧档落盘值读档丢弃、`OtherSect` 九旧外交字段已到期移除（不再存在于类型） |
 | `src/domain/contractGuards.test.ts` | 类型卫生与数值表归位守卫（路线图阶段 1，11 项）：同名导出声明全仓唯一（`SectIdentity` 派生别名白名单 + `Exclude` 写法）、`src/types` 不得再含 `Record<…, number>` 数值表、迁出表可从 data 模块导入、功法书只在 `data/books.ts`、取名去重（撞名换名、全占满加后缀、未传集合时随机流不变）与调用点静态检查 |
 | `src/domain/dataContract.test.ts` | 数据契约守卫（`docs/DATA_CONTRACT_STANDARD.md` 第三册，18 项）：身份→居所映射闭集全键、成年年龄单一数字字面量、居所类型数组单一主人；**建筑文案数字 ⟷ 配置/常量**——维护费表唯一来源（无 `baseMaintenanceCost` 副本）且文案「维护约 N 灵石起」= `computeMaintenance`、产出/贡献文案 = `baseOutput`/`BUILDING_CONTRIBUTION_BONUS`、讲经堂/演武场/居所/洞府/英灵祠/山门/阵堂/观星台/百草庐/招贤馆/藏经阁/通天塔全部数值由常量算出后与文案比对；**`eventFlag` 必须已在 `EVENT_FLAG_DURATIONS` 注册**；**`toEventView` 投影键与 `EventStateView` 类型键齐全一致且取自权威字段** |
@@ -414,14 +414,14 @@ npm run build     # 生产构建成功
 - 材料一律用 `ResourceId`（`types/resource.ts`）：新增/引用材料走 `MATERIAL_NAMES` / `SPECIAL_MATERIALS`，查库存与增减走 `domain/resources.ts` 的 `getMaterialCount`/`withMaterial`；中文材料名与旧别名只允许出现在 `domain/resourceMigration.ts`（读档归一）
 - 人物关系一律存 ID（`masterId` / `friendIds` / `daoPartnerId` / `rivalId` / `parentIds`）：展示层需要姓名时按 ID 查人（查不到显示「已不在宗门」），不要按姓名反查；旧姓名只在 `domain/discipleMigration.ts`（读档归一），守卫 `relationIdGuards.test.ts`
 - 派生值不落盘：能从权威字段算出来的展示文案（如 `deriveTalentDisplay(hiddenTalents)`）只在展示层现算，不进 `Disciple`/存档；读档剥掉旧落盘值（守卫 `derivedStateGuards.test.ts`）
-- 建筑实例只信 `type + level`：配置副本（名称/产出/升级费/容量/描述/解锁条件）读档时由 `domain/buildingConfigRefresh.ts` 按当前 `BUILDING_CONFIGS` 重刷；加新配置字段同步加进重刷清单与容量口径，别让实例变成第二份配置
+- 建筑实例只信 `type + level`（14 个配置副本字段已从 `Building` 物理删除，禁止加回）：名称/描述/产出/升级费/门槛统一经 `domain/buildingLookup.ts`（`buildingConfig`/`buildingName`）读 `BUILDING_CONFIGS`，容量经 `buildingCapacity`/`getBuildingCapacityAtLevel` 按 `type + level` 现算；旧档副本只在读档规整层（`stripLegacyBuildingCopies`）剥离；同时禁止在函数参数类型里私藏 `discipleCapacity?: number` 之类的实例可选副本键（`tsc` 会漏报），守卫 `buildingSlimmingGuards.test.ts`
 - 停用字段必须登记移除期限（第三册 §七 停用字段登记表），业务代码零引用，到期后从类型删除并由读档规整层剥离（`OtherSect` 九旧外交字段已于阶段 5d 到期移除）
 - 运行时实体 ID 一律 `newId(prefix)`（`utils/random.ts` 唯一出口，`generateId` 私有）；禁止 `Date.now()` 或手拼随机串造 ID，静态配置 ID 保留语义编号（事件 `D01` / 任务 `M01`）；守卫 `idGuards.test.ts`
 - 双账（弟子账 `Disciple` ↔ 政务投影账 `Character`）重叠字段以 `domain/reform/characterAuthority.ts` 的 `CHARACTER_FIELD_AUTHORITY` / `CHARACTER_ATTRIBUTE_AUTHORITY` 为准：新增重叠字段先在权威表登记归属，同步只走 `mergeCharacterFromDisciple` 表驱动，别在 `characters.ts` 手写搬运或直接读弟子侧字段
 - 设施规则（`FacilityRule`）是派生视图，不跨存档持久化：数值唯一源是 `BUILDING_CONFIGS` 产出/容量 + `computeMaintenance` 月维护；构造规则走 `standardFacilityRule` / `deriveFacilityRuleFromBuilding`，别手传 `baseMaintenance` 再折算
 - 弟子背包 `DiscipleBackpackItem` 是五类判别联合：原材料用 `kind: 'material'` + `ResourceId`，丹药/法器/符箓/灵兽各用对应字面量类型；业务代码不得再认 `material:` 前缀，旧档升级只在 `domain/resourceMigration.ts` 的 `normalizeBackpackItems`
 - 政务物资（征集/临时授权）用 `TributeResourceId`（`types/politics.ts`），只有需要落到材料库存时才查 `domain/tribute.ts` 的 `TRIBUTE_TO_MATERIAL_ID` 显式映射，别和材料 `ResourceId` 混用
-- 存量数据整改（中文名键、按名关系、重复类型、数值表归位、实例瘦身、双账收敛、设施规则、ID 规范）按 `docs/STANDARDIZATION_ROADMAP.md` 的六个阶段推进：一阶段一提交，出口跑全套，阶段 2~5 走 `mergeSavedGame` 规整层映射/重刷、不升版本不拒档（阶段 0/1/2/3/4/5 ✅；4d `Building` 物理瘦身留独立专项）
+- 存量数据整改（中文名键、按名关系、重复类型、数值表归位、实例瘦身、双账收敛、设施规则、ID 规范）按 `docs/STANDARDIZATION_ROADMAP.md` 的六个阶段推进：一阶段一提交，出口跑全套，阶段 2~5 走 `mergeSavedGame` 规整层映射/重刷、不升版本不拒档（阶段 0/1/2/3/4/5 及 4d `Building` 物理瘦身「真瘦身专项」全部 ✅）
 - 看到"测试数莫名变少"→ **先怀疑缓存**（`node_modules/.vite`），不要怀疑自己写了 bug
 - **同一时间只跑一个 vitest 实例**：并发跑多个 `npx vitest run` 会因缓存文件竞争，出现"66~67 文件 / 1~2 errors"的假失败；串行重跑即恢复 68 文件 / 584 项
 - 改 CSS 变量收口后 → 必跑对比度审计，阈值 2.6:1

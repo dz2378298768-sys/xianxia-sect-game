@@ -174,6 +174,19 @@
     - 守卫 `backpackItemGuards.test.ts`（7 项）：类型定义判别联合（含 `@ts-expect-error` 错配反证）、业务代码无 `material:` 前缀/旧键解析、离宗回收按 ResourceId 结算、store 兑换→取回→库存回滚闭环、仓库命中校验、材料不占 `artifact` 库存筒。
 
 **阶段 5 偏差与欠账（留档）**
-1. **4d「删除 `Building` 配置副本字段」未落地，留作独立专项「Building 真瘦身」**：实测一次性删除 14 个配置副本字段（`name/maxLevel/baseOutput/upgradeCosts/discipleCapacity/description/category/primaryOutput/buildCost/minDiscipleStatus/monthlyContributionCost/unlockRequirement/discipleEffect/facilityRule`）会炸出约 200 处 `TS2339/TS2353`，横跨 `BuildingsPanel.tsx`（40）、`gameStore.ts`（30）、`gameLogic.ts`（25）、`AllocationPanel.tsx`（24）及 10+ 测试夹具；而 4a 读档重刷（`refreshBuildingFromConfig`）已保证「改配置 → 旧档立即生效」，物理删字段只剩代码整洁收益，与跨 10+ 文件迁移风险不成比例，回退后记录在案。现状：`Building` 仍保留配置副本字段，但读档强制重刷、实例只信 `type + level`；后续做组件层全量走配置读取后再删。
+1. ~~**4d「删除 `Building` 配置副本字段」未落地，留作独立专项「Building 真瘦身」**~~ **✅ 已销账（2026-12-31「Building 真瘦身」专项完成，见下文专项记录）**：原风险记录——阶段 5d 实测一次性删除 14 个配置副本字段（`name/maxLevel/baseOutput/upgradeCosts/discipleCapacity/description/category/primaryOutput/buildCost/minDiscipleStatus/monthlyContributionCost/unlockRequirement/discipleEffect/facilityRule`）会炸出约 200 处 `TS2339/TS2353`（探针实测 237 处），故当时回退。专项采用「先迁消费层、再删字段」两段式拆解后已安全落地，14 字段全部从 `Building` 物理删除，`buildingConfigRefresh.ts` 已移除。
 2. **3d 两处偏差已在 5d 收口**：`DiscipleBackpackItem.itemType` 收为判别联合（见上）；`treaty/politics.resourceId` 独立成 `TributeResourceId` + 显式映射，不再与材料 `ResourceId` 混用。
 3. **阶段 5 全量回归**：134 文件 / 1113 项全过（串行）；`tsc --noEmit` 0 错；`eslint .` 0 错；`npm run build` 通过。
+
+### 「Building 真瘦身」专项落地记录（2026-12-31，4d 欠账正式关闭）
+
+采用两段式提交，避免一次性硬删字段的 237 处探针报错不可控：
+
+- **6a（`d8e180b`）消费层先走配置读取（字段保留）**：新建 `src/domain/buildingLookup.ts`，统一 `getBuildingConfig` / `buildingConfig` / `buildingName` / `lookupBuildingName`（可选链重载）/ `buildingCapacity` / `getBuildingCapacityAtLevel`（居所 `level×10`、洞府 `1+(min(level,5)-1)×2`、演武场查表封顶 12、其余 `base+(level-1)×10` 且 `base<=0` 为 0）。组件、`gameStore`、`gameLogic`、`discipleAllocation`、`capacity.ts`、`reformStore` 全部改走该层；容量与岗位门槛不再信实例覆盖值（相应修正了耦合硬写容量的旧测试夹具）。守卫确认非测试源码裸读 14 个副本属性清零。
+- **6b（`c172a82`）物理删字段 + 双读档剥离 + 守卫**：`Building` 接口删 14 字段；`stripLegacyBuildingCopies` 替换 `refreshBuildingFromConfig`（删除 `buildingConfigRefresh.ts` 及其测试），`sanitizeBuildings` 接入自动档 `mergeSavedGame` **并补齐手动档 `loadFromSlot`**（原槽位读档漏走 `sanitizeBuildings`，会把旧副本带回实例）；开局 `createInitialBuildings`、建造 `placeSectFacility`、升降级 `upgradeBuilding`/`downgradeBuilding` 均只写实例字段（`facilityRule` 实测 0 处业务读写，属纯死字段）。
+- **6b 额外揪出的「结构类型后门」（tsc 漏报的真 bug）**：部分函数参数自声明 `discipleCapacity?: number` 可选键，实例删字段后类型仍兼容、编译不报错，运行时却静默退化——
+  1. `spacePlanning.ts` `syncSpaceWithBuildings` 原写 `capacity: b.discipleCapacity ?? p.capacity`（补床后 `placement.capacity` 会卡在旧值 10），改为 `getBuildingCapacityAtLevel(b.type, ...)`；`placeFacility` 新建放置容量由 `blueprint.baseCapacity × level` 粗乘改为 `getBuildingCapacityAtLevel`（与洞府/演武场真实容量表对齐）；
+  2. `reform/facilities.ts` `facilitiesFromBuildings` 岗位兜底由 `building.discipleCapacity` 改为 `laborCapacityOf(type)`；
+  3. `realtimeSimulation.ts` `SimulationStateLike.buildings` 与 `MountainScene.tsx` props 清理多余的 `discipleCapacity`/`name` 可选声明。
+- **守卫与验证**：新增 `src/domain/buildingSlimmingGuards.test.ts`（4 项：编译期 `Extract<keyof Building, 14键> = never`、开局/建造/升降级实例纯净断言、`stripLegacyBuildingCopies` 幂等且不改入参保留状态）；重写 `src/store/buildingSaveRefresh.test.ts`（3 项：自动档剥离与状态保留、改 `BUILDING_CONFIGS` 立即生效、`loadFromSlot` 剥离）。`tsc --noEmit` 0 错、`eslint .` 0 问题、`vitest run --no-file-parallelism` **134 文件 / 1113 项**全过（删旧 5 项、新增守卫 4 项、读档测试 +1 项，总数不变）、`npm run build` 通过（1843 模块）。
+
