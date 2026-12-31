@@ -18,7 +18,6 @@ function makeResidence(overrides: Partial<Building> = {}): Building {
     maxLevel: 5,
     status: 'active',
     baseOutput: {},
-    baseMaintenanceCost: 0,
     upgradeCosts: [],
     elderBonus: 0,
     discipleCapacity: 10,

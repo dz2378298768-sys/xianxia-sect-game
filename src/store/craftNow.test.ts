@@ -17,7 +17,6 @@ function makeCraftHall(
     maxLevel: 3,
     status,
     baseOutput: { spiritStones: 10 },
-    baseMaintenanceCost: 20,
     upgradeCosts: [],
     elderBonus: 0,
     discipleCapacity: 10,

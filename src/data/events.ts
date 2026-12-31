@@ -597,7 +597,7 @@ export const GAME_EVENTS: GameEventConfig[] = [
         id: 'a',
         label: '举宗护法',
         effects: [{ allSatisfaction: 10 }, { reputation: 100 }, { eventFlag: 'ascension_buff' }],
-        resultText: '全宗弟子彻夜护法，仙光冲霄，宗门气运为之一振。',
+        resultText: '全宗弟子彻夜护法，仙光冲霄，宗门气运为之一振——未来两年内，通天塔渡劫胜率 +15%。',
       },
       {
         id: 'b',

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { autoAssignBuilding, autoAssignManagers, autoLearnTechniqueOnBreakthrough, generateBuildingEvents, processDiscipleDepartures, calculateSectCombatPower, calculateDiscipleCombatPower, calculateDiscipleCombatPowerBreakdown, getResidenceCultivationBonus, MAINTENANCE_COST_TABLE, getBuildingEffectMultiplier, getCultivationEffectBonus, scaleBuildingOutput, estimateReputationGrowth, EFFECT_CULTIVATION_BONUS_ALL, EFFECT_CULTIVATION_BONUS_INNER } from './gameLogic';
+import { autoAssignBuilding, autoAssignManagers, autoLearnTechniqueOnBreakthrough, generateBuildingEvents, processDiscipleDepartures, calculateSectCombatPower, calculateDiscipleCombatPower, calculateDiscipleCombatPowerBreakdown, getResidenceCultivationBonus, MAINTENANCE_COST_TABLE, getBaseMaintenanceCost, getBuildingEffectMultiplier, getCultivationEffectBonus, scaleBuildingOutput, estimateReputationGrowth, EFFECT_CULTIVATION_BONUS_ALL, EFFECT_CULTIVATION_BONUS_INNER } from './gameLogic';
 import type { SectActiveEffect, Notification } from '@/types/game';
 import { BUILDING_CONFIGS } from '@/data/buildings';
 import type { Building, BuildingType } from '@/types/building';
@@ -49,7 +49,6 @@ function makeBuilding(type: BuildingType, overrides: Partial<Building> = {}): Bu
     maxLevel: config.maxLevel,
     status: 'active',
     baseOutput: config.baseOutput,
-    baseMaintenanceCost: config.baseMaintenanceCost,
     upgradeCosts: config.upgradeCosts,
     elderBonus: 0,
     discipleCapacity: config.discipleCapacity,
@@ -566,14 +565,14 @@ describe('calculateSectCombatPower — 阵堂防御加成', () => {
   });
 });
 
-// 建筑维护费必须与维护表一致，避免「配置显示一个价、实际扣另一个价」
-describe('BUILDING_CONFIGS — 维护费与维护表口径一致', () => {
+// 维护表是维护费唯一来源：每个建筑都要有表，基础维护费 = 表首项
+describe('维护表 — 每个建筑的基础维护费唯一来自维护表', () => {
   const allTypes = Object.keys(BUILDING_CONFIGS) as BuildingType[];
 
-  it.each(allTypes)('%s 的 Lv1 配置维护费 = 维护表首项', (type) => {
+  it.each(allTypes)('%s 在维护表有档位，基础维护费 = 表首项', (type) => {
     const table = MAINTENANCE_COST_TABLE[type];
-    if (!table) return;
-    expect(BUILDING_CONFIGS[type].baseMaintenanceCost).toBe(table[0]);
+    expect(table?.length, `${type} 缺少维护表`).toBeGreaterThan(0);
+    expect(getBaseMaintenanceCost(type)).toBe(table[0]);
   });
 });
 

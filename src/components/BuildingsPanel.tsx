@@ -13,7 +13,8 @@ import {
 import { Tooltip } from '@/components/ui/Tooltip';
 import { LibraryPanel } from '@/components/LibraryPanel';
 import { BuildingEconomyCard } from '@/components/BuildingEconomyCard';
-import { calculateBuildingMaintenance, calculateBuildingOutput, getResidenceUpgradeCost, getCaveMansionUpgradeCost, calculateDiscipleCombatPower, SKYSCRAPER_TOWER_COMBAT_POWER, scaleBuildingOutput } from '@/utils/gameLogic';
+import { calculateBuildingMaintenance, calculateBuildingOutput, getResidenceUpgradeCost, getCaveMansionUpgradeCost, calculateDiscipleCombatPower, SKYSCRAPER_TOWER_COMBAT_POWER, SKYSCRAPER_ASCENSION_STONES, scaleBuildingOutput } from '@/utils/gameLogic';
+import { isEventFlagActive, eventFlagRemainingMonths, ASCENSION_BUFF_WIN_RATE_BONUS } from '@/domain/eventFlags';
 import { calculateIntegratedModifiers, buildingOutputMultiplier } from '@/domain/integratedModifiers';
 import { buildRequirementReason } from '@/domain/buildRequirements';
 import { RealmOrder, DiscipleStatusNames, getRealmDisplay } from '@/types/disciple';
@@ -513,6 +514,7 @@ const ProductionTargetSelector: React.FC<ProductionTargetSelectorProps> = ({
 export const BuildingsPanel: React.FC = () => {
   const {
     buildings, disciples, spiritStones, herbInventory, reputation, sectLevel,
+    eventFlags, year, month,
     upgradeBuilding, downgradeBuilding, toggleBuilding, setBuildingManager,
     setProductionTarget, clearProductionTarget, craftNow, setBuildingContributionSettings,
     unlockedPillRecipes, unlockedArtifactRecipes, unlockedTalismanRecipes,
@@ -1182,9 +1184,12 @@ export const BuildingsPanel: React.FC = () => {
               const eligibleDisciples = disciples.filter(d => calculateDiscipleCombatPower(d) >= SKYSCRAPER_TOWER_COMBAT_POWER);
               const challenger = towerChallengerId ? disciples.find(d => d.id === towerChallengerId) : null;
               const challengerPower = challenger ? calculateDiscipleCombatPower(challenger) : 0;
-              const winRate = challenger
-                ? Math.round(Math.min(0.95, Math.max(0.05, challengerPower / (challengerPower + SKYSCRAPER_TOWER_COMBAT_POWER))) * 100)
-                : 0;
+              const ascensionBuffActive = isEventFlagActive(eventFlags, 'ascension_buff', year, month);
+              const ascensionBuffBonus = ascensionBuffActive ? ASCENSION_BUFF_WIN_RATE_BONUS : 0;
+              const winRateOf = (power: number) => Math.round(
+                Math.min(0.95, Math.max(0.05, power / (power + SKYSCRAPER_TOWER_COMBAT_POWER) + ascensionBuffBonus)) * 100,
+              );
+              const winRate = challenger ? winRateOf(challengerPower) : 0;
               return (
                 <div className="bg-gradient-to-br from-yellow-500/10 to-amber-600/5 border border-yellow-400/40 rounded p-2 text-[11px] space-y-2">
                   <div className="font-display text-yellow-300 flex items-center gap-1">
@@ -1192,8 +1197,13 @@ export const BuildingsPanel: React.FC = () => {
                   </div>
                   <div className="space-y-0.5 text-sect-jade/80 leading-snug">
                     <div>✓ 通天塔战力 <span className="text-yellow-300 font-mono">{SKYSCRAPER_TOWER_COMBAT_POWER.toLocaleString()}</span></div>
-                    <div>★ 弟子战力达 20 万方可挑战，胜利即飞升仙界，留下 500 灵石供后辈修行</div>
+                    <div>★ 弟子战力达 {SKYSCRAPER_TOWER_COMBAT_POWER / 10000} 万方可挑战，胜利即飞升仙界，留下 {SKYSCRAPER_ASCENSION_STONES} 灵石供后辈修行</div>
                     <div>⚠ 挑战失败，境界跌落一级，修为受损</div>
+                    {ascensionBuffActive && (
+                      <div className="text-emerald-300">
+                        ✦ 飞升护法气运生效中：渡劫胜率 +{Math.round(ASCENSION_BUFF_WIN_RATE_BONUS * 100)}%（剩余 {eventFlagRemainingMonths(eventFlags, 'ascension_buff', year, month)} 个月）
+                      </div>
+                    )}
                   </div>
 
                   {/* 候选挑战弟子列表 */}
@@ -1207,7 +1217,7 @@ export const BuildingsPanel: React.FC = () => {
                       <div className="space-y-0.5">
                         {eligibleDisciples.map(d => {
                           const power = calculateDiscipleCombatPower(d);
-                          const wr = Math.round(Math.min(0.95, Math.max(0.05, power / (power + SKYSCRAPER_TOWER_COMBAT_POWER))) * 100);
+                          const wr = winRateOf(power);
                           const isSelected = towerChallengerId === d.id;
                           return (
                             <button

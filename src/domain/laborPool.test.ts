@@ -10,7 +10,7 @@ import type { Building } from '@/types/building';
 const servant = (over: Partial<Building> = {}): Building => ({
   id: 'servant_hall_0', type: 'servant_hall', name: '杂役堂', level: 1, maxLevel: 10,
   status: 'active', baseOutput: { spiritStones: 40, herbs: 10, iron: 6, paper: 4 },
-  baseMaintenanceCost: 15, upgradeCosts: [], elderBonus: 0, discipleCapacity: 10,
+  upgradeCosts: [], elderBonus: 0, discipleCapacity: 10,
   assignedDisciples: [], managerId: null, description: '', category: 'production',
   primaryOutput: 'spiritStones', ...over,
 });

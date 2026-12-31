@@ -99,7 +99,6 @@ export interface BuildingConfig {
   name: string;
   maxLevel: number;
   baseOutput: BuildingOutput;
-  baseMaintenanceCost: number;
   upgradeCosts: BuildingUpgradeCost[];
   discipleCapacity: number;
   description: string;
@@ -124,7 +123,6 @@ export interface Building {
   maxLevel: number;
   status: BuildingStatus;
   baseOutput: BuildingOutput;
-  baseMaintenanceCost: number;
   upgradeCosts: BuildingUpgradeCost[];
   elderBonus: number;
   discipleCapacity: number;

@@ -12,7 +12,6 @@ function makePillHall(overrides: Partial<Building> = {}): Building {
     maxLevel: 3,
     status: 'active',
     baseOutput: { spiritStones: 5 },
-    baseMaintenanceCost: 60,
     upgradeCosts: [
       { spiritStones: 600 },
       { spiritStones: 1500 },

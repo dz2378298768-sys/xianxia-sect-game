@@ -10,6 +10,7 @@ import {
   RESIDENCE_TIER_ORDER,
   requiredResidenceTypeOf,
   MAINTENANCE_COST_TABLE,
+  getBaseMaintenanceCost,
   LECTURE_HALL_BONUS_BY_LEVEL,
   TRAINING_GROUND_LEVEL_TABLE,
   getTrainingGroundCapacityByLevel,
@@ -23,6 +24,10 @@ import {
 } from '@/utils/gameLogic';
 import { RELATION_ADULT_AGE } from '@/domain/discipleRelations';
 import { BUILDING_CONFIGS, BOOK_TIER_COSTS } from '@/data/buildings';
+import { GAME_EVENTS } from '@/data/events';
+import { EVENT_FLAG_DURATIONS } from '@/domain/eventFlags';
+import type { EventStateView } from '@/types/event';
+import { toEventView, useGameStore } from '@/store/gameStore';
 import type { BuildingType } from '@/types/building';
 import { computeMaintenance, BUILDING_CONTRIBUTION_BONUS, MAINTENANCE_MONTHLY_SCALE } from '@/domain/balance';
 import { getEnshrinementCapacity, getSpiritBonus } from '@/domain/enshrinement';
@@ -114,23 +119,29 @@ const BUILDING_TYPES = Object.keys(BUILDING_CONFIGS) as BuildingType[];
 const descOf = (type: BuildingType) => BUILDING_CONFIGS[type].description;
 
 describe('数据契约：建筑维护费文案 = 维护表', () => {
-  it('每个建筑都有维护表条目，首项 = baseMaintenanceCost，Lv1 月维护 = base/3 取整', () => {
+  it('每个建筑都有维护表条目，基础维护费 = 表首项，Lv1 月维护 = 首项 × 1/3 取整', () => {
     for (const type of BUILDING_TYPES) {
-      const cfg = BUILDING_CONFIGS[type];
       const table = MAINTENANCE_COST_TABLE[type];
       expect(table?.length, `${type} 缺少 MAINTENANCE_COST_TABLE 条目`).toBeGreaterThan(0);
-      expect(table[0], `${type} 维护表首项应等于 baseMaintenanceCost`).toBe(cfg.baseMaintenanceCost);
-      expect(computeMaintenance(type, 1), `${type} Lv1 月维护应等于 baseMaintenanceCost × 月度折算`).toBe(
-        Math.round(cfg.baseMaintenanceCost * MAINTENANCE_MONTHLY_SCALE),
+      expect(getBaseMaintenanceCost(type), `${type} 基础维护费应等于维护表首项`).toBe(table[0]);
+      expect(computeMaintenance(type, 1), `${type} Lv1 月维护应等于维护表首项 × 月度折算`).toBe(
+        Math.round(table[0] * MAINTENANCE_MONTHLY_SCALE),
       );
     }
+  });
+
+  it('维护表是唯一来源：建筑配置/实例不再自带 baseMaintenanceCost 副本', () => {
+    const propertyAccess = SOURCE_FILES.filter(({ content }) => /\.baseMaintenanceCost/.test(content));
+    expect(propertyAccess.map(h => h.file)).toEqual([]);
+    const numericCopy = SOURCE_FILES.filter(({ content }) => /baseMaintenanceCost:\s*\d/.test(content));
+    expect(numericCopy.map(h => h.file)).toEqual([]);
   });
 
   it('文案「维护约 N 灵石起」= 实际 Lv1 月维护；收维护费的建筑必须写明', () => {
     for (const type of BUILDING_TYPES) {
       const cfg = BUILDING_CONFIGS[type];
       const match = cfg.description.match(/维护约\s*(\d+)\s*灵石起/);
-      if (cfg.baseMaintenanceCost > 0) {
+      if (getBaseMaintenanceCost(type) > 0) {
         expect(match, `${type} 文案未写明「维护约 N 灵石起」`).toBeTruthy();
         expect(Number(match![1]), `${type} 文案维护费与 computeMaintenance 不一致`).toBe(
           computeMaintenance(type, 1),
@@ -286,5 +297,84 @@ describe('数据契约：建筑等级/百分比/容量文案 = 代码常量', ()
     expect(descOf('secret_library')).toContain(`（${Math.min(...costs)}~${Math.max(...costs)}）`);
     expect(descOf('skyscraper_tower')).toContain(`战力达 ${SKYSCRAPER_TOWER_COMBAT_POWER / 10000} 万`);
     expect(descOf('skyscraper_tower')).toContain(`留下 ${SKYSCRAPER_ASCENSION_STONES} 灵石`);
+  });
+});
+
+/* ─────────────────────────────────────────────────────────────
+ * 配置字段必须有消费方：eventFlag 写入 ≠ 白写
+ * ───────────────────────────────────────────────────────────── */
+
+describe('数据契约：事件标记 eventFlag 必须在注册表登记', () => {
+  it('所有事件选项/赌博分支里的 eventFlag 都在 EVENT_FLAG_DURATIONS 中注册了生效时长', () => {
+    const used = new Map<string, string[]>();
+    for (const ev of GAME_EVENTS) {
+      for (const c of ev.choices) {
+        const lists = [c.effects, c.gamble?.successEffects ?? [], c.gamble?.failureEffects ?? []];
+        for (const eff of lists.flat()) {
+          if (!eff.eventFlag) continue;
+          const sites = used.get(eff.eventFlag) ?? [];
+          sites.push(`${ev.id}.${c.id}`);
+          used.set(eff.eventFlag, sites);
+        }
+      }
+    }
+    expect(used.size, '没有任何事件使用 eventFlag，说明扫描可能失效').toBeGreaterThan(0);
+    for (const [flag, sites] of used) {
+      expect(
+        EVENT_FLAG_DURATIONS[flag],
+        `eventFlag「${flag}」被 ${sites.join('、')} 写入，但未在 EVENT_FLAG_DURATIONS 注册（写入后无人消费）`,
+      ).toBeGreaterThan(0);
+    }
+  });
+});
+
+/* ─────────────────────────────────────────────────────────────
+ * EventStateView 投影键齐全
+ * toEventView 是手抄字段表；类型新增字段时若不同步投影，事件引擎拿到的就是 undefined。
+ * 用 Record<keyof EventStateView, true> 在编译期卡住键表，再在运行时比对投影键。
+ * ───────────────────────────────────────────────────────────── */
+
+describe('数据契约：EventStateView 投影键齐全', () => {
+  const EVENT_VIEW_KEYS: Record<keyof EventStateView, true> = {
+    year: true,
+    month: true,
+    sectLevel: true,
+    reputation: true,
+    karma: true,
+    spiritStones: true,
+    herbInventory: true,
+    ironInventory: true,
+    paperInventory: true,
+    specialMaterials: true,
+    disciples: true,
+    buildings: true,
+    otherSects: true,
+    treaties: true,
+    pillInventory: true,
+    artifactInventory: true,
+    talismanInventory: true,
+    beastInventory: true,
+    unlockedPillRecipes: true,
+    unlockedArtifactRecipes: true,
+    unlockedTalismanRecipes: true,
+    refinedItems: true,
+    libraryBooks: true,
+    pendingEvents: true,
+    eventHistory: true,
+    eventCooldowns: true,
+  };
+
+  it('toEventView 实际返回的键与 EventStateView 类型键完全一致，且取自权威源', () => {
+    useGameStore.getState().newGame('投影契约宗');
+    const state = useGameStore.getState();
+    const view = toEventView(state);
+    expect(Object.keys(view).sort()).toEqual(Object.keys(EVENT_VIEW_KEYS).sort());
+    // 抽查：投影是现取权威字段，不是另存一份副本
+    expect(view.disciples).toBe(state.disciples);
+    expect(view.buildings).toBe(state.buildings);
+    expect(view.pillInventory).toBe(state.pillInventory);
+    expect(view.refinedItems).toBe(state.refinedItems);
+    expect(view.otherSects).toBe(state.worldState?.sects ?? []);
+    expect(view.treaties).toBe(state.worldState?.treaties ?? []);
   });
 });

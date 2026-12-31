@@ -7,7 +7,7 @@ import type { Building } from '@/types/building';
 
 const building = (overrides: Partial<Building> = {}): Building => ({
   id: 'herb:1', type: 'herb_garden', name: '药园', level: 1, maxLevel: 3,
-  status: 'active', baseOutput: {}, baseMaintenanceCost: 1, upgradeCosts: [], elderBonus: 0,
+  status: 'active', baseOutput: {}, upgradeCosts: [], elderBonus: 0,
   discipleCapacity: 10, assignedDisciples: [], laborSlots: 10, assignedLabor: 5, managerId: null,
   description: '', category: 'production', primaryOutput: 'herbs', ...overrides,
 });

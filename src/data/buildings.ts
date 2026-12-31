@@ -12,7 +12,6 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     name: '山门',
     maxLevel: 10,
     baseOutput: { reputation: 2 },
-    baseMaintenanceCost: 15,
     buildCost: { spiritStones: 0 },
     upgradeCosts: [
       { spiritStones: 300 },
@@ -41,7 +40,6 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     name: '讲经堂',
     maxLevel: 3,
     baseOutput: { reputation: 1 },
-    baseMaintenanceCost: 15,
     buildCost: { spiritStones: 0 },
     upgradeCosts: [
       { spiritStones: 250 },
@@ -65,7 +63,6 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     maxLevel: 10,
     // 当前数值配置：杂役堂基础产出仅为灵石；灵草、玄铁、灵纸来自专门生产建筑。
     baseOutput: { spiritStones: 40 },
-    baseMaintenanceCost: 15,
     buildCost: { spiritStones: 0 },
     upgradeCosts: [
       { spiritStones: 400 },
@@ -94,7 +91,6 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     name: '灵田',
     maxLevel: 5,
     baseOutput: { herbs: 15 },
-    baseMaintenanceCost: 15,
     buildCost: { spiritStones: 400 },
     upgradeCosts: [
       { spiritStones: 500 },
@@ -118,7 +114,6 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     name: '灵矿',
     maxLevel: 5,
     baseOutput: { iron: 12 },
-    baseMaintenanceCost: 20,
     buildCost: { spiritStones: 500 },
     upgradeCosts: [
       { spiritStones: 600 },
@@ -142,7 +137,6 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     name: '藏经阁',
     maxLevel: 4,
     baseOutput: { reputation: 2 },
-    baseMaintenanceCost: 45,
     buildCost: { spiritStones: 0 },
     upgradeCosts: [
       { spiritStones: 500 },
@@ -165,7 +159,6 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     name: '丹堂',
     maxLevel: 3,
     baseOutput: { spiritStones: 5 },
-    baseMaintenanceCost: 60,
     buildCost: { spiritStones: 500 },
     upgradeCosts: [
       { spiritStones: 600 },
@@ -189,7 +182,6 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     name: '炼器堂',
     maxLevel: 3,
     baseOutput: { spiritStones: 5 },
-    baseMaintenanceCost: 75,
     buildCost: { spiritStones: 800 },
     upgradeCosts: [
       { spiritStones: 800 },
@@ -213,7 +205,6 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     name: '符堂',
     maxLevel: 3,
     baseOutput: { spiritStones: 5 },
-    baseMaintenanceCost: 45,
     buildCost: { spiritStones: 600 },
     upgradeCosts: [
       { spiritStones: 700 },
@@ -237,7 +228,6 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     name: '阵堂',
     maxLevel: 3,
     baseOutput: { reputation: 1 },
-    baseMaintenanceCost: 30,
     buildCost: { spiritStones: 800 },
     upgradeCosts: [
       { spiritStones: 900 },
@@ -261,7 +251,6 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     name: '灵兽原',
     maxLevel: 3,
     baseOutput: {},
-    baseMaintenanceCost: 60,
     buildCost: { spiritStones: 1000 },
     upgradeCosts: [
       { spiritStones: 1200 },
@@ -285,7 +274,6 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     name: '通天塔',
     maxLevel: 1,
     baseOutput: { spiritStones: 0 },
-    baseMaintenanceCost: 0,
     buildCost: { spiritStones: 0 },
     upgradeCosts: [],
     discipleCapacity: 0,
@@ -305,7 +293,6 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     name: '演武场',
     maxLevel: 3,
     baseOutput: { spiritStones: 0 },
-    baseMaintenanceCost: 40,
     buildCost: { spiritStones: 300 },
     upgradeCosts: [
       { spiritStones: 400 },
@@ -329,7 +316,6 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     name: '外门居所',
     maxLevel: 999,
     baseOutput: { spiritStones: 0 },
-    baseMaintenanceCost: 10,
     buildCost: { spiritStones: 0 },
     upgradeCosts: [
       { spiritStones: 200 },
@@ -351,7 +337,6 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     name: '内门居所',
     maxLevel: 999,
     baseOutput: { spiritStones: 0 },
-    baseMaintenanceCost: 15,
     buildCost: { spiritStones: 300 },
     upgradeCosts: [
       { spiritStones: 300 },
@@ -373,7 +358,6 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     name: '核心居所',
     maxLevel: 999,
     baseOutput: { spiritStones: 0 },
-    baseMaintenanceCost: 20,
     buildCost: { spiritStones: 500 },
     upgradeCosts: [
       { spiritStones: 400 },
@@ -395,7 +379,6 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     name: '洞府',
     maxLevel: 5,
     baseOutput: { spiritStones: 0 },
-    baseMaintenanceCost: 30,
     buildCost: { spiritStones: 500 },
     upgradeCosts: [
       { spiritStones: 800 },    // Lv1→Lv2
@@ -419,7 +402,6 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     name: '英灵祠',
     maxLevel: 3,
     baseOutput: { spiritStones: 0 },
-    baseMaintenanceCost: 30,
     buildCost: { spiritStones: 1500 },
     upgradeCosts: [
       { spiritStones: 1500 },
@@ -445,7 +427,6 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     name: '药园',
     maxLevel: 5,
     baseOutput: { herbs: 12 },
-    baseMaintenanceCost: 12,
     buildCost: { spiritStones: 350 },
     upgradeCosts: [
       { spiritStones: 450 },
@@ -469,7 +450,6 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     name: '灵材作坊',
     maxLevel: 5,
     baseOutput: { iron: 8, paper: 5 },
-    baseMaintenanceCost: 16,
     buildCost: { spiritStones: 450 },
     upgradeCosts: [
       { spiritStones: 550 },
@@ -493,7 +473,6 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     name: '后勤署',
     maxLevel: 5,
     baseOutput: { spiritStones: 6 },
-    baseMaintenanceCost: 10,
     buildCost: { spiritStones: 500 },
     upgradeCosts: [
       { spiritStones: 600 },
@@ -518,7 +497,6 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     name: '观星台',
     maxLevel: 3,
     baseOutput: { reputation: 1 },
-    baseMaintenanceCost: 30,
     buildCost: { spiritStones: 1500 },
     upgradeCosts: [
       { spiritStones: 2000 },
@@ -544,7 +522,6 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     name: '百草庐',
     maxLevel: 3,
     baseOutput: { herbs: 2 },
-    baseMaintenanceCost: 20,
     buildCost: { spiritStones: 1200 },
     upgradeCosts: [
       { spiritStones: 1600 },
@@ -567,7 +544,6 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     name: '招贤馆',
     maxLevel: 3,
     baseOutput: { reputation: 1 },
-    baseMaintenanceCost: 25,
     buildCost: { spiritStones: 1500 },
     upgradeCosts: [
       { spiritStones: 1800 },

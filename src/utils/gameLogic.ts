@@ -16,7 +16,7 @@ import { generateId, generateDiscipleName, generateChildName, randomInt, randomF
 import { generateTalentDisplay, calculateLifespan, generateSpiritRoots } from '@/utils/calculations';
 import { canLearnBook, generateRandomBook } from '@/utils/bookGenerator';
 import type { MonthlyReport, GameDate, Notification, SectHistoryEntry, SectHistoryType, BuildingEvent, ChoiceEvent, ChainEvent, PendingChainEvent, CalamityEvent, SectLevel, Trial, SectActiveEffect } from '@/types/game';
-import { computeBuildingOutput, computeMaintenance, recomputeCultivationSpeed, computeMonthlyContribution, MAINTENANCE_MONTHLY_SCALE } from '@/domain/balance';
+import { computeBuildingOutput, computeMaintenance, recomputeCultivationSpeed, computeMonthlyContribution } from '@/domain/balance';
 import { ARTIFACT_CONFIGS } from '@/data/artifacts';
 import { TALISMAN_CONFIGS } from '@/data/talismans';
 import { BEAST_CONFIGS } from '@/data/beasts';
@@ -660,7 +660,7 @@ export const MAINTENANCE_COST_TABLE: Record<string, number[]> = {
   mountain_gate: [15, 30, 60, 100, 150, 220, 300, 400, 550, 750],
   lecture_hall: [15, 35, 70],
   servant_hall: [15, 25, 40, 55, 75, 100, 130, 165, 205, 250],
-  // 灵田/灵矿（中间代自建生产建筑）：首项 = 配置 baseMaintenanceCost，此前漏表导致月维护恒为 0
+  // 灵田/灵矿（中间代自建生产建筑）：此前漏表导致月维护恒为 0，首项即 Lv1 原始维护费
   spirit_farm: [15, 30, 60, 105, 165],
   spirit_mine: [20, 40, 80, 140, 220],
   // 外门居所：百人开局需要 Lv10 容量，原表仅 3 档会把 Lv10 外推到月维护 60，
@@ -679,7 +679,7 @@ export const MAINTENANCE_COST_TABLE: Record<string, number[]> = {
   cave_mansion: [30, 60, 120, 240, 400],
   enshrinement_hall: [30, 60, 120],
   skyscraper_tower: [0, 0, 0, 0, 0, 0, 0, 0, 0],
-  // 第二步：五类职能新建筑的维护表（首项与 baseMaintenanceCost 对齐）
+  // 第二步：五类职能新建筑的维护表（首项 = Lv1 原始维护费，与文案「维护约 N 灵石起」同口径）
   herb_garden: [12, 28, 56, 100, 160],
   material_workshop: [16, 36, 76, 136, 216],
   logistics_hall: [10, 24, 52, 92, 144],
@@ -689,20 +689,17 @@ export const MAINTENANCE_COST_TABLE: Record<string, number[]> = {
   recruit_hall: [25, 50, 95],
 };
 
+/**
+ * 建筑基础维护费：维护表首项（唯一来源）。
+ * 建筑实例不再自带 baseMaintenanceCost 副本；月结/规则派生统一从这里取。
+ */
+export function getBaseMaintenanceCost(type: string): number {
+  return MAINTENANCE_COST_TABLE[type]?.[0] ?? 0;
+}
+
+/** 按等级查月维护费；与 computeMaintenance 同一口径（委托实现，不再另算一份）。 */
 export function getMaintenanceCostByLevel(type: string, level: number): number {
-  const table = MAINTENANCE_COST_TABLE[type];
-  if (!table) return 0;
-  let raw: number;
-  if (level <= table.length) {
-    raw = table[level - 1] || 0;
-  } else {
-    // 超过表范围：以末两级差值线性递增
-    const last = table[table.length - 1];
-    const prev = table.length >= 2 ? table[table.length - 2] : last;
-    const step = Math.max(last - prev, 1);
-    raw = last + step * (level - table.length);
-  }
-  return Math.round(raw * MAINTENANCE_MONTHLY_SCALE);
+  return computeMaintenance(type, level);
 }
 
 export function getResidenceLevelForStatus(status: DiscipleStatus): number {
@@ -1118,7 +1115,6 @@ export function createInitialBuildings(): Building[] {
       maxLevel: config.maxLevel,
       status: 'active',
       baseOutput: { ...config.baseOutput },
-      baseMaintenanceCost: config.baseMaintenanceCost,
       upgradeCosts: config.upgradeCosts,
       elderBonus: 0,
       discipleCapacity: config.discipleCapacity,
@@ -1146,7 +1142,6 @@ export function createInitialBuildings(): Building[] {
     maxLevel: libraryConfig.maxLevel,
     status: 'active',
     baseOutput: { ...libraryConfig.baseOutput },
-    baseMaintenanceCost: libraryConfig.baseMaintenanceCost,
     upgradeCosts: libraryConfig.upgradeCosts,
     elderBonus: 0,
     discipleCapacity: libraryConfig.discipleCapacity,
@@ -1173,7 +1168,6 @@ export function createInitialBuildings(): Building[] {
     maxLevel: outerResConfig.maxLevel,
     status: 'active',
     baseOutput: { ...outerResConfig.baseOutput },
-    baseMaintenanceCost: outerResConfig.baseMaintenanceCost,
     upgradeCosts: outerResConfig.upgradeCosts,
     elderBonus: 0,
     // 开局普通成员九十人 + 十名具名苗子共一百人；床位先提供满人口容量。

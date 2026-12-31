@@ -5,7 +5,7 @@ import type { BuildingType } from '@/types/building';
 import { FACILITY_BLUEPRINTS } from '@/domain/spacePlanning';
 import { SPECIALTY_BUILDINGS, specialtyMatchesBuilding } from '@/domain/specialty';
 import { deriveFacilityRuleFromBuilding, mapLegacyBuildingCategory } from '@/domain/reform/facilities';
-import { MAINTENANCE_COST_TABLE } from '@/utils/gameLogic';
+import { MAINTENANCE_COST_TABLE, getBaseMaintenanceCost } from '@/utils/gameLogic';
 import { computeMaintenance } from '@/domain/balance';
 
 const NEW_TYPES: BuildingType[] = ['herb_garden', 'material_workshop', 'logistics_hall'];
@@ -58,13 +58,13 @@ describe('第二步：五类职能新建筑底座', () => {
     const rule = deriveFacilityRuleFromBuilding({
       discipleCapacity: config.discipleCapacity,
       baseOutput: { ...config.baseOutput },
-      baseMaintenanceCost: config.baseMaintenanceCost,
+      baseMaintenance: getBaseMaintenanceCost('material_workshop'),
     });
     expect(rule.capacity).toBe(config.discipleCapacity);
     expect(rule.laborSlots).toBe(config.discipleCapacity);
     expect(rule.outputProfile.iron).toBe(config.baseOutput.iron);
     expect(rule.outputProfile.paper).toBe(config.baseOutput.paper);
-    expect(rule.maintenance).toBeCloseTo(config.baseMaintenanceCost / 3);
+    expect(rule.maintenance).toBeCloseTo(getBaseMaintenanceCost('material_workshop') / 3);
   });
 
   it('杂役堂只产灵石，不再混产药材、矿石和灵纸', () => {

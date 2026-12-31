@@ -1,5 +1,6 @@
 import type { BuildingType } from '@/types/building';
 import { BUILDING_CONFIGS } from '@/data/buildings';
+import { computeMaintenance } from '@/domain/balance';
 import type { JobType, PopulationGroup } from './types';
 import { populationTotal } from './population';
 import { defaultFacilityIdForJob, eligibleLabor, farmSlotsForLevel, STARTING_FARM_LABOR_SLOTS, STARTING_FOOD_PER_FARMER, STARTING_SERVANT_LABOR_SLOTS } from './laborRules';
@@ -159,12 +160,12 @@ export function facilityRule(facility: Facility): FacilityRule {
  * 第二步：从主线 BuildingConfig 派生六字段规则。
  * 主线 money 仍走 baseOutput；此规则供人口层（第三步）读取岗位/容量/维护。
  * 字段同源：capacity/laborSlots 来自人数容量，outputProfile 来自 baseOutput，
- * maintenance 来自 baseMaintenanceCost，确保两套口径不会各说各话。
+ * maintenance 来自维护表（唯一的维护费来源），确保两套口径不会各说各话。
  */
 export function deriveFacilityRuleFromBuilding(input: {
   discipleCapacity: number;
   baseOutput: { [key: string]: number | undefined };
-  baseMaintenanceCost: number;
+  baseMaintenance: number;
 }): FacilityRule {
   const outputProfile: Record<string, number> = {};
   for (const [key, value] of Object.entries(input.baseOutput)) {
@@ -175,7 +176,7 @@ export function deriveFacilityRuleFromBuilding(input: {
     laborSlots: Math.max(0, Math.floor(input.discipleCapacity)),
     inputRequirements: {},
     outputProfile,
-    maintenance: Math.max(0, input.baseMaintenanceCost) / 3,
+    maintenance: Math.max(0, input.baseMaintenance) / 3,
     influenceRadius: 2,
   };
 }
@@ -253,7 +254,7 @@ export function createStandardFacilities(): Facility[] {
 }
 
 /** 由实际在建且启用的建筑实例生成普通劳力设施，不设建筑时不凭空提供岗位。 */
-export function facilitiesFromBuildings(buildings: { id: string; type: string; level?: number; discipleCapacity?: number; laborSlots?: number; status?: string; baseMaintenanceCost?: number }[]): Facility[] {
+export function facilitiesFromBuildings(buildings: { id: string; type: string; level?: number; discipleCapacity?: number; laborSlots?: number; status?: string }[]): Facility[] {
   const defaults = createStandardFacilities();
   const facilities = defaults.filter(facility => facility.id === 'residence:main');
   const activeFarmSlots = buildings.filter(building => building.type === 'spirit_farm' && building.status === 'active').reduce((sum, building) => sum + farmSlotsForLevel(building.level), 0);
@@ -298,7 +299,7 @@ export function facilitiesFromBuildings(buildings: { id: string; type: string; l
       efficiency: 1,
       category: kind === 'farm' || kind === 'servant' || kind === 'herb' || kind === 'mine' ? 'basic_production' : 'specialized_production',
       regionTags: ['valley'],
-      rule: { capacity, laborSlots: capacity, inputRequirements: inputPerWorker, outputProfile: outputPerWorker, maintenance: Math.max(0, building.baseMaintenanceCost ?? 0) / 3, influenceRadius: 2 },
+      rule: { capacity, laborSlots: capacity, inputRequirements: inputPerWorker, outputProfile: outputPerWorker, maintenance: computeMaintenance(building.type, building.level ?? 1), influenceRadius: 2 },
     });
   }
   return facilities;

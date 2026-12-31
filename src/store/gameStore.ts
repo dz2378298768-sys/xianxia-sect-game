@@ -30,6 +30,7 @@ import type { PeriodicReport, ReportKind } from '@/types/game';
 import type { PendingEvent, EventHistoryEntry, EventStateView } from '@/types/event';
 import { GAME_EVENTS, GAME_EVENT_MAP } from '@/data/events';
 import { applyEventEffects, canAffordChoice, createPendingEvent, selectEvent } from '@/domain/eventEngine';
+import { isEventFlagActive, ASCENSION_BUFF_WIN_RATE_BONUS } from '@/domain/eventFlags';
 import { getAbsMonth } from '@/types/event';
 import { TASK_MAP, MONTHLY_TASK_POOL } from '@/data/tasks';
 import type { TaskStateView } from '@/types/task';
@@ -47,7 +48,7 @@ import {
   calculateRecruitCost, getRecruitRefreshCost, getSectDebtLimit,
   monthlyReassign,
   autoAssignManagers, autoAssignMasters, autoLearnTechniqueOnBreakthrough, pickUpgradeBook,
-  getMaintenanceCostByLevel, calculateLectureBonus, SKYSCRAPER_TOWER_COMBAT_POWER, SKYSCRAPER_ASCENSION_STONES,
+  calculateLectureBonus, SKYSCRAPER_TOWER_COMBAT_POWER, SKYSCRAPER_ASCENSION_STONES,
   TRAINING_GROUND_LEVEL_TABLE,
   processDiscipleDepartures, mergeDepartureInventories, reclaimDisciplesInventory,
   processMonthlyLineage, ADULT_AGE, getAmbitionEffects,
@@ -1332,7 +1333,7 @@ function buildPeriodicReport(kind: 'quarterly' | 'annual', history: MonthlyRepor
   };
 }
 
-function toEventView(state: GameState): EventStateView {
+export function toEventView(state: GameState): EventStateView {
   return {
     year: state.year,
     month: state.month,
@@ -5689,9 +5690,6 @@ export const useGameStore = create<GameState>()(
           newCapacity = building.discipleCapacity + 10;
         }
 
-        // 计算升级后的新维护费
-        const newMaintenanceCost = getMaintenanceCostByLevel(building.type, newLevel);
-
         const historyEntry: SectHistoryEntry = {
           id: generateId(),
           date: { year: state.year, month: state.month },
@@ -5709,7 +5707,6 @@ export const useGameStore = create<GameState>()(
                   ...b,
                   level: newLevel,
                   discipleCapacity: newCapacity,
-                  baseMaintenanceCost: newMaintenanceCost,
                   // 升级后同步为最新配置费用，保证降级返还与实际支出对称（旧存档的免费档位随之作废）
                   upgradeCosts: isCaveMansion
                     ? b.upgradeCosts
@@ -5784,8 +5781,6 @@ export const useGameStore = create<GameState>()(
           newCapacity = Math.max(0, building.discipleCapacity - 10);
         }
 
-        const newMaintenanceCost = getMaintenanceCostByLevel(building.type, newLevel);
-
         // 居所降级会缩减床位：超出新容量的住户必须迁往其他有空位的居所。
         // 若全宗已没有空床位，则拒绝降级——不能既不迁人（超编）又把人赶成无床可睡。
         let relocatedBuildings: Building[] | null = null;
@@ -5798,7 +5793,6 @@ export const useGameStore = create<GameState>()(
                     ...b,
                     level: newLevel,
                     discipleCapacity: newCapacity,
-                    baseMaintenanceCost: newMaintenanceCost,
                     assignedDisciples: residents.slice(0, newCapacity),
                   }
                 : b,
@@ -5826,7 +5820,7 @@ export const useGameStore = create<GameState>()(
           reputation: state.reputation + refundReputation,
           buildings: relocatedBuildings ?? state.buildings.map(b =>
             b.id === buildingId
-              ? { ...b, level: newLevel, discipleCapacity: newCapacity, baseMaintenanceCost: newMaintenanceCost }
+              ? { ...b, level: newLevel, discipleCapacity: newCapacity }
               : b
           ),
           // 降级同样同步地图设施等级，避免建筑与设施等级脱节。
@@ -5947,7 +5941,6 @@ export const useGameStore = create<GameState>()(
           maxLevel: config.maxLevel,
           status: 'active',
           baseOutput: { ...config.baseOutput },
-          baseMaintenanceCost: config.baseMaintenanceCost,
           upgradeCosts: config.upgradeCosts,
           elderBonus: 0,
           discipleCapacity: isResidence ? getResidenceCapacityByLevel(input.blueprintId, level) : config.discipleCapacity,
@@ -7379,11 +7372,16 @@ export const useGameStore = create<GameState>()(
           return { success: false, reason: `战力不足（${cPower}/${SKYSCRAPER_TOWER_COMBAT_POWER}）` };
         }
 
-        // 胜率：弟子战力 vs 通天塔战力，±10% 随机浮动
+        // 胜率：弟子战力 vs 通天塔战力，±10% 随机浮动；O04「举宗护法」气运期内额外 +15%
         const towerPower = SKYSCRAPER_TOWER_COMBAT_POWER;
         const baseWinRate = cPower / (cPower + towerPower);
-        const winRate = Math.min(0.95, Math.max(0.05, baseWinRate + (Math.random() - 0.5) * 0.2));
+        const ascensionBuffActive = isEventFlagActive(state.eventFlags, 'ascension_buff', state.year, state.month);
+        const flagBonus = ascensionBuffActive ? ASCENSION_BUFF_WIN_RATE_BONUS : 0;
+        const winRate = Math.min(0.95, Math.max(0.05, baseWinRate + flagBonus + (Math.random() - 0.5) * 0.2));
         const challengerWins = Math.random() < winRate;
+        const buffNote = ascensionBuffActive
+          ? `（飞升护法气运 +${Math.round(ASCENSION_BUFF_WIN_RATE_BONUS * 100)}%）`
+          : '';
 
         const currentDate = { year: state.year, month: state.month };
 
@@ -7432,7 +7430,7 @@ export const useGameStore = create<GameState>()(
               title: `${disciple.name} 白日飞升`, description: `为后辈留下 ${SKYSCRAPER_ASCENSION_STONES} 灵石，随身装备与行囊收归宗门库房。` }, ...state.sectHistory].slice(0, 200),
             victoryInfo: { discipleName: disciple.name, year: currentDate.year, month: currentDate.month },
             notifications: [
-              createNotification('success', '飞升仙界', `${disciple.name} 战胜通天塔，白日飞升，踏足仙界！为宗门留下 ${SKYSCRAPER_ASCENSION_STONES} 灵石。`, currentDate),
+              createNotification('success', '飞升仙界', `${disciple.name} 战胜通天塔${buffNote}，白日飞升，踏足仙界！为宗门留下 ${SKYSCRAPER_ASCENSION_STONES} 灵石。`, currentDate),
               ...state.notifications,
             ].slice(0, 50),
           });
@@ -7449,7 +7447,7 @@ export const useGameStore = create<GameState>()(
           set({
             disciples: newDisciples,
             notifications: [
-              createNotification('danger', '渡劫失败', `${disciple.name} 挑战通天塔失败，修为受损，境界跌落至${RealmNames[newRealm]}。`, currentDate),
+              createNotification('danger', '渡劫失败', `${disciple.name} 挑战通天塔失败${buffNote}，修为受损，境界跌落至${RealmNames[newRealm]}。`, currentDate),
               ...state.notifications,
             ].slice(0, 50),
           });

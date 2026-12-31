@@ -17,7 +17,6 @@ function makeHall(type: 'pill_hall' | 'forge_hall' | 'talisman_hall', id: string
     maxLevel: cfg.maxLevel,
     status: 'active',
     baseOutput: { ...cfg.baseOutput },
-    baseMaintenanceCost: cfg.baseMaintenanceCost,
     upgradeCosts: cfg.upgradeCosts,
     elderBonus: 0,
     discipleCapacity: cfg.discipleCapacity,

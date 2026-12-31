@@ -16,7 +16,6 @@ function building(over: Partial<Building> & { id: string; type: BuildingType }):
     maxLevel: 3,
     status: 'active',
     baseOutput: {},
-    baseMaintenanceCost: 0,
     upgradeCosts: [],
     elderBonus: 0,
     discipleCapacity: 3,

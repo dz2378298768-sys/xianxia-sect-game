@@ -9,8 +9,10 @@ import type { EventEffect, EventStateView, PendingEvent } from '@/types/event';
 import type { Disciple } from '@/types/disciple';
 import type { Building } from '@/types/building';
 import type { PendingChainEvent } from '@/types/game';
-import { createInitialDisciple, getMaintenanceCostByLevel } from '@/utils/gameLogic';
+import { createInitialDisciple, getMaintenanceCostByLevel, calculateDiscipleCombatPower, SKYSCRAPER_TOWER_COMBAT_POWER } from '@/utils/gameLogic';
 import { computeMaintenance, computeMonthlyContribution } from '@/domain/balance';
+import { getAbsMonth } from '@/types/event';
+import { eventFlagRemainingMonths } from '@/domain/eventFlags';
 
 /**
  * 文案 / 弟子 / 事件逻辑专项回归（docs/BUG_HUNTING_STANDARD.md 续篇）。
@@ -329,7 +331,7 @@ describe('文案 / 弟子 / 事件逻辑专项回归', () => {
 });
 
 describe('数据标准化：建筑数值文案对齐与离宗人走物留', () => {
-  it('灵田与灵矿不再是零维护：Lv1 月维护 = 配置 baseMaintenanceCost × 1/3 取整', () => {
+  it('灵田与灵矿不再是零维护：Lv1 月维护 = 维护表首项 × 1/3 取整', () => {
     expect(computeMaintenance('spirit_farm', 1)).toBe(5);
     expect(computeMaintenance('spirit_mine', 1)).toBe(7);
     expect(getMaintenanceCostByLevel('spirit_farm', 1)).toBe(5);
@@ -375,5 +377,54 @@ describe('数据标准化：建筑数值文案对齐与离宗人走物留', () =
     expect(after.artifactInventory.find(a => a.type === 'flying_sword')?.quantity ?? 0).toBe(artifactBefore + 1);
     expect(after.pillInventory.find(p => p.type === 'recovery_pill')?.quantity ?? 0).toBe(pillBefore + 2);
     expect(after.followedDiscipleIds).not.toContain(d.id);
+  });
+});
+
+describe('事件标记消费方：ascension_buff 接入通天塔渡劫胜率', () => {
+  function runChallenge(flags: Record<string, number>) {
+    const store = useGameStore;
+    store.getState().newGame('护法气运宗');
+    const s0 = store.getState();
+    const d = createInitialDisciple('elder', 'spirit');
+    d.hiddenTalents = { ...d.hiddenTalents, rootBone: 700, spiritRhythm: 0, daoFate: 0 };
+    const tower = { ...s0.buildings[0], type: 'skyscraper_tower' as const, status: 'active' as const, id: 'test-tower' };
+    store.setState({
+      buildings: [...s0.buildings, tower],
+      disciples: [...s0.disciples, d],
+      eventFlags: flags,
+      settlementGuard: {},
+    });
+    const power = calculateDiscipleCombatPower(d);
+    expect(power).toBeGreaterThanOrEqual(SKYSCRAPER_TOWER_COMBAT_POWER);
+    const base = power / (power + SKYSCRAPER_TOWER_COMBAT_POWER);
+    // 同一个运气结果（-10% 浮动 + 夹在两侧之间的骰点）下，有无气运加成结果相反
+    const roll = vi.spyOn(Math, 'random')
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(base - 0.05);
+    try {
+      return store.getState().challengeSkyscraperTower(d.id);
+    } finally {
+      roll.mockRestore();
+    }
+  }
+
+  it('气运生效期（24 个月内）同一运气判定由败转胜；未写入或过期则不加成', () => {
+    useGameStore.getState().newGame('护法气运宗');
+    const s = useGameStore.getState();
+    const absNow = getAbsMonth(s.year, s.month);
+
+    expect(runChallenge({ ascension_buff: absNow }).ascended).toBe(true);
+    expect(runChallenge({}).ascended).toBe(false);
+    expect(runChallenge({ ascension_buff: absNow - 24 }).ascended).toBe(false);
+    expect(runChallenge({ ascension_buff: absNow - 23 }).ascended).toBe(true);
+  });
+
+  it('eventFlagRemainingMonths 边界：写入当月计第 1 个月，满期归零', () => {
+    // 绝对月 100 = 第 8 年第 5 月
+    expect(eventFlagRemainingMonths({ ascension_buff: 100 }, 'ascension_buff', 8, 5)).toBe(24);
+    expect(eventFlagRemainingMonths({ ascension_buff: 100 }, 'ascension_buff', 10, 4)).toBe(1);
+    expect(eventFlagRemainingMonths({ ascension_buff: 100 }, 'ascension_buff', 10, 5)).toBe(0);
+    expect(eventFlagRemainingMonths({}, 'ascension_buff', 8, 5)).toBe(0);
+    expect(eventFlagRemainingMonths({ unknown_flag: 100 }, 'unknown_flag', 8, 5)).toBe(0);
   });
 });

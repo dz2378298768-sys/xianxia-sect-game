@@ -5,6 +5,7 @@ import { useClockStore } from './clockStore';
 import { normalizeWorldState } from './worldBridge';
 import { advancePoliticalMonth, createEmptyFactionState } from './politicsBridge';
 import { BUILDING_CONFIGS } from '@/data/buildings';
+import { getBaseMaintenanceCost } from '@/utils/gameLogic';
 import { FACILITY_BLUEPRINTS } from '@/domain/spacePlanning';
 import { buildRequirementReason } from '@/domain/buildRequirements';
 import { getBuildingImage } from '@/data/buildingImages';
@@ -20,7 +21,7 @@ function makeBuilding(type: BuildingType, level = 1): Building {
   const config = BUILDING_CONFIGS[type];
   return {
     id: `test-${type}`, type, name: config.name, level, maxLevel: config.maxLevel, status: 'active',
-    baseOutput: { ...config.baseOutput }, baseMaintenanceCost: config.baseMaintenanceCost,
+    baseOutput: { ...config.baseOutput },
     upgradeCosts: config.upgradeCosts, elderBonus: 0,
     discipleCapacity: config.discipleCapacity, assignedDisciples: [], laborSlots: 0, assignedLabor: 0,
     managerId: null, description: config.description, category: config.category, primaryOutput: config.primaryOutput,
@@ -59,7 +60,7 @@ describe('机制型建筑端到端（真实 store）', () => {
       const config = BUILDING_CONFIGS[type];
       expect(config.maxLevel).toBe(3);
       expect(config.buildCost?.spiritStones).toBeGreaterThan(0);
-      expect(config.baseMaintenanceCost).toBeGreaterThan(0);
+      expect(getBaseMaintenanceCost(type)).toBeGreaterThan(0);
       expect(config.upgradeCosts).toHaveLength(2);
       expect(FACILITY_BLUEPRINTS.some(bp => bp.id === type)).toBe(true);
       expect(getBuildingImage(type)).toContain('/buildings/');

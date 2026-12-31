@@ -64,10 +64,12 @@ grep -rn "EventStateView\|toEventView\|applyEventEffects" src --include=*.ts | g
 - 单一主人：`RELATION_ADULT_AGE === ADULT_AGE`，且全仓只允许一处把成年年龄写成数字字面量（防止再分叉）；
 - 居所层级顺序：全仓唯一导出 `RESIDENCE_TIER_ORDER`，月结满意度与自动分配共用同一顺序；
 - 居所类型数组唯一：除 `types/building.ts` 与 `gameLogic.ts` 常量定义处外，任何源码文件不得手写 `'outer_residence', 'inner_residence'` 数组；
-- 建筑维护费文案：每个 `BuildingType` 必须在 `MAINTENANCE_COST_TABLE` 有表、表首项 === `baseMaintenanceCost`、`computeMaintenance(type,1)` === `baseMaintenanceCost × 1/3` 取整，文案「维护约 N 灵石起」的 N 必须等于它，收维护费的建筑必须写明；
+- 建筑维护费：`MAINTENANCE_COST_TABLE` 是唯一来源（`getBaseMaintenanceCost(type)` = 表首项）；每个 `BuildingType` 必须有表，`computeMaintenance(type,1)` === 表首项 × 1/3 取整，文案「维护约 N 灵石起」的 N 必须等于它且收维护费的建筑必须写明；配置与建筑实例不得再存 `baseMaintenanceCost` 副本（grep 守卫：非测试源码不得出现 `.baseMaintenanceCost` 属性访问或 `baseMaintenanceCost: 数字` 字面量）；
 - 建筑产出文案：文案里「每月资源+N」「每月固定+N声望」「满编时每月产出约 N 灵石」必须等于 `baseOutput` 对应字段；反向要求配置里有产出的资源，文案必须写出同一个数；
 - 建筑贡献文案：文案「每月+N贡献」必须等于 `BUILDING_CONTRIBUTION_BONUS`，表里每个正值堂口文案必须写出该数（讲经堂负值写「约耗 N 贡献」）；
 - 建筑等级/百分比/容量文案：讲经堂 20/35/55、演武场三档人数/贡献/经验、居所修炼与床位公式、洞府 35%~55% 与最高 9 人、英灵祠 2+2 位与 1~3 档、山门每级 5%（10 级 50%）、阵堂 10%+5%/级（Lv3 20%）、观星台风险 -10%/级与预警提前 1 月、百草庐耗草 2/4/6 与 -10%/级、招贤馆 +1/+2/+3、200/400/800、≥82/86/90 与 -10%/级、藏经阁 100~2000、通天塔 20 万战力与 500 灵石遗泽——全部由常量算出后再与文案比对，文案改字不改数时必红。
+- 事件标记注册：`GAME_EVENTS` 里所有 `eventFlag`（含 `gamble` 成功/失败分支）必须在 `EVENT_FLAG_DURATIONS` 注册且时长 > 0，避免「写入 `state.eventFlags` 却无人消费」；
+- 事件投影键齐全：`Record<keyof EventStateView, true>` 在编译期卡死键表，运行期把 `toEventView(state)` 返回的键与类型键逐一比对，并抽查投影值取自权威字段（不另存副本）。
 
 新契约落地时**先加守卫、再加实现**；守卫允许先红后绿。
 
@@ -87,9 +89,13 @@ grep -rn "EventStateView\|toEventView\|applyEventEffects" src --include=*.ts | g
 | 2026-12-31 | 讲经堂文案写「消耗 5 贡献」，实际 `-5 + floor(灵韵/30)`；灵兽原/百草庐等文案缺维护或产出前提 | §二.7 | 文案改为「约耗 5 贡献（灵韵高者略减）」「维护约 20 灵石起」「在岗时每月灵草+2（随在岗人数与天赋浮动）」 | 文案守卫（维护费全建筑必须写明） |
 | 2026-12-31 | 通天塔「500 灵石」在代码里写了两遍（budget/文案/通知），文字与数字各写各的 | §二.4 + §二.7 | 抽出 `SKYSCRAPER_ASCENSION_STONES = 500`，结算/通知/史书共用；山门/阵堂防御百分比也抽常量 | 文案守卫 |
 | 2026-12-31 | `demoteReformCharacter` 摘名册、`challengeSkyscraperTower` 飞升后带走装备与行囊（同 kick/事件放行漏项） | §二.8 之外的生命周期 | 两处都回收装备 + 行囊到库房，清关注与任务 | `contentLogicFixes.test.ts` 飞升用例 |
+| 2026-12-31 | `eventFlag: 'ascension_buff'` 写入 `state.eventFlags` 后全仓无读取点（事件文本承诺「气运为之一振」落空） | §二.6 | 新建 `domain/eventFlags.ts` 注册时长 24 个月 + 通天塔渡劫胜率 +15% 消费点，UI 显示剩余月数与加成 | eventFlag 注册守卫 + `contentLogicFixes.test.ts` 气运用例 + 投影守卫 |
+| 2026-12-31 | `baseMaintenanceCost` 在配置、建筑实例、维护表存了三份；升级时还把月维护费覆写进 `baseMaintenanceCost`，facilities 再 /3 又打一次折 | §二.1 + §二.4 | 删除字段，`MAINTENANCE_COST_TABLE` 唯一来源；`getBaseMaintenanceCost` 派生；`getMaintenanceCostByLevel` 与 `computeMaintenance` 合并为一份实现；`facilitiesFromBuildings` 直接按 `computeMaintenance(type, level)` | 维护表守卫 + grep 守卫（无 `.baseMaintenanceCost` / 数字副本） |
+| 2026-12-31 | `EventStateView` 手抄 26 个字段，无键齐全守卫（漏同步只能靠碰巧的用例发现） | §二.5 | 导出 `toEventView`，`Record<keyof EventStateView, true>` 编译期卡键 + 运行期比对键集合与权威源引用 | 投影键齐全守卫 |
+| 2026-12-31 | 通天塔 UI 胜率未计护法气运加成，且「20 万」「500 灵石」在 JSX 里又写了一遍数字 | §二.4 + §二.7 | 胜率改走 `winRateOf`（含 `ASCENSION_BUFF_WIN_RATE_BONUS`），数字改引 `SKYSCRAPER_TOWER_COMBAT_POWER` / `SKYSCRAPER_ASCENSION_STONES` | 文案守卫 + 气运用例 |
 
 ## 七、已知欠账（先记账，下轮收口）
 
-- `eventFlag`（如 `ascension_buff`）写入 `state.eventFlags` 但全仓无消费点（P2 死数据，等玩法接入或删除）；
-- `BUILDING_CONFIGS.baseMaintenanceCost` 只在 `faculty` 投影与初始存档里用，月结只看 `MAINTENANCE_COST_TABLE`；两者首项目前由守卫钉成一致，长期可考虑合并为单一来源；
-- `EventStateView` 的手抄字段表仍无"键齐全"守卫（当前靠 `contentLogicFixes.test.ts` 的上品丹药用例间接覆盖 `refinedItems`）。
+- `eventFlag` 已有注册表 + 首个消费点（`ascension_buff` → 通天塔渡劫胜率），后续新增标记必须同时在 `EVENT_FLAG_DURATIONS` 注册并在对应系统接消费点（守卫会在漏注册时红）；
+- `deriveFacilityRuleFromBuilding` 的 `maintenance` 仍按入参 `baseMaintenance / 3`（调用方传 `getBaseMaintenanceCost(type)`）；它是纯函数参数不是副本，将来若设施规则要按等级算维护，改传 `computeMaintenance(type, level)`；
+- `EventStateView` 键齐全已闭合（编译期键表 + 运行期键集合比对），但只有 6 个抽查字段验证了「值取自哪个源字段」；扩展投影字段时建议顺手补进抽查。
