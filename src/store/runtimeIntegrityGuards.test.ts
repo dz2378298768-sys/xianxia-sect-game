@@ -10,24 +10,13 @@ import { ADULT_AGE } from '@/utils/gameLogic';
 import { PILL_CONFIGS } from '@/data/pills';
 
 /**
- * 运行时与跨账完整性回归台账（第四册标准机器守卫，分阶段转绿）
+ * 运行时与跨账完整性永久正向回归（第四册标准机器守卫，24 条已全部转绿）
  *
  * 来源：2026-12-31 全仓专家级找 Bug 专项实锤的 15 个问题。
- * 纪律（docs/RUNTIME_INTEGRITY_STANDARD.md）：
- * - 已知未修缺陷统一用 `it.fails` 包裹目标行为断言：
- *   ① 当前代码会失败 → 测试套件保持全绿，可逐阶段独立提交；
- *   ② 某阶段把 bug 修好后，`it.fails` 会因「意外通过」报错（Expect test to fail），
- *     强制开发者当场摘掉对应测试的 `.fails` 标记（把 knownBug(...) 改为普通 it(...)），转为永久正向回归。
- * - 阶段 0 验收与日常验伤：设置环境变量 KNOWN_BUGS_STRICT=1 运行本文件，可还原成普通 it，
- *   直接查看每一条测试失败的真实断言信息，确认失败原因正是目标 bug（而非测试夹具错误）。
- * - 每条测试标注了负责修复的阶段任务（#24~#28）。
+ * 阶段 0–5 历史纪律（docs/RUNTIME_INTEGRITY_STANDARD.md）：
+ * 曾以 `it.fails` 台账挂账未修缺陷，修好后自动报「Expect test to fail」提醒摘标；
+ * 截至任务 #28（阶段 5），24 条台账已全部转为普通 `it` 正向回归，`knownBug` 辅助函数正式退役删除。
  */
-
-const STRICT = process.env.KNOWN_BUGS_STRICT === '1';
-function knownBug(name: string, fn: () => void | Promise<void>): void {
-  if (STRICT) it(name, fn);
-  else it.fails(name, fn);
-}
 
 const ROOT = process.cwd();
 function readSource(rel: string): string {
@@ -37,7 +26,7 @@ function readSource(rel: string): string {
 /** 测试里用过的弹窗锁 id：每例后强制释放，避免模块级私有锁字典跨用例泄漏 */
 const TEST_MODAL_IDS = ['rb-test-m1', 'rb-test-m2'];
 
-describe('运行时与跨账完整性守卫（已知缺陷分阶段台账）', () => {
+describe('运行时与跨账完整性守卫（24 条全部正向回归）', () => {
   afterEach(() => {
     for (const id of TEST_MODAL_IDS) useClockStore.getState().resumeForModal(id);
     useClockStore.getState().reset();
@@ -578,7 +567,7 @@ describe('运行时与跨账完整性守卫（已知缺陷分阶段台账）', (
 
   // ===== #14 ESC 一键全关（阶段 5 · 任务 #28） =====
   describe('Bug #14 · ESC 浮层层级派发', () => {
-    knownBug('Modal 使用共享浮层栈只在栈顶响应 ESC，GameLayout ESC 在浮层打开时让位', () => {
+    it('Modal 使用共享浮层栈只在栈顶响应 ESC，GameLayout ESC 在浮层打开时让位', () => {
       const modal = readSource('src/components/ui/Modal.tsx');
       const game = readSource('src/pages/Game.tsx');
       expect(modal).toMatch(/overlayStack|isTopOverlay|isTopOverlay|registerOverlay|pushOverlay/);
@@ -589,7 +578,7 @@ describe('运行时与跨账完整性守卫（已知缺陷分阶段台账）', (
 
   // ===== #15 主菜单退出在原生端无效（阶段 5 · 任务 #28） =====
   describe('Bug #15 · 原生退出路径', () => {
-    knownBug('主菜单「离开此界」调用原生 exitApp 而非仅 window.close', () => {
+    it('主菜单「离开此界」调用原生 exitApp 而非仅 window.close', () => {
       const mainMenu = readSource('src/components/MainMenu.tsx');
       expect(mainMenu).toMatch(/exitApp\s*\(/);
     });

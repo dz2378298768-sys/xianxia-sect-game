@@ -1,6 +1,6 @@
 # 运行时与跨账完整性标准（第四册 · 权威）
 
-> 立规日期：2026-12-31（阶段 0 立项初稿；随阶段 1–5 落地逐条转为「现行强制红线」）
+> 立规日期：2026-12-31（阶段 0 立项，阶段 1–5 于同日全部落地销账；24 条台账已清零转为永久正向回归）
 >
 > 定位：前三册分别管「怎么找」（`docs/BUG_HUNTING_STANDARD.md`）、「东西通不通」（`docs/PATH_LOGIC_STANDARD.md`）、「字段与口径谁说了算」（`docs/DATA_CONTRACT_STANDARD.md`）。本册管**运行时的四大事故高发区**：人怎么离场、钱怎么入账、账与账怎么同步、环境出错时怎么扛住。
 
@@ -18,7 +18,7 @@
 
 ## 一、六条契约（新红线）
 
-> 落地状态说明：以下为**已定案契约**。阶段 1–5 完成对应业务改造前，由 `src/store/runtimeIntegrityGuards.test.ts` 中以 `it.fails` 锁定的目标行为用例代表其「目标态」，不得把尚未落地的契约冒充为已达成状态（与 `PROJECT.md` 顶部诚实口径一致）。
+> 落地状态说明：以下均为**现行强制契约**，阶段 1–5 已全部落地并通过全套验证。历史台账曾由 `src/store/runtimeIntegrityGuards.test.ts` 以 `it.fails` 锁定目标态，现已 **24/24 摘标转为普通 `it` 永久正向回归**，`knownBug` 辅助函数正式删除。契约 6 第 2 条的 `!hydrated` 极短持久化窗口保留显式跳过语义，已如实注记。
 
 ### 契约 1 · 离场唯一管线与掌门保护（防「幽灵人 / 幽灵单 / 幽灵职」）【✅ 阶段 3 已落地】
 
@@ -43,11 +43,12 @@
 4. **四处同源**：顶栏「月净」（`spiritStoneHistory` 末条 `netIncome`）、月报弹窗净收益、历史曲线 tooltip、`monthsConsecutiveNegative` 累计与 `checkSectCollapse` 破产判定的净额口径，必须使用同一个已对齐的月净额；先算完整明细净额，再判破产与连续亏损，最后统一落库。
 5. **进度完成判定禁止裸浮点累加等号陷阱**：试炼进度用 `startMonth + durationMonths` 或已结算月数计数判定完成（或容差 `>= 100 - 1e-6`），不依赖多次小数相加后精确 `>= 100`。
 
-### 契约 3 · 存档输出契约与持久化容错（防「坏档死循环 / 配额满连锁崩」）
+### 契约 3 · 存档输出契约与持久化容错（防「坏档死循环 / 配额满连锁崩」）【✅ 阶段 1 主链路已落地，阶段 5 全字段健康检查闭环】
 
 1. **恢复层输出类型契约**：
    - `mergeSavedGame` 与 `loadFromSlot`（手动槽恢复）对所有**非可选、非空容器字段**（数组与普通对象）都必须保证恢复结果类型与初始状态一致——不得靠手抄 `safeArray` 名单漏项。实现方式：从 `createInitialState()` 自动派生「非空数组键集合 / 非空普通对象键集合」，逐项做 `Array.isArray` / `isPlainObject` 校验兜底（对缺失或错误类型的值回退到当前安全默认对象），排除明确拒档的骨架字段（`disciples` / `buildings` / `settlementGuard`）。
    - `settlementGuard` 等骨架门槛拒档时必须整档干净降级（`reject()` 返回完整初始态 + `unsupportedSaveNotice`），不得半新半旧。
+   - 【阶段 5 补全】`mergeSavedGame` 通用兜底扩展至字符串/布尔/初始 `null` 可空字段与嵌套容器非有限数值（拦截 `NaN ?? 默认值` 穿透），被污染为非对象的 `reformSnapshot` 载荷直接剥离；`fuzzSchema.healthIssues` 改为从 `createInitialState()` 自动派生全部非空容器字段逐个校验并递归扫描非有限数值，新增全容器破坏与混合 NaN 专项测试（全量 140 文件 / 1171 项验证通过）。
 2. **UI 临时态不作为存档恢复事实**：
    - `showMainMenu` 属于会话导航态：自动档恢复（`mergeSavedGame`）恢复出「游戏已开始」的进度时，`showMainMenu` 必须为 `false`（玩家重新打开网页应直接回到上次宗门，而不是撞上一个「继续游戏」灰掉的主菜单）。
    - `uiStore` 的临时弹窗开关（`showShop`、`activePanel`、`showNotifications`、`showNotifications` 面板态、`siegeReport` 等）在 `newGame` 与 `loadFromSlot` 时显式重置（新开局引导 `showOpeningGuide` 按新开局既定设计单独处理）。
@@ -59,13 +60,14 @@
    - **返回主菜单**（仅切内存态 `showMainMenu: true`，不写坏自动档）；
    - **清除损坏自动档并回主菜单**（`localStorage.removeItem('sect-game-save')` + `removeItem` 政务持久缓存或复位后跳转主菜单/刷新），玩家在坏档导致的无限刷新循环中能自救且可保留手动槽。
 
-### 契约 4 · 后台循环容错与弹窗暂停锁生命周期（防「时钟猝停 / 弹窗照走时」）【✅ 第 1 条阶段 1、第 2 条阶段 3 已落地】
+### 契约 4 · 后台循环容错与弹窗暂停锁生命周期（防「时钟猝停 / 弹窗照走时」）【✅ 全部已落地】
 
 1. **rAF / 定时循环永不丢下一帧**：`GameClock.tsx`（及任何 `requestAnimationFrame` / `setInterval` 驱动器）循环体内业务调用（`advance`、`nextMonth`、`tickWorldEvents` 等）必须包在 `try/catch` 中，下一帧 `requestAnimationFrame(loop)` 必须在 `finally` 块中注册。捕获异常时自动置时钟暂停（或进入保护性暂停）并给出可见提示，绝不允许静默无限抛错，也绝不允许静默永久停走。
 2. **弹窗锁与弹窗生命周期一致，不被 reset 偷清**：`clockStore` 的 `pauseForModal` / `resumeForModal` 继续按 `id` 协调（`useModalPause` 以 `useId()` 保证每实例唯一 id）；但 `reset()` 与 `restoreSnapshot()` **不得直接清空仍被挂载弹窗持有的锁字典**：
    - 若仍存活弹窗锁存在，`reset()` 之后 `paused` 必须保持 `true`；
    - `restoreSnapshot()` 保持读档后 `paused: true`（等待玩家手动继续），且保留仍挂载弹窗的锁——这样玩家点击「继续」（`setPaused(false)` / `togglePause`）时，`hasModalLock()` 仍强制 `paused = true`，直到最后一个弹窗真正卸载释放锁（`useModalPause` 卸载清理调用 `resumeForModal`）。
    - 这样既防「上一局死弹窗残留锁卡死新局」（新开局/读档若关闭旧 UI 弹窗，旧弹窗 `useEffect` 卸载自然释放对应锁；跨档 `uiStore` 已同步清空），又防「弹窗还开着，锁却没了」。
+3. **ESC 只关栈顶浮层与原生退出（阶段 5 已落地）**：共享浮层栈 `src/utils/overlayStack.ts`（`pushOverlay`/`popOverlay`/`isTopOverlay`/`hasOpenOverlay`）由 `Modal.tsx` 挂载/卸载时入栈/出栈，window ESC 仅在 `isTopOverlay(id)` 时关闭当前弹窗；`Game.tsx` 的 `GameLayout` 在 `hasOpenOverlay()` 为真时让位不关底层 `activePanel`；内联子状态（`SectMapPanel` 规划态、`ReformOverviewPanel` 改名输入框）消费 ESC 时同步 `stopPropagation()`。主菜单「离开此界」经 `src/utils/appExit.ts` 在原生平台调用 `@capacitor/app` 的 `App.exitApp()`（Android 原生插件已注册进 `android/app/capacitor.build.gradle`），非原生端走 `window.close()`，原生桥异常自动降级且不向外抛异常。
 
 ### 契约 5 · 准入同源、失败回音与价格收归（防「候选骗点 / 静默失败 / 0 价白嫖」）【✅ 阶段 4 已落地】
 
@@ -81,7 +83,7 @@
    - **落地口径**：共享单价模块 `src/domain/contributionPricing.ts`——丹/器/符取配置表 `contributionCost`，灵兽取 `max(50, spiritStoneCost × 3)`（弟子自动兑换 AI 亦改为调用同一函数），材料取原 `referencePrice` 公式；第 4 参保留为可选 `legacyCostParam` 仅兼容旧调用，绝不参与定价，显式传入 `NaN`/`Infinity`/负数/非整数直接拒付。资格共享函数位于 `src/domain/dispatchEligibility.ts`；符箓加成与可用性共享函数位于 `src/domain/craftingEffects.ts`。
 4. **符箓按钮与可用性一致**：`ExplorationModal` 的「消耗 1 张xx」按钮绑定 `disabled`：当该符箓对所选选项无法提供任何正向战术收益（如成功率加成 >0 但被 0.95 封顶导致 `boosted <= choice.successChance` 且无其他收益）时禁用并明示「成功率已达上限」；注意**回春符等 `successChance` 加成为 0 但提供免伤/草药收益的辅助符仍须可用**，禁用条件不能一刀切误伤辅助符。文案改为明确说明「点下方带符按钮才消耗符箓，点普通选项不用符」。
 
-### 契约 6 · 跨 Store 同步状态驱动（防「不开面板就不同步」）
+### 契约 6 · 跨 Store 同步状态驱动（防「不开面板就不同步」）【第 1 条阶段 3 已落地；第 2 条离场同步已接入，`!hydrated` 窗口注记保留】
 
 1. **同步跟着 store 状态走，不跟着 UI 面板走**：`newGame` / `resetGame` / `loadFromSlot` 等状态切换动作必须在 store action 内直接完成 `reformStore` 的初始化与投影（`newGame` 后 `reformStore.hydrated === true`，`organization.characters` 覆盖全部开局弟子，`leadership.currentMasterCharacterId` 指向开局掌门，政治/治理画像就绪），使玩家**不打开 `ReformOverviewPanel`** 直接月结时，`advancePoliticalMonth` 也能拿到非空的 `organization` 与正确的 `leaderAffinity`。`ReformOverviewPanel` 的 `useEffect` 仅做幂等兜底同步，不再是首次水合的必要条件。
 2. **离场同步同一入口**：`reformStore` 的弟子投影同步、`positions` 任期结束、掌门交接均随主 store 离场管线/离场动作即时执行；`syncFromDisciples` 不得在 `!hydrated` 时无声跳过后留下脏账（未水合状态只允许出现在持久化缓存尚未 hydrate 的极短窗口，由 `persist` onRehydrateStorage 或显式初始化收口）。
@@ -97,13 +99,13 @@
 | **阶段 2 · 钱账一致** | #25 | Bug #4（订单去双入账、月报快照、意外收支入明细、破产/连续赤字月数同口径） | 「Bug #4」1 条（已摘标）+ 新增 `monthlyLedgerConservation.test.ts` 4 条正向守恒测试 | 去双份白嫖使灵石下降，长局灵石基线重标并记档（用户已定案同意） |
 | **阶段 3 · 离场与跨账** ✅ | #26 | Bug #5、#6、#7、#8、#13（唯一离场管线 `domain/departure.ts`、掌门保护、官职任期结束、关系/试炼/遭遇清理、`newGame`/`loadFromSlot` 内聚水合与 `uiStore` 重置、弹窗锁保留）——**已落地** | 「Bug #5」「#6」「#7」「#8」「#13」五组共 8 条（已全部摘标）+ 新增 `departure.test.ts` 8 条正向测试 | 1200 月实测基线零漂移（180,685 / 180,839 / 180,787）；`populationWiring` 单组旧档断言修正为扣除已水合具名人口（总人口仍守恒 100） |
 | **阶段 4 · 准入与价格** ✅ | #27 | Bug #9、#10、#11、#12（共享资格函数 `dispatchEligibility.ts` 接入 store+UI、失败 reason 内联展示且不关窗、贡献固定单价 `contributionPricing.ts` 收归与 NaN/非整数/负数拦截、符箓 `getTalismanUseAvailability` 同源禁用与文案）——**已落地** | 「Bug #9」「#10」「#11」「#12」四组共 6 条（已全部摘标）+ 新增 `accessAndPricing.test.ts` 8 条正向测试；剩余挂账仅阶段 5 的 2 条 | 1200 月实测基线零漂移（对照 180,685 / 180,839 / 180,787，掌柜 2,440 / 2,310 / 2,370） |
-| **阶段 5 · 交互与收口** | #28 | Bug #14、#15（ESC 浮层栈只关栈顶、原生 `exitApp`）；升级 `fuzzSchema` 为全字段自动遍历健康检查；全套文档与 `PROJECT.md` 基线销账 | 「Bug #14」「#15」2 条；本文件台账清零（24 条全部转为普通 `it` 正向回归） | 低 |
+| **阶段 5 · 交互与收口** ✅ | #28 | Bug #14、#15（`overlayStack.ts` 浮层栈只关栈顶、`GameLayout` 让位；原生 `@capacitor/app` `exitApp` + Android 插件注册与 `appExit.ts` 降级）；升级 `fuzzSchema` 为全量容器自动派生 + 非有限数递归扫描健康检查，并补齐 `mergeSavedGame` 全类型与嵌套 NaN 兜底；全套文档与 `PROJECT.md` 基线销账 | 「Bug #14」「#15」2 条已摘标；`knownBug` 辅助函数与 `STRICT` 常量已删除，**24 条全部为普通 `it`、零 `it.fails` 挂账**；另新增 `interactionContracts.test.ts` 5 条 + `fuzzSchema` 专项 2 条正向测试 | 1200 月实测基线零漂移（180,685 / 180,839 / 180,787；2,440 / 2,310 / 2,370） |
 
 每阶段独立执行全套验证（`npx tsc --noEmit` → `npx eslint .` → `npx vitest run --no-file-parallelism` → `npm run build`），通过后单独提交推送并确认 GitHub Android 构建工作流成功。
 
 ---
 
-## 三、先红后绿台账机制（`it.fails` + `KNOWN_BUGS_STRICT`）
+## 三、先红后绿台账机制（`it.fails` + `KNOWN_BUGS_STRICT`）——【✅ 已于阶段 5 清零退役，机制文字留档】
 
 1. 台账位置：`src/store/runtimeIntegrityGuards.test.ts`。
 2. 默认运行（CI/全量回归模式）：`knownBug(name, fn)` 展开为 `it.fails(name, fn)`。
@@ -111,7 +113,7 @@
    - 业务 bug 被修好 → 测试内部断言通过 → Vitest 判为失败并抛出 `Expect test to fail` → **开发者必须当场把该用例的 `knownBug(...)` 改为普通 `it(...)`**。
 3. 严格验伤模式：设置环境变量 `KNOWN_BUGS_STRICT=1` 运行本文件，`knownBug` 展开为普通 `it`，直接暴露每一条未修复用例的真实失败信息，用于新立台账验收与阶段内验伤：
    - Windows Git Bash：`KNOWN_BUGS_STRICT=1 npx vitest run src/store/runtimeIntegrityGuards.test.ts --no-file-parallelism`
-4. 台账清零定义：任务 #28 完成时，`knownBug` 辅助函数本身从测试文件中删除，24 条用例全部成为普通 `it` 永久正向回归。
+4. 台账清零定义（已达成）：任务 #28 完成时，`knownBug` 辅助函数与 `STRICT` 常量已从测试文件中删除，24 条用例全部成为普通 `it` 永久正向回归；后续若开启新专项需要挂账，可参照本条机制重新引入。
 
 ---
 
@@ -138,7 +140,7 @@ grep -nE "matContrib|inputContribution|花费贡献（手动|需花贡献（手�
 grep -n "modalPauseLocks\|delete modalPauseLocks" src/store/clockStore.ts
 grep -n "requestAnimationFrame" src/components/GameClock.tsx
 
-# 6. 全局 ESC 监听（所有监听必须接入浮层栈顶判断）
+# 6. 全局 ESC 监听（window 监听只应出现在 Modal.tsx 与 Game.tsx，且均已接浮层栈；React 局部 onKeyDown 消费 ESC 时必须 stopPropagation()）
 grep -rn "'Escape'" src/components src/pages --include=*.tsx
 ```
 

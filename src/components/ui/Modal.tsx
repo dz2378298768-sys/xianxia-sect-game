@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { cn } from '@/lib/utils';
 import { X } from 'lucide-react';
 import { useModalPause } from '@/hooks/useModalPause';
+import { pushOverlay, popOverlay, isTopOverlay } from '@/utils/overlayStack';
 
 interface ModalProps {
   isOpen: boolean;
@@ -35,17 +36,22 @@ export const Modal: React.FC<ModalProps> = ({
   const modalId = useId();
   useModalPause(modalId, isOpen);
 
-  // ESC 关闭：弹窗可能被嵌套在有 backdrop-filter 的面板里，键盘退出是最稳的兜底
+  // ESC 关闭：接入共享浮层栈 overlayStack，只有栈顶 Modal 响应 ESC（避免嵌套/叠层一键全关）
   useEffect(() => {
     if (!isOpen) return;
+    pushOverlay(modalId);
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      if (!isTopOverlay(modalId)) return;
       e.preventDefault();
       onClose();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, onClose]);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      popOverlay(modalId);
+    };
+  }, [isOpen, onClose, modalId]);
 
   if (!isOpen) return null;
   

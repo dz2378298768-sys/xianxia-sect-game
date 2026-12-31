@@ -341,9 +341,15 @@ describe('数据标准化：建筑数值文案对齐与离宗人走物留', () =
 
   it('后勤署在岗有贡献：基础 6 + 灵韵加成，与文案「每月+6贡献」一致', () => {
     const d = createInitialDisciple('servant', 'qi');
-    d.hiddenTalents.spiritRhythm = 50;
-    // servant 身份本身无贡献收入/支出，全部来自堂口：6 + floor(50/25) = 8
+    // 固定非庶务专精（丹道），避免随机 constitution/personality/background 触发庶务匹配 +3 导致偶发 8→11
+    d.hiddenTalents = { ...d.hiddenTalents, rootBone: 0, spiritRhythm: 50, constitution: 0, daoFate: 0 };
+    d.personality = 'diligent';
+    d.background = 'cultivation_family';
+    // servant 身份本身无贡献收入/支出，全部来自堂口：6 + floor(50/25) = 8（丹道不匹配后勤署）
     expect(computeMonthlyContribution(d, { type: 'logistics_hall', status: 'active' })).toBe(8);
+    // 反向钉住：若刻意切成庶务专精匹配后勤署，则按设计额外 +3
+    const stewardD = { ...d, personality: 'generous' as const, background: 'common_folk' as const, hiddenTalents: { ...d.hiddenTalents, constitution: 100 } };
+    expect(computeMonthlyContribution(stewardD, { type: 'logistics_hall', status: 'active' })).toBe(11);
     // 没有堂口时保持 0，确保不是身份基础值带来的巧合
     expect(computeMonthlyContribution(d, null)).toBe(0);
   });

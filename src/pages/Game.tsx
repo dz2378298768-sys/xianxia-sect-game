@@ -18,6 +18,7 @@ import { ActivitiesPanel } from '@/components/ActivitiesPanel';
 import { EventHistoryModal } from '@/components/EventHistoryModal';
 import { useDevice } from '@/hooks/useDevice';
 import { useModalPause } from '@/hooks/useModalPause';
+import { hasOpenOverlay } from '@/utils/overlayStack';
 import { GameClock } from '@/components/GameClock';
 import { EventModal } from '@/components/EventModal';
 import { ShopPanel } from '@/components/ShopPanel';
@@ -369,11 +370,12 @@ const GameLayout: React.FC = () => {
   const isPortrait = device.isPortrait;
   const isDesktop = !isCompact && !isPortrait;
 
-  // ESC 关闭当前面板；模态层由各自的弹窗处理，这里只管面板层
+  // ESC 关闭当前面板；模态层由浮层栈顶弹窗处理，hasOpenOverlay() 为真时底层 activePanel 让位
   React.useEffect(() => {
     if (!activePanel) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      if (hasOpenOverlay()) return;
       e.preventDefault();
       playCancel();
       setActivePanel(null);

@@ -233,7 +233,7 @@ export const ReformOverviewPanel: React.FC = () => {
                 </div>
               </div>
               {namingId === candidate.id && <div className="mt-2 ml-5 flex flex-wrap items-center gap-2">
-                <input autoFocus value={name} onChange={event => setName(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') doNameCandidate(candidate.id); if (event.key === 'Escape') setNamingId(null); }} maxLength={12} placeholder="输入正式角色姓名" className="min-w-0 flex-1 rounded border border-[var(--gold-dark)]/40 bg-black/20 px-2 py-1 text-xs text-[var(--ink-100)]" />
+                <input autoFocus value={name} onChange={event => setName(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') doNameCandidate(candidate.id); if (event.key === 'Escape') { event.stopPropagation(); setNamingId(null); } }} maxLength={12} placeholder="输入正式角色姓名" className="min-w-0 flex-1 rounded border border-[var(--gold-dark)]/40 bg-black/20 px-2 py-1 text-xs text-[var(--ink-100)]" />
                 <button className="btn-primary !px-2 !py-1 text-[10px]" disabled={!name.trim()} onClick={() => doNameCandidate(candidate.id)}>{quotedRecruit ? `招收（${calculateRecruitCost(quotedRecruit)} 灵石）` : '具名入门（按资质收费）'}</button>
                 <button className="btn-secondary !px-2 !py-1 text-[10px]" onClick={() => setNamingId(null)}>取消</button>
               </div>}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { useGameStore, mergeSavedGame } from './gameStore';
+import { useGameStore, mergeSavedGame, createInitialState } from './gameStore';
 import { useReformStore } from './reformStore';
 import { useClockStore } from './clockStore';
 import { CURRENT_SAVE_FORMAT_VERSION } from '@/utils/saveSlots';
@@ -32,12 +32,51 @@ function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
-/** 健康体检：返回问题清单，空数组代表可玩 */
+let cachedContainerKeys: Array<{ key: string; isArray: boolean }> | null = null;
+/** 从 createInitialState() 自动派生全部非空容器字段（不手抄名单，新增字段自动纳入检查） */
+function getContainerFields(): Array<{ key: string; isArray: boolean }> {
+  if (!cachedContainerKeys) {
+    const template = createInitialState() as unknown as Record<string, unknown>;
+    cachedContainerKeys = Object.entries(template)
+      .filter(([, v]) => v !== null && typeof v === 'object')
+      .map(([key, v]) => ({ key, isArray: Array.isArray(v) }));
+  }
+  return cachedContainerKeys;
+}
+
+/** 递归扫描所有数值字段不得出现 NaN / Infinity（带深度上限与循环保护，保证模糊测试性能） */
+function collectNonFiniteNumbers(value: unknown, path: string, issues: string[], seen: Set<object>, depth: number): void {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) issues.push(`${path}=${String(value)}`);
+    return;
+  }
+  if (!value || typeof value !== 'object' || depth > 6 || seen.has(value as object)) return;
+  seen.add(value as object);
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) collectNonFiniteNumbers(value[i], `${path}[${i}]`, issues, seen, depth + 1);
+  } else {
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      collectNonFiniteNumbers(v, path ? `${path}.${k}` : k, issues, seen, depth + 1);
+    }
+  }
+}
+
+/** 健康体检：返回问题清单，空数组代表可玩（容器契约由初始模板全量自动派生） */
 function healthIssues(state: Record<string, unknown>): string[] {
   const issues: string[] = [];
   const num = (label: string, v: unknown) => {
     if (typeof v !== 'number' || !Number.isFinite(v)) issues.push(`${label}=${String(v)}`);
   };
+
+  for (const { key, isArray } of getContainerFields()) {
+    const v = state[key];
+    if (isArray) {
+      if (!Array.isArray(v)) issues.push(`容器字段 ${key} 非数组`);
+    } else if (!v || typeof v !== 'object' || Array.isArray(v)) {
+      issues.push(`容器字段 ${key} 非普通对象`);
+    }
+  }
+  collectNonFiniteNumbers(state, '', issues, new Set(), 0);
 
   num('spiritStones', state.spiritStones);
   num('reputation', state.reputation);
@@ -207,5 +246,41 @@ describe('存档 schema 漂移：自动恢复链路不得崩溃', () => {
     expect(Number.isFinite(result.spiritStones)).toBe(true);
     expect(Number.isFinite(result.reputation)).toBe(true);
     expect(healthIssues(result)).toEqual([]);
+  });
+
+  it('mergeSavedGame 全类型兜底：字符串/可空字段塞 NaN、嵌套计数塞 NaN、非法 reformSnapshot 均被规整', () => {
+    const snapshot = makeRealSnapshot();
+    const merge = mergeSavedGame as unknown as (saved: unknown, current: unknown) => Record<string, unknown>;
+    const broken = {
+      ...clone(snapshot),
+      sectName: NaN,
+      sectSchool: NaN,
+      lastCalamityYear: NaN,
+      choiceEvent: NaN,
+      reformSnapshot: NaN,
+      taskCounters: { ...((snapshot.taskCounters as Record<string, number>) ?? {}), breakthrough_foundation: NaN },
+    };
+    const result = merge(broken, useGameStore.getState());
+    expect(result.unsupportedSaveNotice).not.toBe(true);
+    expect(typeof result.sectName).toBe('string');
+    expect(healthIssues(result)).toEqual([]);
+    expect('reformSnapshot' in result).toBe(false);
+  });
+
+  it('健康 oracle 覆盖初始状态全部非空容器字段，逐个置 null/换错容器类型都能报警', () => {
+    const snapshot = makeRealSnapshot();
+    const merge = mergeSavedGame as unknown as (saved: unknown, current: unknown) => Record<string, unknown>;
+    const clean = merge(clone(snapshot), useGameStore.getState());
+    expect(clean.unsupportedSaveNotice).not.toBe(true);
+    expect(healthIssues(clean)).toEqual([]);
+
+    const fields = getContainerFields();
+    expect(fields.length).toBeGreaterThanOrEqual(20);
+    for (const { key, isArray } of fields) {
+      const nullified = { ...clean, [key]: null };
+      expect(healthIssues(nullified).some(m => m.includes(key)), `${key} 置 null 必须被健康检查捕获`).toBe(true);
+      const wrongKind = { ...clean, [key]: isArray ? {} : [] };
+      expect(healthIssues(wrongKind).some(m => m.includes(key)), `${key} 换成错误容器类型必须被捕获`).toBe(true);
+    }
   });
 });

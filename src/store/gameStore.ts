@@ -927,7 +927,7 @@ function produceWorkBuilding(
   return results;
 }
 
-const createInitialState = () => {
+export const createInitialState = () => {
   let buildings = createInitialBuildings();
   const disciples: Disciple[] = [];
 
@@ -1693,13 +1693,22 @@ export function mergeSavedGame(saved: unknown, current: GameState): GameState {
       eventChains: normalizeChains((snapshot as { eventChains?: unknown }).eventChains),
     } as GameState);
 
-    // 全量非空容器字段契约兜底：手抄 safeArray 名单漏了 24 个对象/数组字段（曾导致 null 透传后 TopBar 读 .length 白屏）。
-    // 从 createInitialState() 自动派生「初始为非空数组/普通对象」的键集合，统一拦截 null / undefined / 类型错位；
-    // 骨架三件套（disciples/buildings/settlementGuard）有上方明确拒档语义，不在兜底之列。
+    // 全量字段类型契约兜底：手抄 safeArray / safeNumber 名单总会漏项（曾漏 24 个容器字段及 sectSchool 等顶层数值、
+    // sectName 等字符串、choiceEvent 等可空字段，NaN ?? 默认值 无法拦截 NaN）。
+    // 从 createInitialState() 自动派生各字段初始类型逐项兜底，并对容器内部非有限数值深度归零消毒；
+    // 骨架三件套（disciples/buildings/settlementGuard）有上方明确拒档与专项清洗语义，不在通用兜底之列。
     const initialTemplate = createInitialState() as unknown as Record<string, unknown>;
     const mergedRec = merged as unknown as Record<string, unknown>;
     const currentRec = current as unknown as Record<string, unknown>;
     const skeletonKeys = new Set(['disciples', 'buildings', 'settlementGuard']);
+    const replaceNonFiniteDeep = (val: unknown, depth = 0): unknown => {
+      if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+      if (!val || typeof val !== 'object' || depth >= 5) return val;
+      if (Array.isArray(val)) return val.map(item => replaceNonFiniteDeep(item, depth + 1));
+      const out: Record<string, unknown> = { ...(val as Record<string, unknown>) };
+      for (const k of Object.keys(out)) out[k] = replaceNonFiniteDeep(out[k], depth + 1);
+      return out;
+    };
     for (const [key, initVal] of Object.entries(initialTemplate)) {
       if (skeletonKeys.has(key)) continue;
       const v = mergedRec[key];
@@ -1707,6 +1716,8 @@ export function mergeSavedGame(saved: unknown, current: GameState): GameState {
         if (!Array.isArray(v)) {
           const cur = currentRec[key];
           mergedRec[key] = Array.isArray(cur) ? [...cur] : [...initVal];
+        } else {
+          mergedRec[key] = replaceNonFiniteDeep(v);
         }
       } else if (initVal !== null && typeof initVal === 'object') {
         if (v === null || typeof v !== 'object' || Array.isArray(v)) {
@@ -1715,7 +1726,34 @@ export function mergeSavedGame(saved: unknown, current: GameState): GameState {
             ? { ...(cur as Record<string, unknown>) }
             : { ...(initVal as Record<string, unknown>) };
         }
+        mergedRec[key] = replaceNonFiniteDeep(mergedRec[key]);
+      } else if (typeof initVal === 'number') {
+        if (typeof v !== 'number' || !Number.isFinite(v)) {
+          const cur = currentRec[key];
+          mergedRec[key] = typeof cur === 'number' && Number.isFinite(cur) ? cur : initVal;
+        }
+      } else if (typeof initVal === 'string') {
+        if (typeof v !== 'string') {
+          const cur = currentRec[key];
+          mergedRec[key] = typeof cur === 'string' ? cur : initVal;
+        }
+      } else if (typeof initVal === 'boolean') {
+        if (typeof v !== 'boolean') {
+          const cur = currentRec[key];
+          mergedRec[key] = typeof cur === 'boolean' ? cur : initVal;
+        }
+      } else if (initVal === null) {
+        // 初始为 null 的可空联合字段（string|object|number|null）：允许正常非空值，只拦截 undefined 与非有限数值
+        if (v === undefined || (typeof v === 'number' && !Number.isFinite(v))) {
+          const cur = currentRec[key];
+          mergedRec[key] = cur !== undefined && !(typeof cur === 'number' && !Number.isFinite(cur)) ? cur : null;
+        }
       }
+    }
+    // 跨 store 快照随手动槽载荷携带：mergeSavedGame 返回的主状态不消费它，若被污染为非对象（如 NaN）直接剥离，
+    // 避免坏值随自动档持久化再次落盘（手动槽恢复走 loadFromSlot 的 validReformSnapshot 门槛）。
+    if ('reformSnapshot' in mergedRec && (mergedRec.reformSnapshot === null || typeof mergedRec.reformSnapshot !== 'object' || Array.isArray(mergedRec.reformSnapshot))) {
+      delete mergedRec.reformSnapshot;
     }
     return merged;
   } catch {

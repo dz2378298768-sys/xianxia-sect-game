@@ -10,6 +10,7 @@ import { login, getCurrentAccount, logout, onComplianceResult, complianceMessage
 import { openLeaderboard, LEADERBOARD_IDS } from '@/services/tapLeaderboard';
 import { playClick, playCancel } from '@/utils/sound';
 import { assetUrl } from '@/utils/assetUrl';
+import { exitApp } from '@/utils/appExit';
 
 interface MainMenuProps {
   onStartNew: (sectName: string, slotIndex?: number) => void;
@@ -372,7 +373,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({ onStartNew, onContinue, onCo
                     variant="ghost"
                     size="sm"
                     className="px-4 opacity-60 hover:opacity-100 mt-1"
-                    onClick={() => { if (confirm('确定要退出游戏吗？')) window.close(); }}
+                    onClick={() => { void (async () => { if (confirm('确定要退出游戏吗？')) await exitApp(); })(); }}
                   >
                     <LogOut size={16} className="mr-1.5" />
                     离开此界
