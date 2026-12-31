@@ -16,7 +16,7 @@ type SystemVariant = 'inline' | 'rail';
 export const SystemMenu: React.FC<{ variant?: SystemVariant }> = ({ variant = 'inline' }) => {
   const {
     setReturnToMenuConfirm, saveToSlot, redeemCodeUsed,
-    useRedeemCode: redeemCode, grantAdReward, adRewardTotal,
+    useRedeemCode: redeemCode,
   } = useGameStore();
   const { setShowOpeningGuide } = useUIStore();
 
@@ -52,9 +52,6 @@ export const SystemMenu: React.FC<{ variant?: SystemVariant }> = ({ variant = 'i
       </button>
       <button className="system-menu-item" onClick={() => { setMenuOpen(false); setShowRedeemCode(true); }} disabled={redeemCodeUsed}>
         兑换码{redeemCodeUsed ? '（已使用）' : ''}
-      </button>
-      <button className="system-menu-item" onClick={() => { setMenuOpen(false); grantAdReward(); }} disabled={adRewardTotal <= 0}>
-        广告奖励（{adRewardTotal}）
       </button>
       <button className="system-menu-item" onClick={() => { setMenuOpen(false); setShowOpeningGuide(true); }}>
         引路篇

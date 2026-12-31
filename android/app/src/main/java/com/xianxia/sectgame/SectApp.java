@@ -3,30 +3,17 @@ package com.xianxia.sectgame;
 import android.app.Application;
 import android.util.Log;
 
-import java.lang.reflect.Method;
 
 /**
  * 应用级 Application 类。
  *
  * 职责：
- *  1. 初始化 Dirichlet 聚合 Ad SDK（激励视频）。
- *  2. 初始化 TapTap 更新唤起 SDK v4（强更检测）。
+ *  1. 初始化 TapTap SDK v4（核心 + 登录 + 合规认证 + 更新唤起）。
  *
  * 说明：所有 SDK 初始化均采用反射方式调用，缺库时自动安全降级，不影响游戏启动。
  */
 public class SectApp extends Application {
     public static final String TAG = "SectApp";
-
-    // === Dirichlet ADN 平台申请到的参数（已预填） =========================================
-    // 媒体 ID（SDK 要求 long 类型）
-    public static final long MEDIA_ID = 1105815L;
-    // 媒体名称
-    public static final String MEDIA_NAME = "修仙宗门管理";
-    // 媒体密钥
-    public static final String MEDIA_KEY = "JGNuQWaJ3FfKRcDINRkyiFWxooiDrFcEdOb84h4XXKU5rJ2lOtmMZjMQTtLnMCYK";
-    // 激励视频广告位 ID（SDK 要求 long 类型）
-    public static final long REWARDED_VIDEO_SPACE_ID = 1061172L;
-    // =====================================================================================
 
     // === TapTap 更新唤起 SDK v4 参数（已填入 TapTap 开发者中心真实值） =================
     // 控制台：https://developer.taptap.cn/ → 游戏服务 → 服务概述 → 查看应用详情
@@ -41,8 +28,6 @@ public class SectApp extends Application {
         "{\"showSwitchAccount\":false,\"useAgeRange\":true}";
     // =====================================================================================
 
-    // 聚合 SDK 真实包名前缀（从 AAR 反编译确认）
-    private static final String PKG = "com.tapsdk.tapad.group";
     // TapSDK v4 包名前缀（tap-core / tap-update）
     private static final String TAP_PKG = "com.taptap.sdk";
 
@@ -54,49 +39,8 @@ public class SectApp extends Application {
         super.onCreate();
         TapDiag.log("SectApp 启动");
 
-        // 1. 初始化 Dirichlet 聚合 Ad SDK（反射方式，AAR 缺失时不影响应用启动）
-        initDirichletSdk();
-
-        // 2. 初始化 TapTap 更新唤起 SDK v4（反射方式，Maven 依赖缺失时安全降级）
+        // 初始化 TapTap SDK v4（反射方式，Maven 依赖缺失时安全降级）
         initTapUpdateSdk();
-    }
-
-    /**
-     * 初始化 Dirichlet 聚合 Ad SDK。
-     */
-    private void initDirichletSdk() {
-        try {
-            Class<?> configCls = Class.forName(PKG + ".DirichletAdConfig");
-            Class<?> builderCls = Class.forName(PKG + ".DirichletAdConfig$Builder");
-            Class<?> managerCls = Class.forName(PKG + ".DirichletAdManager");
-
-            // 构造 config
-            Object builder = builderCls.newInstance();
-            builderCls.getMethod("withMediaId", long.class).invoke(builder, MEDIA_ID);
-            builderCls.getMethod("withMediaName", String.class).invoke(builder, MEDIA_NAME);
-            builderCls.getMethod("withMediaKey", String.class).invoke(builder, MEDIA_KEY);
-            builderCls.getMethod("enableDebug", boolean.class).invoke(builder, false);
-            Object config = builderCls.getMethod("build").invoke(builder);
-
-            // 获取单例 manager：DirichletAdManager.get()
-            Object manager = managerCls.getMethod("get").invoke(null);
-
-            // 调用 init(context, config)
-            Method initMethod = managerCls.getMethod("init", android.content.Context.class, configCls);
-            initMethod.invoke(manager, this, config);
-
-            // 请求必要权限（READ_PHONE_STATE / 位置等，提升填充率）
-            try {
-                Method reqPerm = managerCls.getMethod("requestPermissionIfNecessary", android.content.Context.class);
-                reqPerm.invoke(manager, this);
-            } catch (Throwable ignore) { }
-
-            Log.i(TAG, "Dirichlet 聚合 SDK init 已调用");
-        } catch (ClassNotFoundException e) {
-            Log.w(TAG, "Dirichlet SDK 类未找到，激励视频功能将不可用。请确认 DirichletAD_*.aar 已放入 app/src/main/libs/");
-        } catch (Throwable t) {
-            Log.w(TAG, "Dirichlet SDK 初始化异常: " + t.getMessage());
-        }
     }
 
     /**

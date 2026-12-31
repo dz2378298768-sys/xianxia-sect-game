@@ -312,8 +312,6 @@ export interface GameState {
   foodInventory: number;
   // 兑换码：一局使用一次
   redeemCodeUsed: boolean;
-  // 广告灵石奖励：累计统计
-  adRewardTotal: number;
   ironInventory: number;    // 玄铁（炼器堂原料，兼容旧别名灵铁/矿石）
   paperInventory: number;   // 灵纸（符堂原料，兼容旧别名符纸）
   specialMaterials: Partial<Record<SpecialResourceId, number>>; // 特殊材料库存（ResourceId→数量），如 { longevity_flower: 3, spirit_crystal: 2 }
@@ -427,8 +425,6 @@ export interface GameState {
   startGame: () => void;
   // 兑换码：输入"xiuxian"获得1000灵石，一局一次
   useRedeemCode: (code: string) => { ok: boolean; reason?: string; reward?: number };
-  // 看完广告后调用：+500灵石
-  grantAdReward: () => { ok: boolean; amount: number };
   resetGame: () => void;
   newGame: (sectName?: string) => void;
   returnToMenu: () => void;
@@ -1040,7 +1036,6 @@ const createInitialState = () => {
     herbInventory: 20,
     foodInventory: 600,
     redeemCodeUsed: false,
-    adRewardTotal: 0,
     ironInventory: 10,
     paperInventory: 10,
     specialMaterials: {},
@@ -1548,6 +1543,13 @@ function sanitizeBuildings(buildings: Building[]): Building[] {
  * 2) 这里是最危险的白屏现场 —— 旧档缺字段、类型错乱、NaN 都会在首屏渲染时炸穿整棵树。
  *    所以整段必须容错：能规整的就规整，规整不了的判为「不支持存档」，绝不允许抛出去。
  */
+/** 无广告/无变现专项：旧档落盘的 adRewardTotal 读档剥离（不升版本、不拒档）。 */
+function stripLegacyAdReward<T>(obj: T): T {
+  const copy = { ...(obj as Record<string, unknown>) };
+  delete copy.adRewardTotal;
+  return copy as T;
+}
+
 export function mergeSavedGame(saved: unknown, current: GameState): GameState {
   if (saved === undefined || saved === null) return current;
   const snapshot = saved as Partial<GameState> & { clockSnapshot?: unknown };
@@ -1590,7 +1592,7 @@ export function mergeSavedGame(saved: unknown, current: GameState): GameState {
       if (!rewards || !rewards.specialMaterials?.length) return trial;
       return { ...trial, rewards: { ...rewards, specialMaterials: normalizeMaterialRewardList(rewards.specialMaterials) as TrialReward['specialMaterials'] } };
     });
-    return {
+    return stripLegacyAdReward({
       ...current,
       ...snapshot,
       // 旧档顶层 otherSects 已在上面迁入 worldState.sects，这里清掉顶层副本，避免出现第二个事实源。
@@ -1664,7 +1666,7 @@ export function mergeSavedGame(saved: unknown, current: GameState): GameState {
       worldState: normalizeWorldState((snapshot as { worldState?: unknown }).worldState, (snapshot as { otherSects?: unknown }).otherSects),
       historyState: normalizeHistoryState((snapshot as { historyState?: unknown }).historyState),
       eventChains: normalizeChains((snapshot as { eventChains?: unknown }).eventChains),
-    } as GameState;
+    } as GameState);
   } catch {
     return reject();
   }
@@ -1994,22 +1996,6 @@ export const useGameStore = create<GameState>()(
           ].slice(0, 50),
         });
         return { ok: true, reward };
-      },
-
-      grantAdReward: () => {
-        const state = get();
-        if (!state.gameStarted) return { ok: false, amount: 0 };
-        const amount = 500;
-        const currentDate = { year: state.year, month: state.month };
-        set({
-          spiritStones: state.spiritStones + amount,
-          adRewardTotal: state.adRewardTotal + amount,
-          notifications: [
-            createNotification('success', '广告奖励', `观看激励视频广告获得 ${amount} 灵石`, currentDate),
-            ...state.notifications,
-          ].slice(0, 50),
-        });
-        return { ok: true, amount };
       },
 
       acceptProductionOrder: (orderId, buildingId) => {
@@ -8370,7 +8356,7 @@ export const useGameStore = create<GameState>()(
         let totalPower: number;
         try {
           const slotBuildings = migrateLegacyStarterResidence(sanitizeBuildings(snapshot.buildings));
-          restored = { ...snapshot, otherSects: undefined, refinedItems: snapshot.refinedItems ?? {}, ...restoreAscension(snapshot), disciples: normalizeDiscipleIdentities(snapshot.disciples.map(applyBackground)), recruitCandidates: snapshot.recruitCandidates.map(applyBackground), sectLedger: normalizeSectLedger(snapshot.sectLedger), buildings: slotBuildings, sectSpace: repairLoadedSettlement(syncSpaceWithBuildings(normalizeSectSpace(snapshot.sectSpace), slotBuildings), snapshot.sectSpace), factionState: normalizeFactionState(snapshot.factionState), politicalState: normalizePolitical(snapshot.politicalState, { year: snapshot.year ?? 1, month: snapshot.month ?? 1 }), worldState: normalizeWorldState(snapshot.worldState, (snapshot as { otherSects?: unknown }).otherSects), historyState: normalizeHistoryState(snapshot.historyState), eventChains: normalizeChains(snapshot.eventChains), reportSettings: { monthly: false, quarterly: false, annual: false }, unsupportedSaveNotice: false, showMainMenu: false, gameStarted: true };
+          restored = stripLegacyAdReward({ ...snapshot, otherSects: undefined, refinedItems: snapshot.refinedItems ?? {}, ...restoreAscension(snapshot), disciples: normalizeDiscipleIdentities(snapshot.disciples.map(applyBackground)), recruitCandidates: snapshot.recruitCandidates.map(applyBackground), sectLedger: normalizeSectLedger(snapshot.sectLedger), buildings: slotBuildings, sectSpace: repairLoadedSettlement(syncSpaceWithBuildings(normalizeSectSpace(snapshot.sectSpace), slotBuildings), snapshot.sectSpace), factionState: normalizeFactionState(snapshot.factionState), politicalState: normalizePolitical(snapshot.politicalState, { year: snapshot.year ?? 1, month: snapshot.month ?? 1 }), worldState: normalizeWorldState(snapshot.worldState, (snapshot as { otherSects?: unknown }).otherSects), historyState: normalizeHistoryState(snapshot.historyState), eventChains: normalizeChains(snapshot.eventChains), reportSettings: { monthly: false, quarterly: false, annual: false }, unsupportedSaveNotice: false, showMainMenu: false, gameStarted: true });
           totalPower = calculateSectCombatPower(restored.disciples, restored.buildings).totalPower;
         } catch {
           set({ unsupportedSaveNotice: true });

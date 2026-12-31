@@ -18,7 +18,7 @@ import java.lang.reflect.Proxy;
 /**
  * TapTap 登录 SDK v4 的 Capacitor 插件封装。
  *
- * 设计策略（同广告/更新插件）：
+ * 设计策略（同更新插件）：
  *   1. 优先通过反射调用真实 TapTap SDK v4 登录模块（tap-login Maven 依赖）；
  *   2. SDK 不可用时，返回错误信息，不影响游戏流程。
  *

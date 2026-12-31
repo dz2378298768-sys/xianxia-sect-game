@@ -1,6 +1,6 @@
 # === Android APK 打包所需的本地配置示例 ===
 # 使用方式：复制本文件为 gradle.properties，根据本机环境修改以下路径。
-# 注意：gradle.properties 已在仓库中提交了通用设置（阿里云镜像、超时、Jetifier 等），
+# 注意：gradle.properties 已在仓库中提交了通用设置（阿里云镜像、超时等），
 # 本地差异只需覆盖下面几个属性即可（或追加到 gradle.properties 末尾）。
 
 # ---------- 1. JDK 路径 ----------

@@ -28,14 +28,6 @@
 
         </activity>
 
-        <activity
-            android:name=".MockAdActivity"
-            android:exported="false"
-            android:theme="@style/AppTheme.NoActionBarLaunch"
-            android:screenOrientation="sensorPortrait"
-            android:configChanges="orientation|screenSize|keyboardHidden|uiMode">
-        </activity>
-
         <!-- TapTap 登录 SDK OAuth 回调 -->
         <activity
             android:name="com.taptap.sdk.login.TapTapLoginActivity"
@@ -61,19 +53,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
-
-    <!-- Dirichlet Ad SDK 建议权限 -->
-    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
-    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <uses-permission android:name="android.permission.BLUETOOTH" />
-    <!-- targetVersion 31 及以上建议加上 -->
-    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <!-- 获取位置以提高广告精准度 -->
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <!-- Android 13+ 提高广告转化率 -->
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- TapTap 更新唤起 SDK：Android 11+ 需要声明 queries 才能检测 TapTap 客户端是否安装
          若未安装 TapTap，SDK 会提示用户安装后再跳商店更新页 -->

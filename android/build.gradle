@@ -31,8 +31,6 @@ allprojects {
         maven { url 'https://maven.aliyun.com/repository/central' }
         // 官方 Maven Central 后备（阿里云镜像可能缺少 TapTap SDK 等较新 artifact）
         mavenCentral()
-        // 穿山甲（Pangle）广告 SDK Maven 仓库（Dirichlet 聚合 SDK 依赖）
-        maven { url 'https://maven.aliyun.com/repository/public' }
         // TapTap SDK 官方仓库
         maven { url 'https://maven.aliyun.com/repository/public' }
     }

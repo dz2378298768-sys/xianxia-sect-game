@@ -33,8 +33,6 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         // 1. 在 super.onCreate 之前请求无标题 feature（配合主题使用）
         supportRequestWindowFeature(Window.FEATURE_NO_TITLE);
-        // 注册原生广告插件（激励视频）
-        registerPlugin(DirichletAd.class);
         // 注册 TapTap 更新唤起插件
         registerPlugin(TapUpdate.class);
         // 注册 TapTap 登录插件

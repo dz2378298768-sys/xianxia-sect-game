@@ -57,39 +57,6 @@ dependencies {
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')
 
-    // === Dirichlet 聚合 SDK（激励视频 · 含穿山甲 + 优量汇双 Adapter） ===============================
-    // 官方下载页：https://ssp.dirichlet.cn/docs/resource-download/
-    // 当前版本：4.2.8.3（2026-07-28 发布）
-    // 把以下 3 个 AAR 放入 app/src/main/libs/ 目录即可自动启用：
-    //   1. DirichletAD_Mediation_4.2.8.3.aar   (Dirichlet 聚合 SDK，含 Dirichlet 广告 SDK)
-    //   2. DirichletAD_CSJ_Adapter_4.2.8.3.aar (穿山甲 Adapter)
-    //   3. DirichletAD_GDT_Adapter_4.2.8.3.aar (优量汇 Adapter)
-    // 缺 AAR 时 DirichletAd.java 会自动降级，不影响游戏其他流程。
-    def libsDir = file("src/main/libs")
-    if (libsDir.exists() && libsDir.listFiles()?.any { it.name.toLowerCase().endsWith(".aar") }) {
-        // —— Dirichlet 聚合 3 个 AAR ——
-        implementation(name: "DirichletAD_Mediation_4.2.8.3", ext: "aar")
-        implementation(name: "DirichletAD_CSJ_Adapter_4.2.8.3", ext: "aar")
-        implementation(name: "DirichletAD_GDT_Adapter_4.2.8.3", ext: "aar")
-        // —— 穿山甲（Pangle）广告 SDK ——
-        implementation('com.pangle.cn:ads-sdk-pro:7.6.1.2') {
-            exclude group: 'com.android.support'
-        }
-        // —— 优量汇（GDT）广告 SDK ——
-        implementation 'com.qq.e.union:union:4.690.1560'
-        // —— Dirichlet 聚合 SDK 运行时所需第三方依赖 ——
-        implementation 'com.squareup.okhttp3:okhttp:3.12.1'
-        implementation "com.github.bumptech.glide:glide:4.9.0"
-        // SDK 内部仍引用 support 库，AndroidX 工程通过 jetifier 自动转换
-        implementation "com.android.support:appcompat-v7:28.0.0"
-        implementation "com.android.support:support-annotations:28.0.0"
-        implementation "com.android.support:support-v4:28.0.0"
-        implementation 'com.android.support:recyclerview-v7:28.0.0'
-        logger.lifecycle("DirichletAd: 检测到 AAR 文件，启用「聚合 SDK + 穿山甲 + 优量汇」真实依赖")
-    } else {
-        logger.lifecycle("DirichletAd: 未检测到 AAR 文件，激励视频将使用 Mock 模式（请将 DirichletAD_*.aar 共 3 个放入 app/src/main/libs/）")
-    }
-    // ========================================================================================
 
     // === TapTap SDK v4 =====================================================================
     // TapSDK v4 核心包 + 登录模块（始终启用，独立于更新模块）

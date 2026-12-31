@@ -17,7 +17,7 @@ import java.lang.reflect.Proxy;
 /**
  * TapTap 更新唤起 SDK v4 的 Capacitor 插件封装。
  *
- * 设计策略（同广告 SDK）：
+ * 设计策略（反射安全降级）：
  *  1. 优先通过反射调用真实 TapSDK v4（tap-core + tap-update Maven 依赖）；
  *  2. SDK 不可用 / 占位符未替换 / 初始化失败时，直接 resolve 提示信息，不崩游戏。
  *

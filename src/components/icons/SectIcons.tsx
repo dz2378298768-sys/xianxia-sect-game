@@ -656,7 +656,7 @@ export const IconGift: React.FC<IconProps> = ({ size = 24, className = '', strok
   </svg>
 );
 
-// 播放/广告：三角形播放键
+// 播放：三角形播放键
 export const IconPlay: React.FC<IconProps> = ({ size = 24, className = '', strokeWidth = 1.8 }) => (
   <svg {...baseProps(size, className, strokeWidth)}>
     <circle cx="12" cy="12" r="10" />
