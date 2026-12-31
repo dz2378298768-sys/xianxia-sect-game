@@ -27,7 +27,7 @@ export const TALISMAN_CONFIGS: Record<TalismanType, Talisman> = {
     craftTimeDays: 3,
     sellPrice: 120,
     contributionCost: 90,
-    unlocked: true,
+    unlocked: false,
     defenseBonus: 60,
   },
   thunder_talisman: {
@@ -97,7 +97,7 @@ export const TALISMAN_CONFIGS: Record<TalismanType, Talisman> = {
     craftTimeDays: 2,
     sellPrice: 90,
     contributionCost: 60,
-    unlocked: true,
+    unlocked: false,
     defenseBonus: 15,
   },
   sword_talisman: {

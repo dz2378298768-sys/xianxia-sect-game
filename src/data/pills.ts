@@ -14,7 +14,7 @@ export const PILL_CONFIGS: Record<PillType, Pill> = {
     craftTimeDays: 3,
     sellPrice: 200,
     contributionCost: 150,
-    unlocked: true,
+    unlocked: false,
     lifespanBonus: 10,
     firstUseOnly: true,
   },
@@ -103,7 +103,7 @@ export const PILL_CONFIGS: Record<PillType, Pill> = {
     craftTimeDays: 2,
     sellPrice: 160,
     contributionCost: 100,
-    unlocked: true,
+    unlocked: false,
   },
   qi_gathering_pill: {
     type: 'qi_gathering_pill',
@@ -116,7 +116,7 @@ export const PILL_CONFIGS: Record<PillType, Pill> = {
     craftTimeDays: 3,
     sellPrice: 240,
     contributionCost: 150,
-    unlocked: true,
+    unlocked: false,
   },
   body_forging_pill: {
     type: 'body_forging_pill',

@@ -892,7 +892,7 @@ export const WarehousePanel: React.FC = () => {
                   </div>
                   {/* 选弟子 + 确认 */}
                   <div className="wh-disciple-picker mt-1.5">
-                    <div className="wh-input-label mb-1">选择弟子（转入其背包，前往堂口炼制）</div>
+                    <div className="wh-input-label mb-1">选择弟子（转入其背包暂存，可随时取回）</div>
                     <div className="wh-disciple-scroll">
                       {disciples.length === 0 && <div className="wh-empty-tip">暂无可分配弟子</div>}
                       {disciples.map(d => {

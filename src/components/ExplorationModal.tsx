@@ -16,6 +16,7 @@ export const ExplorationEncounterModal: React.FC = () => {
   const pendingEncounters = useGameStore(s => s.pendingEncounters);
   const resolveEncounter = useGameStore(s => s.resolveExplorationEncounter);
   const inventory = useGameStore(s => s.talismanInventory);
+  const refinedItems = useGameStore(s => s.refinedItems);
   const [selectedTalisman, setSelectedTalisman] = useState<TalismanType | null>(null);
 
   // 展示队列中的第一个遭遇
@@ -26,7 +27,22 @@ export const ExplorationEncounterModal: React.FC = () => {
 
   if (!encounter) return null;
 
-  const availableTalismans = inventory.filter(item => item.quantity > 0);
+  // 可用符箓 = 普通库存 + 开光上品（上品优先被消耗）。此前只列普通库存，导致仅剩上品的符箓无处可用。
+  const availableTalismans: { type: TalismanType; quantity: number; refined: number }[] = (() => {
+    const byType = new globalThis.Map<TalismanType, { type: TalismanType; quantity: number; refined: number }>();
+    for (const item of inventory) {
+      if (item.quantity > 0) byType.set(item.type, { type: item.type, quantity: item.quantity, refined: 0 });
+    }
+    for (const [key, qty] of Object.entries(refinedItems)) {
+      if (!key.startsWith('talisman:') || (qty ?? 0) <= 0) continue;
+      const type = key.slice('talisman:'.length) as TalismanType;
+      if (!TalismanTypeNames[type]) continue;
+      const cur = byType.get(type);
+      if (cur) cur.refined = qty;
+      else byType.set(type, { type, quantity: 0, refined: qty });
+    }
+    return [...byType.values()];
+  })();
   const chosen: TalismanType | null = selectedTalisman && availableTalismans.some(i => i.type === selectedTalisman)
     ? selectedTalisman
     : encounter.supportTalisman && availableTalismans.some(i => i.type === encounter.supportTalisman)
@@ -86,7 +102,7 @@ export const ExplorationEncounterModal: React.FC = () => {
                       color: active ? 'var(--gold-200)' : 'var(--ink-300)',
                     }}
                   >
-                    {TalismanTypeNames[item.type]}×{item.quantity} · {describeEncounterEffect(getTalismanTactic(item.type))}
+                    {TalismanTypeNames[item.type]}×{item.quantity + item.refined}{item.refined > 0 ? '（含上品）' : ''} · {describeEncounterEffect(getTalismanTactic(item.type))}
                   </button>
                 );
               })}

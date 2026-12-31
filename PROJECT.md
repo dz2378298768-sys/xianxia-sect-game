@@ -356,7 +356,7 @@
 ```bash
 npm run check     # 类型检查（tsc -b --noEmit），0 错误
 npx eslint .      # 规范检查，0 错误 0 警告
-npm test          # 全量回归；2026-12-31 验证为 115 文件 / 978 项全过（串行单进程）
+npm test          # 全量回归；2026-12-31 验证为 116 文件 / 985 项全过（串行单进程）
 npm run build     # 生产构建成功
 ```
 
@@ -382,10 +382,12 @@ npm run build     # 生产构建成功
 | `src/domain/worldSects.test.ts` + `src/store/worldE2E.test.ts`（天下自行演化段） | 供需驱动门人/实力月度演化、年末纪要与年报、两宗关系档位派生与读档规整、交兵/结盟/停战推演、玩家调停改两宗关系且不动玩家好感、旧档缺字段补全 |
 | `src/store/roadRepair.test.ts` | 读档自愈：旧存档缺 roads 字段时补铺开局路网、玩家主动拆光空路不误补、缺 sectSpace 兜底、山门移位/空宗不铺 |
 | `src/store/bugHuntFixes.test.ts` | 寻 Bug 专项回归（`docs/BUG_HUNTING_STANDARD.md`）：生产订单按在岗弟子推进、任务奖励材料必须在 `SPECIAL_MATERIALS` 中存在、洞府入住/挑战一人一床、赠礼/兑换装备旧装归还且灵兽同步寿元、长老任命/卸任/逐出清岗位与 `managerLocked`、停用杂役堂不再派新人、居所降级超编住户迁出或拒绝降级 |
+| `src/store/pathIntegrityFixes.test.ts` | 物品与引用路径审计回归（`docs/PATH_LOGIC_STANDARD.md`）：事件/探索/任务授予的材料必须在 `SPECIAL_MATERIALS` 中定义（无幽灵材料）、商店每件可售商品买卖往返逐项对账、每件物品有商品条目+配方+材料定义、配置 `unlocked` 与开局解锁表一致、事件放行堂主弟子后清 `managerId/managerLocked`、上品符箓可在探索遭遇中被消耗且不会误扣普通库存 |
 
 ### 5.2 已建立的排查习惯
 
 - 找 bug 先按 `docs/BUG_HUNTING_STANDARD.md` 的八条透镜逐项过，别靠猜；修完一处要同仓扫同模式、留永久回归、回填本节 §5.1
+- 物品/奖励/引用类改动先过 `docs/PATH_LOGIC_STANDARD.md` 的路径判定表（来源→地址→去向→回流→终局；外键全可解析），探针见 `pathIntegrityFixes.test.ts`
 - 看到"测试数莫名变少"→ **先怀疑缓存**（`node_modules/.vite`），不要怀疑自己写了 bug
 - **同一时间只跑一个 vitest 实例**：并发跑多个 `npx vitest run` 会因缓存文件竞争，出现"66~67 文件 / 1~2 errors"的假失败；串行重跑即恢复 68 文件 / 584 项
 - 改 CSS 变量收口后 → 必跑对比度审计，阈值 2.6:1

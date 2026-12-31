@@ -3004,11 +3004,13 @@ export const useGameStore = create<GameState>()(
 
         currentBuildings = [...buildings];
 
-        // 清理已离宗（寿终/叛逃）弟子在建筑中的残留分配，避免虚占床位与岗位
+        // 清理已离宗（寿终/叛逃）弟子在建筑中的残留分配，避免虚占床位与岗位；兼任堂主的同步解除锁定
         const activeIdSet = new Set(activeDisciples.map(d => d.id));
         currentBuildings = currentBuildings.map(b => {
           const kept = b.assignedDisciples.filter(id => activeIdSet.has(id));
-          return kept.length === b.assignedDisciples.length ? b : { ...b, assignedDisciples: kept };
+          const cleared = b.managerId && !activeIdSet.has(b.managerId) ? clearManager(b, b.managerId) : b;
+          if (kept.length === cleared.assignedDisciples.length) return cleared;
+          return { ...cleared, assignedDisciples: kept };
         });
 
         finalDisciples = activeDisciples.map(disciple => {
@@ -5241,7 +5243,9 @@ export const useGameStore = create<GameState>()(
         const removed = new Set(patch.removeDiscipleIds || []);
         const referencedBuildings = (patch.buildings ?? state.buildings).map(b => {
           if (removed.size === 0) return b;
-          return { ...b, assignedDisciples: b.assignedDisciples.filter(id => !removed.has(id)) };
+          const next = { ...b, assignedDisciples: b.assignedDisciples.filter(id => !removed.has(id)) };
+          // 被事件放行的弟子若正担任堂主，同样要解除 managerId/managerLocked，避免指向已不存在的人
+          return next.managerId && removed.has(next.managerId) ? clearManager(next, next.managerId) : next;
         });
 
         const absNow = getAbsMonth(state.year, state.month);
@@ -8795,8 +8799,10 @@ export const useGameStore = create<GameState>()(
         else if (kind === 'beast') invKey = 'beastInventory';
         if (!invKey) return { ok: false, reason: '未知物品类型' };
         const item = state[invKey].find(i => i.type === itemType);
+        // 只有丹药走“服用”路径才吃上品（装备槽不吃上品）；此前不看 kind 一律按 pill: 前缀查，
+        // 对符箓/法器/灵兽属残留误查。
         const refinedKey = `pill:${itemType}`;
-        const refinedAvailable = (state.refinedItems[refinedKey] ?? 0) > 0;
+        const refinedAvailable = kind === 'pill' && (state.refinedItems[refinedKey] ?? 0) > 0;
         if ((!item || item.quantity <= 0) && !refinedAvailable) return { ok: false, reason: '物品库存不足' };
 
         // 扣贡献 + 减库存 + 给弟子物品（直接进弟子装备槽，若弟子已有装备则进不了装备槽——先尝试装备，装备失败则直接丢弃？
@@ -8874,7 +8880,8 @@ export const useGameStore = create<GameState>()(
         else if (kind === 'beast') invKey = 'beastInventory';
         if (!invKey) return { ok: false, reason: '未知物品类型' };
         const item = state[invKey].find(i => i.type === itemType);
-        const refinedAvailable = (state.refinedItems[`pill:${itemType}`] ?? 0) > 0;
+        // 同上：只有丹药服用路径吃上品，其余 kind 不得去查 pill: 前缀的键。
+        const refinedAvailable = kind === 'pill' && (state.refinedItems[`pill:${itemType}`] ?? 0) > 0;
         if ((!item || item.quantity <= 0) && !refinedAvailable) return { ok: false, reason: '物品库存不足' };
 
         // 默认满意度：丹药 +10，法器 +15，符箓 +10，灵兽 +20
@@ -9205,7 +9212,7 @@ export const useGameStore = create<GameState>()(
         const notif = createNotification(
           'info',
           '弟子兑换原材料',
-          `${disciple.name} 花费 ${contributionCost} 贡献兑换「${materialName}」×${quantity}，前往堂口炼制`,
+          `${disciple.name} 花费 ${contributionCost} 贡献兑换「${materialName}」×${quantity}，已存入其背包，可随时取回`,
           { year: st.year, month: st.month }
         );
         set(state => ({ notifications: [notif, ...state.notifications].slice(0, 50) }));

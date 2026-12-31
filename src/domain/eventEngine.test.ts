@@ -103,7 +103,7 @@ describe('eventEngine · 效果结算', () => {
     const state = makeState();
     const event = GAME_EVENT_MAP.W06;
     const res = applyEventEffects(state, event, event.choices[0], undefined, () => 0);
-    expect(res.patch.specialMaterials?.['商队奇珍']).toBe(5);
+    expect(res.patch.specialMaterials?.['精钢']).toBe(5);
     expect(res.patch.spiritStones).toBe(300);
   });
 
