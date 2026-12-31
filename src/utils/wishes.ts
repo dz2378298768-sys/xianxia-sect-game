@@ -5,7 +5,7 @@ import { ADULT_AGE } from '@/utils/gameLogic';
 import { getRegionById } from '@/data/exploration';
 import { PillTypeNames } from '@/types/pill';
 import type { PillType } from '@/types/pill';
-import { generateId } from '@/utils/random';
+import { newId } from '@/utils/random';
 
 /** 心愿提出后 3 个月内未答复则自动作废 */
 export const WISH_EXPIRE_MONTHS = 3;
@@ -131,7 +131,7 @@ function createWish(
 
   const expires = fromAbsMonth(absMonth(year, month) + WISH_EXPIRE_MONTHS);
   return {
-    id: generateId(),
+    id: newId('wish'),
     discipleId: disciple.id,
     discipleName: disciple.name,
     kind,

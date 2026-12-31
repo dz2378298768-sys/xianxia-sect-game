@@ -1,7 +1,7 @@
 import type { OtherSect, SectAlignment, SectLevel, Trial, TrialType, TrialDifficulty, TrialReward } from '@/types/game';
 import type { Realm } from '@/types/disciple';
 import { SectLevelOrder } from '@/types/game';
-import { randomInt, pickRandom, generateId, weightedRandom, randomFloat } from './random';
+import { randomInt, pickRandom, newId, weightedRandom, randomFloat } from './random';
 import type { SpecialMaterialAmount, SpecialResourceId } from '@/types/resource';
 import { MATERIAL_NAMES, SPECIAL_RESOURCE_IDS } from '@/types/resource';
 
@@ -136,7 +136,7 @@ export function generateOtherSect(playerLevel: SectLevel, _playerAlignment: Sect
   const combatPower = Math.max(cpMin, Math.min(cpMax, estimatedPower));
 
   return {
-    id: generateId(),
+    id: newId('sect'),
     name: generateSectName(alignment),
     level,
     alignment,
@@ -292,7 +292,7 @@ export function generateTrials(sectCombatPower: number, discipleCount: number, y
     const reward = generateTrialReward(type, difficulty, baseMul);
 
     return {
-      id: generateId(),
+      id: newId('trial'),
       type,
       name,
       description: desc,

@@ -6,8 +6,20 @@ export function randomFloat(min: number, max: number): number {
   return Math.random() * (max - min) + min;
 }
 
-export function generateId(): string {
+/** 内部随机片段：不导出，业务代码一律走 newId(prefix)（tsc 强制统一出口）。 */
+function generateId(): string {
   return Math.random().toString(36).substring(2, 11);
+}
+
+/**
+ * 运行时实体 ID 唯一出口（阶段 5c）：格式 `<prefix>:<9 位 36 进制随机>`。
+ *
+ * - 禁止业务代码用 Date.now() / Math.random() 手拼 ID，也不直接调内部 generateId()；
+ * - prefix 用语义前缀：disciple / trial / notification / contribution / tournament / history / effect / book / wish / sect / road / facility / decor …；
+ * - 静态配置编号（事件 D01、任务 M01 等）不走本函数，规则见 PROJECT.md §4.3。
+ */
+export function newId(prefix: string): string {
+  return `${prefix}:${generateId()}`;
 }
 
 export function clamp(value: number, min: number, max: number): number {

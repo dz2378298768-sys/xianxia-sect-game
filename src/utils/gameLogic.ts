@@ -13,7 +13,7 @@ import { getRootBoneEffectiveness, BOOK_TIER_BONUSES } from '@/data/books';
 import { laborCapacityOf } from '@/domain/laborPool';
 import type { BookConfig, BookTier, BookType, BookAttribute } from '@/data/books';
 import { getRandomConstitution, CONSTITUTIONS } from '@/data/constitutions';
-import { generateId, generateDiscipleName, generateChildName, randomInt, randomFloat, clamp } from '@/utils/random';
+import { newId, generateDiscipleName, generateChildName, randomInt, randomFloat, clamp } from '@/utils/random';
 import { calculateLifespan, generateSpiritRoots } from '@/utils/calculations';
 import { canLearnBook, generateRandomBook } from '@/utils/bookGenerator';
 import type { MonthlyReport, GameDate, Notification, SectHistoryEntry, SectHistoryType, BuildingEvent, ChoiceEvent, ChainEvent, PendingChainEvent, CalamityEvent, SectLevel, Trial, SectActiveEffect } from '@/types/game';
@@ -863,7 +863,7 @@ export function createInitialDisciple(
   const rolledAvatarSeed = randomInt(1, 1000);
 
   const disciple: Disciple = {
-    id: generateId(),
+    id: newId('disciple'),
     name: profile ? profile.name : rolledName,
     age: profile ? profile.age : rolledAge,
     maxAge,
@@ -888,7 +888,7 @@ export function createInitialDisciple(
     assignedBuilding: null,
     managingBuilding: null,
     joinDate: { year: 1, month: 1 },
-    milestones: [{ id: `joined-${generateId()}`, date: { year: 1, month: 1 }, type: 'joined', title: '拜入宗门', description: '正式成为宗门一员。' }],
+    milestones: [{ id: newId('milestone'), date: { year: 1, month: 1 }, type: 'joined', title: '拜入宗门', description: '正式成为宗门一员。' }],
     breakthroughAttempts: 0,
     breakthroughBonus: 0,
     rootScar: 0,
@@ -1747,7 +1747,7 @@ export function createNotification(
   date: GameDate
 ): Notification {
   return {
-    id: generateId(),
+    id: newId('notification'),
     type,
     title,
     content,
@@ -2320,7 +2320,7 @@ export function finalizeDeducingBook(done: DeducingBook, authorName: string): Bo
   const prototype = generateRandomBook(done.tier, done.type, attr);
   return {
     ...prototype,
-    id: `deduced_${generateId()}`,
+    id: newId('book'),
     name: done.name,
     type: done.type,
     tier: done.tier,
@@ -2419,7 +2419,7 @@ function makeDepartureHistory(
     ? `${disciple.name}·寿终正寝`
     : `${disciple.name}·叛出山门`;
   return {
-    id: generateId(),
+    id: newId('history'),
     date,
     type,
     title,

@@ -1,6 +1,6 @@
 import type { BookConfig, BookTier, BookType, BookAttribute } from '@/data/books';
 import { BookAttributeNames, BOOK_TIER_BONUSES, BOOK_TIER_COSTS, INITIAL_LIBRARY_BOOKS } from '@/data/books';
-import { generateId, randomInt, pickRandom } from '@/utils/random';
+import { newId, randomInt, pickRandom } from '@/utils/random';
 
 // 功法名称前缀
 const techniquePrefixes = [
@@ -182,7 +182,7 @@ export function generateRandomBook(tier: BookTier, type: BookType, forceAttribut
   const description = generateDescription(type, attribute);
   
   return {
-    id: generateId(),
+    id: newId('book'),
     type,
     tier,
     attribute,
@@ -231,7 +231,7 @@ export function generateInitialLibraryBooks(): BookConfig[] {
   
   INITIAL_LIBRARY_BOOKS.forEach(bookDef => {
     books.push({
-      id: generateId(),
+      id: newId('book'),
       type: bookDef.type,
       tier: bookDef.tier,
       attribute: 'universal',

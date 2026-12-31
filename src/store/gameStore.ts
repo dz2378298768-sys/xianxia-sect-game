@@ -74,7 +74,7 @@ import {
   EFFECT_CULTIVATION_BONUS_ALL,
   EFFECT_CULTIVATION_BONUS_INNER,
 } from '@/utils/gameLogic';
-import { randomInt, generateId } from '@/utils/random';
+import { randomInt, newId } from '@/utils/random';
 import { recomputeCultivationSpeed, applySatisfactionPenalty, recomputeLifespan, computeMonthlyContribution, computeDiscipleStipend, computeGovernanceIncome, openingSubsidyAmount, OPENING_SUBSIDY_TOTAL } from '@/domain/balance';
 
 import { computeDebtPressure } from '@/domain/debtPressure';
@@ -1809,7 +1809,7 @@ export const useGameStore = create<GameState>()(
 
         // 创建探索试炼
         const newTrial: Trial = {
-          id: generateId(),
+          id: newId('trial'),
           type: region.trialType as TrialType,
           name: `${gatherHerbs ? '采药' : '探索'}·${region.name}`,
           description: `派遣弟子 ${disciple.name} 前往「${region.name}」探索游历，预计耗时 ${region.baseDurationMonths} 个月。`,
@@ -2115,7 +2115,7 @@ export const useGameStore = create<GameState>()(
           discipleId: string, type: ContributionLogType, amount: number, balance: number, description: string,
         ) => {
           pendingContributionLogs.push({
-            id: generateId(),
+            id: newId('contribution'),
             discipleId, date: currentDate,
             type, amount, balance, description,
           });
@@ -3566,7 +3566,7 @@ export const useGameStore = create<GameState>()(
               // 大比贡献奖励流水
               for (const c of rewards.contributionChanges) {
                 pendingContributionLogs.push({
-                  id: generateId(), discipleId: c.discipleId, date: currentDate,
+                  id: newId('contribution'), discipleId: c.discipleId, date: currentDate,
                   type: 'tournament', amount: c.amount, balance: c.balance, description: c.description,
                 });
               }
@@ -3577,7 +3577,7 @@ export const useGameStore = create<GameState>()(
                 spiritStoneExpense.push({ source: `山门${freqName}大比奖赏`, amount: -stoneDelta });
               }
               tournamentHistoryAdditions.push({
-                id: generateId(), date: { year, month }, scope: 'sect', frequency: freq,
+                id: newId('tournament'), date: { year, month }, scope: 'sect', frequency: freq,
                 divisionName: getDivisionName(result.division), ourRank: result.ourRank,
                 champion: result.topThree[0]?.name ?? '无', championSect: result.topThree[0]?.sectName ?? '—',
                 ourChampionName: result.ourChampionName, rewardSummary: result.rewardSummary,
@@ -3641,7 +3641,7 @@ export const useGameStore = create<GameState>()(
               // 大比贡献奖励流水
               for (const c of rewards.contributionChanges) {
                 pendingContributionLogs.push({
-                  id: generateId(), discipleId: c.discipleId, date: currentDate,
+                  id: newId('contribution'), discipleId: c.discipleId, date: currentDate,
                   type: 'tournament', amount: c.amount, balance: c.balance, description: c.description,
                 });
               }
@@ -3652,7 +3652,7 @@ export const useGameStore = create<GameState>()(
                 spiritStoneIncome.push({ source: `宗门${freqName}大比奖励`, amount: stoneDelta });
               }
               tournamentHistoryAdditions.push({
-                id: generateId(), date: { year, month }, scope: 'inter-sect', frequency: freq,
+                id: newId('tournament'), date: { year, month }, scope: 'inter-sect', frequency: freq,
                 divisionName: getDivisionName(result.division), ourRank: result.ourRank,
                 champion: result.topThree[0]?.name ?? '无', championSect: result.topThree[0]?.sectName ?? '—',
                 ourChampionName: result.ourChampionName, rewardSummary: result.rewardSummary,
@@ -4102,7 +4102,7 @@ export const useGameStore = create<GameState>()(
             }
           })();
           const newAutoTrial: Trial = {
-            id: generateId(),
+            id: newId('trial'),
             type: region.trialType as TrialType,
             name: `探索·${region.name}`,
             description: `【自动探索】派遣弟子 ${autoDisciple.name} 前往「${region.name}」探索游历，预计耗时 ${region.baseDurationMonths} 个月。`,
@@ -4346,7 +4346,7 @@ export const useGameStore = create<GameState>()(
           );
           newNotifications.push(chainNotif);
           pendingSectHistory.push({
-            id: generateId(),
+            id: newId('history'),
             date: { year, month },
             type: 'building_event' as SectHistoryEntry['type'],
             title: chainEvent.title,
@@ -4390,7 +4390,7 @@ export const useGameStore = create<GameState>()(
         const landCalamity = (calamity: CalamityEvent) => {
           newLastCalamityYear = year;
           pendingSectHistory.push({
-            id: generateId(),
+            id: newId('history'),
             date: { year, month },
             type: 'building_event' as SectHistoryEntry['type'],
             title: calamity.title,
@@ -4426,7 +4426,7 @@ export const useGameStore = create<GameState>()(
             // 只有带持续效果的天灾才成为「当前天灾」，一次性天灾（雷暴/魔道入侵）即时结算后结束
             newActiveCalamity = calamity;
             newSectEffects.push({
-              id: generateId(),
+              id: newId('effect'),
               sourceId: calamity.id,
               title: calamity.title,
               kind: 'calamity',
@@ -5081,13 +5081,13 @@ export const useGameStore = create<GameState>()(
               ev.type === 'auspicious' ? 'success' : 'danger',
               `【${ev.title}】`, ev.description, date,
             ));
-            histories.push({ id: generateId(), date, type: 'building_event', title: ev.title, description: ev.description });
+            histories.push({ id: newId('history'), date, type: 'building_event', title: ev.title, description: ev.description });
             // 产出倍率 / 修炼加成：写入临时效果，按月递减并参与月末结算
             if (ev.effects.outputMultiplier !== undefined || ev.effects.cultivationBonus) {
               const scope = ev.effects.cultivationBonus === 'inner' ? 'inner'
                 : ev.effects.cultivationBonus === 'all' ? 'all' : null;
               newEffects.push({
-                id: generateId(),
+                id: newId('effect'),
                 sourceId: ev.id,
                 title: ev.title,
                 kind: 'building',
@@ -5718,7 +5718,7 @@ export const useGameStore = create<GameState>()(
         }
 
         const historyEntry: SectHistoryEntry = {
-          id: generateId(),
+          id: newId('history'),
           date: { year: state.year, month: state.month },
           type: 'building_upgrade',
           title: '建筑升级',
@@ -6121,7 +6121,7 @@ export const useGameStore = create<GameState>()(
         if (state.spiritStones < def.cost) return { ok: false, reason: `灵石不足：${def.name}需 ${def.cost} 灵石` };
         try {
           const next = placeDecoration(space, {
-            id: `decor:${input.type}:${Date.now()}:${Math.random().toString(36).slice(2, 6)}`,
+            id: newId(`decor:${input.type}`),
             type: input.type,
             cellId: input.cellId,
             date: { year: state.year, month: state.month },
@@ -7066,7 +7066,7 @@ export const useGameStore = create<GameState>()(
         // 藏经阁学习秘籍扣贡献流水
         const currentDate = { year: state.year, month: state.month };
         const logEntry: ContributionLog = {
-          id: generateId(),
+          id: newId('contribution'),
           discipleId,
           date: currentDate,
           type: 'learn_secret',
@@ -7245,7 +7245,7 @@ export const useGameStore = create<GameState>()(
         );
         const currentDate = { year: state.year, month: state.month };
         const logEntry: ContributionLog = {
-          id: generateId(),
+          id: newId('contribution'),
           discipleId: elderId,
           date: currentDate,
           type: 'deduct',
@@ -7353,7 +7353,7 @@ export const useGameStore = create<GameState>()(
 
         const currentDate = { year: state.year, month: state.month };
         const challengerLog: ContributionLog = {
-          id: generateId(),
+          id: newId('contribution'),
           discipleId: challengerId,
           date: currentDate,
           type: 'deduct',
@@ -7588,7 +7588,7 @@ export const useGameStore = create<GameState>()(
         }
 
         const historyEntry: SectHistoryEntry = {
-          id: generateId(),
+          id: newId('history'),
           date: currentDate,
           type: 'sect_promote',
           title: '宗门晋升',
@@ -7652,7 +7652,7 @@ export const useGameStore = create<GameState>()(
         // 构造贡献值流水：晋升长老扣除
         const currentDate = { year: state.year, month: state.month };
         const logEntry: ContributionLog = {
-          id: generateId(),
+          id: newId('contribution'),
           discipleId,
           date: currentDate,
           type: 'promotion',
@@ -7792,7 +7792,7 @@ export const useGameStore = create<GameState>()(
         // 构造贡献值流水记录
         const currentDate = { year: state.year, month: state.month };
         const newLogs: ContributionLog[] = contributionChanges.map(c => ({
-          id: generateId(), discipleId: c.discipleId, date: currentDate,
+          id: newId('contribution'), discipleId: c.discipleId, date: currentDate,
           type: 'tournament', amount: c.amount, balance: c.balance, description: c.description,
         }));
 
@@ -7828,7 +7828,7 @@ export const useGameStore = create<GameState>()(
           contributionLogs: [...newLogs, ...state.contributionLogs].slice(0, 5000),
           tournamentHistory: [
             {
-              id: generateId(), date: currentDate, scope: 'sect' as const, frequency,
+              id: newId('tournament'), date: currentDate, scope: 'sect' as const, frequency,
               divisionName: getDivisionName(result.division), ourRank: result.ourRank,
               champion: result.topThree[0]?.name ?? '无', championSect: result.topThree[0]?.sectName ?? '—',
               ourChampionName: result.ourChampionName, rewardSummary: result.rewardSummary,
@@ -7872,7 +7872,7 @@ export const useGameStore = create<GameState>()(
 
         // 构造贡献值流水记录
         const newLogs: ContributionLog[] = contributionChanges.map(c => ({
-          id: generateId(), discipleId: c.discipleId, date: currentDate,
+          id: newId('contribution'), discipleId: c.discipleId, date: currentDate,
           type: 'tournament', amount: c.amount, balance: c.balance, description: c.description,
         }));
 
@@ -7909,7 +7909,7 @@ export const useGameStore = create<GameState>()(
           contributionLogs: [...newLogs, ...state.contributionLogs].slice(0, 5000),
           tournamentHistory: [
             {
-              id: generateId(), date: currentDate, scope: 'inter-sect' as const, frequency,
+              id: newId('tournament'), date: currentDate, scope: 'inter-sect' as const, frequency,
               divisionName: getDivisionName(result.division), ourRank: result.ourRank,
               champion: result.topThree[0]?.name ?? '无', championSect: result.topThree[0]?.sectName ?? '—',
               ourChampionName: result.ourChampionName, rewardSummary: result.rewardSummary,
@@ -8924,7 +8924,7 @@ export const useGameStore = create<GameState>()(
           }
           // 兑换物品扣贡献流水
           const logEntry: ContributionLog = {
-            id: generateId(),
+            id: newId('contribution'),
             discipleId,
             date: { year: state.year, month: state.month },
             type: 'deduct',
@@ -9264,7 +9264,7 @@ export const useGameStore = create<GameState>()(
 
           // 贡献流水
           const logEntry: ContributionLog = {
-            id: generateId(),
+            id: newId('contribution'),
             discipleId,
             date: { year: state.year, month: state.month },
             type: 'deduct',
@@ -9480,7 +9480,7 @@ export const useGameStore = create<GameState>()(
         // 构造流水
         const currentDate = { year: st.year, month: st.month };
         const logEntry: ContributionLog = {
-          id: generateId(),
+          id: newId('contribution'),
           discipleId,
           date: currentDate,
           type: 'promotion',

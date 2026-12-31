@@ -2,6 +2,7 @@ import React, { lazy, Suspense, useMemo, useState } from 'react';
 import { useGameStore } from '@/store/gameStore';
 import { useUIStore } from '@/store/uiStore';
 import { playClick } from '@/utils/sound';
+import { newId } from '@/utils/random';
 import { FACILITY_BLUEPRINTS, blueprintById, previewPlacement, recommendPlots, spaceTagText, UNIQUE_FACILITY_TYPES,
   facilityTransportMultiplier, facilityRegionEfficiencyBonus, transportEntrances, validateRoad, REGION_GRID, ROAD_SUBDIV, parseRoadCell, decoratedPlotIds,
   roadsInRegion, roadPlanningSeed, roadDisplayName, facilitiesBesideRoad } from '@/domain/spacePlanning';
@@ -155,7 +156,7 @@ function RoadPlanner({ plots, selected, select, complete, entrances }: PlanProps
       <p role="status">{issues[0] ?? '小格相连，可以铺路'}</p>
       <div className="sect-actions">
         <button type="button" className="primary" disabled={!!issues.length} onClick={() => {
-          const result = place(`road:${Date.now()}`, selected);
+          const result = place(newId('road'), selected);
           if (result.ok) select([]);
           complete(result.reason);
         }}>铺设道路</button>
@@ -250,7 +251,7 @@ function FacilityPlacer({ plots, selected, select, complete, blueprintId, change
       <p className={reason || !preview.ok ? 'sect-warning' : ''} role="status">{reason || (!selected.length ? '点击地图空地，或采用下方推荐位置' : preview.reason)}</p>
       <div className="sect-actions">
         <button type="button" className="primary" disabled={!preview.ok || !!reason} onClick={() => {
-          const result = place({ facilityId: `facility:${blueprint.id}:${Date.now()}`, blueprintId: blueprint.id, plotIds: selected });
+          const result = place({ facilityId: newId(`facility:${blueprint.id}`), blueprintId: blueprint.id, plotIds: selected });
           if (result.ok) select([]);
           complete(result.ok ? `${blueprint.name}已落成` : result.reason);
         }}>确认建造</button>
