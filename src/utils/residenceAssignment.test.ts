@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { autoAssignResidence, monthlyReassign } from './gameLogic';
+import { buildingCapacity } from '@/domain/buildingLookup';
 import type { Building } from '@/types/building';
 import type { Disciple } from '@/types/disciple';
 
@@ -13,18 +14,11 @@ function makeResidence(overrides: Partial<Building> = {}): Building {
   return {
     id: 'res-1',
     type: 'outer_residence',
-    name: '外门居所',
     level: 1,
-    maxLevel: 5,
     status: 'active',
-    baseOutput: {},
-    upgradeCosts: [],
     elderBonus: 0,
-    discipleCapacity: 10,
     assignedDisciples: [],
     managerId: null,
-    description: '',
-    category: 'residence',
     ...overrides,
   } as unknown as Building;
 }
@@ -116,7 +110,7 @@ describe('monthlyReassign：存量超编自愈', () => {
     const result = monthlyReassign(disciples, [overfull]);
     const res = result.buildings.find(b => b.id === 'res-1')!;
 
-    expect(res.assignedDisciples.length).toBeLessThanOrEqual(res.discipleCapacity);
+    expect(res.assignedDisciples.length).toBeLessThanOrEqual(buildingCapacity(res));
     expect(res.assignedDisciples).toHaveLength(10);
     // 被裁下来的人不应凭空消失
     expect(result.disciples).toHaveLength(14);

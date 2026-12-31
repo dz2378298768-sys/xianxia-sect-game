@@ -597,16 +597,17 @@ export { getResidenceCapacityByLevel } from '@/domain/buildingLookup';
  * 并写入 starterBedsGranted 标记：玩家之后再主动降级不会被读档反复补回，避免刷退款。
  */
 export function migrateLegacyStarterResidence<
-  T extends { id: string; type: string; level?: number; discipleCapacity?: number; starterBedsGranted?: boolean },
+  T extends { id: string; type: string; level?: number; starterBedsGranted?: boolean },
 >(buildings: T[]): T[] {
   return buildings.map(b => {
     if (b.id !== 'outer_residence_0' || b.type !== 'outer_residence' || b.starterBedsGranted) return b;
     const level = b.level ?? 1;
-    const capacity = b.discipleCapacity ?? 0;
+    // 6b 后 discipleCapacity 不再是实例字段；仅为兼容尚未剥离的旧档输入而兜底读取。
+    const legacyCapacity = (b as { discipleCapacity?: number }).discipleCapacity ?? 0;
     const fullBeds = getResidenceCapacityByLevel('outer_residence', 10);
-    // 已是新局口径（Lv10 或 100 床）只补标记，不改数值
-    if (level >= 10 || capacity >= fullBeds) return { ...b, starterBedsGranted: true };
-    return { ...b, level: 10, discipleCapacity: fullBeds, starterBedsGranted: true };
+    // 已是新局口径（Lv10 或旧档记录 100 床）只补标记，不改数值
+    if (level >= 10 || legacyCapacity >= fullBeds) return { ...b, starterBedsGranted: true };
+    return { ...b, level: 10, starterBedsGranted: true };
   });
 }
 
@@ -1096,87 +1097,48 @@ export function processMonthlyLineage(
 
 export function createInitialBuildings(): Building[] {
   const buildings: Building[] = [];
-  
+
   INITIAL_BUILDING_TYPES.forEach((type, index) => {
-    const config = BUILDING_CONFIGS[type];
     buildings.push({
       id: `${type}_${index}`,
       type,
-      name: config.name,
       level: 1,
-      maxLevel: config.maxLevel,
       status: 'active',
-      baseOutput: { ...config.baseOutput },
-      upgradeCosts: config.upgradeCosts,
       elderBonus: 0,
-      discipleCapacity: config.discipleCapacity,
       assignedDisciples: [],
       laborSlots: laborCapacityOf(type),
       assignedLabor: 0,
       managerId: null,
-      description: config.description,
-      category: config.category,
-      primaryOutput: config.primaryOutput,
-      buildCost: config.buildCost,
-      minDiscipleStatus: config.minDiscipleStatus,
-      monthlyContributionCost: config.monthlyContributionCost,
-      unlockRequirement: config.unlockRequirement,
     });
   });
 
   // 初始藏经阁
-  const libraryConfig = BUILDING_CONFIGS['secret_library'];
   buildings.push({
     id: 'secret_library_0',
     type: 'secret_library',
-    name: '藏经阁',
     level: 1,
-    maxLevel: libraryConfig.maxLevel,
     status: 'active',
-    baseOutput: { ...libraryConfig.baseOutput },
-    upgradeCosts: libraryConfig.upgradeCosts,
     elderBonus: 0,
-    discipleCapacity: libraryConfig.discipleCapacity,
     assignedDisciples: [],
     laborSlots: laborCapacityOf('secret_library'),
     assignedLabor: 0,
     managerId: null,
-    description: libraryConfig.description,
-    category: libraryConfig.category,
-    primaryOutput: libraryConfig.primaryOutput,
-    buildCost: libraryConfig.buildCost,
-    minDiscipleStatus: libraryConfig.minDiscipleStatus,
-    monthlyContributionCost: libraryConfig.monthlyContributionCost,
-    unlockRequirement: libraryConfig.unlockRequirement,
   });
-  
+
   // 初始1个外门居所（开局即开放：新手村要有能住人的地方，具名弟子开局就有床位）
-  const outerResConfig = BUILDING_CONFIGS['outer_residence'];
   buildings.push({
     id: 'outer_residence_0',
     type: 'outer_residence',
-    name: '外门居所',
+    // 开局 Lv10 = 100 床，覆盖普通成员九十人 + 十名具名苗子共一百人（容量由 type+level 现算）
     level: 10,
-    maxLevel: outerResConfig.maxLevel,
     status: 'active',
-    baseOutput: { ...outerResConfig.baseOutput },
-    upgradeCosts: outerResConfig.upgradeCosts,
     elderBonus: 0,
-    // 开局普通成员九十人 + 十名具名苗子共一百人；床位先提供满人口容量。
-    discipleCapacity: getResidenceCapacityByLevel('outer_residence', 10),
     // 新局自带百人床位并打标：读档迁移只处理旧档一次性补床，不影响玩家之后主动降级。
     starterBedsGranted: true,
     assignedDisciples: [],
     laborSlots: laborCapacityOf('outer_residence'),
     assignedLabor: 0,
     managerId: null,
-    description: outerResConfig.description,
-    category: outerResConfig.category,
-    primaryOutput: outerResConfig.primaryOutput,
-    buildCost: outerResConfig.buildCost,
-    minDiscipleStatus: outerResConfig.minDiscipleStatus,
-    monthlyContributionCost: outerResConfig.monthlyContributionCost,
-    unlockRequirement: outerResConfig.unlockRequirement,
   });
   
   return buildings;

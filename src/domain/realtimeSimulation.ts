@@ -30,7 +30,7 @@ export interface SimulationStateLike {
   month: number;
   spiritStones: number;
   disciples: Array<{ id: string; status?: string }>;
-  buildings: Array<{ id: string; type?: string; status?: string; capacity?: number; discipleCapacity?: number }>;
+  buildings: Array<{ id: string; type?: string; level?: number; status?: string }>;
   herbInventory?: number;
   ironInventory?: number;
   paperInventory?: number;

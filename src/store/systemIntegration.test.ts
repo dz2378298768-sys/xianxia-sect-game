@@ -3,6 +3,7 @@ import { advanceWorldMonth } from './worldBridge';
 import { recommendPlots } from '@/domain/spacePlanning';
 import { calculateIntegratedModifiers, buildingIntegratedOutputMultiplier } from '@/domain/integratedModifiers';
 import { calculateBuildingOutput } from '@/utils/gameLogic';
+import { buildingConfig } from '@/domain/buildingLookup';
 import { defaultPowers, defaultRegions, type WorldState } from '@/types/region';
 import type { Treaty } from '@/types/treaty';
 import { useGameStore } from './gameStore';
@@ -41,7 +42,7 @@ describe('系统整合：新系统真实影响结果', () => {
     expect(after.length).toBe(before);
     const farm = after.find(b => b.type === 'spirit_farm');
     expect(farm).toBeTruthy();
-    expect(farm!.baseOutput.herbs).toBeGreaterThan(0);
+    expect(buildingConfig(farm!).baseOutput.herbs).toBeGreaterThan(0);
 
     // 满员时的实际产出必须为正，证明这个建筑不是空壳。
     const crew = useGameStore.getState().disciples.slice(0, 5);
@@ -57,7 +58,7 @@ describe('系统整合：新系统真实影响结果', () => {
     expect(result.ok).toBe(true);
     const mine = useGameStore.getState().buildings.find(b => b.type === 'spirit_mine');
     expect(mine).toBeTruthy();
-    expect(mine!.baseOutput.iron).toBeGreaterThan(0);
+    expect(buildingConfig(mine!).baseOutput.iron).toBeGreaterThan(0);
   });
 
   it('已占用地块不可重复建造：地图与建筑保持一一对应', () => {

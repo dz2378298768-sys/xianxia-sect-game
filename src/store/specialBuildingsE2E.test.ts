@@ -18,14 +18,9 @@ import type { Character, ReformOrganizationState } from '@/domain/reform/types';
 const originalRandom = Math.random;
 
 function makeBuilding(type: BuildingType, level = 1): Building {
-  const config = BUILDING_CONFIGS[type];
   return {
-    id: `test-${type}`, type, name: config.name, level, maxLevel: config.maxLevel, status: 'active',
-    baseOutput: { ...config.baseOutput },
-    upgradeCosts: config.upgradeCosts, elderBonus: 0,
-    discipleCapacity: config.discipleCapacity, assignedDisciples: [], laborSlots: 0, assignedLabor: 0,
-    managerId: null, description: config.description, category: config.category, primaryOutput: config.primaryOutput,
-    buildCost: config.buildCost, minDiscipleStatus: config.minDiscipleStatus, unlockRequirement: config.unlockRequirement,
+    id: `test-${type}`, type, level, status: 'active', elderBonus: 0,
+    assignedDisciples: [], laborSlots: 0, assignedLabor: 0, managerId: null,
   };
 }
 

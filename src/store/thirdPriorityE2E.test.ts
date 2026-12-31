@@ -30,13 +30,12 @@ function adult(id: string, name: string, patch: Partial<Disciple> = {}): Discipl
 function workBuilding(
   base: Building,
   id: string,
-  name: string,
+  _name: string,
   patch: Partial<Building> = {},
 ): Building {
   return {
     ...base,
     id,
-    name,
     type: 'spirit_farm',
     status: 'active',
     assignedDisciples: [],

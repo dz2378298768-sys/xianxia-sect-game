@@ -2,6 +2,7 @@ import { describe, expect, it, beforeEach } from 'vitest';
 import { useGameStore } from './gameStore';
 import { useReformStore } from './reformStore';
 import { populationTotal } from '@/domain/reform/population';
+import { buildingCapacity } from '@/domain/buildingLookup';
 import { settleEconomyMonth } from '@/domain/reform/economy';
 import { createStandardFacilities } from '@/domain/reform/facilities';
 import { movePopulationJob } from '@/domain/reform/laborRules';
@@ -17,7 +18,7 @@ describe('第一阶段百人岗位接线', () => {
     expect(game.disciples).toHaveLength(10);
     expect(ordinary).toBe(90);
     expect(ordinary + game.disciples.length).toBe(100);
-    const housing = game.buildings.filter(b => b.type === 'outer_residence').reduce((sum, b) => sum + b.discipleCapacity, 0);
+    const housing = game.buildings.filter(b => b.type === 'outer_residence').reduce((sum, b) => sum + buildingCapacity(b), 0);
     expect(housing).toBeGreaterThanOrEqual(100);
     for (const d of game.disciples) {
       expect(game.buildings.some(b => !['outer_residence', 'inner_residence', 'core_residence', 'cave_mansion'].includes(b.type) && b.assignedDisciples.includes(d.id))).toBe(false);

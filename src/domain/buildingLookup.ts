@@ -1,6 +1,6 @@
 import { BUILDING_CONFIGS } from '@/data/buildings';
 import { isResidenceType, BuildingTypeNames } from '@/types/building';
-import type { BuildingConfig, BuildingType } from '@/types/building';
+import type { Building, BuildingConfig, BuildingType } from '@/types/building';
 
 /**
  * 建筑配置与派生容量的唯一读取口（「Building 真瘦身」6a 建立）。
@@ -69,4 +69,18 @@ export function lookupBuildingName(type: string | undefined, fallback?: string):
 /** 建筑当前等级岗位/床位容量：按 type + level 现算。 */
 export function buildingCapacity(b: { type: string; level?: number }): number {
   return getBuildingCapacityAtLevel(b.type, b.level ?? 1);
+}
+
+/** 已从 Building 移除、不再允许出现在实例上的配置副本键（用于旧档读档剥离）。 */
+export const LEGACY_BUILDING_COPY_KEYS = [
+  'name', 'maxLevel', 'baseOutput', 'upgradeCosts', 'discipleCapacity', 'description',
+  'category', 'primaryOutput', 'buildCost', 'minDiscipleStatus', 'monthlyContributionCost',
+  'unlockRequirement', 'discipleEffect', 'facilityRule',
+] as const;
+
+/** 读档规整：剥掉旧档 Building 上残留的配置副本字段，实例状态字段原样保留（不修改入参）。 */
+export function stripLegacyBuildingCopies(b: Building): Building {
+  const copy: Record<string, unknown> = { ...(b as unknown as Record<string, unknown>) };
+  for (const k of LEGACY_BUILDING_COPY_KEYS) delete copy[k];
+  return copy as unknown as Building;
 }

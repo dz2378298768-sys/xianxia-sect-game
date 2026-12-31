@@ -3,6 +3,7 @@ import { useGameStore } from '@/store/gameStore';
 import { useReformStore } from '@/store/reformStore';
 import { useClockStore } from '@/store/clockStore';
 import { orderProgressPerMonth } from '@/domain/productionOrders';
+import { buildingCapacity } from '@/domain/buildingLookup';
 import { TASKS } from '@/data/tasks';
 import { SPECIAL_MATERIALS } from '@/data/specialMaterials';
 import { getMaterialName } from '@/types/resource';
@@ -318,11 +319,11 @@ describe('寻 Bug 修复回归', () => {
     const extraAfter = after.buildings.find(b => b.id === extra.id)!;
     const outerAfter = after.buildings.find(b => b.id === outer.id)!;
     expect(extraAfter.level).toBe(1);
-    expect(extraAfter.discipleCapacity).toBe(10);
+    expect(buildingCapacity(extraAfter)).toBe(10);
     expect(extraAfter.assignedDisciples).toHaveLength(10);
     expect(outerAfter.assignedDisciples).toHaveLength(5);
     for (const b of after.buildings.filter(x => RESIDENCE_TYPES.includes(x.type))) {
-      expect(b.assignedDisciples.length).toBeLessThanOrEqual(b.discipleCapacity);
+      expect(b.assignedDisciples.length).toBeLessThanOrEqual(buildingCapacity(b));
     }
     for (const d of extraDisciples) {
       expect(homesOf(after.buildings, d.id)).toHaveLength(1);
@@ -358,7 +359,7 @@ describe('寻 Bug 修复回归', () => {
     const after = useGameStore.getState();
     const extraAfter = after.buildings.find(b => b.id === extra.id)!;
     expect(extraAfter.level).toBe(2);
-    expect(extraAfter.discipleCapacity).toBe(20);
+    expect(buildingCapacity(extraAfter)).toBe(20);
     expect(extraAfter.assignedDisciples).toHaveLength(15);
   });
 });

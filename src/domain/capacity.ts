@@ -17,7 +17,6 @@ export interface SectBuildingLike {
   type?: string;
   status?: string;
   level?: number;
-  discipleCapacity?: number;
   assignedDisciples?: string[];
 }
 

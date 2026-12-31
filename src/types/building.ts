@@ -117,17 +117,17 @@ export interface BuildingConfig {
   discipleEffect?: BuildingDiscipleEffect;
 }
 
+/**
+ * 建筑实例（「Building 真瘦身」6b 起）：只存 type + level 与实例状态。
+ * 名称/描述/产出/升级费/容量/门槛等配置一律从 BUILDING_CONFIGS[type] 读取，容量按 type+level 现算
+ * （domain/buildingLookup.ts）；旧档携带的配置副本字段由 mergeSavedGame 读档剥离。
+ */
 export interface Building {
   id: string;
   type: BuildingType;
-  name: string;
   level: number;
-  maxLevel: number;
   status: BuildingStatus;
-  baseOutput: BuildingOutput;
-  upgradeCosts: BuildingUpgradeCost[];
   elderBonus: number;
-  discipleCapacity: number;
   assignedDisciples: string[];
   /** 无名劳力岗位数（凡俗人口上工位，与具名弟子容量分离）。旧档缺失时按 laborCapacityOf(type) 派生。 */
   laborSlots?: number;
@@ -137,18 +137,6 @@ export interface Building {
   managerLocked?: boolean;  // 玩家手动指派的堂主：每月自动分配不再替换/移动，也不移出 assignedDisciples
   /** 开局起始外门居所已按百人新局口径补足床位（旧档一次性迁移标记，防止玩家降级后读档重复补床）。 */
   starterBedsGranted?: boolean;
-  description: string;
-  category: BuildingCategory;
-  primaryOutput: keyof BuildingOutput;
-  buildCost?: BuildingUpgradeCost;
-  minDiscipleStatus?: 'servant' | 'outer' | 'inner' | 'core' | 'elder';
-  monthlyContributionCost?: number;
-  unlockRequirement?: {
-    sectLevel?: SectLevel;
-    reputation?: number;
-    buildings?: { type: BuildingType; level: number }[];
-  };
-  discipleEffect?: BuildingDiscipleEffect;
   // 生产目标：玩家可调整工作建筑生产哪种成品
   // 丹堂→PillType，炼器堂→ArtifactType，符堂→TalismanType
   // 多槽位：1级1槽、2级2槽、3级3槽（最多3槽，建筑等级决定可同时生产的种类数）
@@ -165,14 +153,6 @@ export interface Building {
    * 第二步：供人口层读取，主线 money 仍走 baseOutput，两规则同源不同用途。
    * 此处用结构类型内联，避免 types → domain 的反向依赖。
    */
-  facilityRule?: {
-    capacity: number;
-    laborSlots: number;
-    inputRequirements: Record<string, number>;
-    outputProfile: Record<string, number>;
-    maintenance: number;
-    influenceRadius: number;
-  };
 }
 
 export interface ProductionTarget {

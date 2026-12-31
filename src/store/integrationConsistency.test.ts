@@ -3,6 +3,7 @@ import { useGameStore } from './gameStore';
 import { useReformStore } from './reformStore';
 import { useClockStore } from './clockStore';
 import { sectHousingCapacity, sectJobSlots, buildCapacityReport } from '@/domain/capacity';
+import { buildingCapacity } from '@/domain/buildingLookup';
 import { recommendPlots } from '@/domain/spacePlanning';
 import type { Disciple } from '@/types/disciple';
 
@@ -49,13 +50,13 @@ describe('新旧系统一致性', () => {
     const upgraded = game.getState().buildings.find(b => b.id === residence.id)!;
     const placement = game.getState().sectSpace.placements.find(p => p.facilityId === residence.id)!;
     expect(placement.level).toBe(upgraded.level);
-    expect(placement.capacity).toBe(upgraded.discipleCapacity);
+    expect(placement.capacity).toBe(buildingCapacity(upgraded));
 
     game.getState().downgradeBuilding(residence.id);
     const downgraded = game.getState().buildings.find(b => b.id === residence.id)!;
     const placementAfter = game.getState().sectSpace.placements.find(p => p.facilityId === residence.id)!;
     expect(placementAfter.level).toBe(downgraded.level);
-    expect(placementAfter.capacity).toBe(downgraded.discipleCapacity);
+    expect(placementAfter.capacity).toBe(buildingCapacity(downgraded));
   });
 
   it('住房/岗位只有建筑一个口径，地图容量报告与弟子面板同数', () => {

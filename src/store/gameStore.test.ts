@@ -7,22 +7,11 @@ function makePillHall(overrides: Partial<Building> = {}): Building {
   return {
     id: 'pill-1',
     type: 'pill_hall',
-    name: '丹堂',
     level: 1,
-    maxLevel: 3,
     status: 'active',
-    baseOutput: { spiritStones: 5 },
-    upgradeCosts: [
-      { spiritStones: 600 },
-      { spiritStones: 1500 },
-    ],
     elderBonus: 0,
-    discipleCapacity: 10,
     assignedDisciples: [],
     managerId: null,
-    description: '',
-    category: 'production',
-    primaryOutput: 'pills',
     ...overrides,
   } as Building;
 }
@@ -74,7 +63,7 @@ describe('upgradeBuilding / downgradeBuilding — 两类资源对称扣返', () 
     // 旧存档建筑自带 [{ spiritStones: 0 }]，升级应以配置价 600 收取
     useGameStore.setState({
       spiritStones: 10000,
-      buildings: [makePillHall({ id: 'legacy-1', upgradeCosts: [{ spiritStones: 0 }] })],
+      buildings: [{ ...makePillHall({ id: 'legacy-1' }), upgradeCosts: [{ spiritStones: 0 }] } as unknown as Building],
     });
     expect(useGameStore.getState().upgradeBuilding('legacy-1')).toBe(true);
     expect(useGameStore.getState().spiritStones).toBe(10000 - 600);

@@ -4,6 +4,7 @@ import { useReformStore } from './reformStore';
 import { GAME_EVENT_MAP } from '@/data/events';
 import { MONTH_DURATION_MS, DAY_DURATION_MS, WORLD_TICK_INTERVAL_MS, WORLD_TICKS_PER_MONTH } from './clockStore';
 import { getMaintenanceCostByLevel } from '@/utils/gameLogic';
+import { buildingName } from '@/domain/buildingLookup';
 
 /** 确定性伪随机，避免长跑测试抖动 */
 function makeRng(seed: number) {
@@ -157,7 +158,7 @@ describe('完整主游戏联动：1200 个月', () => {
           counts[disciple.status] = (counts[disciple.status] ?? 0) + 1;
           return counts;
         }, {});
-        const buildingCosts = after.buildings.map(building => `${building.name}:${getMaintenanceCostByLevel(building.type, building.level)}`).join('|');
+        const buildingCosts = after.buildings.map(building => `${buildingName(building)}:${getMaintenanceCostByLevel(building.type, building.level)}`).join('|');
         console.log(`[千月诊断] 月${index + 1} 灵石=${after.spiritStones} 连续赤字=${after.monthsConsecutiveNegative} 弟子=${after.disciples.length} 身份=${JSON.stringify(statusCounts)} 建筑=${after.buildings.length} 建筑维护=${buildingCosts} ${summarizeEconomy(after.monthlyReport)} 供养=${JSON.stringify(after.monthlyReport?.food)} 农工=${useReformStore.getState().lastEconomy?.report?.farmWorkers}`);
       }
       expect(after.sectCollapsed, `第 ${index + 1} 月后提前终局：${after.sectCollapseReason}`).toBe(false);

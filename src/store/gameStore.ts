@@ -40,7 +40,7 @@ import { SectLevelNames, SectLevelOrder, SectRelationNames } from '@/types/game'
 import type { Trial, TrialReward, ContributionLog, ContributionLogType, SectHistoryEntry, AutoTradeRule, ChoiceEvent, ExplorationEncounter, ExplorationEncounterChoice, TrialType, PendingChainEvent, SectSchool, CalamityEvent, SectActiveEffect } from '@/types/game';
 import {
   createInitialDisciple, createInitialBuildings, getDefaultPromotionRules, autoAssignBuilding,
-  autoAssignResidence, getResidenceUpgradeCost, getResidenceCapacityByLevel, getTrainingGroundCapacityByLevel, getCaveMansionUpgradeCost,
+  autoAssignResidence, getResidenceUpgradeCost, getCaveMansionUpgradeCost,
   migrateLegacyStarterResidence,
   getResidenceCultivationBonus,
   calculateRecruitCost, getRecruitRefreshCost, getSectDebtLimit,
@@ -104,7 +104,7 @@ import { getMaterialName, isResourceId } from '@/types/resource';
 import { getMaterialCount, withMaterial } from '@/domain/resources';
 import { normalizeBackpackItems, normalizeMaterialRewardList, normalizeSavedSpecialMaterials } from '@/domain/resourceMigration';
 import { normalizeSavedDiscipleRelations } from '@/domain/discipleMigration';
-import { refreshBuildingFromConfig } from '@/domain/buildingConfigRefresh';
+import { stripLegacyBuildingCopies, getBuildingCapacityAtLevel } from '@/domain/buildingLookup';
 import {
   getArtifactEncounterEffect,
   getBeastEncounterEffect,
@@ -247,6 +247,7 @@ import { SectLevelDiscipleCap, SectLevelReputationCap, SectLevelRequirementsMap 
 import { SCHOOL_TALENT_TREES } from '@/data/talents';
 
 import { buildingCapacity, buildingConfig, buildingName, lookupBuildingName } from '@/domain/buildingLookup';
+
 // ===== 世界事件节拍：所有随机事件都按 5 日一次的节拍掷骰，散布在整月任意时刻 =====
 
 /** 单次节拍的异闻概率：6 次/月折算后 ≈ 24%/月，保留旧版月度手感 */
@@ -1518,14 +1519,14 @@ function sanitizeDisciples(disciples: Disciple[]): Disciple[] {
 /**
  * 建筑规整：旧档没有 laborSlots/assignedLabor 字段（无名劳力池是后加的），
  * 这里按建筑类型派生岗位数、已派驻人数归零，保证旧档平滑升级、不白屏。
- * 阶段 4a：配置副本（名称/产出/升级费/容量/描述…）一律用当前 BUILDING_CONFIGS 重刷，
- * 只保留 type + level 与实例状态，改平衡后旧档读入立即生效。
+ * 6b 真瘦身：旧档携带的配置副本（名称/产出/升级费/容量/描述…）一律剥离，
+ * 只保留 type + level 与实例状态；读取时走 buildingLookup / BUILDING_CONFIGS，改平衡后旧档立即生效。
  */
 function sanitizeBuildings(buildings: Building[]): Building[] {
   return buildings
     .filter((b): b is Building => !!b && typeof b === 'object' && typeof b.id === 'string' && b.id.length > 0)
     .map(b => {
-      const refreshed = refreshBuildingFromConfig(b);
+      const refreshed = stripLegacyBuildingCopies(b);
       return {
         ...refreshed,
         laborSlots: typeof refreshed.laborSlots === 'number' && Number.isFinite(refreshed.laborSlots) && refreshed.laborSlots >= 0
@@ -5703,18 +5704,9 @@ export const useGameStore = create<GameState>()(
         const needReputation = upgradeCost.reputation ?? 0;
         if (state.reputation < needReputation) return false;
 
-        // 计算升级后的新容量
+        // 计算升级后的新容量（实例不存容量副本，按 type + newLevel 现算）
         const newLevel = building.level + 1;
-        let newCapacity = buildingCapacity(building);
-        if (isCaveMansion || isResidence) {
-          newCapacity = getResidenceCapacityByLevel(building.type, newLevel);
-        } else if (building.type === 'training_ground') {
-          // 演武场容量：Lv1=5, Lv2=8, Lv3=12
-          newCapacity = getTrainingGroundCapacityByLevel(newLevel);
-        } else if (buildingCapacity(building) > 0) {
-          // 非居所功能建筑升级也增加容量
-          newCapacity = buildingCapacity(building) + 10;
-        }
+        const newCapacity = getBuildingCapacityAtLevel(building.type, newLevel);
 
         const historyEntry: SectHistoryEntry = {
           id: newId('history'),
@@ -5729,15 +5721,7 @@ export const useGameStore = create<GameState>()(
           reputation: state.reputation - needReputation,
           buildings: state.buildings.map(b =>
             b.id === buildingId
-              ? {
-                  ...b,
-                  level: newLevel,
-                  discipleCapacity: newCapacity,
-                  // 升级后同步为最新配置费用，保证降级返还与实际支出对称（旧存档的免费档位随之作废）
-                  upgradeCosts: isCaveMansion
-                    ? buildingConfig(b).upgradeCosts
-                    : (BUILDING_CONFIGS[b.type]?.upgradeCosts ?? buildingConfig(b).upgradeCosts),
-                }
+              ? { ...b, level: newLevel }
               : b
           ),
           sectHistory: [historyEntry, ...state.sectHistory].slice(0, 200),
@@ -5798,14 +5782,7 @@ export const useGameStore = create<GameState>()(
         }
 
         const newLevel = building.level - 1;
-        let newCapacity = buildingCapacity(building);
-        if (isCaveMansion || isResidence) {
-          newCapacity = getResidenceCapacityByLevel(building.type, newLevel);
-        } else if (building.type === 'training_ground') {
-          newCapacity = getTrainingGroundCapacityByLevel(newLevel);
-        } else if (buildingCapacity(building) > 0) {
-          newCapacity = Math.max(0, buildingCapacity(building) - 10);
-        }
+        const newCapacity = getBuildingCapacityAtLevel(building.type, newLevel);
 
         // 居所降级会缩减床位：超出新容量的住户必须迁往其他有空位的居所。
         // 若全宗已没有空床位，则拒绝降级——不能既不迁人（超编）又把人赶成无床可睡。
@@ -5818,7 +5795,6 @@ export const useGameStore = create<GameState>()(
                 ? {
                     ...b,
                     level: newLevel,
-                    discipleCapacity: newCapacity,
                     assignedDisciples: residents.slice(0, newCapacity),
                   }
                 : b,
@@ -5846,7 +5822,7 @@ export const useGameStore = create<GameState>()(
           reputation: state.reputation + refundReputation,
           buildings: relocatedBuildings ?? state.buildings.map(b =>
             b.id === buildingId
-              ? { ...b, level: newLevel, discipleCapacity: newCapacity }
+              ? { ...b, level: newLevel }
               : b
           ),
           // 降级同样同步地图设施等级，避免建筑与设施等级脱节。
@@ -5958,29 +5934,16 @@ export const useGameStore = create<GameState>()(
         if (!result.ok) return { ok: false, reason: result.reason };
 
         const level = input.level ?? 1;
-        const isResidence = (RESIDENCE_TYPES_WITH_CAVE as readonly string[]).includes(input.blueprintId);
         const newBuilding: Building = {
           id: input.facilityId,
           type: input.blueprintId as BuildingType,
-          name: config.name,
           level,
-          maxLevel: config.maxLevel,
           status: 'active',
-          baseOutput: { ...config.baseOutput },
-          upgradeCosts: config.upgradeCosts,
           elderBonus: 0,
-          discipleCapacity: isResidence ? getResidenceCapacityByLevel(input.blueprintId, level) : config.discipleCapacity,
           assignedDisciples: [],
           laborSlots: laborCapacityOf(input.blueprintId as BuildingType),
           assignedLabor: 0,
           managerId: null,
-          description: config.description,
-          category: config.category,
-          primaryOutput: config.primaryOutput,
-          buildCost: config.buildCost,
-          minDiscipleStatus: config.minDiscipleStatus,
-          monthlyContributionCost: config.monthlyContributionCost,
-          unlockRequirement: config.unlockRequirement,
           productionTargets: getDefaultProductionTargets(input.blueprintId as BuildingType, {
             pills: state.unlockedPillRecipes,
             artifacts: state.unlockedArtifactRecipes,
@@ -8406,7 +8369,7 @@ export const useGameStore = create<GameState>()(
         let restored;
         let totalPower: number;
         try {
-          const slotBuildings = migrateLegacyStarterResidence(snapshot.buildings);
+          const slotBuildings = migrateLegacyStarterResidence(sanitizeBuildings(snapshot.buildings));
           restored = { ...snapshot, otherSects: undefined, refinedItems: snapshot.refinedItems ?? {}, ...restoreAscension(snapshot), disciples: normalizeDiscipleIdentities(snapshot.disciples.map(applyBackground)), recruitCandidates: snapshot.recruitCandidates.map(applyBackground), sectLedger: normalizeSectLedger(snapshot.sectLedger), buildings: slotBuildings, sectSpace: repairLoadedSettlement(syncSpaceWithBuildings(normalizeSectSpace(snapshot.sectSpace), slotBuildings), snapshot.sectSpace), factionState: normalizeFactionState(snapshot.factionState), politicalState: normalizePolitical(snapshot.politicalState, { year: snapshot.year ?? 1, month: snapshot.month ?? 1 }), worldState: normalizeWorldState(snapshot.worldState, (snapshot as { otherSects?: unknown }).otherSects), historyState: normalizeHistoryState(snapshot.historyState), eventChains: normalizeChains(snapshot.eventChains), reportSettings: { monthly: false, quarterly: false, annual: false }, unsupportedSaveNotice: false, showMainMenu: false, gameStarted: true };
           totalPower = calculateSectCombatPower(restored.disciples, restored.buildings).totalPower;
         } catch {

@@ -1,6 +1,7 @@
 import type { GameDate } from '@/domain/reform/types';
 import { BUILDING_CONFIGS } from '@/data/buildings';
 import { computeMaintenance } from '@/domain/balance';
+import { getBuildingCapacityAtLevel } from '@/domain/buildingLookup';
 import { isResidenceType } from '@/types/building';
 import type { BuildingType } from '@/types/building';
 import type {
@@ -488,14 +489,13 @@ export function placeFacility(
 ): SectSpaceState {
   const issues = validatePlacement(space, input.blueprintId, input.plotIds, input.facilityId);
   if (issues.length) throw new Error(`放置失败：${placementIssueText(issues)}`);
-  const blueprint = blueprintById(input.blueprintId)!;
   const placement: FacilityPlacement = {
     facilityId: input.facilityId,
     blueprintId: input.blueprintId,
     plotIds: [...input.plotIds],
     level: input.level ?? 1,
     operational: true,
-    capacity: blueprint.baseCapacity * (input.level ?? 1),
+    capacity: getBuildingCapacityAtLevel(input.blueprintId, input.level ?? 1),
     inputLinks: [],
     outputLinks: [],
     placedAt: { ...input.date },
@@ -824,7 +824,7 @@ export function seedSpaceFromBuildings(
  */
 export function syncSpaceWithBuildings(
   space: SectSpaceState,
-  buildings: { id: string; type: string; level?: number; status?: string; discipleCapacity?: number }[],
+  buildings: { id: string; type: string; level?: number; status?: string }[],
 ): SectSpaceState {
   const byId = new Map(buildings.map(b => [b.id, b]));
   const keptPlacements = space.placements.filter(p => byId.has(p.facilityId));
@@ -835,7 +835,7 @@ export function syncSpaceWithBuildings(
       ...p,
       level: b.level ?? p.level,
       operational: (b.status ?? 'active') === 'active',
-      capacity: b.discipleCapacity ?? p.capacity,
+      capacity: getBuildingCapacityAtLevel(b.type, b.level ?? p.level),
     };
   });
   const base: SectSpaceState = {

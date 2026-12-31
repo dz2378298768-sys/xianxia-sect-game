@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { mergeSavedGame, useGameStore } from './gameStore';
 import { useReformStore } from './reformStore';
 import { sectHousingCapacity, sectJobSlots, sectWorkers } from '@/domain/capacity';
+import { buildingCapacity } from '@/domain/buildingLookup';
 import { migrateLegacyStarterResidence } from '@/utils/gameLogic';
 import { CURRENT_SAVE_FORMAT_VERSION } from '@/utils/saveSlots';
 
@@ -30,7 +31,7 @@ describe('山门容纳口径与旧档居所迁移', () => {
   it('新局床位为 100，能覆盖全宗 100 人；具名岗位只统计非居所建筑', () => {
     const state = useGameStore.getState();
     expect(sectHousingCapacity(state.buildings)).toBe(100);
-    const namedSlots = state.buildings.filter(b => b.type !== 'outer_residence' && b.type !== 'inner_residence' && b.type !== 'core_residence' && b.type !== 'cave_mansion').reduce((sum, b) => sum + b.discipleCapacity, 0);
+    const namedSlots = state.buildings.filter(b => b.type !== 'outer_residence' && b.type !== 'inner_residence' && b.type !== 'core_residence' && b.type !== 'cave_mansion').reduce((sum, b) => sum + buildingCapacity(b), 0);
     expect(sectJobSlots(state.buildings)).toBe(namedSlots);
     const residence = state.buildings.find(b => b.type === 'outer_residence')!;
     expect(residence.starterBedsGranted).toBe(true);
@@ -43,7 +44,7 @@ describe('山门容纳口径与旧档居所迁移', () => {
     const state = useGameStore.getState();
     const legacyBuildings = state.buildings.map(b => {
       if (b.id !== 'outer_residence_0') return b;
-      const copy = { ...b, level: 1, discipleCapacity: 10 };
+      const copy = { ...b, level: 1 };
       delete copy.starterBedsGranted;
       return copy;
     });
@@ -60,7 +61,7 @@ describe('山门容纳口径与旧档居所迁移', () => {
     const restored = mergeSavedGame(snapshot, state);
     const residence = restored.buildings.find(b => b.id === 'outer_residence_0')!;
     expect(residence.level).toBe(10);
-    expect(residence.discipleCapacity).toBe(100);
+    expect(buildingCapacity(residence)).toBe(100);
     expect(residence.starterBedsGranted).toBe(true);
     const placement = restored.sectSpace.placements.find(p => p.facilityId === 'outer_residence_0')!;
     expect(placement.level).toBe(10);
@@ -70,14 +71,14 @@ describe('山门容纳口径与旧档居所迁移', () => {
 
   it('补过床后玩家把起始居所降级，再次读档不会被重新补回', () => {
     const state = useGameStore.getState();
-    const downgraded = state.buildings.map(b => (b.id === 'outer_residence_0' ? { ...b, level: 1, discipleCapacity: 10 } : b));
+    const downgraded = state.buildings.map(b => (b.id === 'outer_residence_0' ? { ...b, level: 1 } : b));
     expect(downgraded.find(b => b.id === 'outer_residence_0')?.starterBedsGranted).toBe(true);
     // 迁移函数本身必须幂等，且尊重已打标的建筑
     const once = migrateLegacyStarterResidence(downgraded);
     expect(once.find(b => b.id === 'outer_residence_0')?.level).toBe(1);
     const restored = mergeSavedGame({ ...state, saveFormatVersion: CURRENT_SAVE_FORMAT_VERSION, buildings: downgraded }, state);
     expect(restored.buildings.find(b => b.id === 'outer_residence_0')?.level).toBe(1);
-    expect(restored.buildings.find(b => b.id === 'outer_residence_0')?.discipleCapacity).toBe(10);
+    expect(buildingCapacity(restored.buildings.find(b => b.id === 'outer_residence_0')!)).toBe(10);
   });
 
   it('已成为新局口径（Lv10/100 床）的旧档只补标记，不改数值', () => {

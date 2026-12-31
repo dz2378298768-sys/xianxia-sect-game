@@ -150,7 +150,7 @@ describe('一键补位', () => {
     const elder = disciple({ id: 'e', name: '长老', status: 'elder' });
     const young = disciple({ id: 'y', name: '稚子', age: 12 });
     const away = disciple({ id: 't', name: '外出', onTrialId: 'trial-1' });
-    const farm = building({ id: 'farm', type: 'spirit_farm', name: '灵田', assignedDisciples: ['p'] });
+    const farm = building({ id: 'farm', type: 'spirit_farm', assignedDisciples: ['p'] });
     const herb = building({ id: 'herb', type: 'herb_garden' });
     const res = building({ id: 'res', type: 'outer_residence' });
     const out = fillVacantPosts([posted, idle1, idle2, elder, young, away], [farm, herb, res]);
@@ -168,7 +168,7 @@ describe('一键补位', () => {
 
   it('补位会清掉遗留在已停用堂口的旧登记，并且没有空岗时原样返回', () => {
     const d = disciple({ id: 'a', name: '甲', assignedBuilding: 'old' });
-    const old = building({ id: 'old', type: 'spirit_mine', name: '旧矿', status: 'closed', assignedDisciples: ['a'] });
+    const old = building({ id: 'old', type: 'spirit_mine', status: 'closed', assignedDisciples: ['a'] });
     const farm = building({ id: 'farm', type: 'spirit_farm' });
     const out = fillVacantPosts([d], [old, farm]);
     expect(out.assignments).toHaveLength(1);
@@ -186,7 +186,7 @@ describe('居所退宿 · removeDiscipleFromResidence', () => {
   it('从居所移出只动居所床位，不动工作岗位', () => {
     const d = disciple({ id: 'a', name: '甲', assignedBuilding: 'farm' });
     const res = building({ id: 'res', type: 'outer_residence', assignedDisciples: ['a'] });
-    const farm = building({ id: 'farm', type: 'spirit_farm', name: '灵田', assignedDisciples: ['a'] });
+    const farm = building({ id: 'farm', type: 'spirit_farm', assignedDisciples: ['a'] });
     const r = removeDiscipleFromResidence([d], [res, farm], 'a', 'res');
     expect(r.ok && r.changed).toBe(true);
     expect(r.buildings.find(b => b.id === 'res')!.assignedDisciples).toEqual([]);
@@ -209,7 +209,7 @@ describe('居所退宿 · removeDiscipleFromResidence', () => {
 
   it('旧存档把居所 id 写进 assignedBuilding 时顺手清掉', () => {
     const d = disciple({ id: 'a', assignedBuilding: 'inner' });
-    const inner = building({ id: 'inner', type: 'inner_residence', name: '内门居所', assignedDisciples: ['a'] });
+    const inner = building({ id: 'inner', type: 'inner_residence', assignedDisciples: ['a'] });
     const r = removeDiscipleFromResidence([d], [inner], 'a', 'inner');
     expect(r.disciples[0].assignedBuilding).toBeNull();
     expect(r.buildings[0].assignedDisciples).toEqual([]);

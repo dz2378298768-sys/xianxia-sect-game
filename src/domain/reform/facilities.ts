@@ -1,6 +1,7 @@
 import type { BuildingType } from '@/types/building';
 import { BUILDING_CONFIGS } from '@/data/buildings';
 import { computeMaintenance } from '@/domain/balance';
+import { laborCapacityOf } from '@/domain/laborPool';
 import type { JobType, PopulationGroup } from './types';
 import { populationTotal } from './population';
 import { defaultFacilityIdForJob, eligibleLabor, farmSlotsForLevel, STARTING_FARM_LABOR_SLOTS, STARTING_FOOD_PER_FARMER, STARTING_SERVANT_LABOR_SLOTS } from './laborRules';
@@ -276,7 +277,7 @@ export function createStandardFacilities(): Facility[] {
 }
 
 /** 由实际在建且启用的建筑实例生成普通劳力设施，不设建筑时不凭空提供岗位。 */
-export function facilitiesFromBuildings(buildings: { id: string; type: string; level?: number; discipleCapacity?: number; laborSlots?: number; status?: string }[]): Facility[] {
+export function facilitiesFromBuildings(buildings: { id: string; type: string; level?: number; laborSlots?: number; status?: string }[]): Facility[] {
   const defaults = createStandardFacilities();
   const facilities = defaults.filter(facility => facility.id === 'residence:main');
   const activeFarmSlots = buildings.filter(building => building.type === 'spirit_farm' && building.status === 'active').reduce((sum, building) => sum + farmSlotsForLevel(building.level), 0);
@@ -299,7 +300,7 @@ export function facilitiesFromBuildings(buildings: { id: string; type: string; l
         : kind === 'mine' || kind === 'herb' ? 'gathering' : 'crafting';
     const capacity = building.status === 'active'
       ? kind === 'farm' || kind === 'servant' ? 0
-        : Math.max(0, Math.floor(building.laborSlots ?? building.discipleCapacity ?? 0))
+        : Math.max(0, Math.floor(building.laborSlots ?? laborCapacityOf(building.type as BuildingType)))
       : 0;
     const levelMultiplier = 1 + Math.max(0, (building.level ?? 1) - 1) * 0.05;
     const outputPerWorker = kind === 'farm' ? { food: STARTING_FOOD_PER_FARMER }

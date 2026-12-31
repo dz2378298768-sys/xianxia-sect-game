@@ -243,7 +243,7 @@ describe('日运行节拍', () => {
     const snap = captureFacts({
       year: 1, month: 2, spiritStones: 100,
       disciples: [{ id: 'a', status: 'outer' }, { id: 'b', status: 'outer' }],
-      buildings: [{ id: 'r', status: 'active', type: 'outer_residence', discipleCapacity: 10 }],
+      buildings: [{ id: 'r', status: 'active', type: 'outer_residence', level: 1 }],
       herbInventory: 20,
     }, 15, ['a']);
     expect(snap.population).toBe(2);
