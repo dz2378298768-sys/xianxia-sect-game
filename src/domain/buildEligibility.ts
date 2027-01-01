@@ -43,7 +43,7 @@ export function getBuildEligibility(
     buildings: ctx.buildings,
   });
   const unlocked = requirement === null;
-  if ((UNIQUE_FACILITY_TYPES.has(blueprintId) || blueprintId === 'cave_mansion')
+  if (UNIQUE_FACILITY_TYPES.has(blueprintId)
     && ctx.buildings.some(b => b.type === blueprintId)) {
     return { ok: false, unlocked, reason: `宗门已建有${config.name}，此建筑全宗仅可建造一座`, config, cost };
   }

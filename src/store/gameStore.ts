@@ -2378,7 +2378,7 @@ export const useGameStore = create<GameState>()(
         });
 
         // ===== 第二阶段：限时生产订单推进 =====
-        // 订单绑定具体建筑；道路不通时运输效率减半，逾期则失败且不占用后续月份。
+        // 订单绑定具体建筑，按在岗具名弟子与设计容量比推进；停用或逾期则失败且不占用后续月份。
         const orderNotifs: Notification[] = [];
         for (const order of accProductionOrders) {
           if (order.status !== 'active' || !order.buildingId) continue;
@@ -2462,8 +2462,8 @@ export const useGameStore = create<GameState>()(
         void servantCount;
         // 注：杂役零花钱已并入"弟子维护费"（按身份等级统一扣除），此处不再单独计费
         
-        // 英灵祠：本月供奉英灵提供的声望与修炼庇佑（关闭建筑时增益为 0）
-        const enshrinementHall = buildings.find(b => b.type === 'enshrinement_hall');
+        // 英灵祠：本月供奉英灵提供的声望与修炼庇佑（优先取运转中的一座；关闭建筑时增益为 0）
+        const enshrinementHall = buildings.find(b => b.type === 'enshrinement_hall' && b.status === 'active');
         const enshrinementBonus = getEnshrinementBonus(
           state.fallenDisciples || [],
           enshrinementHall?.level ?? 0,
@@ -3021,14 +3021,21 @@ export const useGameStore = create<GameState>()(
           return d2;
         });
 
-        // ===== 演武场修炼：弟子消耗贡献获取战力经验 =====
-        const trainingGround = currentBuildings.find(b => b.type === 'training_ground' && b.status === 'active');
-        if (trainingGround) {
-          // 等级效益：Lv1=耗20贡+5经验, Lv2=耗18贡+7经验, Lv3=耗15贡+10经验
-          const lv = Math.min(trainingGround.level, 3);
-          const { cost, gain } = TRAINING_GROUND_LEVEL_TABLE[lv] || TRAINING_GROUND_LEVEL_TABLE[1];
-          const trainingDisciples = updatedDisciples.map(d => {
-            if (trainingGround.assignedDisciples.includes(d.id)) {
+        // ===== 演武场修炼：遍历所有运转中的演武场，各按自身等级训练驻守弟子（D2 多座聚合） =====
+        const trainingGrounds = currentBuildings
+          .filter(b => b.type === 'training_ground' && b.status === 'active')
+          .sort((a, b) => a.id.localeCompare(b.id));
+        if (trainingGrounds.length > 0) {
+          // 旧档中同一弟子若被重复指派到多座演武场，只在稳定排序的第一座参训并扣一次贡献
+          const trainedIds = new Set<string>();
+          let working = updatedDisciples;
+          for (const ground of trainingGrounds) {
+            // 等级效益：Lv1=耗20贡+5经验, Lv2=耗18贡+7经验, Lv3=耗15贡+10经验
+            const lv = Math.min(ground.level, 3);
+            const { cost, gain } = TRAINING_GROUND_LEVEL_TABLE[lv] || TRAINING_GROUND_LEVEL_TABLE[1];
+            working = working.map(d => {
+              if (trainedIds.has(d.id) || !ground.assignedDisciples.includes(d.id)) return d;
+              trainedIds.add(d.id);
               if (d.contributionPoints >= cost) {
                 const currentExp = d.combatExperience || 0;
                 const newExp = Math.min(100, currentExp + gain);
@@ -3043,12 +3050,11 @@ export const useGameStore = create<GameState>()(
                 }
                 return dNew;
               }
-            }
-            return d;
-          });
-          // 替代 updatedDisciples
+              return d;
+            });
+          }
           updatedDisciples.length = 0;
-          updatedDisciples.push(...trainingDisciples);
+          updatedDisciples.push(...working);
         }
 
         // ===== 自然流失：寿命死亡 + 叛逃（替代旧版 "status=mortal 粗暴离开"） =====
@@ -6832,7 +6838,7 @@ export const useGameStore = create<GameState>()(
 
       enshrineDisciple: (fallenId: string): boolean => {
         const state = get();
-        const hall = state.buildings.find(b => b.type === 'enshrinement_hall');
+        const hall = state.buildings.find(b => b.type === 'enshrinement_hall' && b.status === 'active');
         if (!hall || hall.status !== 'active') return false;
         const fallen = state.fallenDisciples.find(f => f.id === fallenId);
         if (!fallen) return false;

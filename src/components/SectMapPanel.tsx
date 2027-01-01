@@ -205,6 +205,7 @@ const SectHearthCanvas: React.FC<MapSelectHandlers & { interactive: boolean }> =
             const closed = building.status === 'closed';
             const isNew = newTypes.has(type);
             const isTierUp = tierUpTypes.has(type);
+            const sameTypeCount = buildings.filter(b => b.type === type).length;
             return (
               <button
                 key={type}
@@ -217,7 +218,7 @@ const SectHearthCanvas: React.FC<MapSelectHandlers & { interactive: boolean }> =
                 <img className="sect-slot-art" src={resolveBuildingSpriteSrc(type, building.level, config.maxLevel)} alt="" loading="lazy" decoding="async" draggable={false} />
                 <span className="sect-slot-tag">
                   <span className="font-display">{config.name}</span>
-                  <em>Lv{building.level}{closed ? ' · 停用' : ''}</em>
+                  <em>Lv{building.level}{sameTypeCount > 1 ? ` ×${sameTypeCount}` : ''}{closed ? ' · 停用' : ''}</em>
                 </span>
               </button>
             );

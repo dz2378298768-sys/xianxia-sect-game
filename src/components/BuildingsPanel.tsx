@@ -66,30 +66,6 @@ const BuildingThumb: React.FC<{ type: string; size?: number; locked?: boolean; c
   );
 };
 
-const BUILDING_PURPOSES: Record<string, string> = {
-  mountain_gate: '山门防御与宗门声望',
-  lecture_hall: '提升听讲弟子的修炼速度',
-  servant_hall: '基础灵石产出与杂役岗位',
-  spirit_farm: '灵草生产（需灵土地形）',
-  spirit_mine: '玄铁生产（需矿脉地形）',
-  secret_library: '学习功法、战技与推演',
-  pill_hall: '消耗灵草炼丹，可突破、延寿或出售',
-  forge_hall: '消耗玄铁炼器，装备弟子或出售',
-  talisman_hall: '消耗灵纸制符，用于战斗或出售',
-  array_hall: '提升全宗防御能力',
-  spirit_beast_garden: '饲养灵兽，辅助战斗与陪伴',
-  skyscraper_tower: '高战力弟子的飞升试炼',
-  training_ground: '消耗贡献培养弟子战力',
-  outer_residence: '增加外门弟子容量与修炼速度',
-  inner_residence: '增加内门弟子容量与修炼速度',
-  core_residence: '增加核心弟子容量与修炼速度',
-  cave_mansion: '长老居所，可挑战夺府',
-  enshrinement_hall: '供奉英灵，获得全宗加成',
-  herb_garden: '专门生产灵草，供炼丹使用',
-  material_workshop: '生产玄铁与灵纸，供炼器、制符使用',
-  logistics_hall: '后勤调度与余料变卖',
-};
-
 function getCategoryName(category: string) {
   switch (category) {
     case 'production': return '生产';
@@ -778,7 +754,7 @@ export const BuildingsPanel: React.FC = () => {
                   })()}
                 </div>
                 <div className="building-avatar-name">{buildingName(building)}</div>
-                <div className="building-avatar-purpose">{BUILDING_PURPOSES[building.type] ?? '宗门设施'}</div>
+                <div className="building-avatar-purpose">{buildingConfig(building).tagline ?? buildingConfig(building).description}</div>
               </div>
             </div>
           );

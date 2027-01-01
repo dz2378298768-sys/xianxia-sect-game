@@ -4,6 +4,7 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
   mountain_gate: {
     type: 'mountain_gate',
     name: '山门',
+    tagline: '宗门门面与防御中枢：月产声望 +2，满员每级 +5% 防御',
     maxLevel: 10,
     baseOutput: { reputation: 2 },
     buildCost: { spiritStones: 0 },
@@ -32,6 +33,7 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
   lecture_hall: {
     type: 'lecture_hall',
     name: '讲经堂',
+    tagline: '讲经授业：驻守弟子修炼加速（需耗贡献维持）',
     maxLevel: 3,
     baseOutput: { reputation: 1 },
     buildCost: { spiritStones: 0 },
@@ -54,6 +56,7 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
   servant_hall: {
     type: 'servant_hall',
     name: '杂役堂',
+    tagline: '灵石基本盘：大量凡俗杂役岗位与稳定月钱，丹堂前置',
     maxLevel: 10,
     // 当前数值配置：杂役堂基础产出仅为灵石；灵草、玄铁、灵纸来自专门生产建筑。
     baseOutput: { spiritStones: 40 },
@@ -83,6 +86,7 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
   spirit_farm: {
     type: 'spirit_farm',
     name: '灵田',
+    tagline: '宗门粮仓：提供农业岗位养全宗口粮，兼产灵草',
     maxLevel: 5,
     baseOutput: { herbs: 15 },
     buildCost: { spiritStones: 400 },
@@ -96,7 +100,7 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     category: 'production',
     primaryOutput: 'herbs',
     minDiscipleStatus: 'servant',
-    description: '开垦于山谷灵土之上的灵田。建筑：每月灵草+15（随等级与在岗人数提升），维护约5灵石起；弟子：耕作每月+6贡献（另按灵韵加成）。灵田是丹堂的主要原料产地，需在地图的灵土区选址开垦。',
+    description: '宗门粮仓。提供农业岗位 60（每级 +15），满编可养活 240 人（每级 +60）；建筑每月灵草+15，维护约 5 灵石起；弟子耕作每月+6贡献。升级灵田 = 扩口粮承载，是人口增长的前提。',
     discipleEffect: {
       type: 'contribution',
       description: '耕作+6贡献/月；产出灵草',
@@ -106,6 +110,7 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
   spirit_mine: {
     type: 'spirit_mine',
     name: '灵矿',
+    tagline: '专采玄铁：月产玄铁，炼器线扩产的原料后盾',
     maxLevel: 5,
     baseOutput: { iron: 12 },
     buildCost: { spiritStones: 500 },
@@ -119,7 +124,7 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     category: 'production',
     primaryOutput: 'iron',
     minDiscipleStatus: 'servant',
-    description: '开凿于北岭灵脉的矿洞。建筑：每月玄铁+12（随等级与在岗人数提升），维护约7灵石起；弟子：采矿每月+6贡献（另按根骨加成）。灵矿是炼器堂的主要原料产地，需在地图的矿脉区选址开凿。',
+    description: '玄铁专精（每月玄铁+12，维护约 7 灵石起），比灵材作坊更专精；但灵纸只有灵材作坊能产——符堂的纸靠作坊。弟子采矿每月+6贡献。',
     discipleEffect: {
       type: 'contribution',
       description: '采矿+6贡献/月；产出玄铁',
@@ -129,6 +134,7 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
   secret_library: {
     type: 'secret_library',
     name: '藏经阁',
+    tagline: '功法战技书库：学书修艺、金丹推演反哺贡献',
     maxLevel: 4,
     baseOutput: { reputation: 2 },
     buildCost: { spiritStones: 0 },
@@ -151,6 +157,7 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
   pill_hall: {
     type: 'pill_hall',
     name: '丹堂',
+    tagline: '开炉炼丹：耗灵草与贡献炼制丹药，承接炼丹委托',
     maxLevel: 3,
     baseOutput: { spiritStones: 5 },
     buildCost: { spiritStones: 500 },
@@ -174,6 +181,7 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
   forge_hall: {
     type: 'forge_hall',
     name: '炼器堂',
+    tagline: '锻造法器：耗玄铁与贡献炼器，承接炼器委托',
     maxLevel: 3,
     baseOutput: { spiritStones: 5 },
     buildCost: { spiritStones: 800 },
@@ -197,6 +205,7 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
   talisman_hall: {
     type: 'talisman_hall',
     name: '符堂',
+    tagline: '绘制符箓：耗灵纸与贡献制符，承接符箓委托',
     maxLevel: 3,
     baseOutput: { spiritStones: 5 },
     buildCost: { spiritStones: 600 },
@@ -220,6 +229,7 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
   array_hall: {
     type: 'array_hall',
     name: '阵堂',
+    tagline: '护山大阵：全宗防御加成与每月声望',
     maxLevel: 3,
     baseOutput: { reputation: 1 },
     buildCost: { spiritStones: 800 },
@@ -243,6 +253,7 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
   spirit_beast_garden: {
     type: 'spirit_beast_garden',
     name: '灵兽原',
+    tagline: '灵兽栖养：养育灵兽、灵契相伴，等级提升灵兽经营产出',
     maxLevel: 3,
     baseOutput: {},
     buildCost: { spiritStones: 1000 },
@@ -266,6 +277,7 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
   skyscraper_tower: {
     type: 'skyscraper_tower',
     name: '通天塔',
+    tagline: '飞升试炼：巅峰战力弟子叩问仙途的终局试炼之地',
     maxLevel: 1,
     baseOutput: { spiritStones: 0 },
     buildCost: { spiritStones: 0 },
@@ -285,6 +297,7 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
   training_ground: {
     type: 'training_ground',
     name: '演武场',
+    tagline: '演武强体：驻守弟子耗贡献换战力经验（可建多座扩席）',
     maxLevel: 3,
     baseOutput: { spiritStones: 0 },
     buildCost: { spiritStones: 300 },
@@ -308,6 +321,7 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
   outer_residence: {
     type: 'outer_residence',
     name: '外门居所',
+    tagline: '外门弟子住处：扩床位、提供基础修炼加成',
     maxLevel: 999,
     baseOutput: { spiritStones: 0 },
     buildCost: { spiritStones: 0 },
@@ -329,6 +343,7 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
   inner_residence: {
     type: 'inner_residence',
     name: '内门居所',
+    tagline: '内门弟子住处：扩床位、较高修炼加成',
     maxLevel: 999,
     baseOutput: { spiritStones: 0 },
     buildCost: { spiritStones: 300 },
@@ -350,6 +365,7 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
   core_residence: {
     type: 'core_residence',
     name: '核心居所',
+    tagline: '核心弟子住处：扩床位、高修炼加成',
     maxLevel: 999,
     baseOutput: { spiritStones: 0 },
     buildCost: { spiritStones: 500 },
@@ -371,6 +387,7 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
   cave_mansion: {
     type: 'cave_mansion',
     name: '洞府',
+    tagline: '长老专属仙窟：高修炼加成、可挑战夺府',
     maxLevel: 5,
     baseOutput: { spiritStones: 0 },
     buildCost: { spiritStones: 500 },
@@ -394,6 +411,7 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
   enshrinement_hall: {
     type: 'enshrinement_hall',
     name: '英灵祠',
+    tagline: '供奉英灵：每位英灵月产声望与全宗修炼庇佑，位次随等级扩',
     maxLevel: 3,
     baseOutput: { spiritStones: 0 },
     buildCost: { spiritStones: 1500 },
@@ -419,6 +437,7 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
   herb_garden: {
     type: 'herb_garden',
     name: '药园',
+    tagline: '灵草专精：月产灵草，炼丹急单指定承接与百草庐前置',
     maxLevel: 5,
     baseOutput: { herbs: 12 },
     buildCost: { spiritStones: 350 },
@@ -432,7 +451,7 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
     category: 'production',
     primaryOutput: 'herbs',
     minDiscipleStatus: 'servant',
-    description: '专植灵草的药圃，由杂役堂的灵草职能拆分而来。建筑：每月灵草+12（随等级与在岗人数提升），维护约4灵石起；弟子：照料每月+6贡献（另按灵韵加成）。',
+    description: '灵草专精（每月灵草+12，维护约 4 灵石起）。青木堂急单、百草堂药散委托的指定承接地；百草庐的前置。弟子照料每月+6贡献。',
     discipleEffect: {
       type: 'contribution',
       description: '照料+6贡献/月；产出灵草',
@@ -442,6 +461,7 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
   material_workshop: {
     type: 'material_workshop',
     name: '灵材作坊',
+    tagline: '铁纸双产：月产玄铁与灵纸，符堂纸料唯一来源',
     maxLevel: 5,
     baseOutput: { iron: 8, paper: 5 },
     buildCost: { spiritStones: 450 },
@@ -465,6 +485,7 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
   logistics_hall: {
     type: 'logistics_hall',
     name: '后勤署',
+    tagline: '后勤中枢：杂役岗位与灵石补贴，调度余料',
     maxLevel: 5,
     baseOutput: { spiritStones: 6 },
     buildCost: { spiritStones: 500 },
@@ -489,6 +510,7 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
   observatory: {
     type: 'observatory',
     name: '观星台',
+    tagline: '观星测运：驻守弟子换取风险减免、天灾预警与每月情报推演',
     maxLevel: 3,
     baseOutput: { reputation: 1 },
     buildCost: { spiritStones: 1500 },
@@ -514,6 +536,7 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
   herb_cottage: {
     type: 'herb_cottage',
     name: '百草庐',
+    tagline: '熬药护脉：驻守耗草炼护脉汤，降低突破失败代价',
     maxLevel: 3,
     baseOutput: { herbs: 2 },
     buildCost: { spiritStones: 1200 },
@@ -536,6 +559,7 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
   recruit_hall: {
     type: 'recruit_hall',
     name: '招贤馆',
+    tagline: '张榜纳贤：驻守弟子激活访才加成与冲突减免，可年悬赏',
     maxLevel: 3,
     baseOutput: { reputation: 1 },
     buildCost: { spiritStones: 1500 },
@@ -566,8 +590,8 @@ export const BUILDING_CONFIGS: Record<BuildingType, BuildingConfig> = {
  * 历史教训：早期只有山门/讲经堂/杂役堂"老三样"，杂役堂一人包产灵石+灵草+玄铁+灵纸，
  * 顶替了后来细分出的生产建筑，导致玩家开局体会不到建筑分工。
  * 现在补齐"正式细分版"生产端：药园（灵草，丹道专精）+ 灵材作坊（玄铁/灵纸，器道专精）。
- * 这两座是代码体系的当前代建筑：有专精适配、有产出接线。灵田/灵矿属中间代，
- * 保留为玩家自行建造（需地形选址），不再开局白送。
+ * 这两座是代码体系的当前代建筑：有专精适配、有产出接线。
+ * 灵田开局白送（口粮命脉）；灵矿属开局可自建（500 灵石），并非初始自带。
  * 藏经阁、外门居所在 gameLogic.createInitialBuildings() 中额外加入。
  */
 export const INITIAL_BUILDING_TYPES: BuildingType[] = [

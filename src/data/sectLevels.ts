@@ -38,24 +38,6 @@ export const SectLevelRequirementsMap: Record<SectLevel, SectLevelRequirements> 
   },
 };
 
-// 各等级解锁的建筑类型
-export const SectLevelUnlockBuildings: Record<SectLevel, string[]> = {
-  founding: ['mountain_gate', 'lecture_hall', 'servant_hall', 'outer_residence', 'secret_library'],
-  known: ['inner_residence', 'pill_hall'],
-  famous: ['core_residence', 'forge_hall', 'talisman_hall', 'array_hall'],
-  dominant: ['cave_mansion', 'spirit_beast_garden'],
-  eternal: ['skyscraper_tower'],
-};
-
-// 各等级解锁的功能
-export const SectLevelUnlockFeatures: Record<SectLevel, string[]> = {
-  founding: ['基础修炼', '弟子劳作'],
-  known: ['公开招募弟子', '择优录取'],
-  famous: ['秘境探索（初级）', '驻守凡人城池'],
-  dominant: ['秘境探索（中高级）', '宗门外交'],
-  eternal: ['飞升试炼', '上古秘境探索'],
-};
-
 // 各等级的弟子上限（null表示无上限）
 export const SectLevelDiscipleCap: Record<SectLevel, number | null> = {
   founding: 20,

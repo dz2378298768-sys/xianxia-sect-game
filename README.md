@@ -290,7 +290,7 @@ npm run apk
 ```bash
 npm run check     # 类型检查（tsc -b --noEmit）
 npx eslint .      # 代码规范检查
-npx vitest run --no-file-parallelism   # 全量串行回归（134 文件 / 1146 项；npm test 亦可用，但建议串行）
+npx vitest run --no-file-parallelism   # 全量串行回归（134 文件 / 1155 项；npm test 亦可用，但建议串行）
 ```
 
 移动端构建中包含 TapTap 合规登录、实名认证与准入流程，未登录或认证未通过时不会进入存档。

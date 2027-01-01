@@ -637,16 +637,10 @@ export function calculateRecruitCost(disciple: Disciple): number {
 // 演武场容量：Lv1=5, Lv2=8, Lv3=12
 export { getTrainingGroundCapacityByLevel } from '@/domain/buildingLookup';
 
-// 洞府专属升级费用（因其 maxLevel=5，不参与普通居所通用 3 级递增表）
+// 洞府升级费用：唯一真相源为 buildings.ts 的 cave_mansion.upgradeCosts（D7 收编，不再双写）
 export function getCaveMansionUpgradeCost(currentLevel: number): { spiritStones: number } | null {
-  const COSTS: Record<number, number> = {
-    1: 800,   // Lv1 → Lv2
-    2: 1800,  // Lv2 → Lv3
-    3: 3600,  // Lv3 → Lv4
-    4: 6400,  // Lv4 → Lv5
-  };
-  const cost = COSTS[currentLevel];
-  return cost ? { spiritStones: cost } : null;
+  const cost = BUILDING_CONFIGS.cave_mansion.upgradeCosts[currentLevel - 1];
+  return cost ? { spiritStones: cost.spiritStones } : null;
 }
 
 // 建筑维护费按等级递增表
@@ -1957,7 +1951,7 @@ export function estimateReputationGrowth(input: {
     if (b.type === 'skyscraper_tower') building += b.level;
   });
 
-  const hall = buildings.find(b => b.type === 'enshrinement_hall');
+  const hall = buildings.find(b => b.type === 'enshrinement_hall' && b.status === 'active');
   const enshrinement = getEnshrinementBonus(
     fallenDisciples,
     hall?.level ?? 0,

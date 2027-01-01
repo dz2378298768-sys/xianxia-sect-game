@@ -41,7 +41,10 @@ export function isResidenceType(type: string): boolean {
 
 // 建筑类型唯一性：生产/居住设施可重复建造，组织核心与地标保持唯一。
 // （原属空间规划模块，阶段 11 去空间化后迁入类型层，与建筑类型同居一室。）
-export const UNIQUE_FACILITY_TYPES: ReadonlySet<BuildingType> = new Set(['mountain_gate', 'secret_library', 'skyscraper_tower', 'observatory', 'herb_cottage', 'recruit_hall']);
+export const UNIQUE_FACILITY_TYPES: ReadonlySet<BuildingType> = new Set([
+  'mountain_gate', 'secret_library', 'skyscraper_tower', 'observatory', 'herb_cottage', 'recruit_hall',
+  'array_hall', 'enshrinement_hall', 'spirit_beast_garden', 'cave_mansion',
+]);
 
 export const BuildingTypeNames: Record<BuildingType, string> = {
   mountain_gate: '山门',
@@ -108,6 +111,8 @@ export interface BuildingConfig {
   upgradeCosts: BuildingUpgradeCost[];
   discipleCapacity: number;
   description: string;
+  /** 一句话职责（列表/卡头短描述唯一真相源，契约 9；缺省回退 description） */
+  tagline?: string;
   category: BuildingCategory;
   primaryOutput: keyof BuildingOutput;
   buildCost?: BuildingUpgradeCost;

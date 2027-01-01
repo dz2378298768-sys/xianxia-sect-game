@@ -3,6 +3,7 @@ import { useGameStore } from '@/store/gameStore';
 import { useReformStore } from '@/store/reformStore';
 import { useClockStore } from '@/store/clockStore';
 import { orderProgressPerMonth } from '@/domain/productionOrders';
+import { getBuildEligibility } from '@/domain/buildEligibility';
 import { buildingCapacity } from '@/domain/buildingLookup';
 import { TASKS } from '@/data/tasks';
 import { SPECIAL_MATERIALS } from '@/data/specialMaterials';
@@ -42,12 +43,12 @@ describe('寻 Bug 修复回归', () => {
   });
 
   // —— 1. 生产订单：在岗弟子必须计入进度 ——
-  it('orderProgressPerMonth：无无名劳力时按在岗弟子数计进度', () => {
-    const base = { level: 1, laborSlots: 10, assignedLabor: 0, assignedDisciples: [] as string[] } as unknown as Building;
-    expect(orderProgressPerMonth({ ...base, assignedLabor: 0, assignedDisciples: ['a', 'b'] } as Building)).toBeCloseTo(0.2);
-    expect(orderProgressPerMonth({ ...base, assignedLabor: 5, assignedDisciples: [] } as Building)).toBeCloseTo(0.5);
-    // 上限仍为 1
-    expect(orderProgressPerMonth({ ...base, assignedDisciples: Array.from({ length: 30 }, (_, i) => `d${i}`) } as Building)).toBeLessThanOrEqual(1);
+  it('orderProgressPerMonth：按 Lv1 设计容量归一，无无名劳力时按在岗弟子数计进度', () => {
+    // 药园 Lv1 设计容量 8：2 人 = 0.25/月，5 名旧档无名劳力 = 0.625/月，上限 2/月
+    const base = { type: 'herb_garden', level: 1, laborSlots: 16, assignedLabor: 0, assignedDisciples: [] as string[] } as unknown as Building;
+    expect(orderProgressPerMonth({ ...base, assignedLabor: 0, assignedDisciples: ['a', 'b'] } as Building)).toBeCloseTo(0.25);
+    expect(orderProgressPerMonth({ ...base, assignedLabor: 5, assignedDisciples: [] } as Building)).toBeCloseTo(0.625);
+    expect(orderProgressPerMonth({ ...base, assignedDisciples: Array.from({ length: 30 }, (_, i) => `d${i}`) } as Building)).toBeLessThanOrEqual(2);
   });
 
   it('接单后由在岗弟子推进：月结进度大于 0', () => {
@@ -362,5 +363,73 @@ describe('寻 Bug 修复回归', () => {
     expect(extraAfter.level).toBe(2);
     expect(buildingCapacity(extraAfter)).toBe(20);
     expect(extraAfter.assignedDisciples).toHaveLength(15);
+  });
+
+  // —— B0-2：唯一设施与多座演武场聚合 ——
+  it('B0-2：阵堂/英灵祠/灵兽原/洞府全宗唯一，建造资格入口同源拦截', () => {
+    const s = useGameStore.getState();
+    for (const t of ['array_hall', 'enshrinement_hall', 'spirit_beast_garden', 'cave_mansion'] as const) {
+      const ctx = {
+        sectLevel: s.sectLevel, reputation: 99999,
+        buildings: [{ type: t, level: 1 }], spiritStones: 99999,
+      };
+      const res = getBuildEligibility(t, ctx);
+      expect(res.ok, `${t} 第二座应被拦截`).toBe(false);
+      expect(res.reason).toContain('仅可建造一座');
+    }
+  });
+
+  it('B0-2：两座演武场各训各的，同一弟子跨座只参训一次', () => {
+    const s = useGameStore.getState();
+    const base = s.disciples[0];
+    const mkDisciple = (id: string, name: string, assignedBuilding: string | null): Disciple => ({
+      ...base, id, name, status: 'outer' as const, age: 25,
+      assignedBuilding, managingBuilding: null,
+      contributionPoints: 1000, combatExperience: 0,
+    });
+    const mkGround = (id: string, level: number, assigned: string[]): Building => ({
+      id, type: 'training_ground', level, status: 'active', elderBonus: 0,
+      assignedDisciples: assigned, laborSlots: 0, assignedLabor: 0, managerId: null,
+    });
+    useGameStore.setState({
+      disciples: [
+        mkDisciple('tg:d1', '甲', 'tg:1'),
+        mkDisciple('tg:d2', '乙', 'tg:2'),
+        mkDisciple('tg:d3', '丙', 'tg:1'),
+      ],
+      buildings: [
+        mkGround('tg:1', 1, ['tg:d1', 'tg:d3']),
+        mkGround('tg:2', 2, ['tg:d2', 'tg:d3']),
+      ],
+    });
+    useGameStore.getState().nextMonth();
+    const after = useGameStore.getState();
+    const a1 = after.disciples.find(d => d.id === 'tg:d1')!;
+    const a2 = after.disciples.find(d => d.id === 'tg:d2')!;
+    const a3 = after.disciples.find(d => d.id === 'tg:d3')!;
+    // Lv1 耗 20 贡 +5 经验；Lv2 耗 18 贡 +7 经验；d3 只在 id 较小的 tg:1 参训一次
+    expect(a1.combatExperience).toBe(5);
+    expect(a2.combatExperience).toBe(7);
+    expect(a3.combatExperience).toBe(5);
+    expect(a1.contributionPoints - a3.contributionPoints).toBe(0);
+    expect(a2.contributionPoints - a3.contributionPoints).toBe(2);
+  });
+
+  it('B0-2：英灵祠首座停用、次座运转时供奉仍走 active 那座', () => {
+    const mkHall = (id: string, status: Building['status']): Building => ({
+      id, type: 'enshrinement_hall', level: 2, status, elderBonus: 0,
+      assignedDisciples: [], laborSlots: 0, assignedLabor: 0, managerId: null,
+    });
+    const fallen: import('@/types/enshrinement').FallenDisciple = {
+      id: 'fallen:b0', name: '故弟子', status: 'outer', realm: 'qi',
+      contribution: 5000, age: 60, avatarSeed: 1,
+      deathYear: 1, deathMonth: 1, enshrined: false,
+    };
+    useGameStore.setState({
+      buildings: [mkHall('eh:closed', 'closed'), mkHall('eh:active', 'active')],
+      fallenDisciples: [fallen],
+    });
+    expect(useGameStore.getState().enshrineDisciple('fallen:b0')).toBe(true);
+    expect(useGameStore.getState().fallenDisciples[0].enshrined).toBe(true);
   });
 });

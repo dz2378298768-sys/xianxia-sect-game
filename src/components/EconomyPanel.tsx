@@ -16,6 +16,7 @@ import { STARTING_FOOD_PER_FARMER } from '@/domain/reform/laborRules';
 import { CEREMONY_COOLDOWN_MONTHS, CEREMONY_TIERS, checkCeremony } from '@/domain/grandCeremony';
 import { AUCTION_BID_TIERS, auctionBidAmount, auctionQuarterKey, auctionQuarterLabel, createAuctionOffer } from '@/domain/auction';
 import { RESIDENCE_TYPES_WITH_CAVE } from '@/types/building';
+import { orderProgressPerMonth } from '@/domain/productionOrders';
 
 import { buildingCapacity, buildingName, lookupBuildingName } from '@/domain/buildingLookup';
 export const EconomyPanel: React.FC = () => {
@@ -576,6 +577,13 @@ export const EconomyPanel: React.FC = () => {
           {productionOrders.filter(o => o.status === 'offered' || o.status === 'active').map(order => {
             const candidates = buildings.filter(b => b.type === order.buildingType && b.status === 'active');
             const activeBuilding = order.buildingId ? buildings.find(b => b.id === order.buildingId) : undefined;
+            const monthsLeft = (order.deadline.year * 12 + order.deadline.month) - (year * 12 + month);
+            const remaining = Math.max(0, order.requiredUnits - order.progress);
+            // 预计月数与月末结算共用 orderProgressPerMonth（契约 7 判定同源）
+            const estimate = (rate: number) => rate > 0 ? Math.ceil(remaining / rate) : Infinity;
+            const activeRate = activeBuilding ? orderProgressPerMonth(activeBuilding) : 0;
+            const activeEta = estimate(activeRate);
+            const activeLate = order.status === 'active' && activeEta > monthsLeft;
             return (
               <div key={order.id} className="rounded-lg border border-[rgba(212,168,87,0.14)] bg-black/10 p-2.5">
                 <div className="flex items-center justify-between gap-2">
@@ -583,17 +591,30 @@ export const EconomyPanel: React.FC = () => {
                   <Badge variant={order.status === 'active' ? 'spirit' : 'gold'}>{order.status === 'active' ? '执行中' : '待接取'}</Badge>
                 </div>
                 <div className="mt-1 text-[11px] text-[var(--ink-400)]">{order.description}</div>
-                <div className="mt-1 text-[10px] text-[var(--ink-500)]">进度 {order.progress.toFixed(1)}/{order.requiredUnits} · 截止第 {order.deadline.year} 年 {order.deadline.month} 月 · 奖励 {order.rewardSpiritStones} 灵石 / {order.rewardReputation} 声望</div>
+                <div className="mt-1 text-[10px] text-[var(--ink-500)]">进度 {order.progress.toFixed(1)}/{order.requiredUnits} · 截止第 {order.deadline.year} 年 {order.deadline.month} 月（余 {monthsLeft} 月） · 奖励 {order.rewardSpiritStones} 灵石 / {order.rewardReputation} 声望</div>
                 {order.status === 'active' ? (
-                  <div className="mt-2 flex items-center justify-between gap-2">
-                    <span className="text-[11px] text-[var(--ink-300)]">承接：{lookupBuildingName(activeBuilding?.type, '未知建筑')}</span>
-                    <button className="btn-secondary !px-2 !py-1 text-[10px]" onClick={() => cancelProductionOrder(order.id)}>撤单</button>
-                  </div>
+                  <>
+                    <div className={`mt-1 text-[10px] ${activeLate ? 'text-red-400' : 'text-[var(--ink-400)]'}`}>
+                      预计 {activeRate.toFixed(2)} 单位/月 · 约 {Number.isFinite(activeEta) ? activeEta : '—'} 月交付{activeLate ? '（预计逾期）' : ''}
+                    </div>
+                    <div className="mt-2 flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-[var(--ink-300)]">承接：{lookupBuildingName(activeBuilding?.type, '未知建筑')}</span>
+                      <button className="btn-secondary !px-2 !py-1 text-[10px]" onClick={() => cancelProductionOrder(order.id)}>撤单</button>
+                    </div>
+                  </>
                 ) : (
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {candidates.length === 0
                       ? <span className="text-[10px] text-[var(--ink-500)]">暂无可用的同类生产建筑</span>
-                      : candidates.map(b => <button key={b.id} className="btn-secondary !px-2 !py-1 text-[10px]" onClick={() => { const result = acceptProductionOrder(order.id, b.id); if (!result.ok) alert(result.reason); }}>{buildingName(b)} Lv{b.level}</button>)}
+                      : candidates.map(b => {
+                        const eta = estimate(orderProgressPerMonth(b));
+                        const late = eta > monthsLeft;
+                        return (
+                          <button key={b.id} className={`btn-secondary !px-2 !py-1 text-[10px] ${late ? '!text-red-400 !border-red-400/40' : ''}`} onClick={() => { const result = acceptProductionOrder(order.id, b.id); if (!result.ok) alert(result.reason); }}>
+                            {buildingName(b)} Lv{b.level} · {Number.isFinite(eta) ? `约${eta}月` : '无法交付'}{late ? '（逾期）' : ''}
+                          </button>
+                        );
+                      })}
                   </div>
                 )}
               </div>

@@ -20,9 +20,31 @@ describe('第二阶段：生产订单', () => {
     expect(materialsAvailable({ herbs: 5, iron: 3 }, need)).toBe(false);
     expect(consumeMaterials({ herbs: 8, iron: 3, paper: 1 }, need)).toEqual({ herbs: 2, iron: 1, paper: 1 });
   });
-  it('在岗劳力与等级共同决定月进度（去空间化后无运输倍率）', () => {
-    expect(orderProgressPerMonth(building())).toBe(0.5);
-    expect(orderProgressPerMonth(building({ level: 2 }))).toBe(0.625);
+  it('D3 定案：Lv1 设计容量满员 = 1.0/月，升级不加人只增不减（去空间化后无运输倍率）', () => {
+    // 药园 Lv1 设计容量 8：5 名在岗 = 0.625/月；升级 Lv2 后等级加成 ×1.25，容量扩张不惩罚现有人手
+    expect(orderProgressPerMonth(building())).toBeCloseTo(0.625);
+    expect(orderProgressPerMonth(building({ level: 2 }))).toBeCloseTo(0.78125);
+    const full = building({ assignedLabor: 0, assignedDisciples: Array.from({ length: 8 }, (_, i) => `d${i}`) });
+    expect(orderProgressPerMonth(full)).toBeCloseTo(1);
+    expect(orderProgressPerMonth({ ...full, level: 3 })).toBeCloseTo(1.5);
+    expect(orderProgressPerMonth(building({ type: 'pill_hall', assignedLabor: 0, assignedDisciples: ['d1'] }))).toBeCloseTo(0.1);
+    expect(orderProgressPerMonth(building({ assignedLabor: 0, assignedDisciples: [] }))).toBe(0);
+    expect(orderProgressPerMonth(building({ level: 5, assignedDisciples: Array.from({ length: 40 }, (_, i) => `d${i}`) }))).toBeLessThanOrEqual(2);
+  });
+  it('D3 期限：10 张模板满员 Lv1 均满足 requiredUnits + 1 ≤ durationMonths', () => {
+    const deadlines: Record<string, number> = {
+      青木堂急单: 4, 玄铁矿契: 3, 百草堂药散: 5, 云纹纸契: 4, 山麓粮行: 4,
+      百炼钢盟: 4, 云溪丹阁: 4, 铸剑山庄: 4, 护山符约: 4, 灵兽铃契: 4,
+    };
+    const seen = new Set<string>();
+    for (let m = 0; m < 10; m++) {
+      const offers = createOrderOffers(addMonths({ year: 1, month: 1 }, m));
+      for (const offer of offers) {
+        expect(offer.requiredUnits + 1, `${offer.title} 期限过紧`).toBeLessThanOrEqual(deadlines[offer.title]);
+        seen.add(offer.title);
+      }
+    }
+    expect(seen.size).toBe(10);
   });
   it('新月委托至少覆盖药园和灵材作坊', () => {
     const offers = createOrderOffers({ year: 1, month: 1 });

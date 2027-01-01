@@ -7,6 +7,9 @@ import * as sectLevels from '@/data/sectLevels';
 import * as talents from '@/data/talents';
 import * as tournaments from '@/data/tournaments';
 import * as eventsData from '@/data/events';
+import { BUILDING_CONFIGS } from '@/data/buildings';
+import { UNIQUE_FACILITY_TYPES } from '@/types/building';
+import { getCaveMansionUpgradeCost } from '@/utils/gameLogic';
 
 /**
  * 阶段 1「搬家」守卫：
@@ -112,8 +115,6 @@ describe('数值表归位：src/types 只留类型、名称映射与顺序表', 
     expect(growth.BreakthroughData).toBeDefined();
 
     expect(sectLevels.SectLevelRequirementsMap).toBeDefined();
-    expect(sectLevels.SectLevelUnlockBuildings).toBeDefined();
-    expect(sectLevels.SectLevelUnlockFeatures).toBeDefined();
     expect(sectLevels.SectLevelDiscipleCap).toBeDefined();
     expect(sectLevels.SectLevelReputationCap).toBeDefined();
     expect(sectLevels.ReputationGrowthConfig).toBeDefined();
@@ -190,5 +191,58 @@ describe('取名止血：新弟子不撞名', () => {
     // 事件收徒与招贤馆保底两条 createInitialDisciple 落库路径必须带上已用名集合
     expect((gameStore.match(/createInitialDisciple\('outer', 'qi', 'founding', undefined, undefined, new Set\(/g) ?? []).length).toBe(1);
     expect(gameStore).toContain("createInitialDisciple('servant', 'qi', state.sectLevel, undefined, undefined, usedNames)");
+  });
+});
+
+describe('B0 设定收编：文案同源、死表清理与去空间化残留', () => {
+  const src = (tail: string) => SOURCE_FILES.find(f => f.file.endsWith(tail))!.content;
+
+  it('契约 9：24 座 tagline 唯一真相源在 buildings.ts，两个组件不再手抄职责表', () => {
+    const types = Object.keys(BUILDING_CONFIGS) as (keyof typeof BUILDING_CONFIGS)[];
+    expect(types.length).toBe(24);
+    for (const type of types) {
+      const tag = BUILDING_CONFIGS[type].tagline;
+      expect(tag, `${type} 缺 tagline`).toBeTruthy();
+      expect(tag!.length).toBeGreaterThan(6);
+    }
+    const economyCard = src('/src/components/BuildingEconomyCard.tsx');
+    const buildingsPanel = src('/src/components/BuildingsPanel.tsx');
+    expect(economyCard).not.toMatch(/\bPURPOSE_BY_TYPE\b/);
+    expect(buildingsPanel).not.toMatch(/\bBUILDING_PURPOSES\b/);
+    expect(economyCard).toContain('buildingConfig(building).tagline');
+    expect(buildingsPanel).toContain('buildingConfig(building).tagline');
+  });
+
+  it('死表已清除：SectLevelUnlockBuildings / SectLevelUnlockFeatures 零残留', () => {
+    const offenders = SOURCE_FILES.filter(f => /SectLevelUnlockBuildings|SectLevelUnlockFeatures/.test(f.content)).map(f => f.rel);
+    expect(offenders).toEqual([]);
+  });
+
+  it('去空间化残留已清零：无选址/道路/运输链路错话', () => {
+    const banned = ['需灵土地形', '需矿脉地形', '选址开垦', '选址开凿', '道路不通时运输效率减半', '运输链路不通会拖慢交付'];
+    const offenders: string[] = [];
+    for (const f of SOURCE_FILES) {
+      for (const w of banned) if (f.content.includes(w)) offenders.push(`${f.rel}: ${w}`);
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it('D7：洞府升级费只从配置读取，函数输出与 upgradeCosts 逐项一致', () => {
+    const costs = BUILDING_CONFIGS.cave_mansion.upgradeCosts;
+    expect(src('/src/utils/gameLogic.ts')).not.toMatch(/const COSTS:\s*Record<number,\s*number>/);
+    for (let lv = 1; lv <= costs.length + 1; lv++) {
+      expect(getCaveMansionUpgradeCost(lv)).toEqual(
+        costs[lv - 1] ? { spiritStones: costs[lv - 1].spiritStones } : null,
+      );
+    }
+  });
+
+  it('D2/D3：唯一设施集合收编洞府，委托 UI 与结算共用 orderProgressPerMonth', () => {
+    for (const t of ['mountain_gate', 'secret_library', 'skyscraper_tower', 'observatory', 'herb_cottage',
+      'recruit_hall', 'array_hall', 'enshrinement_hall', 'spirit_beast_garden', 'cave_mansion'] as const) {
+      expect(UNIQUE_FACILITY_TYPES.has(t), `${t} 应唯一`).toBe(true);
+    }
+    expect(src('/src/domain/buildEligibility.ts')).not.toContain("blueprintId === 'cave_mansion'");
+    expect(src('/src/components/EconomyPanel.tsx')).toContain('orderProgressPerMonth');
   });
 });
