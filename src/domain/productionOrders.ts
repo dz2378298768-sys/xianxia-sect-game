@@ -23,13 +23,13 @@ export function consumeMaterials(stock: OrderMaterials, need: OrderMaterials): O
   };
 }
 
-export function orderProgressPerMonth(building: Building, transportMultiplier: number): number {
+export function orderProgressPerMonth(building: Building): number {
   // 在岗人手 = 实际派驻到该建筑的人：具名弟子（assignedDisciples）+ 旧档遗留的无名劳力（assignedLabor，现行排班里恒为 0）。
   // 只读 assignedLabor 会让所有订单永远 0 进度（现行版本已移除无名劳力派驻入口）。
   const workers = Math.max(0, (building.assignedLabor ?? 0) + (building.assignedDisciples?.length ?? 0));
   const demand = Math.max(1, Math.ceil(building.laborSlots ?? 1));
   const levelBonus = 1 + Math.max(0, building.level - 1) * 0.25;
-  return Math.min(1, workers / demand) * levelBonus * transportMultiplier;
+  return Math.min(1, workers / demand) * levelBonus;
 }
 
 /** 委托模板：交付建筑不限，任何运转中的同类生产建筑皆可承接。 */

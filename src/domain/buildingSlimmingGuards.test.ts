@@ -7,7 +7,6 @@ import {
 } from './buildingLookup';
 import { createInitialBuildings } from '@/utils/gameLogic';
 import { useGameStore } from '@/store/gameStore';
-import { recommendPlots } from './spacePlanning';
 import { BUILDING_CONFIGS } from '@/data/buildings';
 
 /**
@@ -54,13 +53,12 @@ describe('Building 真瘦身守卫', () => {
     expect(buildingCapacity(outer)).toBe(100);
   });
 
-  it('placeSectFacility / upgradeBuilding / downgradeBuilding 全程不写入配置副本', () => {
+  it('constructBuilding / upgradeBuilding / downgradeBuilding 全程不写入配置副本', () => {
+    useGameStore.setState({ spiritStones: 999999, reputation: 9999 });
     const state = useGameStore.getState();
-    const plots = recommendPlots(state.sectSpace, 'spirit_mine', 1)[0];
-    const placed = state.placeSectFacility({
+    const placed = state.constructBuilding({
       facilityId: 'mine:slim-guard',
       blueprintId: 'spirit_mine',
-      plotIds: plots,
     });
     expect(placed.ok).toBe(true);
 

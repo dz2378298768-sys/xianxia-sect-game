@@ -4,13 +4,13 @@ import { useReformStore } from './reformStore';
 import { useClockStore } from './clockStore';
 import { sectHousingCapacity, sectJobSlots, buildCapacityReport } from '@/domain/capacity';
 import { buildingCapacity } from '@/domain/buildingLookup';
-import { recommendPlots } from '@/domain/spacePlanning';
 import type { Disciple } from '@/types/disciple';
 
 /**
  * 新旧系统一致性回归。
  * 这些用例锁死的不是某个功能，而是「同一件事只能有一个结果」：
- * 地图/建筑/账本/人口面板必须共用同一份事实，否则玩家会看到两套互相打架的数字。
+ * 建筑/账本/人口面板必须共用同一份事实，否则玩家会看到两套互相打架的数字。
+ * 阶段 11 去空间化后，地图不再持有第二份"设施"事实，只剩 buildings 一个来源。
  */
 describe('新旧系统一致性', () => {
   beforeEach(() => {
@@ -20,53 +20,41 @@ describe('新旧系统一致性', () => {
     useGameStore.setState({ spiritStones: 20000, reputation: 500 });
   });
 
-  it('地图停用与建筑停运是同一个开关：双向同步', () => {
+  it('建筑停运开关只需要管 buildings 一份事实：停用→停摆，启用→恢复', () => {
     const game = useGameStore;
-    const plots = recommendPlots(game.getState().sectSpace, 'spirit_mine', 1)[0];
     game.setState({ buildings: game.getState().buildings.filter(b => b.type !== 'spirit_mine') });
-    expect(game.getState().placeSectFacility({ facilityId: 'mine:sync', blueprintId: 'spirit_mine', plotIds: plots }).ok).toBe(true);
+    expect(game.getState().constructBuilding({ facilityId: 'mine:sync', blueprintId: 'spirit_mine' }).ok).toBe(true);
 
-    // 地图停用 → 建筑同步停运（否则地图说停摆、月结照发产出）
-    game.getState().toggleSectFacility('mine:sync');
-    expect(game.getState().sectSpace.placements.find(p => p.facilityId === 'mine:sync')?.operational).toBe(false);
+    game.getState().toggleBuilding('mine:sync');
     expect(game.getState().buildings.find(b => b.id === 'mine:sync')?.status).toBe('closed');
 
-    // 建筑重新启用 → 地图同步恢复
     game.getState().toggleBuilding('mine:sync');
     expect(game.getState().buildings.find(b => b.id === 'mine:sync')?.status).toBe('active');
-    expect(game.getState().sectSpace.placements.find(p => p.facilityId === 'mine:sync')?.operational).toBe(true);
-
-    // 建筑面板停运 → 地图同步停摆（否则容量报告仍把它算作在用）
-    game.getState().toggleBuilding('mine:sync');
-    expect(game.getState().sectSpace.placements.find(p => p.facilityId === 'mine:sync')?.operational).toBe(false);
   });
 
-  it('升级/降级后地图设施容量与建筑容量一致', () => {
+  it('升级/降级后建筑实例的等级与容量口径一致', () => {
     const game = useGameStore;
     const residence = game.getState().buildings.find(b => b.type === 'outer_residence')!;
     expect(residence).toBeTruthy();
 
     expect(game.getState().upgradeBuilding(residence.id)).toBe(true);
     const upgraded = game.getState().buildings.find(b => b.id === residence.id)!;
-    const placement = game.getState().sectSpace.placements.find(p => p.facilityId === residence.id)!;
-    expect(placement.level).toBe(upgraded.level);
-    expect(placement.capacity).toBe(buildingCapacity(upgraded));
+    expect(upgraded.level).toBe(residence.level + 1);
+    expect(buildingCapacity(upgraded)).toBe(residence.level * 10 + 10);
 
     game.getState().downgradeBuilding(residence.id);
     const downgraded = game.getState().buildings.find(b => b.id === residence.id)!;
-    const placementAfter = game.getState().sectSpace.placements.find(p => p.facilityId === residence.id)!;
-    expect(placementAfter.level).toBe(downgraded.level);
-    expect(placementAfter.capacity).toBe(buildingCapacity(downgraded));
+    expect(downgraded.level).toBe(residence.level);
+    expect(buildingCapacity(downgraded)).toBe(buildingCapacity(residence));
   });
 
-  it('住房/岗位只有建筑一个口径，地图容量报告与弟子面板同数', () => {
+  it('住房/岗位只有建筑一个口径，容量报告与弟子面板同数', () => {
     const state = useGameStore.getState();
     const housing = sectHousingCapacity(state.buildings);
     expect(housing).toBeGreaterThan(0);
     const report = buildCapacityReport({
       date: { year: state.year, month: state.month },
       population: state.disciples.length,
-      space: state.sectSpace,
       buildings: state.buildings,
     });
     expect(report.housingCapacity).toBe(housing);
@@ -75,19 +63,16 @@ describe('新旧系统一致性', () => {
     expect(report.housingOverflow).toBe(Math.max(0, state.disciples.length - housing));
   });
 
-  it('未解锁设施不能在地图上建造，且与解锁条件同源', () => {
+  it('未解锁建筑不能建造，且与解锁条件同源', () => {
     const game = useGameStore;
     expect(game.getState().sectLevel).toBe('founding');
-    const plots = recommendPlots(game.getState().sectSpace, 'skyscraper_tower', 1)[0];
-    const result = game.getState().placeSectFacility({
-      facilityId: 'tower:1', blueprintId: 'skyscraper_tower', plotIds: plots,
-    });
+    const result = game.getState().constructBuilding({ facilityId: 'tower:1', blueprintId: 'skyscraper_tower' });
     expect(result.ok).toBe(false);
     expect(result.reason).toContain('尚未解锁');
     expect(game.getState().buildings.some(b => b.type === 'skyscraper_tower')).toBe(false);
   });
 
-  it('长老开洞府也走地图唯一入口，不会出现没有落位的幽灵建筑', () => {
+  it('长老开洞府也走唯一建造入口，且洞府全宗仅可一座', () => {
     const game = useGameStore;
     const state = game.getState();
     const gate = state.buildings.find(b => b.type === 'mountain_gate')!;
@@ -100,11 +85,10 @@ describe('新旧系统一致性', () => {
     expect(game.getState().buyCaveMansion(elder.id)).toBe(true);
     const cave = game.getState().buildings.find(b => b.type === 'cave_mansion');
     expect(cave).toBeTruthy();
-    expect(game.getState().sectSpace.placements.some(p => p.facilityId === cave!.id)).toBe(true);
-    // 洞府已在地图上，重复建造必须被“同类唯一”挡住，而不是造出第二座
-    const plots = recommendPlots(game.getState().sectSpace, 'cave_mansion', 1)[0];
-    const again = game.getState().placeSectFacility({ facilityId: 'cave:2', blueprintId: 'cave_mansion', plotIds: plots });
+    // 洞府已建成，重复建造必须被"全宗唯一"挡住，而不是造出第二座
+    const again = game.getState().constructBuilding({ facilityId: 'cave:2', blueprintId: 'cave_mansion' });
     expect(again.ok).toBe(false);
+    expect(again.reason).toContain('仅可建造一座');
   });
 
   it('具名化与山门招募同价，不再有免费招弟子的第二条路径', () => {

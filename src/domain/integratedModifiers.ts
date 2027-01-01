@@ -1,26 +1,24 @@
 import type { BuildingType } from '@/types/building';
-import type { SectSpaceState } from '@/types/space';
 import type { FactionState } from '@/types/faction';
 import type { GovernancePolicies } from '@/types/politics';
 import type { SectActiveEffect } from '@/types/game';
 import { getBuildingEffectMultiplier } from '@/utils/gameLogic';
-import { blueprintById, createInitialSpace, facilityRegionEfficiencyMultiplier, facilityTransportMultiplier } from './spacePlanning';
 import { sectHousingCapacity, sectJobSlots, type SectBuildingLike } from './capacity';
 
 /**
  * 统一经营修正层：新系统只提供修正，不直接写资源。
- * 建筑是唯一真实生产源；空间设施与建筑一一对应，只提供等级加成与容量解释。
+ * 建筑是唯一真实生产源。
  *
  * 职责边界（重要）：
  * - 产出高低由建筑自身的在岗弟子数决定（calculateBuildingOutput），这里不再按“全宗劳力缺口”打折，
- *   否则地图上设施一多就会全宗产出下降，把游戏变难。
+ *   否则建筑一多就会全宗产出下降，把游戏变难。
  * - 劳力/居住缺口只作为提示写入账本，不改变产出与维护的真实数值。
+ * - 阶段 11 去空间化：运输倍率（未通路 ×0.5）与区域效率加成随地块/道路/区域一并移除，
+ *   建筑产出修正链只剩「变故/天灾 × 治理法案 × 设施等级」。
  */
 
 export interface IntegratedModifierInput {
-  /** 空间状态。缺字段的旧档 / 异常状态下允许为空，内部按空宗门空间兜底，避免渲染期抛错导致整页黑屏。 */
-  space?: SectSpaceState;
-  /** 建筑事实。传入时容量/等级一律以建筑为准，空间设施只作占位解释。 */
+  /** 建筑事实：容量/等级一律以建筑为准。缺省视为空宗门（开局前调用）。 */
   buildings?: SectBuildingLike[];
   factionState?: FactionState;
   policies?: GovernancePolicies;
@@ -44,25 +42,14 @@ export interface IntegratedModifiers {
 }
 
 export function calculateIntegratedModifiers(input: IntegratedModifierInput): IntegratedModifiers {
-  const space = input.space ?? createInitialSpace();
-  const placements = space.placements.filter(p => p.operational);
-  const laborDemand = input.buildings
-    ? sectJobSlots(input.buildings)
-    : placements.reduce((sum, placement) => {
-        const blueprint = blueprintById(placement.blueprintId);
-        return sum + (blueprint?.laborSlots ?? 0);
-      }, 0);
+  const buildings = input.buildings ?? [];
+  const laborDemand = sectJobSlots(buildings);
   const availableLabor = Math.max(0, input.availableLabor ?? input.population);
-  const laborRatio = placements.length === 0 || laborDemand === 0
+  const laborRatio = buildings.length === 0 || laborDemand === 0
     ? 1
     : Math.max(0.35, Math.min(1, availableLabor / laborDemand));
 
-  const housingCapacity = input.buildings
-    ? sectHousingCapacity(input.buildings)
-    : placements.reduce((sum, placement) => {
-        const blueprint = blueprintById(placement.blueprintId);
-        return sum + (blueprint?.housing ?? 0) * Math.max(1, placement.level);
-      }, 0);
+  const housingCapacity = sectHousingCapacity(buildings);
   const housingRatio = housingCapacity === 0 || input.population <= 0
     ? 1
     : Math.min(1, housingCapacity / input.population);
@@ -76,21 +63,12 @@ export function calculateIntegratedModifiers(input: IntegratedModifierInput): In
     : 1;
 
   const matchedFacilityLevels: Partial<Record<BuildingType, number>> = {};
-  if (input.buildings) {
-    // 等级加成以建筑为准：设施只是镜像，避免地图等级与建筑等级各算一套。
-    for (const building of input.buildings) {
-      if ((building.status ?? 'active') !== 'active') continue;
-      const type = (building.type ?? '') as BuildingType;
-      const level = building.level ?? 1;
-      matchedFacilityLevels[type] = Math.max(matchedFacilityLevels[type] ?? 0, level);
-    }
-  } else {
-    for (const placement of placements) {
-      // 蓝图 id 与建筑类型一一对应，直接采用；未知蓝图忽略。
-      if (!blueprintById(placement.blueprintId)) continue;
-      const buildingType = placement.blueprintId as BuildingType;
-      matchedFacilityLevels[buildingType] = Math.max(matchedFacilityLevels[buildingType] ?? 0, placement.level);
-    }
+  // 等级加成以建筑为准：只取在用建筑的最高等级。
+  for (const building of buildings) {
+    if ((building.status ?? 'active') !== 'active') continue;
+    const type = (building.type ?? '') as BuildingType;
+    const level = building.level ?? 1;
+    matchedFacilityLevels[type] = Math.max(matchedFacilityLevels[type] ?? 0, level);
   }
 
   const policy = input.policies;
@@ -155,28 +133,22 @@ export function buildingIntegratedOutputMultiplier(
 }
 
 /**
- * 建筑产出的统一修正链：变故/天灾 × 治理法案 × 设施等级 × 运输 × 区域效率。
+ * 建筑产出的统一修正链：变故/天灾 × 治理法案 × 设施等级。
  * 月结与各面板（概览/经济/建筑详情/宗门总览/领地总览）共用这一个入口，
  * 避免再出现"界面写着 +8%、结算却不认"的两套口径。
  *
- * 放在 integratedModifiers 而非 gameLogic：gameLogic 与 balance 已互相引用，
- * 若让 gameLogic 反向引用 spacePlanning，会在模块初始化阶段打断 MAINTENANCE_COST_TABLE 的就绪顺序。
+ * 放在 integratedModifiers 而非 gameLogic：gameLogic 与 balance 已互相引用。
  */
 export function buildingOutputMultiplier(
   building: Pick<{ id: string; type: BuildingType }, 'id' | 'type'>,
   options: {
     activeEffects?: SectActiveEffect[];
-    space?: SectSpaceState;
     integratedModifiers?: IntegratedModifiers;
-    /** 是否计入区域效率加成（默认计入） */
-    includeRegionBonus?: boolean;
   } = {},
 ): number {
-  const { activeEffects, space, integratedModifiers, includeRegionBonus = true } = options;
+  const { activeEffects, integratedModifiers } = options;
   return getBuildingEffectMultiplier(activeEffects, building.type)
     * (integratedModifiers?.outputMultiplier ?? 1)
     * (integratedModifiers?.defenseMultiplier ?? 1)
-    * (integratedModifiers ? buildingIntegratedOutputMultiplier(integratedModifiers, building.type) : 1)
-    * (space ? facilityTransportMultiplier(space, building.id) : 1)
-    * (space && includeRegionBonus ? facilityRegionEfficiencyMultiplier(space, building.id) : 1);
+    * (integratedModifiers ? buildingIntegratedOutputMultiplier(integratedModifiers, building.type) : 1);
 }

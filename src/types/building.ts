@@ -39,6 +39,10 @@ export function isResidenceType(type: string): boolean {
   return (RESIDENCE_TYPES_WITH_CAVE as readonly string[]).includes(type);
 }
 
+// 建筑类型唯一性：生产/居住设施可重复建造，组织核心与地标保持唯一。
+// （原属空间规划模块，阶段 11 去空间化后迁入类型层，与建筑类型同居一室。）
+export const UNIQUE_FACILITY_TYPES: ReadonlySet<BuildingType> = new Set(['mountain_gate', 'secret_library', 'skyscraper_tower', 'observatory', 'herb_cottage', 'recruit_hall']);
+
 export const BuildingTypeNames: Record<BuildingType, string> = {
   mountain_gate: '山门',
   lecture_hall: '讲经堂',

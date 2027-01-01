@@ -143,24 +143,12 @@ import {
 import { createEventLedger } from '@/domain/monthlyEvents';
 import { calculateIntegratedModifiers, buildingOutputMultiplier } from '@/domain/integratedModifiers';
 import type { EnqueueEventInput } from '@/domain/monthlyEvents';
-import type { DecorationType, SectSpaceState } from '@/types/space';
 import type { ProductionOrder } from '@/types/productionOrder';
 import { createOrderOffers, normalizeOrders, materialsAvailable, consumeMaterials, orderProgressPerMonth, monthIndex } from '@/domain/productionOrders';
-import {
-  createEmptySectSpace,
-  normalizeSectSpace,
-  repairLoadedSettlement,
-  seedInitialSettlement,
-  spaceToLedgerDrafts,
-  tryPlaceFacility,
-  tryRemoveFacility,
-} from './spaceBridge';
-import { facilityTransportMultiplier, isFacilityRoadConnected, placeRoad, recommendPlots, removeRoad, syncSpaceWithBuildings, UNIQUE_FACILITY_TYPES, validateRoad, ensurePlotGrid } from '@/domain/spacePlanning';
-import { decorationById, decorationsOf, placeDecoration, removeDecoration, validateDecoration } from '@/domain/decorations';
 import { sectHousingCapacity } from '@/domain/capacity';
 import { settleLevyFromStock, applyLevyProgress } from '@/domain/tribute';
 import { resourceLabel } from '@/domain/monthlySettlement';
-import { buildRequirementReason } from '@/domain/buildRequirements';
+import { getBuildEligibility } from '@/domain/buildEligibility';
 import type { Faction, FactionState } from '@/types/faction';
 import type { PoliticalState, DecreeClause, DecreeKind, TributeResourceId } from '@/types/politics';
 import {
@@ -491,23 +479,10 @@ export interface GameState {
   settlementGuard: SettlementGuardState;
   /** 批次 A：可解释账本、事件队列、实时摘要与年度统计。 */
   sectLedger: SectLedgerState;
-  /** 批次 B：宗门空间地块、设施放置与建设队列。 */
-  sectSpace: SectSpaceState;
-  /** 批次 B：在指定地块建造设施；冲突时返回原因，不改动状态。 */
-  placeSectFacility: (input: { facilityId: string; blueprintId: string; plotIds: string[]; level?: number }) => { ok: boolean; reason: string };
-  /** 开垦新区域：校验宗门等级/声望/灵石后解锁，并生成该区域地块。 */
-  unlockSectRegion: (regionId: string) => { ok: boolean; reason: string };
-  /** 批次 B：拆除设施并释放地块。 */
-  removeSectFacility: (facilityId: string) => void;
-  /** 批次 B：启停设施。 */
-  toggleSectFacility: (facilityId: string) => void;
-  /** 第二阶段 2D 灰盒道路：铺设、拆除与连通性查询。 */
-  placeSectRoad: (roadId: string, plotIds: string[]) => { ok: boolean; reason: string };
-  removeSectRoad: (roadId: string) => { ok: boolean; reason: string };
-  isFacilityRoadConnected: (facilityId: string) => boolean;
-  /** 小格装饰：在 3×3 细分小格上摆放 / 拆除点缀物（灵松、石碑、石灯…），只花灵石、不产出。 */
-  placeSectDecoration: (input: { type: DecorationType; cellId: string }) => { ok: boolean; reason: string };
-  removeSectDecoration: (decorationId: string) => { ok: boolean; reason: string };
+  /** 阶段 11：直接建造建筑（唯一的建造入口）；不满足解锁/唯一性/灵石时返回原因、不改状态。 */
+  constructBuilding: (input: { blueprintId: BuildingType; facilityId?: string; level?: number }) => { ok: boolean; reason: string };
+  /** 阶段 11：拆除建筑（山门不可拆），同步解除弟子任职。 */
+  demolishBuilding: (facilityId: string) => void;
   /** 批次 C：派系态势、政治事件与任命记录。 */
   factionState: FactionState;
   /** 批次 C：两部法令、提案、授权与议事席位。 */
@@ -1006,7 +981,6 @@ export const createInitialState = () => {
     sectLedger: createEmptySectLedger(),
     // 新档同样用建筑事实校正一遍：设施容量/启停必须等于建筑，而不是蓝图初值。
     // 开局即铺好神道、两巷与北岭驿道，并沿神道摆上石灯与赤枫（见 seedInitialSettlement）。
-    sectSpace: seedInitialSettlement(syncSpaceWithBuildings(createEmptySectSpace(), buildings)),
     factionState: createEmptyFactionState(),
     politicalState: createDefaultPolitical({ year: 1, month: 1 }),
     worldState: createEmptyWorldState(),
@@ -1594,13 +1568,6 @@ export function mergeSavedGame(saved: unknown, current: GameState): GameState {
     useClockStore.getState().restoreSnapshot(snapshot.clockSnapshot);
     // 旧档起始外门居所补床（Lv1/10 床 → Lv10/100 床），并把空间设施容量同步到建筑事实。
     const restoredBuildings = migrateLegacyStarterResidence(sanitizeBuildings(snapshot.buildings));
-    const restoredSpace = repairLoadedSettlement(
-      syncSpaceWithBuildings(
-        normalizeSectSpace((snapshot as { sectSpace?: unknown }).sectSpace),
-        restoredBuildings,
-      ),
-      (snapshot as { sectSpace?: unknown }).sectSpace,
-    );
     // 阶段 2 读档规整：旧档材料中文键/别名 → ResourceId；背包 material: 条目、试炼奖励材料列表同步归一
     const savedMaterials = normalizeSavedSpecialMaterials((snapshot as { specialMaterials?: unknown }).specialMaterials);
     // 阶段 3 读档规整：人物关系旧档按姓名存 → 按 ID 存（重名归首个，找不到的丢弃；旧键剥离）
@@ -1684,7 +1651,6 @@ export function mergeSavedGame(saved: unknown, current: GameState): GameState {
       rebuildSect: current.rebuildSect,
       // 分系统状态：交给各自的规整函数
       sectLedger: normalizeSectLedger((snapshot as { sectLedger?: unknown }).sectLedger),
-      sectSpace: restoredSpace,
       factionState: normalizeFactionState((snapshot as { factionState?: unknown }).factionState),
       politicalState: normalizePolitical((snapshot as { politicalState?: unknown }).politicalState, {
         year: safeNumber(snapshot.year, current.year),
@@ -1745,10 +1711,13 @@ export function mergeSavedGame(saved: unknown, current: GameState): GameState {
           mergedRec[key] = typeof cur === 'boolean' ? cur : initVal;
         }
       } else if (initVal === null) {
-        // 初始为 null 的可空联合字段（string|object|number|null）：允许正常非空值，只拦截 undefined 与非有限数值
+        // 初始为 null 的可空联合字段（string|object|number|null）：允许正常非空值，拦截 undefined 与非有限数值；
+        // 对象值（年报/季报等）做深度消毒——内部 NaN 会一路传进界面与账本。
         if (v === undefined || (typeof v === 'number' && !Number.isFinite(v))) {
           const cur = currentRec[key];
           mergedRec[key] = cur !== undefined && !(typeof cur === 'number' && !Number.isFinite(cur)) ? cur : null;
+        } else if (v !== null && typeof v === 'object') {
+          mergedRec[key] = replaceNonFiniteDeep(v);
         }
       }
     }
@@ -1881,7 +1850,7 @@ export const useGameStore = create<GameState>()(
         const history = { id: `rebuild-${state.year}-${state.month}-${heir.id}`, type: 'sect_promote' as const, date, title: '流亡传人重立山门', description: `${heir.name}携道统迁至「${refuge.name}」重立山门。仅保留少量可携资源，旧地与旧商路未能带走。` };
         useReformStore.getState().rebuildFromHeir(heir, state.disciples, date);
         const newDisciple = { ...heir, status: 'elder' as const, identity: 'master' as const, assignedBuilding: null, onTrialId: undefined, isBreakingThrough: false };
-        set({ sectCollapsed: false, sectCollapseReason: '', sectName: `${state.sectName}·流亡`, sectLevel: 'founding', sectSchool: null, spiritStones: Math.max(0, Math.floor(state.spiritStones * 0.1)), herbInventory: Math.floor(state.herbInventory * 0.1), ironInventory: Math.floor(state.ironInventory * 0.1), paperInventory: Math.floor(state.paperInventory * 0.1), buildings: [], sectSpace: createEmptySectSpace(), disciples: [newDisciple], worldState: newWorld, productionOrders: [], trials: [], pendingEncounters: [], pendingEvents: [], choiceEvent: null, pendingChainEvents: [], activeEventId: null, reportView: null, showReport: false, entrustments: [], wishes: (state.wishes || []).filter(w => w.discipleId === heir.id), followedDiscipleIds: (state.followedDiscipleIds || []).filter(id => id === heir.id), monthsConsecutiveNegative: 0, notifications: [createNotification('success', '道统重立', `${heir.name}在「${refuge.name}」成为流亡宗门的首任掌门；保留的普通人口转入暂避安置，旧产业与商路尽失。`, date), ...state.notifications].slice(0, 50), sectHistory: [history, ...state.sectHistory].slice(0, 200) });
+        set({ sectCollapsed: false, sectCollapseReason: '', sectName: `${state.sectName}·流亡`, sectLevel: 'founding', sectSchool: null, spiritStones: Math.max(0, Math.floor(state.spiritStones * 0.1)), herbInventory: Math.floor(state.herbInventory * 0.1), ironInventory: Math.floor(state.ironInventory * 0.1), paperInventory: Math.floor(state.paperInventory * 0.1), buildings: [], disciples: [newDisciple], worldState: newWorld, productionOrders: [], trials: [], pendingEncounters: [], pendingEvents: [], choiceEvent: null, pendingChainEvents: [], activeEventId: null, reportView: null, showReport: false, entrustments: [], wishes: (state.wishes || []).filter(w => w.discipleId === heir.id), followedDiscipleIds: (state.followedDiscipleIds || []).filter(id => id === heir.id), monthsConsecutiveNegative: 0, notifications: [createNotification('success', '道统重立', `${heir.name}在「${refuge.name}」成为流亡宗门的首任掌门；保留的普通人口转入暂避安置，旧产业与商路尽失。`, date), ...state.notifications].slice(0, 50), sectHistory: [history, ...state.sectHistory].slice(0, 200) });
         useClockStore.getState().restoreSnapshot(null);
         return { ok: true, reason: `由${heir.name}携道统重立山门，保留十分之一资源。` };
       },
@@ -2279,7 +2248,6 @@ export const useGameStore = create<GameState>()(
         // 大比参赛、遣使修好、契约与年度迁入都读写同一份名册，不再维护顶层 otherSects 副本。
         // 新组织/空间/政治只提供统一修正值，真实产出仍由旧建筑月结一次性写回。
         const integratedModifiers = calculateIntegratedModifiers({
-          space: state.sectSpace ?? createEmptySectSpace(),
           buildings: currentBuildings,
           factionState: state.factionState,
           policies: state.politicalState?.governancePolicies,
@@ -2306,7 +2274,6 @@ export const useGameStore = create<GameState>()(
           // 最终只由该主路径写入库存。
           const effectMul = buildingOutputMultiplier(building, {
             activeEffects: activeEffectsAtStart,
-            space: state.sectSpace ?? createEmptySectSpace(),
             integratedModifiers,
           });
 
@@ -2422,8 +2389,7 @@ export const useGameStore = create<GameState>()(
             order.resolvedAt = currentDate;
             continue;
           }
-          const transport = facilityTransportMultiplier(state.sectSpace ?? createEmptySectSpace(), building.id);
-          order.progress = Math.min(order.requiredUnits, order.progress + orderProgressPerMonth(building, transport));
+          order.progress = Math.min(order.requiredUnits, order.progress + orderProgressPerMonth(building));
           if (order.progress >= order.requiredUnits) {
             order.status = 'completed';
             order.resolvedAt = currentDate;
@@ -4729,22 +4695,6 @@ export const useGameStore = create<GameState>()(
         const herbCottageMonth = consumeHerbCottageHerbs(currentBuildings, Math.max(0, accHerbs));
         accHerbs = herbCottageMonth.stock;
 
-        // 批次 B：空间设施只提供容量/停摆解释，产出由 buildings 月度结算唯一计算（避免双份产出）。
-        const spaceState = state.sectSpace ?? createEmptySectSpace();
-        const spaceSettlement = spaceToLedgerDrafts({
-          date: { year, month },
-          space: spaceState,
-          buildings: currentBuildings,
-          groups: useReformStore.getState().population ?? [],
-          population: finalDisciples.length,
-          stock: {
-            spiritStones: finalSpiritStones,
-            food: Math.max(0, state.foodInventory),
-            materials: Math.max(0, accIron),
-            paper: Math.max(0, accPaper),
-          },
-        });
-
         // ===== 批次 A：构造结算后事实并生成可解释账本 =====
         // 口粮的真实月变化由人口经济层在 advanceMonth（本函数稍后）结算，写入 report.food 供顶栏与月报展示。
         // 此处账本快照仍取结算前值：若填上结算后的库存数，会与 before 快照错位、凭空多出一条「口粮增加 XXX」的假账。
@@ -4780,9 +4730,7 @@ export const useGameStore = create<GameState>()(
         for (const ev of reportEvents) {
           extraDrafts.push({ category: 'event', amount: 0, reason: ev, source: 'event' });
         }
-        // 空间设施生产草稿直接并入账本（资源已在前面真实写回库存，这里只补可解释条目，不重复改余额）。
-        extraDrafts.push(...spaceSettlement.drafts);
-        // 容量口径统一后，空间与修正层会给出同一句告警：同月同文只保留一条，避免账本重复。
+        // 容量告警统一由修正层给出：同月同文只保留一条，避免账本重复。
         const capacityReasons = new Set(
           extraDrafts.filter(d => d.source === 'rule' && d.amount === 0).map(d => d.reason),
         );
@@ -5893,9 +5841,7 @@ export const useGameStore = create<GameState>()(
         const needReputation = upgradeCost.reputation ?? 0;
         if (state.reputation < needReputation) return false;
 
-        // 计算升级后的新容量（实例不存容量副本，按 type + newLevel 现算）
         const newLevel = building.level + 1;
-        const newCapacity = getBuildingCapacityAtLevel(building.type, newLevel);
 
         const historyEntry: SectHistoryEntry = {
           id: newId('history'),
@@ -5914,15 +5860,6 @@ export const useGameStore = create<GameState>()(
               : b
           ),
           sectHistory: [historyEntry, ...state.sectHistory].slice(0, 200),
-          // 建筑与地图设施一一对应：升级必须同步设施等级，否则地图侧的等级加成不会生效。
-          sectSpace: state.sectSpace
-            ? {
-                ...state.sectSpace,
-                placements: state.sectSpace.placements.map(p =>
-                  p.facilityId === buildingId ? { ...p, level: newLevel, capacity: newCapacity } : p,
-                ),
-              }
-            : state.sectSpace,
           taskCounters: incCounter(state.taskCounters, 'buildingUpgradeCount'),
           monthlyTaskCounters: incCounter(state.monthlyTaskCounters, 'monthlyUpgrade'),
         }));
@@ -6014,15 +5951,6 @@ export const useGameStore = create<GameState>()(
               ? { ...b, level: newLevel }
               : b
           ),
-          // 降级同样同步地图设施等级，避免建筑与设施等级脱节。
-          sectSpace: state.sectSpace
-            ? {
-                ...state.sectSpace,
-                placements: state.sectSpace.placements.map(p =>
-                  p.facilityId === buildingId ? { ...p, level: newLevel, capacity: newCapacity } : p,
-                ),
-              }
-            : state.sectSpace,
         }));
 
         return { success: true, refundSpiritStones, refundReputation };
@@ -6037,15 +5965,6 @@ export const useGameStore = create<GameState>()(
             buildings: state.buildings.map(b =>
               b.id === buildingId ? { ...b, status: nextActive ? 'active' : 'closed' } : b
             ),
-            // 建筑停运必须同步地图设施，否则地图仍按“在用”计入容量与解释。
-            sectSpace: state.sectSpace
-              ? {
-                  ...state.sectSpace,
-                  placements: state.sectSpace.placements.map(p =>
-                    p.facilityId === buildingId ? { ...p, operational: nextActive } : p,
-                  ),
-                }
-              : state.sectSpace,
           };
         });
       },
@@ -6095,104 +6014,48 @@ export const useGameStore = create<GameState>()(
         return { ok: true };
       },
       
-      placeSectFacility: input => {
+      constructBuilding: input => {
         const state = get();
-        const config = BUILDING_CONFIGS[input.blueprintId as BuildingType];
-        if (!config) return { ok: false, reason: '未知设施类型' };
-        // 地图设施与建筑实例一一对应；只有设定为唯一的核心设施禁止重复建造。
-        if ((UNIQUE_FACILITY_TYPES.has(input.blueprintId as BuildingType) || input.blueprintId === 'cave_mansion') && state.buildings.some(b => b.type === input.blueprintId)) {
-          return { ok: false, reason: `宗门已建有${config.name}，此设施全宗仅可建造一座` };
-        }
-        // 解锁条件必须在这里校验：旧弹窗废弃后，这条规则只能在唯一建造入口生效。
-        const requirement = buildRequirementReason(config.unlockRequirement, {
+        const blueprintId = input.blueprintId;
+        // 资格判定走唯一实现（唯一性 → 解锁 → 灵石），与地图/面板的按钮禁用同源。
+        const eligibility = getBuildEligibility(blueprintId, {
           sectLevel: state.sectLevel,
           reputation: state.reputation,
           buildings: state.buildings,
+          spiritStones: state.spiritStones,
         });
-        if (requirement) return { ok: false, reason: `${config.name}尚未解锁：${requirement}` };
-        const buildCost = config.buildCost?.spiritStones ?? 0;
-        if (state.spiritStones < buildCost) {
-          return { ok: false, reason: `灵石不足：建造${config.name}需要 ${buildCost} 灵石` };
-        }
-        const result = tryPlaceFacility(state.sectSpace ?? createEmptySectSpace(), {
-          ...input,
-          date: { year: state.year, month: state.month },
-        });
-        if (!result.ok) return { ok: false, reason: result.reason };
-
+        if (!eligibility.ok || !eligibility.config) return { ok: false, reason: eligibility.reason };
+        const config = eligibility.config;
+        const buildCost = eligibility.cost;
         const level = input.level ?? 1;
         const newBuilding: Building = {
-          id: input.facilityId,
-          type: input.blueprintId as BuildingType,
+          id: input.facilityId ?? newId(`building:${blueprintId}`),
+          type: blueprintId,
           level,
           status: 'active',
           elderBonus: 0,
           assignedDisciples: [],
-          laborSlots: laborCapacityOf(input.blueprintId as BuildingType),
+          laborSlots: laborCapacityOf(blueprintId),
           assignedLabor: 0,
           managerId: null,
-          productionTargets: getDefaultProductionTargets(input.blueprintId as BuildingType, {
+          productionTargets: getDefaultProductionTargets(blueprintId, {
             pills: state.unlockedPillRecipes,
             artifacts: state.unlockedArtifactRecipes,
             talismans: state.unlockedTalismanRecipes,
           }),
         };
-
-        // 设施容量与建筑容量必须同源：居所容量按等级表计算，不能沿用蓝图初值。
-        const space = {
-          ...result.space,
-          placements: result.space.placements.map(p =>
-            p.facilityId === newBuilding.id ? { ...p, capacity: buildingCapacity(newBuilding) } : p,
-          ),
-        };
-
         set(s => ({
-          sectSpace: space,
           spiritStones: s.spiritStones - buildCost,
           buildings: [...s.buildings, newBuilding],
         }));
         return { ok: true, reason: `${config.name}已落成` };
       },
-      unlockSectRegion: regionId => {
-        const state = get();
-        const region = state.sectSpace.regions.find(r => r.id === regionId);
-        if (!region) return { ok: false, reason: '没有这片区域' };
-        if (!region.locked) return { ok: false, reason: '这片区域已经开垦过了' };
-        const req = region.unlockRequirement;
-        if (!req) return { ok: false, reason: '这片区域无法开垦' };
-        // 等级门槛：按宗门等级顺序比较，不用字符串比大小。
-        const levelIndex = SectLevelOrder.indexOf(state.sectLevel);
-        const needIndex = SectLevelOrder.indexOf(req.sectLevel as SectLevel);
-        if (needIndex >= 0 && levelIndex < needIndex) {
-          return { ok: false, reason: `需宗门晋升至「${SectLevelNames[req.sectLevel as SectLevel]}」方可开垦` };
-        }
-        if (state.reputation < req.reputation) {
-          return { ok: false, reason: `声望不足（需 ${req.reputation}，现有 ${Math.floor(state.reputation)}）` };
-        }
-        if (state.spiritStones < req.cost) {
-          return { ok: false, reason: `灵石不足（需 ${req.cost}，现有 ${Math.floor(state.spiritStones)}）` };
-        }
-        // 开垦：解除锁定并补齐该区域地块（ensurePlotGrid 会按区域定义生成）。
-        const unlocked = { ...region, locked: false };
-        const nextSpace = ensurePlotGrid({
-          ...state.sectSpace,
-          regions: state.sectSpace.regions.map(r => (r.id === regionId ? unlocked : r)),
-        });
-        set(s => ({
-          sectSpace: nextSpace,
-          spiritStones: s.spiritStones - req.cost,
-          notifications: [
-            createNotification('success', '开垦新区域', `${region.name}已开垦，可在此建设新的宗门设施。`, { year: s.year, month: s.month }),
-            ...s.notifications,
-          ].slice(0, 50),
-        }));
-        return { ok: true, reason: `${region.name}已开垦` };
-      },
-      removeSectFacility: facilityId => {
+      demolishBuilding: facilityId => {
         set(state => {
           const building = state.buildings.find(b => b.id === facilityId);
+          if (!building) return {};
           // 山门是宗门根基：拆除会失去门面与防御中枢，直接禁止。
-          if (building?.type === 'mountain_gate') {
+          if (building.type === 'mountain_gate') {
             return {
               notifications: [
                 createNotification('warning', '山门不可拆除', '山门是宗门根基，无法拆除。', { year: state.year, month: state.month }),
@@ -6200,11 +6063,8 @@ export const useGameStore = create<GameState>()(
               ].slice(0, 50),
             };
           }
-          const space = tryRemoveFacility(state.sectSpace ?? createEmptySectSpace(), facilityId);
-          if (!building) return { sectSpace: space };
           // 拆除即销毁建筑：同步解除弟子任职，避免出现“建筑已拆、弟子仍挂在空 id 上”。
           return {
-            sectSpace: space,
             buildings: state.buildings.filter(b => b.id !== facilityId),
             disciples: state.disciples.map(d =>
               d.assignedBuilding === facilityId || d.managingBuilding === facilityId
@@ -6217,77 +6077,6 @@ export const useGameStore = create<GameState>()(
             ),
           };
         });
-      },
-      toggleSectFacility: facilityId => {
-        set(state => {
-          const space = state.sectSpace ?? createEmptySectSpace();
-          const placement = space.placements.find(p => p.facilityId === facilityId);
-          if (!placement) return {};
-          const nextOperational = !placement.operational;
-          // 地图启停与建筑启停是同一件事：只改一侧会导致「地图停摆、产出照发」。
-          return {
-            sectSpace: {
-              ...space,
-              placements: space.placements.map(p =>
-                p.facilityId === facilityId ? { ...p, operational: nextOperational } : p,
-              ),
-            },
-            buildings: state.buildings.map(b =>
-              b.id === facilityId
-                ? { ...b, status: nextOperational ? 'active' : 'closed' }
-                : b,
-            ),
-          };
-        });
-      },
-      placeSectRoad: (roadId, plotIds) => {
-        const state = get();
-        const space = state.sectSpace ?? createEmptySectSpace();
-        const issues = validateRoad(space, plotIds);
-        if (issues.length) return { ok: false, reason: issues.join('、') };
-        try {
-          set({ sectSpace: placeRoad(space, { roadId, plotIds, date: { year: state.year, month: state.month } }) });
-          return { ok: true, reason: '道路已铺设' };
-        } catch (error) {
-          return { ok: false, reason: error instanceof Error ? error.message : '铺路失败' };
-        }
-      },
-      removeSectRoad: roadId => {
-        const state = get();
-        const space = state.sectSpace ?? createEmptySectSpace();
-        if (!space.roads.some(road => road.id === roadId)) return { ok: false, reason: '道路不存在' };
-        set({ sectSpace: removeRoad(space, roadId) });
-        return { ok: true, reason: '道路已拆除' };
-      },
-      isFacilityRoadConnected: facilityId => isFacilityRoadConnected(get().sectSpace ?? createEmptySectSpace(), facilityId),
-      placeSectDecoration: input => {
-        const state = get();
-        const def = decorationById(input.type);
-        if (!def) return { ok: false, reason: '未知装饰类型' };
-        const space = state.sectSpace ?? createEmptySectSpace();
-        const issues = validateDecoration(space, input.cellId);
-        if (issues.length) return { ok: false, reason: issues.join('、') };
-        if (state.spiritStones < def.cost) return { ok: false, reason: `灵石不足：${def.name}需 ${def.cost} 灵石` };
-        try {
-          const next = placeDecoration(space, {
-            id: newId(`decor:${input.type}`),
-            type: input.type,
-            cellId: input.cellId,
-            date: { year: state.year, month: state.month },
-          });
-          set({ sectSpace: next, spiritStones: state.spiritStones - def.cost });
-          return { ok: true, reason: `${def.name}已落成` };
-        } catch (error) {
-          return { ok: false, reason: error instanceof Error ? error.message : '摆放失败' };
-        }
-      },
-      removeSectDecoration: decorationId => {
-        const state = get();
-        const space = state.sectSpace ?? createEmptySectSpace();
-        const target = decorationsOf(space).find(d => d.id === decorationId);
-        if (!target) return { ok: false, reason: '装饰不存在' };
-        set({ sectSpace: removeDecoration(space, decorationId) });
-        return { ok: true, reason: `${decorationById(target.type)?.name ?? '装饰'}已拆除` };
       },
       setProposalAgenda: proposalId => {
         set(state => ({ politicalState: setAgenda(state.politicalState ?? createDefaultPolitical({ year: state.year, month: state.month }), proposalId) }));
@@ -7035,21 +6824,10 @@ export const useGameStore = create<GameState>()(
         return get().buildings.find(b => b.id === id);
       },
 
-      buildBuilding: (): boolean => {
-        // 建造入口已统一到「空间」地图：放置设施时同步创建建筑。
-        // 保留该接口只为兼容旧调用点，不再直接往 buildings 里塞建筑，避免出现第二套建造体系。
-        const state = get();
-        set({
-          notifications: [
-            createNotification(
-              'info', '建造入口已统一',
-              '请到「空间」面板在地图上选址建造，设施落成时会同步登记为宗门建筑。',
-              { year: state.year, month: state.month },
-            ),
-            ...state.notifications,
-          ].slice(0, 50),
-        });
-        return false;
+      buildBuilding: (type: string): boolean => {
+        // 兼容旧调用点（含 fuzz 巡检）：直接委托唯一建造入口 constructBuilding，不再有第二套建造体系。
+        const result = get().constructBuilding({ blueprintId: type as BuildingType });
+        return result.ok;
       },
 
       enshrineDisciple: (fallenId: string): boolean => {
@@ -7305,22 +7083,19 @@ export const useGameStore = create<GameState>()(
           if (!caveConfig.buildCost) return false;
           if (state.spiritStones < caveConfig.buildCost.spiritStones) return false;
           if (elder.contributionPoints < contributionCost) return false;
-          const plots = recommendPlots(state.sectSpace ?? createEmptySectSpace(), 'cave_mansion', 1)[0];
-          if (!plots) {
+          const placed = get().constructBuilding({
+            facilityId: `cave:${elderId}`,
+            blueprintId: 'cave_mansion',
+          });
+          if (!placed.ok) {
             set(s => ({
               notifications: [
-                createNotification('warning', '无处开府', '宗门已无合适地块可供开凿洞府，请先在地图上腾出灵脉地块。', { year: s.year, month: s.month }),
+                createNotification('warning', '开府未成', placed.reason, { year: s.year, month: s.month }),
                 ...s.notifications,
               ].slice(0, 50),
             }));
             return false;
           }
-          const placed = get().placeSectFacility({
-            facilityId: `cave:${elderId}`,
-            blueprintId: 'cave_mansion',
-            plotIds: plots,
-          });
-          if (!placed.ok) return false;
           caveBuilding = get().buildings.find(b => b.type === 'cave_mansion');
           if (!caveBuilding) return false;
         } else if (caveBuilding.assignedDisciples.length >= buildingCapacity(caveBuilding)) {
@@ -8488,7 +8263,7 @@ export const useGameStore = create<GameState>()(
         let totalPower: number;
         try {
           const slotBuildings = migrateLegacyStarterResidence(sanitizeBuildings(snapshot.buildings));
-          restored = stripLegacyAdReward({ ...snapshot, otherSects: undefined, refinedItems: snapshot.refinedItems ?? {}, ...restoreAscension(snapshot), disciples: normalizeDiscipleIdentities(snapshot.disciples.map(applyBackground)), recruitCandidates: snapshot.recruitCandidates.map(applyBackground), sectLedger: normalizeSectLedger(snapshot.sectLedger), buildings: slotBuildings, sectSpace: repairLoadedSettlement(syncSpaceWithBuildings(normalizeSectSpace(snapshot.sectSpace), slotBuildings), snapshot.sectSpace), factionState: normalizeFactionState(snapshot.factionState), politicalState: normalizePolitical(snapshot.politicalState, { year: snapshot.year ?? 1, month: snapshot.month ?? 1 }), worldState: normalizeWorldState(snapshot.worldState, (snapshot as { otherSects?: unknown }).otherSects), historyState: normalizeHistoryState(snapshot.historyState), eventChains: normalizeChains(snapshot.eventChains), reportSettings: { monthly: false, quarterly: false, annual: false }, unsupportedSaveNotice: false, showMainMenu: false, gameStarted: true });
+          restored = stripLegacyAdReward({ ...snapshot, otherSects: undefined, refinedItems: snapshot.refinedItems ?? {}, ...restoreAscension(snapshot), disciples: normalizeDiscipleIdentities(snapshot.disciples.map(applyBackground)), recruitCandidates: snapshot.recruitCandidates.map(applyBackground), sectLedger: normalizeSectLedger(snapshot.sectLedger), buildings: slotBuildings, factionState: normalizeFactionState(snapshot.factionState), politicalState: normalizePolitical(snapshot.politicalState, { year: snapshot.year ?? 1, month: snapshot.month ?? 1 }), worldState: normalizeWorldState(snapshot.worldState, (snapshot as { otherSects?: unknown }).otherSects), historyState: normalizeHistoryState(snapshot.historyState), eventChains: normalizeChains(snapshot.eventChains), reportSettings: { monthly: false, quarterly: false, annual: false }, unsupportedSaveNotice: false, showMainMenu: false, gameStarted: true });
           totalPower = calculateSectCombatPower(restored.disciples, restored.buildings).totalPower;
         } catch {
           set({ unsupportedSaveNotice: true });

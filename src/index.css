@@ -10255,3 +10255,245 @@ button:disabled.is-pressing,
 .world-sect-pairs { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; }
 .world-sect-pair { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 6px; border-left: 2px solid #b08a4a; background: rgba(242, 232, 206, .55); font: 11px 'Noto Serif SC', serif; color: #443c31; }
 .world-sect-pair .world-dev-btn { padding: 3px 8px; font-size: 10.5px; }
+
+/* ============================================================
+   阶段 11 · 宗门 2D 长卷地图（SectMapPanel）
+   AI 底图空镜 + 四时调色 + 轻量山岚 + 片区印
+   ============================================================ */
+.sect-hearth {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+}
+.sect-hearth-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+}
+.sect-hearth-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1600 / 914;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid rgba(212, 168, 87, 0.38);
+  background: #1a2e2a;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(0, 0, 0, 0.45);
+  isolation: isolate;
+}
+.sect-hearth-base {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+  pointer-events: none;
+}
+.sect-hearth-frame::after {
+  /* 四周压暗的暗角，保证片区印与文字在浅色山水上依然可读 */
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 58%, rgba(12, 18, 16, 0.42) 100%);
+}
+.sect-hearth-tint {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: soft-light;
+  transition: background 1.2s ease;
+}
+.sect-hearth-frame.is-spring .sect-hearth-tint {
+  background: linear-gradient(160deg, rgba(255, 208, 224, 0.26), rgba(255, 255, 255, 0) 46%, rgba(255, 232, 170, 0.22));
+}
+.sect-hearth-frame.is-summer .sect-hearth-tint {
+  background: linear-gradient(160deg, rgba(64, 142, 104, 0.2), rgba(255, 255, 255, 0) 55%, rgba(255, 236, 160, 0.16));
+}
+.sect-hearth-frame.is-autumn .sect-hearth-tint {
+  background: linear-gradient(160deg, rgba(228, 146, 66, 0.26), rgba(255, 255, 255, 0) 55%, rgba(255, 198, 112, 0.2));
+}
+.sect-hearth-frame.is-winter .sect-hearth-tint {
+  background: linear-gradient(160deg, rgba(166, 198, 232, 0.34), rgba(255, 255, 255, 0.08) 60%, rgba(198, 218, 240, 0.26));
+}
+.sect-hearth-mist {
+  position: absolute;
+  inset: -8% -12%;
+  pointer-events: none;
+  opacity: 0.5;
+  mix-blend-mode: screen;
+  background:
+    radial-gradient(ellipse 38% 16% at 22% 30%, rgba(255, 255, 255, 0.45), transparent 70%),
+    radial-gradient(ellipse 30% 12% at 66% 22%, rgba(255, 255, 255, 0.36), transparent 70%),
+    radial-gradient(ellipse 34% 14% at 50% 62%, rgba(255, 255, 255, 0.22), transparent 70%);
+  animation: sect-hearth-mist-drift 26s ease-in-out infinite alternate;
+}
+@keyframes sect-hearth-mist-drift {
+  from { transform: translate3d(-2.5%, 0.6%, 0); }
+  to { transform: translate3d(2.5%, -0.6%, 0); }
+}
+.sect-hearth-season {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  z-index: 2;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  padding: 2px 7px 2px 9px;
+  border-radius: 999px;
+  color: var(--gold-100);
+  background: rgba(18, 22, 18, 0.55);
+  border: 1px solid rgba(212, 168, 87, 0.35);
+  pointer-events: none;
+}
+.sect-district-seal {
+  position: absolute;
+  z-index: 3;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 4px 9px 5px;
+  border-radius: 14px;
+  color: var(--gold-100);
+  background: rgba(18, 22, 16, 0.72);
+  border: 1px solid rgba(212, 168, 87, 0.62);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.sect-district-seal:hover,
+.sect-district-seal:focus-visible {
+  transform: translate(-50%, -50%) scale(1.07);
+  border-color: var(--gold-200);
+  box-shadow: 0 0 0 2px rgba(232, 199, 122, 0.35), 0 8px 20px rgba(0, 0, 0, 0.5);
+  outline: none;
+}
+.sect-district-seal.is-active {
+  border-color: var(--gold-100);
+  box-shadow: 0 0 0 2px rgba(232, 199, 122, 0.62), 0 0 24px rgba(212, 168, 87, 0.42);
+  background: rgba(30, 24, 14, 0.86);
+}
+.seal-glyph {
+  width: clamp(20px, 3.2vw, 28px);
+  height: clamp(20px, 3.2vw, 28px);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: clamp(12px, 2vw, 15px);
+  line-height: 1;
+  color: #fdf8ec;
+  background: radial-gradient(circle at 32% 28%, #c24a36, #7a2418 72%);
+  border: 1px solid rgba(255, 220, 170, 0.6);
+  box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.35);
+}
+.seal-name {
+  font-size: clamp(9px, 1.5vw, 12px);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+.seal-count {
+  font-size: clamp(8px, 1.2vw, 10px);
+  color: var(--gold-300);
+  line-height: 1.1;
+}
+.sect-district-seal.is-complete .seal-glyph {
+  background: radial-gradient(circle at 32% 28%, #d9b25f, #8a6a2a 72%);
+}
+.sect-hearth-hint {
+  font-size: 11.5px;
+  color: var(--gold-100);
+  background: rgba(212, 168, 87, 0.1);
+  border: 1px solid rgba(212, 168, 87, 0.3);
+  border-radius: 6px;
+  padding: 5px 9px;
+}
+.sect-hearth-empty {
+  font-size: 11.5px;
+  color: var(--ink-300);
+  opacity: 0.8;
+  padding: 2px 2px 0;
+}
+.sect-district-detail {
+  border: 1px solid rgba(212, 168, 87, 0.28);
+  border-radius: 8px;
+  background: rgba(18, 22, 20, 0.5);
+  padding: 9px 10px;
+}
+.sect-building-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+.sect-building-row.is-closed {
+  opacity: 0.66;
+}
+.sect-building-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+}
+.sect-building-dot.is-active { background: var(--jade-light); box-shadow: 0 0 6px rgba(107, 160, 142, 0.7); }
+.sect-building-dot.is-closed { background: var(--ink-500); }
+.sect-building-dot.is-empty { background: transparent; border: 1px solid var(--ink-500); }
+.sect-mini-btn {
+  font-size: 11px;
+  line-height: 1;
+  padding: 5px 7px;
+  border-radius: 5px;
+  color: var(--ink-200);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.sect-mini-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(212, 168, 87, 0.5);
+  color: var(--gold-100);
+}
+.sect-mini-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.sect-mini-btn.is-gold {
+  color: var(--ink-900);
+  background: linear-gradient(180deg, var(--gold-200), var(--gold-300));
+  border-color: var(--gold-400);
+  font-weight: 600;
+}
+.sect-mini-btn.is-gold:hover:not(:disabled) {
+  color: var(--ink-900);
+  background: linear-gradient(180deg, var(--gold-100), var(--gold-200));
+}
+.sect-mini-btn.is-danger {
+  color: #ffe2dd;
+  background: rgba(194, 58, 46, 0.35);
+  border-color: rgba(232, 116, 107, 0.55);
+}
+.sect-hearth.is-home .sect-hearth-frame.is-landing .sect-district-seal {
+  background: rgba(18, 22, 16, 0.66);
+}
+@media (max-width: 640px) {
+  .sect-district-seal { padding: 3px 6px 4px; border-radius: 10px; }
+  .sect-hearth-frame { border-radius: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sect-hearth-mist { animation: none; }
+  .sect-district-seal { transition: none; }
+}

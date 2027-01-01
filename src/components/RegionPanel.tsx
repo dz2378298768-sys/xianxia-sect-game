@@ -9,7 +9,7 @@ import { MAX_REGION_DEV_LEVEL, nextRegionDevCost, regionDevEffectText, regionDev
 import { intelText } from '@/domain/intelligence';
 import { RESOURCE_LABELS as RESOURCE_LABEL } from '@/domain/monthlySettlement';
 import { regionTagsText } from '@/domain/regionTags';
-import { FACILITY_BLUEPRINTS } from '@/domain/spacePlanning';
+import { lookupBuildingName } from '@/domain/buildingLookup';
 import { EXPLORATION_REGIONS } from '@/data/exploration';
 import { SectAlignmentNames, SectRelationNames, SectLevelNames } from '@/types/game';
 import {
@@ -131,15 +131,12 @@ const RegionsView: React.FC<{ world: WorldState }> = ({ world }) => {
   useEffect(() => {
     if (!mapRegions.some(region => region.id === selectedId)) setSelectedId(world.sectRegionId ?? mapRegions[0]?.id ?? 'home');
   }, [mapRegions, world.sectRegionId, selectedId]);
-  const space = useGameStore(s => s.sectSpace);
   const buildings = useGameStore(s => s.buildings);
   const selected = mapRegions.find(region => region.id === selectedId) ?? mapRegions[0];
   const lore = selected ? WORLD_LORE[selected.id] : undefined;
   const exploration = selected ? EXPLORATION_REGIONS.find(region => region.id === selected.id) : undefined;
   const explorationUnlocked = !!exploration && (unlockedExplorationRegions.includes(exploration.id) || exploration.initiallyUnlocked);
   const linked = selected ? mapRegions.filter(region => selected.connectedRegionIds.includes(region.id)) : [];
-  const linkedSpaces = useMemo(() => lore?.sectRegion ? space.regions.filter(region => region.id === lore.sectRegion) : [], [lore?.sectRegion, space.regions]);
-  const placed = useMemo(() => linkedSpaces.flatMap(region => space.placements.filter(p => p.plotIds.some(id => space.plots.find(plot => plot.id === id)?.regionId === region.id))), [linkedSpaces, space.placements, space.plots]);
   const powers = selected ? world.powers.filter(power => power.regionIds.includes(selected.id)) : [];
   const regionGoalViews = selected
     ? activeGoalsInRegion(world, selected.id)
@@ -356,7 +353,7 @@ const RegionsView: React.FC<{ world: WorldState }> = ({ world }) => {
         : route ? <RouteStrip route={route} title="自宗门山门前往" /> : null}
       {exploration && <div className="world-exploration-link"><b>{explorationUnlocked ? '探索已开放' : '探索尚未开放'}</b><span>{exploration.description}</span><span>派遣与弟子选择请前往「历练·探索」面板，解锁进度和实际探索结果由现有探索系统管理。</span></div>}
       {selected.controlledBy && <div className="world-dossier-warning">此地由{world.powers.find(power => power.id === selected.controlledBy)?.name ?? selected.controlledBy}控制，资源收益已受影响。</div>}
-      {lore?.sectRegion && <div className="world-sect-link"><b>宗门根基相连</b><span>{linkedSpaces[0]?.name ?? '宗门领地'} · 已建 {placed.length} 座设施 · {placed.map(item => FACILITY_BLUEPRINTS.find(blueprint => blueprint.id === item.blueprintId)?.name ?? item.blueprintId).slice(0, 3).join('、') || '尚无落位设施'}</span><span>宗门建筑总数 {buildings.length} · 区域经营数据来自实际宗门沙盘</span></div>}
+      {lore?.sectRegion && <div className="world-sect-link"><b>宗门根基相连</b><span>宗门山门 · 已建 {buildings.filter(b => b.status !== 'locked').length} 座建筑 · {buildings.filter(b => b.status !== 'locked').map(b => lookupBuildingName(b.type)).slice(0, 3).join('、') || '尚无建筑'}</span><span>建筑坐落于宗门五片区（见「领地 · 宗门地图」），区域经营数据以宗门建筑为准</span></div>}
       {tradeRoutes.length > 0 && <div className="world-dossier-warning">商路 {tradeRoutes.length} 条 · {tradeRoutes.map(trade => trade.status === 'active' ? '运行中' : '已中断').join('、')}</div>}
     </section>}
     <footer className="world-atlas-legend">

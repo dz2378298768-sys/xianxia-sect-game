@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { BUILDING_CONFIGS } from '@/data/buildings';
 import { BuildingTypeNames } from '@/types/building';
 import type { BuildingType } from '@/types/building';
-import { FACILITY_BLUEPRINTS } from '@/domain/spacePlanning';
+import { SECT_DISTRICTS, districtOfBuilding } from '@/domain/sectDistricts';
 import { SPECIALTY_BUILDINGS, specialtyMatchesBuilding } from '@/domain/specialty';
 import { deriveFacilityRuleFromBuilding, mapLegacyBuildingCategory } from '@/domain/reform/facilities';
 import { MAINTENANCE_COST_TABLE, getBaseMaintenanceCost } from '@/utils/gameLogic';
@@ -18,10 +18,11 @@ describe('第二步：五类职能新建筑底座', () => {
     }
   });
 
-  it('三座新建筑自动出现在地图建造蓝图', () => {
-    const blueprintIds = new Set(FACILITY_BLUEPRINTS.map(b => b.id));
+  it('三座新建筑已登记进五片区之一（地图上点得开、建得了）', () => {
     for (const type of NEW_TYPES) {
-      expect(blueprintIds.has(type)).toBe(true);
+      const district = districtOfBuilding(type);
+      expect(district).toBeDefined();
+      expect(SECT_DISTRICTS.flatMap(d => d.buildings)).toContain(type);
     }
   });
 

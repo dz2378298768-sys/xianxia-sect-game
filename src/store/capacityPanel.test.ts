@@ -40,7 +40,7 @@ describe('山门容纳口径与旧档居所迁移', () => {
     expect(sectWorkers(state.buildings)).toBe(0);
   });
 
-  it('旧档起始外门居所 Lv1/10 床：读档一次性补到 Lv10/100 床并同步空间设施', () => {
+  it('旧档起始外门居所 Lv1/10 床：读档一次性补到 Lv10/100 床', () => {
     const state = useGameStore.getState();
     const legacyBuildings = state.buildings.map(b => {
       if (b.id !== 'outer_residence_0') return b;
@@ -48,24 +48,16 @@ describe('山门容纳口径与旧档居所迁移', () => {
       delete copy.starterBedsGranted;
       return copy;
     });
-    const legacySpace = {
-      ...state.sectSpace,
-      placements: state.sectSpace.placements.map(p => (p.facilityId === 'outer_residence_0' ? { ...p, level: 1, capacity: 10 } : p)),
-    };
     const snapshot = {
       ...state,
       saveFormatVersion: CURRENT_SAVE_FORMAT_VERSION,
       buildings: legacyBuildings,
-      sectSpace: legacySpace,
     };
     const restored = mergeSavedGame(snapshot, state);
     const residence = restored.buildings.find(b => b.id === 'outer_residence_0')!;
     expect(residence.level).toBe(10);
     expect(buildingCapacity(residence)).toBe(100);
     expect(residence.starterBedsGranted).toBe(true);
-    const placement = restored.sectSpace.placements.find(p => p.facilityId === 'outer_residence_0')!;
-    expect(placement.level).toBe(10);
-    expect(placement.capacity).toBe(100);
     expect(sectHousingCapacity(restored.buildings)).toBe(100);
   });
 

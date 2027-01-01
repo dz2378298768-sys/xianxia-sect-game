@@ -514,7 +514,7 @@ export const BuildingsPanel: React.FC = () => {
     buyCaveMansion, challengeCaveMansion, challengeSkyscraperTower,
     assignDiscipleToBuilding, removeDiscipleFromResidence,
     fallenDisciples, enshrineDisciple, unenshrineDisciple, activeEffects,
-    sectSpace, factionState, politicalState,
+    factionState, politicalState,
   } = useGameStore();
   const { selectedBuildingId, setSelectedBuildingId, requestView } = useUIStore();
   const [, setBuildError] = useState<string | null>(null);
@@ -627,9 +627,8 @@ export const BuildingsPanel: React.FC = () => {
   const lockedCount = useMemo(() => (Object.values(BUILDING_CONFIGS) as BuildingConfig[])
     .filter(config => !buildings.some(b => b.type === config.type) && buildRequirementReason(config.unlockRequirement, { sectLevel, reputation, buildings }))
     .length, [buildings, sectLevel, reputation]);
-  // 与月末结算同一修正链：变故/天灾、治理法案、设施等级、运输与落位区域效率
+  // 与月末结算同一修正链：变故/天灾、治理法案、设施等级
   const integratedModifiers = calculateIntegratedModifiers({
-    space: sectSpace,
     buildings,
     factionState,
     policies: politicalState?.governancePolicies,
@@ -637,7 +636,7 @@ export const BuildingsPanel: React.FC = () => {
   });
   const effectMultiplier = selectedBuilding
     ? buildingOutputMultiplier(selectedBuilding, {
-        activeEffects, space: sectSpace, integratedModifiers,
+        activeEffects, integratedModifiers,
       })
     : 1;
   const output = selectedBuilding

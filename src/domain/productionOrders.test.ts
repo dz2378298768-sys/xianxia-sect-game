@@ -20,9 +20,9 @@ describe('第二阶段：生产订单', () => {
     expect(materialsAvailable({ herbs: 5, iron: 3 }, need)).toBe(false);
     expect(consumeMaterials({ herbs: 8, iron: 3, paper: 1 }, need)).toEqual({ herbs: 2, iron: 1, paper: 1 });
   });
-  it('劳力、等级和道路共同决定月进度', () => {
-    expect(orderProgressPerMonth(building(), 1)).toBe(0.5);
-    expect(orderProgressPerMonth(building({ level: 2 }), 0.5)).toBe(0.3125);
+  it('在岗劳力与等级共同决定月进度（去空间化后无运输倍率）', () => {
+    expect(orderProgressPerMonth(building())).toBe(0.5);
+    expect(orderProgressPerMonth(building({ level: 2 }))).toBe(0.625);
   });
   it('新月委托至少覆盖药园和灵材作坊', () => {
     const offers = createOrderOffers({ year: 1, month: 1 });

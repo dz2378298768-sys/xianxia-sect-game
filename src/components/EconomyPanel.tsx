@@ -24,7 +24,7 @@ export const EconomyPanel: React.FC = () => {
     spiritStones, buildings, disciples,
     herbInventory, foodInventory, ironInventory, paperInventory, spiritStoneHistory,
     sectSchool, unlockedTalents, expansionCount, activeEffects,
-    expandSect, buyFood, sectSpace, factionState, productionOrders, acceptProductionOrder, cancelProductionOrder,
+    expandSect, buyFood, factionState, productionOrders, acceptProductionOrder, cancelProductionOrder,
     year, month,
     lastCeremony, holdCeremony, auctionRecords, placeAuctionBid,
   } = useGameStore();
@@ -42,7 +42,6 @@ export const EconomyPanel: React.FC = () => {
   const activeBuildings = buildings.filter(b => b.status === 'active');
   // 与月结共用同一个修正层：预计值必须把设施等级与派系治理算进去，否则玩家看到的净收入永远偏高。
   const modifiers = calculateIntegratedModifiers({
-    space: sectSpace,
     buildings,
     factionState,
     population: disciples.filter(d => d.status !== 'mortal').length,
@@ -65,10 +64,9 @@ export const EconomyPanel: React.FC = () => {
     const assignedDisciples = disciples.filter(d => building.assignedDisciples.includes(d.id));
     const output = calculateBuildingOutput(building, assignedDisciples);
     const maintenance = Math.ceil(calculateBuildingMaintenance(building) * modifiers.maintenanceMultiplier);
-    // 与月末结算共用统一修正链：变故/天灾 × 治理法案 × 设施等级 × 运输 × 落位区域效率
+    // 与月末结算共用统一修正链：变故/天灾 × 治理法案 × 设施等级
     const effectMul = buildingOutputMultiplier(building, {
       activeEffects,
-      space: sectSpace,
       integratedModifiers: modifiers,
     });
 

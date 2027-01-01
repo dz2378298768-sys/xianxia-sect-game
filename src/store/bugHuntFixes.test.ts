@@ -44,10 +44,10 @@ describe('寻 Bug 修复回归', () => {
   // —— 1. 生产订单：在岗弟子必须计入进度 ——
   it('orderProgressPerMonth：无无名劳力时按在岗弟子数计进度', () => {
     const base = { level: 1, laborSlots: 10, assignedLabor: 0, assignedDisciples: [] as string[] } as unknown as Building;
-    expect(orderProgressPerMonth({ ...base, assignedLabor: 0, assignedDisciples: ['a', 'b'] } as Building, 1)).toBeCloseTo(0.2);
-    expect(orderProgressPerMonth({ ...base, assignedLabor: 5, assignedDisciples: [] } as Building, 1)).toBeCloseTo(0.5);
+    expect(orderProgressPerMonth({ ...base, assignedLabor: 0, assignedDisciples: ['a', 'b'] } as Building)).toBeCloseTo(0.2);
+    expect(orderProgressPerMonth({ ...base, assignedLabor: 5, assignedDisciples: [] } as Building)).toBeCloseTo(0.5);
     // 上限仍为 1
-    expect(orderProgressPerMonth({ ...base, assignedDisciples: Array.from({ length: 30 }, (_, i) => `d${i}`) } as Building, 1)).toBeLessThanOrEqual(1);
+    expect(orderProgressPerMonth({ ...base, assignedDisciples: Array.from({ length: 30 }, (_, i) => `d${i}`) } as Building)).toBeLessThanOrEqual(1);
   });
 
   it('接单后由在岗弟子推进：月结进度大于 0', () => {

@@ -6,7 +6,6 @@ import { normalizeWorldState } from './worldBridge';
 import { advancePoliticalMonth, createEmptyFactionState } from './politicsBridge';
 import { BUILDING_CONFIGS } from '@/data/buildings';
 import { getBaseMaintenanceCost } from '@/utils/gameLogic';
-import { FACILITY_BLUEPRINTS } from '@/domain/spacePlanning';
 import { buildRequirementReason } from '@/domain/buildRequirements';
 import { getBuildingImage } from '@/data/buildingImages';
 import { generateAnnualCandidates, createEmptyCandidateRoster } from '@/domain/reform/candidates';
@@ -50,14 +49,14 @@ describe('机制型建筑端到端（真实 store）', () => {
   });
   afterEach(() => { Math.random = originalRandom; });
 
-  it('三座机制建筑：配置/解锁/蓝图/配图齐备，未达条件时禁止解锁', () => {
+  it('三座机制建筑：配置/解锁/配图齐备，未达条件时禁止解锁', () => {
     for (const type of ['observatory', 'herb_cottage', 'recruit_hall'] as BuildingType[]) {
       const config = BUILDING_CONFIGS[type];
       expect(config.maxLevel).toBe(3);
       expect(config.buildCost?.spiritStones).toBeGreaterThan(0);
       expect(getBaseMaintenanceCost(type)).toBeGreaterThan(0);
       expect(config.upgradeCosts).toHaveLength(2);
-      expect(FACILITY_BLUEPRINTS.some(bp => bp.id === type)).toBe(true);
+      expect(BUILDING_CONFIGS[type]).toBeDefined();
       expect(getBuildingImage(type)).toContain('/buildings/');
     }
     // 草创期无法解锁观星台 / 招贤馆；补齐前置后可解锁

@@ -61,12 +61,15 @@ describe('5c ID 规范守卫', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('SectMapPanel / gameStore 不再出现 road/facility/decor 的 Date.now 拼接', () => {
+  it('SectMapPanel 不再出现道路/设施/装饰的 ID 拼接（阶段 11 去空间化），建造走唯一入口', () => {
     const map = SOURCE_FILES.find(f => f.rel === 'components/SectMapPanel.tsx')?.content ?? '';
     const store = SOURCE_FILES.find(f => f.rel === 'store/gameStore.ts')?.content ?? '';
     expect(map.includes('Date.now()')).toBe(false);
-    expect(map).toContain("newId('road')");
-    expect(map).toContain('newId(`facility:${blueprint.id}`)');
-    expect(store).toContain('newId(`decor:${input.type}`)');
+    expect(map).not.toContain("newId('road')");
+    expect(map).not.toContain('newId(`facility:');
+    expect(map).toContain('constructBuilding');
+    // 装饰系统已随空间规划一并移除
+    expect(store).not.toContain('newId(`decor:');
+    expect(store).toContain('constructBuilding: input =>');
   });
 });

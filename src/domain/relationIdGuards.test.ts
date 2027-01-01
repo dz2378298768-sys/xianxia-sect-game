@@ -89,7 +89,7 @@ describe('阶段 3 守卫：弱类型收口', () => {
   it('建筑 / 区域解锁条件的 sectLevel 为 SectLevel，建造条件判断不再 as never', () => {
     const buildingTypes = readSource('src/types/building.ts');
     expect(buildingTypes).toContain('sectLevel?: SectLevel;');
-    expect(readSource('src/types/space.ts')).toMatch(/sectLevel:\s*SectLevel;/);
+    // 阶段 11 去空间化：区域/地块定义已随旧空间系统删除，不再有第二套解锁条件类型
     const req = readSource('src/domain/buildRequirements.ts');
     expect(req).not.toContain('as never');
     expect(req).toMatch(/sectLevel\?:\s*SectLevel;/);
