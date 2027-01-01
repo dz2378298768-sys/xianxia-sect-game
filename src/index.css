@@ -10286,6 +10286,13 @@ button:disabled.is-pressing,
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(0, 0, 0, 0.45);
   isolation: isolate;
 }
+.sect-hearth-scene {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  transition: filter 1.4s ease;
+  filter: saturate(var(--aura-sat, 1));
+}
 .sect-hearth-base {
   position: absolute;
   inset: 0;
@@ -10300,7 +10307,7 @@ button:disabled.is-pressing,
   content: '';
   position: absolute;
   inset: 0;
-  z-index: 5;
+  z-index: 9;
   pointer-events: none;
   background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 58%, rgba(12, 18, 16, 0.42) 100%);
 }
@@ -10313,7 +10320,8 @@ button:disabled.is-pressing,
   position: absolute;
   transform: translate(-50%, -100%);
   transform-origin: 50% 100%;
-  display: block;
+  display: flex;
+  justify-content: center;
   padding: 0;
   margin: 0;
   border: 0;
@@ -10337,8 +10345,8 @@ button:disabled.is-pressing,
 .sect-slot-tag {
   position: absolute;
   left: 50%;
-  top: calc(100% + 1px);
-  transform: translateX(-50%);
+  top: 100%;
+  transform: translate(-50%, calc(-100% - 2px));
   display: inline-flex;
   align-items: baseline;
   gap: 4px;
@@ -10363,6 +10371,7 @@ button:disabled.is-pressing,
 .sect-slot.is-picked .sect-slot-tag { opacity: 1; }
 /* 虚位（已解锁未建）：淡墨台基，像山水稿里还没落墨的位置 */
 .sect-slot.is-ghost .sect-slot-art {
+  width: 62%;
   filter: grayscale(1) brightness(1.38) contrast(0.8) opacity(0.5);
 }
 .sect-slot.is-ghost:hover .sect-slot-art,
@@ -10379,6 +10388,14 @@ button:disabled.is-pressing,
 }
 .sect-slot.is-picked .sect-slot-art {
   filter: drop-shadow(0 0 9px rgba(246, 214, 140, 0.95)) drop-shadow(0 0 2px rgba(255, 236, 190, 0.9)) brightness(1.06);
+}
+.sect-slot.is-new .sect-slot-art {
+  animation: sect-slot-rise 1.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes sect-slot-rise {
+  0% { transform: translateY(16%) scale(calc(var(--grow, 1) * 0.8)); opacity: 0; }
+  60% { opacity: 1; }
+  100% { transform: translateY(0) scale(var(--grow, 1)); opacity: 1; }
 }
 .sect-hearth-tint {
   position: absolute;
@@ -10405,7 +10422,8 @@ button:disabled.is-pressing,
   inset: -8% -12%;
   z-index: 3;
   pointer-events: none;
-  opacity: 0.5;
+  opacity: var(--aura-mist, 0.5);
+  transition: opacity 1.4s ease;
   mix-blend-mode: screen;
   background:
     radial-gradient(ellipse 38% 16% at 22% 30%, rgba(255, 255, 255, 0.45), transparent 70%),
@@ -10417,11 +10435,136 @@ button:disabled.is-pressing,
   from { transform: translate3d(-2.5%, 0.6%, 0); }
   to { transform: translate3d(2.5%, -0.6%, 0); }
 }
+/* ---------- 阶段 13 · 五重气象层（灯火 / 暖金 / 紫气 / 灵光 / 旗幡 / 飞鸟） ---------- */
+.sect-hearth-warm {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  opacity: var(--aura-warm, 0.1);
+  transition: opacity 1.6s ease;
+  mix-blend-mode: soft-light;
+  background:
+    radial-gradient(ellipse at 28% 22%, rgba(255, 204, 120, 0.85), transparent 62%),
+    linear-gradient(180deg, rgba(255, 186, 110, 0.35), rgba(255, 220, 150, 0) 55%);
+}
+.sect-hearth-purple {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  mix-blend-mode: soft-light;
+  background: linear-gradient(115deg, rgba(168, 110, 232, 0.4) 0%, rgba(190, 140, 240, 0.12) 34%, transparent 58%);
+}
+.sect-lamp-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+.sect-lamp-pool {
+  position: absolute;
+  aspect-ratio: 2 / 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 50%, rgba(255, 208, 122, 0.9), rgba(255, 142, 60, 0.3) 48%, transparent 72%);
+  mix-blend-mode: screen;
+  filter: blur(2px);
+  opacity: calc(var(--aura-lamp, 0.2) * 0.92);
+  transition: opacity 1.4s ease;
+  animation: sect-lamp-flicker 3.6s ease-in-out infinite alternate;
+}
+.sect-lamp-pool:nth-child(3n) { animation-delay: -1.2s; }
+.sect-lamp-pool:nth-child(3n + 1) { animation-delay: -2.3s; }
+@keyframes sect-lamp-flicker {
+  from { filter: blur(2px) brightness(0.86); }
+  to { filter: blur(2px) brightness(1.12); }
+}
+.sect-hearth-glow {
+  position: absolute;
+  left: 52%;
+  top: 25.5%;
+  width: 22%;
+  height: 44%;
+  z-index: 6;
+  transform: translate(-50%, -100%);
+  pointer-events: none;
+  mix-blend-mode: screen;
+  filter: blur(4px);
+  background: radial-gradient(ellipse at 50% 100%, rgba(255, 228, 150, 0.62), rgba(255, 200, 120, 0.2) 42%, transparent 72%);
+  animation: sect-glow-breathe 4.2s ease-in-out infinite alternate;
+}
+@keyframes sect-glow-breathe {
+  from { opacity: 0.72; }
+  to { opacity: 1; }
+}
+.sect-flag-layer { position: absolute; inset: 0; z-index: 7; pointer-events: none; }
+.sect-flag {
+  position: absolute;
+  width: 1.9%;
+  transform: translate(-50%, -100%);
+  transform-origin: 50% 100%;
+}
+.sect-flag svg { display: block; width: 100%; height: auto; animation: sect-flag-sway 2.8s ease-in-out infinite alternate; transform-origin: 20% 100%; }
+.sect-flag:nth-child(2n) svg { animation-delay: -1.1s; }
+.sect-flag:nth-child(3n) svg { animation-delay: -1.9s; }
+@keyframes sect-flag-sway {
+  from { transform: rotate(-5deg) skewX(-4deg); }
+  to { transform: rotate(5deg) skewX(4deg); }
+}
+.sect-bird-layer { position: absolute; inset: 0; z-index: 8; pointer-events: none; overflow: hidden; }
+.sect-bird {
+  position: absolute;
+  left: -5%;
+  display: block;
+  --fly-end: 4500%;
+  animation: sect-bird-fly 52s linear infinite;
+}
+.sect-bird svg { display: block; width: 100%; height: auto; animation: sect-bird-bob 2.6s ease-in-out infinite alternate; }
+.sect-bird.is-a { top: 8%; width: 2.4%; }
+.sect-bird.is-b { top: 14%; width: 1.7%; --fly-end: 6300%; animation-duration: 64s; animation-delay: -22s; }
+.sect-bird.is-c { top: 20%; width: 2%; --fly-end: 5400%; animation-duration: 58s; animation-delay: -41s; }
+@keyframes sect-bird-fly {
+  from { transform: translateX(0); }
+  to { transform: translateX(var(--fly-end)); }
+}
+@keyframes sect-bird-bob {
+  from { transform: translateY(-12%); }
+  to { transform: translateY(10%); }
+}
+.sect-hearth-rise {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  background: radial-gradient(ellipse at 50% 32%, rgba(255, 232, 170, 0.8), rgba(255, 210, 130, 0.16) 45%, transparent 72%);
+  animation: sect-aura-rise 2.6s ease-out forwards;
+}
+@keyframes sect-aura-rise {
+  0% { opacity: 0; }
+  22% { opacity: 0.95; }
+  100% { opacity: 0; }
+}
+.sect-hearth-aura {
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  z-index: 11;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  padding: 2px 8px 2px 10px;
+  border-radius: 999px;
+  color: var(--gold-100);
+  background: rgba(18, 22, 18, 0.55);
+  border: 1px solid rgba(212, 168, 87, 0.35);
+  pointer-events: none;
+}
 .sect-hearth-season {
   position: absolute;
   right: 10px;
   bottom: 8px;
-  z-index: 7;
+  z-index: 11;
   font-size: 11px;
   letter-spacing: 0.2em;
   padding: 2px 7px 2px 9px;
@@ -10433,7 +10576,7 @@ button:disabled.is-pressing,
 }
 .sect-district-seal {
   position: absolute;
-  z-index: 6;
+  z-index: 10;
   transform: translate(-50%, -50%);
   display: flex;
   flex-direction: column;
@@ -10589,4 +10732,11 @@ button:disabled.is-pressing,
   .sect-hearth-mist { animation: none; }
   .sect-district-seal { transition: none; }
   .sect-slot-art { transition: none; }
+  .sect-lamp-pool,
+  .sect-hearth-glow,
+  .sect-flag svg,
+  .sect-bird,
+  .sect-bird svg,
+  .sect-hearth-rise { animation: none; }
+  .sect-bird { display: none; }
 }

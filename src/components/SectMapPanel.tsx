@@ -1,24 +1,28 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useGameStore } from '@/store/gameStore';
 import { useUIStore } from '@/store/uiStore';
 import { playClick } from '@/utils/sound';
 import { BUILDING_CONFIGS } from '@/data/buildings';
 import { SECT_DISTRICTS, districtOfBuilding, type SectDistrict, type SectDistrictId } from '@/domain/sectDistricts';
 import { getBuildEligibility } from '@/domain/buildEligibility';
+import { SectLevelNames, type SectLevel } from '@/types/game';
 import { anchorOf, SECT_BASE_MAP_SRC } from './sectBaseMapLayout';
 import { BUILDING_SPRITE_SRC, EMPTY_PLOT_SRC, SECT_BUILDING_SLOTS } from './sectBuildingSlots';
+import { auraOf } from './sectAura';
 import type { Building, BuildingType } from '@/types/building';
 
 /**
- * 宗门 2D 活宗卷地图（阶段 12）：
+ * 宗门 2D 活宗卷地图（阶段 12 立绘 + 阶段 13 气象）：
  *
  * 分层（由下到上，全部绝对定位叠在画框里）：
  *   ① 底图（/maps/sect-base.webp，空镜山水）
  *   ② 虚位层（已解锁未建 → 淡墨空台基 + 名牌，可点建造）
  *   ③ 立绘层（24 座立绘，位置来自 sectBuildingSlots 画位表，纵深 zIndex 由 top 自动推导）
+ *     ①–③ 统一裹在 .sect-hearth-scene 里，吃同一个 saturate（气象饱和度）
  *   ④ 接气层（脚下薄雾，压住建筑脚）
- *   ⑤ 光色层（四时 + 气象统一染色，盖在立绘之上让立绘和底图吃同一层光）
- *   ⑥ 片区印（改小退居次位，点开片区清单）
+ *   ⑤ 光色层（四时调色 + 气象暖金 / 紫气）
+ *   ⑥ 灯火与天象（脚下暖光池 / 峰顶灵光 / 片区旗幡 / 飞鸟）——随 auraOf(sectLevel) 开关
+ *   ⑦ 片区印 + 气象牌
  *
  * 边界：建筑在玩法层没有坐标（契约 10 画位属美术）；立绘/虚位的建造、启停、拆除
  * 全部走 store 唯一入口，按钮可用性与判定共用 getBuildEligibility。
@@ -60,7 +64,20 @@ function slotBox(type: BuildingType, raised = false): React.CSSProperties {
   };
 }
 
-/** ② 虚位层 + ③ 立绘层（首页与领地共用同一画布）。 */
+const BirdGlyph: React.FC = () => (
+  <svg viewBox="0 0 26 10" aria-hidden="true">
+    <path d="M1 6 Q6.5 1 13 6 Q19.5 1 25 6" fill="none" stroke="rgba(42,52,48,0.78)" strokeWidth="1.5" strokeLinecap="round" />
+  </svg>
+);
+
+const FlagGlyph: React.FC = () => (
+  <svg viewBox="0 0 14 22" aria-hidden="true">
+    <line x1="1.2" y1="1" x2="1.2" y2="21" stroke="rgba(60,40,20,0.85)" strokeWidth="1.4" strokeLinecap="round" />
+    <path d="M1.8 2 L12.5 5.4 L1.8 9.2 Z" fill="#c24a36" stroke="rgba(255,220,170,0.55)" strokeWidth="0.6" />
+  </svg>
+);
+
+/** ①–⑦ 整幅活宗卷画布（首页与领地共用）。 */
 const SectHearthCanvas: React.FC<MapSelectHandlers & { interactive: boolean }> = ({
   interactive, selected, picked, onSelect, onPick,
 }) => {
@@ -70,6 +87,7 @@ const SectHearthCanvas: React.FC<MapSelectHandlers & { interactive: boolean }> =
   const reputation = useGameStore(s => s.reputation);
   const spiritStones = useGameStore(s => s.spiritStones);
   const season = SEASON_BY_MONTH(month);
+  const aura = auraOf(sectLevel);
 
   const byType = useMemo(() => {
     const m = new Map<string, Building>();
@@ -86,67 +104,148 @@ const SectHearthCanvas: React.FC<MapSelectHandlers & { interactive: boolean }> =
   );
   const builtTypes = ALL_BUILDING_TYPES.filter(t => byType.has(t));
 
-  return (
-    <div className={`sect-hearth-frame is-${season.id} ${interactive ? 'is-interactive' : 'is-landing'}`}>
-      <img className="sect-hearth-base" src={SECT_BASE_MAP_SRC} alt="宗门山水底图" draggable={false} />
+  // —— 新建动效：本次渲染新出现的建筑播 1.3s「落地生根」 ——
+  const prevBuilt = useRef<Set<string> | null>(null);
+  const [newTypes, setNewTypes] = useState<Set<string>>(new Set());
+  const builtKey = builtTypes.join('|');
+  useEffect(() => {
+    const cur = new Set(builtKey ? builtKey.split('|') : []);
+    const prev = prevBuilt.current;
+    prevBuilt.current = cur;
+    if (!prev) return;
+    const added = [...cur].filter(t => !prev.has(t));
+    if (added.length === 0) return;
+    setNewTypes(new Set(added));
+    const timer = setTimeout(() => setNewTypes(new Set()), 1300);
+    return () => clearTimeout(timer);
+  }, [builtKey]);
 
-      {/* ② 虚位层 */}
-      {ghostTypes.length > 0 && (
-        <div className="sect-slot-layer is-ghost">
-          {ghostTypes.map(type => {
+  // —— 晋阶换气：宗门等级变化时整幅画闪一层暖光（2.6s），不落库 ——
+  const prevLevel = useRef<SectLevel | null>(null);
+  const [rising, setRising] = useState(false);
+  useEffect(() => {
+    const prev = prevLevel.current;
+    prevLevel.current = sectLevel;
+    if (!prev || prev === sectLevel) return;
+    setRising(true);
+    const timer = setTimeout(() => setRising(false), 2600);
+    return () => clearTimeout(timer);
+  }, [sectLevel]);
+
+  const frameVars = {
+    '--aura-lamp': aura.lamps,
+    '--aura-mist': aura.mist,
+    '--aura-warm': aura.warm,
+    '--aura-sat': aura.sat,
+  } as React.CSSProperties;
+
+  return (
+    <div
+      className={`sect-hearth-frame is-${season.id} ${interactive ? 'is-interactive' : 'is-landing'}${rising ? ' is-aura-rising' : ''}`}
+      style={frameVars}
+      data-aura={sectLevel}
+    >
+      {/* ① 底图 ② 虚位 ③ 立绘（同一 layer 组，共吃一个 saturate） */}
+      <div className="sect-hearth-scene">
+        <img className="sect-hearth-base" src={SECT_BASE_MAP_SRC} alt="宗门山水底图" draggable={false} />
+
+        {ghostTypes.length > 0 && (
+          <div className="sect-slot-layer is-ghost">
+            {ghostTypes.map(type => {
+              const config = BUILDING_CONFIGS[type];
+              return (
+                <button
+                  key={type}
+                  type="button"
+                  className={`sect-slot is-ghost ${picked === type ? 'is-picked' : ''}`}
+                  style={slotBox(type, picked === type)}
+                  aria-label={`${config.name}（待建），点击查看造价与解锁要求`}
+                  onClick={() => { playClick(); onPick(type); }}
+                >
+                  <img className="sect-slot-art" src={EMPTY_PLOT_SRC} alt="" loading="lazy" decoding="async" draggable={false} />
+                  <span className="sect-slot-tag is-wait">{config.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="sect-slot-layer is-built">
+          {builtTypes.map(type => {
+            const building = byType.get(type)!;
             const config = BUILDING_CONFIGS[type];
+            if (!config) return null;
+            const closed = building.status === 'closed';
+            const grow = 0.9 + Math.min(1, Math.max(0, building.level - 1) / 6) * 0.18;
+            const isNew = newTypes.has(type);
             return (
               <button
                 key={type}
                 type="button"
-                className={`sect-slot is-ghost ${picked === type ? 'is-picked' : ''}`}
-                style={slotBox(type, picked === type)}
-                aria-label={`${config.name}（待建），点击查看造价与解锁要求`}
+                className={`sect-slot is-built ${closed ? 'is-closed' : ''} ${picked === type ? 'is-picked' : ''} ${isNew ? 'is-new' : ''}`}
+                style={{ ...slotBox(type, picked === type), ['--grow' as string]: grow } as React.CSSProperties}
+                aria-label={`${config.name}，${building.level} 级，${closed ? '已停用' : '运转中'}，点击查看`}
                 onClick={() => { playClick(); onPick(type); }}
               >
-                <img className="sect-slot-art" src={EMPTY_PLOT_SRC} alt="" loading="lazy" decoding="async" draggable={false} />
-                <span className="sect-slot-tag is-wait">{config.name}</span>
+                <img className="sect-slot-art" src={BUILDING_SPRITE_SRC(type)} alt="" loading="lazy" decoding="async" draggable={false} />
+                <span className="sect-slot-tag">
+                  <span className="font-display">{config.name}</span>
+                  <em>Lv{building.level}{closed ? ' · 停用' : ''}</em>
+                </span>
               </button>
             );
           })}
         </div>
-      )}
-
-      {/* ③ 立绘层 */}
-      <div className="sect-slot-layer is-built">
-        {builtTypes.map(type => {
-          const building = byType.get(type)!;
-          const config = BUILDING_CONFIGS[type];
-          if (!config) return null;
-          const closed = building.status === 'closed';
-          const grow = 0.9 + Math.min(1, Math.max(0, building.level - 1) / 6) * 0.18;
-          return (
-            <button
-              key={type}
-              type="button"
-              className={`sect-slot is-built ${closed ? 'is-closed' : ''} ${picked === type ? 'is-picked' : ''}`}
-              style={{ ...slotBox(type, picked === type), ['--grow' as string]: grow } as React.CSSProperties}
-              aria-label={`${config.name}，${building.level} 级，${closed ? '已停用' : '运转中'}，点击查看`}
-              onClick={() => { playClick(); onPick(type); }}
-            >
-              <img className="sect-slot-art" src={BUILDING_SPRITE_SRC(type)} alt="" loading="lazy" decoding="async" draggable={false} />
-              <span className="sect-slot-tag">
-                <span className="font-display">{config.name}</span>
-                <em>Lv{building.level}{closed ? ' · 停用' : ''}</em>
-              </span>
-            </button>
-          );
-        })}
       </div>
 
       {/* ④ 接气层：脚下薄雾，压住建筑脚 */}
       <div className="sect-hearth-mist" aria-hidden="true" />
-      {/* ⑤ 光色层：四时 + 气象统一染色（盖在立绘之上） */}
+      {/* ⑤ 光色层：四时调色（盖在立绘之上，让立绘与底图吃同一层光） */}
       <div className="sect-hearth-tint" aria-hidden="true" />
+      {/* ⑤ 气象暖金 / 紫气 */}
+      <div className="sect-hearth-warm" aria-hidden="true" />
+      {aura.purple && <div className="sect-hearth-purple" aria-hidden="true" />}
 
-      {/* ⑥ 片区印（改小退居次位） */}
+      {/* ⑥ 灯火：每座运转中的建筑脚下暖光池（强度随宗门等级） */}
+      <div className="sect-lamp-layer" aria-hidden="true">
+        {builtTypes.map(type => {
+          const b = byType.get(type)!;
+          if (b.status === 'closed') return null;
+          const slot = SECT_BUILDING_SLOTS[type];
+          return (
+            <span
+              key={type}
+              className="sect-lamp-pool"
+              style={{ left: `${slot.left}%`, top: `${slot.top}%`, width: `${slot.width * 1.15}%` }}
+            />
+          );
+        })}
+      </div>
+      {/* ⑥ 灵脉灵光（一方霸主起） */}
+      {aura.glow && <div className="sect-hearth-glow" aria-hidden="true" />}
+      {/* ⑥ 片区旗幡（声名鹊起起） */}
+      {aura.flags && (
+        <div className="sect-flag-layer" aria-hidden="true">
+          {SECT_DISTRICTS.map(d => {
+            const a = anchorOf(d.id);
+            return <span key={d.id} className="sect-flag" style={{ left: `${a.left}%`, top: `${a.top - 5.4}%` }}><FlagGlyph /></span>;
+          })}
+        </div>
+      )}
+      {/* ⑥ 飞鸟（声名鹊起起） */}
+      {aura.birds && (
+        <div className="sect-bird-layer" aria-hidden="true">
+          <span className="sect-bird is-a"><BirdGlyph /></span>
+          <span className="sect-bird is-b"><BirdGlyph /></span>
+          <span className="sect-bird is-c"><BirdGlyph /></span>
+        </div>
+      )}
+      {/* 晋阶换气：一次性暖光铺开 */}
+      {rising && <div className="sect-hearth-rise" aria-hidden="true" />}
+
+      {/* ⑦ 片区印（改小退居次位） */}
       {SECT_DISTRICTS.map(district => {
-        const anchor = anchorOf(district.id);
+        const a = anchorOf(district.id);
         const built = district.buildings.filter(t => byType.has(t)).length;
         const active = interactive && selected === district.id && picked === null;
         return (
@@ -154,7 +253,7 @@ const SectHearthCanvas: React.FC<MapSelectHandlers & { interactive: boolean }> =
             key={district.id}
             type="button"
             className={`sect-district-seal ${active ? 'is-active' : ''} ${built === district.buildings.length ? 'is-complete' : ''}`}
-            style={{ left: `${anchor.left}%`, top: `${anchor.top}%` }}
+            style={{ left: `${a.left}%`, top: `${a.top}%` }}
             aria-pressed={interactive ? active : undefined}
             aria-label={`${district.name}，已建 ${built}/${district.buildings.length} 座，点击展开片区清单`}
             onClick={() => { playClick(); onSelect(district.id); }}
@@ -165,6 +264,7 @@ const SectHearthCanvas: React.FC<MapSelectHandlers & { interactive: boolean }> =
           </button>
         );
       })}
+      <div className="sect-hearth-aura" aria-hidden="true">{SectLevelNames[sectLevel]}</div>
       <div className="sect-hearth-season" aria-hidden="true">{season.label}</div>
     </div>
   );

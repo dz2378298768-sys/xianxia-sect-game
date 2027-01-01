@@ -5,6 +5,8 @@ import { BUILDING_CONFIGS } from '@/data/buildings';
 import { districtOfBuilding } from '@/domain/sectDistricts';
 import { getBuildEligibility } from '@/domain/buildEligibility';
 import { SECT_BUILDING_SLOTS, EMPTY_PLOT_SRC } from '@/components/sectBuildingSlots';
+import { SECT_AURAS, auraOf, auraRank } from '@/components/sectAura';
+import { SectLevelOrder, type SectLevel } from '@/types/game';
 import type { BuildingType } from '@/types/building';
 
 /**
@@ -98,5 +100,44 @@ describe('阶段 12 · 虚位解锁判定（getBuildEligibility.unlocked）', ()
     expect(r.unlocked).toBe(true);
     expect(r.ok).toBe(false);
     expect(r.reason).toContain('仅可建造一座');
+  });
+});
+
+
+describe('阶段 13 · 五重气象（sectAura）', () => {
+  it('五档宗门等级全部有气象配置，且与 SectLevelOrder 一一对应', () => {
+    expect(SectLevelOrder).toHaveLength(5);
+    expect(Object.keys(SECT_AURAS).sort()).toEqual([...SectLevelOrder].sort());
+    for (const lv of SectLevelOrder) expect(auraOf(lv)).toBe(SECT_AURAS[lv]);
+  });
+
+  it('数值随等级单调不降，区间合法', () => {
+    for (let i = 0; i < SectLevelOrder.length; i++) {
+      const a = SECT_AURAS[SectLevelOrder[i]];
+      expect(auraRank(SectLevelOrder[i])).toBe(i);
+      expect(a.lamps).toBeGreaterThanOrEqual(0);
+      expect(a.lamps).toBeLessThanOrEqual(1);
+      expect(a.mist).toBeGreaterThan(0);
+      expect(a.mist).toBeLessThanOrEqual(1);
+      expect(a.warm).toBeGreaterThanOrEqual(0);
+      expect(a.warm).toBeLessThanOrEqual(1);
+      expect(a.sat).toBeGreaterThan(0.8);
+      if (i === 0) continue;
+      const prev = SECT_AURAS[SectLevelOrder[i - 1]];
+      expect(a.lamps, `${SectLevelOrder[i]} 灯火回落`).toBeGreaterThanOrEqual(prev.lamps);
+      expect(a.mist, `${SectLevelOrder[i]} 雾气回落`).toBeGreaterThanOrEqual(prev.mist);
+      expect(a.warm, `${SectLevelOrder[i]} 暖度回落`).toBeGreaterThanOrEqual(prev.warm);
+      expect(a.sat, `${SectLevelOrder[i]} 饱和回落`).toBeGreaterThanOrEqual(prev.sat);
+      // 开关只许从关到开
+      expect(Number(a.flags) + Number(a.birds) + Number(a.glow) + Number(a.purple))
+        .toBeGreaterThanOrEqual(Number(prev.flags) + Number(prev.birds) + Number(prev.glow) + Number(prev.purple));
+    }
+  });
+
+  it('两端的画面口径：草创期素墨无天象，万古长青满档全开', () => {
+    const first: SectLevel = 'founding';
+    const last: SectLevel = 'eternal';
+    expect(SECT_AURAS[first]).toMatchObject({ flags: false, birds: false, glow: false, purple: false });
+    expect(SECT_AURAS[last]).toMatchObject({ lamps: 1, flags: true, birds: true, glow: true, purple: true });
   });
 });
