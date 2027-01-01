@@ -24,7 +24,8 @@ export interface BeastGardenYield {
   byType: Partial<Record<BeastType, number>>;
 }
 
-export function computeBeastGardenYield(disciples: Disciple[]): BeastGardenYield {
+export function computeBeastGardenYield(disciples: Disciple[], levelMultiplier = 1): BeastGardenYield {
+  const mul = Math.max(0, Number.isFinite(levelMultiplier) ? levelMultiplier : 1);
   const result: BeastGardenYield = { herb: 0, spiritStones: 0, byType: {} };
   for (const disciple of disciples) {
     const type = disciple.equippedBeast;
@@ -37,7 +38,12 @@ export function computeBeastGardenYield(disciples: Disciple[]): BeastGardenYield
     result.spiritStones += base.spiritStones * share;
     result.byType[type] = (result.byType[type] ?? 0) + share;
   }
-  return result;
+  // 等级倍率只放大汇总产出，byType 份数统计保持原样（D5：Lv1 ×1、Lv2 ×1.25、Lv3 ×1.5）
+  return {
+    herb: Math.round(result.herb * mul),
+    spiritStones: Math.round(result.spiritStones * mul),
+    byType: result.byType,
+  };
 }
 
 export function describeBeastGardenYield(yieldResult: BeastGardenYield): string {

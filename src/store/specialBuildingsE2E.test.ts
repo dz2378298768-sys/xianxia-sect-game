@@ -16,10 +16,29 @@ import type { Character, ReformOrganizationState } from '@/domain/reform/types';
 
 const originalRandom = Math.random;
 
-function makeBuilding(type: BuildingType, level = 1): Building {
+/** 为 outer 门槛的机制建筑准备真实在册外门弟子（开局全为杂役，需先晋升） */
+function ensureOuterStaff(n: number): string[] {
+  if (n <= 0) return [];
+  const s = useGameStore.getState();
+  const outers = s.disciples.filter(d => d.status === 'outer');
+  if (outers.length < n) {
+    const need = n - outers.length;
+    const promoted = new Set(s.disciples.filter(d => d.status === 'servant').slice(0, need).map(d => d.id));
+    useGameStore.setState({
+      disciples: s.disciples.map(d => promoted.has(d.id) ? { ...d, status: 'outer' as const, age: Math.max(d.age, 25) } : d),
+    });
+  }
+  return useGameStore.getState().disciples.filter(d => d.status === 'outer').slice(0, n).map(d => d.id);
+}
+
+function makeBuilding(type: BuildingType, level = 1, staff = level): Building {
+  // 用真实在册弟子 id：月末会按 activeIdSet 与身份门槛清理驻守 id（D4 真实驻守门槛）
+  const ids = type === 'herb_cottage'
+    ? useGameStore.getState().disciples.slice(0, Math.max(0, staff)).map(d => d.id)
+    : ensureOuterStaff(staff);
   return {
     id: `test-${type}`, type, level, status: 'active', elderBonus: 0,
-    assignedDisciples: [], laborSlots: 0, assignedLabor: 0, managerId: null,
+    assignedDisciples: ids, laborSlots: 0, assignedLabor: 0, managerId: null,
   };
 }
 
@@ -63,6 +82,9 @@ describe('机制型建筑端到端（真实 store）', () => {
     expect(buildRequirementReason(BUILDING_CONFIGS.observatory.unlockRequirement, { sectLevel: 'founding', reputation: 0, buildings: [] })).toBeTruthy();
     expect(buildRequirementReason(BUILDING_CONFIGS.observatory.unlockRequirement, {
       sectLevel: 'known', reputation: 0, buildings: [{ type: 'secret_library', level: 1 }],
+    })).toBeTruthy();
+    expect(buildRequirementReason(BUILDING_CONFIGS.observatory.unlockRequirement, {
+      sectLevel: 'known', reputation: 0, buildings: [{ type: 'secret_library', level: 2 }],
     })).toBeNull();
     expect(buildRequirementReason(BUILDING_CONFIGS.recruit_hall.unlockRequirement, {
       sectLevel: 'known', reputation: 0, buildings: [{ type: 'lecture_hall', level: 2 }],
@@ -210,5 +232,40 @@ describe('机制型建筑端到端（真实 store）', () => {
     const rawIds = new Set(raw.incidents.map(i => i.id));
     expect(partial.incidents.every(i => rawIds.has(i.id))).toBe(true);
     expect(partial.incidents.length).toBeLessThanOrEqual(raw.incidents.length);
+  });
+
+  it('D4 E2E：机制建筑无人驻守时悬赏被拒、观星台不推演情报、百草庐不耗草', () => {
+    const state = useGameStore.getState();
+    const world = normalizeWorldState(state.worldState);
+    const powers = world.powers;
+    useGameStore.setState({
+      spiritStones: 20000,
+      herbInventory: 200,
+      lastFundedRecruitYear: null,
+      buildings: [
+        ...state.buildings,
+        makeBuilding('recruit_hall', 3, 0),
+        makeBuilding('observatory', 3, 0),
+        makeBuilding('herb_cottage', 3, 0),
+      ],
+      worldState: {
+        ...world,
+        intel: powers.map((power, i) => ({
+          id: `intel:${power.id}`, subjectId: power.id,
+          level: i === 0 ? 'rumor' as const : 'verified' as const,
+          clue: '旧线索', updatedAt: { year: 1, month: 1 },
+        })),
+      },
+    });
+    const rejected = useGameStore.getState().fundRecruitment();
+    expect(rejected.ok).toBe(false);
+    expect(rejected.reason).toContain('至少 1 名弟子驻守');
+    useGameStore.getState().nextMonth();
+    const afterWorld = normalizeWorldState(useGameStore.getState().worldState);
+    expect(afterWorld.intel.find(r => r.subjectId === powers[0].id)!.level).toBe('rumor');
+    const ledger = useGameStore.getState().sectLedger;
+    const last = ledger.history[ledger.history.length - 1] ?? ledger.currentMonth;
+    expect(last?.entries.some(entry => entry.reason.includes('观星台'))).toBe(false);
+    expect(last?.entries.some(entry => entry.reason.includes('百草庐'))).toBe(false);
   });
 });

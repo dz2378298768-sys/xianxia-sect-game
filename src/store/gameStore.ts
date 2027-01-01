@@ -2439,8 +2439,8 @@ export const useGameStore = create<GameState>()(
             }
           }
 
-          // 灵兽经营：已装备灵兽按品种与灵契阶数为灵兽原带来月产出
-          const beastYield = computeBeastGardenYield(finalDisciples);
+          // 灵兽经营：已装备灵兽按品种与灵契阶数为灵兽原带来月产出；灵兽原每级 +25%（D5）
+          const beastYield = computeBeastGardenYield(finalDisciples, 1 + Math.max(0, beastGarden.level - 1) * 0.25);
           if (beastYield.herb > 0) accHerbs += beastYield.herb;
           if (beastYield.spiritStones > 0) {
             totalSpiritStoneIncome += beastYield.spiritStones;
@@ -6428,7 +6428,10 @@ export const useGameStore = create<GameState>()(
       fundRecruitment: () => {
         const state = get();
         const level = recruitHallLevel(state.buildings);
-        if (level <= 0) return { ok: false, reason: '尚未建成招贤馆，无法悬赏招贤' };
+        if (level <= 0) {
+          const built = state.buildings.some(b => b.type === 'recruit_hall');
+          return { ok: false, reason: built ? '招贤馆需至少 1 名弟子驻守方能悬赏招贤' : '尚未建成招贤馆，无法悬赏招贤' };
+        }
         if ((state.lastFundedRecruitYear ?? 0) === state.year) {
           return { ok: false, reason: '今年已张榜悬赏一次，明年再议' };
         }

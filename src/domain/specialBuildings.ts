@@ -22,15 +22,19 @@ export interface MechanismBuildingLike {
   type: string;
   level?: number;
   status?: string;
+  /** 在岗具名弟子（D4：驻守 1/2/3 人 = 生效 1/2/3 级；无人驻守则机制完全不生效） */
+  assignedDisciples?: readonly string[];
 }
 
-/** 某类机制建筑的当前有效等级（0 = 未建/停用；只认 active，封顶 3 级）。 */
+/** 某类机制建筑的当前有效等级（0 = 未建/停用/无人驻守；只认 active，封顶 3 级）。 */
 export function mechanismBuildingLevel(buildings: readonly MechanismBuildingLike[] | undefined, type: MechanismBuildingType): number {
   let level = 0;
   for (const building of buildings ?? []) {
     if (!building || building.type !== type) continue;
     if ((building.status ?? 'active') !== 'active') continue;
-    level = Math.max(level, Math.floor(Number(building.level) || 0));
+    const staff = Math.floor(Number(building.assignedDisciples?.length) || 0);
+    const eff = Math.min(Math.floor(Number(building.level) || 0), staff, MAX_MECHANISM_LEVEL);
+    level = Math.max(level, eff);
   }
   return Math.max(0, Math.min(MAX_MECHANISM_LEVEL, level));
 }

@@ -37,4 +37,13 @@ describe('灵兽经营产出', () => {
     expect(yieldResult.spiritStones).toBe(8);
     expect(describeBeastGardenYield(yieldResult)).toBe('灵草+8，灵石+8');
   });
+
+  it('D5：等级倍率 ×1 / ×1.25 / ×1.5 只放大汇总产出，byType 份数不变且四舍五入', () => {
+    const rabbits = [withBeast('jade_rabbit', 2)];
+    expect(computeBeastGardenYield(rabbits, 1)).toMatchObject({ herb: 12, spiritStones: 0, byType: { jade_rabbit: 3 } });
+    expect(computeBeastGardenYield(rabbits, 1.25)).toMatchObject({ herb: 15, spiritStones: 0, byType: { jade_rabbit: 3 } });
+    expect(computeBeastGardenYield(rabbits, 1.5)).toMatchObject({ herb: 18, spiritStones: 0, byType: { jade_rabbit: 3 } });
+    // 25 × 1.25 = 31.25 → 31
+    expect(computeBeastGardenYield([withBeast('golden_roc', 0)], 1.25).spiritStones).toBe(31);
+  });
 });

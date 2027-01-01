@@ -20,7 +20,11 @@ import {
   recruitHallLevel,
 } from './specialBuildings';
 
-const b = (type: string, level: number, status = 'active') => ({ type, level, status });
+// 默认按等级配齐驻守弟子（D4：驻 1/2/3 人 = 生效 1/2/3 级）
+const b = (type: string, level: number, status = 'active', staff = level) => ({
+  type, level, status,
+  assignedDisciples: Array.from({ length: Math.max(0, staff) }, (_, i) => `d${i}`),
+});
 const date = { year: 2, month: 5 };
 
 function intelWorld(levels: Array<[string, string, 'unknown' | 'rumor' | 'observed' | 'verified']>): WorldState {
@@ -44,6 +48,22 @@ describe('机制型建筑 · 等级与中性基线', () => {
     expect(herbCottageMonthlyHerbs([])).toBe(0);
     expect(recruitHallConflictMultiplier([])).toBe(1);
     expect(recruitHallFundCost([])).toBe(0);
+  });
+
+  it('D4：有效等级 = min(建筑等级, 在岗具名弟子数, 3)；0 人全机制归零', () => {
+    expect(mechanismBuildingLevel([b('observatory', 3, 'active', 0)], 'observatory')).toBe(0);
+    expect(mechanismBuildingLevel([b('observatory', 3, 'active', 1)], 'observatory')).toBe(1);
+    expect(mechanismBuildingLevel([b('observatory', 3, 'active', 2)], 'observatory')).toBe(2);
+    expect(mechanismBuildingLevel([b('observatory', 3, 'active', 5)], 'observatory')).toBe(3);
+    expect(mechanismBuildingLevel([b('observatory', 2, 'active', 3)], 'observatory')).toBe(2);
+    expect(observatoryRiskMultiplier([b('observatory', 3, 'active', 0)])).toBe(1);
+    expect(observatoryWarningMonths(3, [b('observatory', 3, 'active', 0)])).toBe(3);
+    expect(herbCottageMonthlyHerbs([b('herb_cottage', 3, 'active', 0)])).toBe(0);
+    expect(herbCottageBreakthroughReduction([b('herb_cottage', 3, 'active', 0)], 100)).toMatchObject({ ratio: 0, required: 0 });
+    expect(consumeHerbCottageHerbs([b('herb_cottage', 3, 'active', 0)], 9)).toMatchObject({ stock: 9, consumed: 0 });
+    expect(recruitHallCandidateCap(4, [b('recruit_hall', 3, 'active', 0)])).toBe(4);
+    expect(recruitHallFundCost([b('recruit_hall', 3, 'active', 0)])).toBe(0);
+    expect(recruitHallConflictMultiplier([b('recruit_hall', 3, 'active', 0)])).toBe(1);
   });
 });
 
