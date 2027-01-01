@@ -3,20 +3,25 @@ import { useGameStore } from '@/store/gameStore';
 import { useUIStore } from '@/store/uiStore';
 import { playClick } from '@/utils/sound';
 import { BUILDING_CONFIGS } from '@/data/buildings';
-import { SECT_DISTRICTS, type SectDistrict, type SectDistrictId } from '@/domain/sectDistricts';
+import { SECT_DISTRICTS, districtOfBuilding, type SectDistrict, type SectDistrictId } from '@/domain/sectDistricts';
 import { getBuildEligibility } from '@/domain/buildEligibility';
 import { anchorOf, SECT_BASE_MAP_SRC } from './sectBaseMapLayout';
+import { BUILDING_SPRITE_SRC, EMPTY_PLOT_SRC, SECT_BUILDING_SLOTS } from './sectBuildingSlots';
 import type { Building, BuildingType } from '@/types/building';
 
 /**
- * 宗门 2D 长卷地图（阶段 11）：AI 底图 + 活气调色 + 五枚片区印。
+ * 宗门 2D 活宗卷地图（阶段 12）：
  *
- * 设计边界：
- * - 底图只是固定的山水空镜（public/maps/sect-base.webp），不承载任何建筑落位；
- * - 建筑不再有坐标/地块/道路/装饰：按职责归入五片区，点开片区印展开该区建筑清单；
- * - 活气层只做四时调色 + 轻量山岚漂移（纯 CSS，尊重 prefers-reduced-motion）；
- * - 建造/启停/拆除全部走 store 的唯一入口（constructBuilding / toggleBuilding / demolishBuilding），
- *   按钮可用性与 store 判定共用 getBuildEligibility。
+ * 分层（由下到上，全部绝对定位叠在画框里）：
+ *   ① 底图（/maps/sect-base.webp，空镜山水）
+ *   ② 虚位层（已解锁未建 → 淡墨空台基 + 名牌，可点建造）
+ *   ③ 立绘层（24 座立绘，位置来自 sectBuildingSlots 画位表，纵深 zIndex 由 top 自动推导）
+ *   ④ 接气层（脚下薄雾，压住建筑脚）
+ *   ⑤ 光色层（四时 + 气象统一染色，盖在立绘之上让立绘和底图吃同一层光）
+ *   ⑥ 片区印（改小退居次位，点开片区清单）
+ *
+ * 边界：建筑在玩法层没有坐标（契约 10 画位属美术）；立绘/虚位的建造、启停、拆除
+ * 全部走 store 唯一入口，按钮可用性与判定共用 getBuildEligibility。
  */
 
 const SEASON_BY_MONTH = (month: number): { id: 'spring' | 'summer' | 'autumn' | 'winter'; label: string } => {
@@ -34,29 +39,116 @@ const DISTRICT_GLYPH: Record<SectDistrictId, string> = {
   living: '居',
 };
 
+/** 24 座建筑按片区顺序铺平（画面按 top 自动排序，顺序无关）。 */
+const ALL_BUILDING_TYPES: BuildingType[] = SECT_DISTRICTS.flatMap(d => d.buildings);
+
 interface MapSelectHandlers {
-  interactive: boolean;
   selected: SectDistrictId | null;
+  picked: BuildingType | null;
   onSelect: (id: SectDistrictId) => void;
+  onPick: (type: BuildingType) => void;
 }
 
-/** 底图 + 四季调色 + 片区印（首页与领地共用）。 */
-const SectHearthCanvas: React.FC<MapSelectHandlers> = ({ interactive, selected, onSelect }) => {
+/** 画位 → 绝对定位样式：left/top 是地基底线中点，width 是图块宽度；z 由 top 自动推（南压北）。 */
+function slotBox(type: BuildingType, raised = false): React.CSSProperties {
+  const slot = SECT_BUILDING_SLOTS[type];
+  return {
+    left: `${slot.left}%`,
+    top: `${slot.top}%`,
+    width: `${slot.width}%`,
+    zIndex: raised ? 999 : Math.round(slot.top),
+  };
+}
+
+/** ② 虚位层 + ③ 立绘层（首页与领地共用同一画布）。 */
+const SectHearthCanvas: React.FC<MapSelectHandlers & { interactive: boolean }> = ({
+  interactive, selected, picked, onSelect, onPick,
+}) => {
   const buildings = useGameStore(s => s.buildings);
   const month = useGameStore(s => s.month);
+  const sectLevel = useGameStore(s => s.sectLevel);
+  const reputation = useGameStore(s => s.reputation);
+  const spiritStones = useGameStore(s => s.spiritStones);
   const season = SEASON_BY_MONTH(month);
-  const countOf = (district: SectDistrict) =>
-    district.buildings.filter(type => buildings.some(b => b.type === type)).length;
+
+  const byType = useMemo(() => {
+    const m = new Map<string, Building>();
+    for (const b of buildings) {
+      if (!m.has(b.type)) m.set(b.type, b);
+    }
+    return m;
+  }, [buildings]);
+
+  const eligibilityCtx = { sectLevel, reputation, buildings, spiritStones };
+  /** 已解锁但未建 → 虚位台基（未解锁的不画，避免一屏工地） */
+  const ghostTypes = ALL_BUILDING_TYPES.filter(
+    t => !byType.has(t) && getBuildEligibility(t, eligibilityCtx).unlocked,
+  );
+  const builtTypes = ALL_BUILDING_TYPES.filter(t => byType.has(t));
 
   return (
     <div className={`sect-hearth-frame is-${season.id} ${interactive ? 'is-interactive' : 'is-landing'}`}>
       <img className="sect-hearth-base" src={SECT_BASE_MAP_SRC} alt="宗门山水底图" draggable={false} />
-      <div className="sect-hearth-tint" aria-hidden="true" />
+
+      {/* ② 虚位层 */}
+      {ghostTypes.length > 0 && (
+        <div className="sect-slot-layer is-ghost">
+          {ghostTypes.map(type => {
+            const config = BUILDING_CONFIGS[type];
+            return (
+              <button
+                key={type}
+                type="button"
+                className={`sect-slot is-ghost ${picked === type ? 'is-picked' : ''}`}
+                style={slotBox(type, picked === type)}
+                aria-label={`${config.name}（待建），点击查看造价与解锁要求`}
+                onClick={() => { playClick(); onPick(type); }}
+              >
+                <img className="sect-slot-art" src={EMPTY_PLOT_SRC} alt="" loading="lazy" decoding="async" draggable={false} />
+                <span className="sect-slot-tag is-wait">{config.name}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ③ 立绘层 */}
+      <div className="sect-slot-layer is-built">
+        {builtTypes.map(type => {
+          const building = byType.get(type)!;
+          const config = BUILDING_CONFIGS[type];
+          if (!config) return null;
+          const closed = building.status === 'closed';
+          const grow = 0.9 + Math.min(1, Math.max(0, building.level - 1) / 6) * 0.18;
+          return (
+            <button
+              key={type}
+              type="button"
+              className={`sect-slot is-built ${closed ? 'is-closed' : ''} ${picked === type ? 'is-picked' : ''}`}
+              style={{ ...slotBox(type, picked === type), ['--grow' as string]: grow } as React.CSSProperties}
+              aria-label={`${config.name}，${building.level} 级，${closed ? '已停用' : '运转中'}，点击查看`}
+              onClick={() => { playClick(); onPick(type); }}
+            >
+              <img className="sect-slot-art" src={BUILDING_SPRITE_SRC(type)} alt="" loading="lazy" decoding="async" draggable={false} />
+              <span className="sect-slot-tag">
+                <span className="font-display">{config.name}</span>
+                <em>Lv{building.level}{closed ? ' · 停用' : ''}</em>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* ④ 接气层：脚下薄雾，压住建筑脚 */}
       <div className="sect-hearth-mist" aria-hidden="true" />
+      {/* ⑤ 光色层：四时 + 气象统一染色（盖在立绘之上） */}
+      <div className="sect-hearth-tint" aria-hidden="true" />
+
+      {/* ⑥ 片区印（改小退居次位） */}
       {SECT_DISTRICTS.map(district => {
         const anchor = anchorOf(district.id);
-        const built = countOf(district);
-        const active = interactive && selected === district.id;
+        const built = district.buildings.filter(t => byType.has(t)).length;
+        const active = interactive && selected === district.id && picked === null;
         return (
           <button
             key={district.id}
@@ -64,7 +156,7 @@ const SectHearthCanvas: React.FC<MapSelectHandlers> = ({ interactive, selected, 
             className={`sect-district-seal ${active ? 'is-active' : ''} ${built === district.buildings.length ? 'is-complete' : ''}`}
             style={{ left: `${anchor.left}%`, top: `${anchor.top}%` }}
             aria-pressed={interactive ? active : undefined}
-            aria-label={`${district.name}，已建 ${built}/${district.buildings.length} 座`}
+            aria-label={`${district.name}，已建 ${built}/${district.buildings.length} 座，点击展开片区清单`}
             onClick={() => { playClick(); onSelect(district.id); }}
           >
             <span className="seal-glyph font-display" aria-hidden="true">{DISTRICT_GLYPH[district.id]}</span>
@@ -78,12 +170,13 @@ const SectHearthCanvas: React.FC<MapSelectHandlers> = ({ interactive, selected, 
   );
 };
 
-/** 单座建筑在片区清单里的一行：已建显示等级与操作，未建显示门槛/造价与建造按钮。 */
+/** 单座建筑在片区清单/点选卡里的一行：已建显示等级与操作，未建显示门槛/造价与建造按钮。 */
 const BuildingRow: React.FC<{
   type: BuildingType;
   building: Building | undefined;
+  highlight?: boolean;
   onHint: (text: string) => void;
-}> = ({ type, building, onHint }) => {
+}> = ({ type, building, highlight = false, onHint }) => {
   const [confirmDemolish, setConfirmDemolish] = useState(false);
   const constructBuilding = useGameStore(s => s.constructBuilding);
   const toggleBuilding = useGameStore(s => s.toggleBuilding);
@@ -105,7 +198,7 @@ const BuildingRow: React.FC<{
   };
 
   return (
-    <div className={`sect-building-row ${building ? 'is-built' : ''} ${building?.status === 'closed' ? 'is-closed' : ''}`}>
+    <div className={`sect-building-row ${building ? 'is-built' : ''} ${building?.status === 'closed' ? 'is-closed' : ''} ${highlight ? 'is-highlight' : ''}`}>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
           <span className={`sect-building-dot ${building ? (building.status === 'closed' ? 'is-closed' : 'is-active') : 'is-empty'}`} aria-hidden="true" />
@@ -188,15 +281,49 @@ const DistrictDetail: React.FC<{ district: SectDistrict; onHint: (text: string) 
   );
 };
 
-/** 领地 → 宗门地图：可交互长卷 + 选中片区清单。 */
+/** 点选卡：点地图上的立绘/虚位后，只展开这一座建筑的卡片。 */
+const BuildingFocusCard: React.FC<{
+  type: BuildingType;
+  onHint: (text: string) => void;
+  onBackToDistrict: () => void;
+}> = ({ type, onHint, onBackToDistrict }) => {
+  const buildings = useGameStore(s => s.buildings);
+  const district = districtOfBuilding(type);
+  const config = BUILDING_CONFIGS[type];
+  return (
+    <section className="sect-district-detail is-focus" aria-label={`${config?.name ?? ''}建筑卡`}>
+      <header className="flex items-baseline gap-2 mb-1.5">
+        <span className="font-display text-[15px] text-[var(--gold-100)]">{config?.name}</span>
+        <span className="text-[10.5px] text-[var(--gold-300)]">{district?.name}</span>
+        <button type="button" className="sect-mini-btn ml-auto" onClick={() => { playClick(); onBackToDistrict(); }}>本区全部</button>
+      </header>
+      <BuildingRow type={type} building={buildings.find(b => b.type === type)} highlight onHint={onHint} />
+    </section>
+  );
+};
+
+/** 领地 → 宗门地图：可交互活宗卷 + 点选建筑卡 / 片区清单。 */
 export const SectMapPanel: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const [selected, setSelected] = useState<SectDistrictId | null>(null);
+  const [picked, setPicked] = useState<BuildingType | null>(null);
   const [hint, setHint] = useState<string | null>(null);
   const year = useGameStore(s => s.year);
   const month = useGameStore(s => s.month);
   const sectName = useGameStore(s => s.sectName);
   const season = SEASON_BY_MONTH(month);
   const district = useMemo(() => SECT_DISTRICTS.find(d => d.id === selected) ?? null, [selected]);
+
+  const handlePick = (type: BuildingType) => {
+    setPicked(prev => (prev === type ? null : type));
+    const d = districtOfBuilding(type);
+    if (d) setSelected(d.id);
+    setHint(null);
+  };
+  const handleSelect = (id: SectDistrictId) => {
+    setPicked(null);
+    setSelected(prev => (prev === id ? null : id));
+    setHint(null);
+  };
 
   return (
     <div className={`sect-hearth ${embedded ? 'is-embedded' : ''}`}>
@@ -207,25 +334,34 @@ export const SectMapPanel: React.FC<{ embedded?: boolean }> = ({ embedded = fals
       <SectHearthCanvas
         interactive
         selected={selected}
-        onSelect={id => { setSelected(prev => (prev === id ? null : id)); setHint(null); }}
+        picked={picked}
+        onSelect={handleSelect}
+        onPick={handlePick}
       />
       {hint && <div className="sect-hearth-hint" role="status">{hint}</div>}
-      {district ? (
+      {picked ? (
+        <BuildingFocusCard
+          type={picked}
+          onHint={setHint}
+          onBackToDistrict={() => setPicked(null)}
+        />
+      ) : district ? (
         <DistrictDetail district={district} onHint={setHint} />
       ) : (
-        <p className="sect-hearth-empty">点底图上的片区印，展开该区建筑：查看、建造、启停或拆除。</p>
+        <p className="sect-hearth-empty">点画上的建筑或淡墨台基：查看、建造、启停或拆除；点片区印展开该区全部建筑。</p>
       )}
     </div>
   );
 };
 
-/** 主界面首页的宗门一览：静帧长卷 + 点击片区直达领地地图。 */
+/** 主界面首页的宗门一览：静帧活宗卷 + 点击进入领地地图。 */
 export const SectHomeMap: React.FC = () => {
   const { requestView } = useUIStore();
   const sectName = useGameStore(s => s.sectName);
   const year = useGameStore(s => s.year);
   const month = useGameStore(s => s.month);
   const season = SEASON_BY_MONTH(month);
+  const jump = () => requestView({ panel: 'territory', tab: 'space' });
   return (
     <div className="sect-hearth is-home">
       <div className="sect-hearth-header">
@@ -235,9 +371,11 @@ export const SectHomeMap: React.FC = () => {
       <SectHearthCanvas
         interactive={false}
         selected={null}
-        onSelect={() => { requestView({ panel: 'territory', tab: 'space' }); }}
+        picked={null}
+        onSelect={jump}
+        onPick={jump}
       />
-      <p className="sect-hearth-empty">点片区印进入「领地 → 宗门地图」，展开该区建筑。</p>
+      <p className="sect-hearth-empty">点画上的建筑或片区印，进入「领地 → 宗门地图」查看与建造。</p>
     </div>
   );
 };

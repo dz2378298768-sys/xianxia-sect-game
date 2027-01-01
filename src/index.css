@@ -10278,7 +10278,7 @@ button:disabled.is-pressing,
 .sect-hearth-frame {
   position: relative;
   width: 100%;
-  aspect-ratio: 1600 / 914;
+  aspect-ratio: 16 / 9;
   overflow: hidden;
   border-radius: 10px;
   border: 1px solid rgba(212, 168, 87, 0.38);
@@ -10296,16 +10296,94 @@ button:disabled.is-pressing,
   pointer-events: none;
 }
 .sect-hearth-frame::after {
-  /* 四周压暗的暗角，保证片区印与文字在浅色山水上依然可读 */
+  /* 四周压暗的暗角，保证片区印与文字在浅色山水上依然可读；盖在建筑层之上、片区印之下 */
   content: '';
   position: absolute;
   inset: 0;
+  z-index: 5;
   pointer-events: none;
   background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 58%, rgba(12, 18, 16, 0.42) 100%);
+}
+
+/* ---------- ②③ 建筑层：虚位台基 + 已建立绘（阶段 12） ---------- */
+.sect-slot-layer { position: absolute; inset: 0; pointer-events: none; }
+.sect-slot-layer.is-ghost { z-index: 1; }
+.sect-slot-layer.is-built { z-index: 2; }
+.sect-slot {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  transform-origin: 50% 100%;
+  display: block;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+.sect-slot:focus-visible { outline: none; }
+.sect-slot-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+  user-select: none;
+  transform-origin: 50% 100%;
+  transform: scale(var(--grow, 1));
+  transition: transform 0.25s ease, filter 0.18s ease;
+  filter: drop-shadow(0 6px 8px rgba(16, 24, 20, 0.35));
+}
+.sect-slot-tag {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 1px);
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 1px 7px 2px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  line-height: 1.25;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  color: var(--gold-100);
+  background: rgba(16, 20, 16, 0.74);
+  border: 1px solid rgba(212, 168, 87, 0.45);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+.sect-slot-tag em { font-style: normal; font-size: 9.5px; color: var(--gold-300); }
+.sect-slot-tag.is-wait { opacity: 0.82; border-style: dashed; }
+.sect-slot:hover .sect-slot-tag,
+.sect-slot:focus-visible .sect-slot-tag,
+.sect-slot.is-picked .sect-slot-tag { opacity: 1; }
+/* 虚位（已解锁未建）：淡墨台基，像山水稿里还没落墨的位置 */
+.sect-slot.is-ghost .sect-slot-art {
+  filter: grayscale(1) brightness(1.38) contrast(0.8) opacity(0.5);
+}
+.sect-slot.is-ghost:hover .sect-slot-art,
+.sect-slot.is-ghost:focus-visible .sect-slot-art,
+.sect-slot.is-ghost.is-picked .sect-slot-art {
+  filter: grayscale(0.5) brightness(1.25) contrast(0.9) opacity(0.85);
+}
+.sect-slot.is-built:hover .sect-slot-art,
+.sect-slot.is-built:focus-visible .sect-slot-art {
+  filter: drop-shadow(0 0 7px rgba(232, 199, 122, 0.55)) drop-shadow(0 6px 8px rgba(16, 24, 20, 0.4)) brightness(1.05);
+}
+.sect-slot.is-closed .sect-slot-art {
+  filter: grayscale(0.75) brightness(0.82) drop-shadow(0 4px 6px rgba(16, 24, 20, 0.3));
+}
+.sect-slot.is-picked .sect-slot-art {
+  filter: drop-shadow(0 0 9px rgba(246, 214, 140, 0.95)) drop-shadow(0 0 2px rgba(255, 236, 190, 0.9)) brightness(1.06);
 }
 .sect-hearth-tint {
   position: absolute;
   inset: 0;
+  z-index: 4;
   pointer-events: none;
   mix-blend-mode: soft-light;
   transition: background 1.2s ease;
@@ -10325,6 +10403,7 @@ button:disabled.is-pressing,
 .sect-hearth-mist {
   position: absolute;
   inset: -8% -12%;
+  z-index: 3;
   pointer-events: none;
   opacity: 0.5;
   mix-blend-mode: screen;
@@ -10342,7 +10421,7 @@ button:disabled.is-pressing,
   position: absolute;
   right: 10px;
   bottom: 8px;
-  z-index: 2;
+  z-index: 7;
   font-size: 11px;
   letter-spacing: 0.2em;
   padding: 2px 7px 2px 9px;
@@ -10354,7 +10433,7 @@ button:disabled.is-pressing,
 }
 .sect-district-seal {
   position: absolute;
-  z-index: 3;
+  z-index: 6;
   transform: translate(-50%, -50%);
   display: flex;
   flex-direction: column;
@@ -10441,6 +10520,14 @@ button:disabled.is-pressing,
 .sect-building-row.is-closed {
   opacity: 0.66;
 }
+.sect-building-row.is-highlight {
+  background: rgba(212, 168, 87, 0.1);
+  border-color: rgba(212, 168, 87, 0.45);
+}
+.sect-district-detail.is-focus {
+  border-color: rgba(212, 168, 87, 0.55);
+  box-shadow: 0 0 0 1px rgba(212, 168, 87, 0.18) inset;
+}
 .sect-building-dot {
   width: 7px;
   height: 7px;
@@ -10489,6 +10576,11 @@ button:disabled.is-pressing,
 .sect-hearth.is-home .sect-hearth-frame.is-landing .sect-district-seal {
   background: rgba(18, 22, 16, 0.66);
 }
+@media (max-width: 720px) {
+  /* 窄屏：立绘只作观赏，操作走片区印清单，避免 24 个小目标点不准 */
+  .sect-slot { pointer-events: none; }
+  .sect-slot-tag { display: none; }
+}
 @media (max-width: 640px) {
   .sect-district-seal { padding: 3px 6px 4px; border-radius: 10px; }
   .sect-hearth-frame { border-radius: 8px; }
@@ -10496,4 +10588,5 @@ button:disabled.is-pressing,
 @media (prefers-reduced-motion: reduce) {
   .sect-hearth-mist { animation: none; }
   .sect-district-seal { transition: none; }
+  .sect-slot-art { transition: none; }
 }
