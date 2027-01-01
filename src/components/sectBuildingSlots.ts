@@ -89,7 +89,7 @@ export const SECT_BUILDING_SLOTS: Record<BuildingType, BuildingSlot> = {
   // 灵植牧养：原生稻田田头土坪（灵田小景）+ 溪左岸草坡小景（灵兽 / 药圃）+ 竹林木屋（百草庐）
   spirit_farm: { district: 'nature', left: 76.11, top: 84.89, width: 7 },
   herb_garden: { district: 'nature', left: 65.49, top: 76.37, width: 5.4 },
-  spirit_beast_garden: { district: 'nature', left: 69.57, top: 71.94, width: 5.5 },
+  spirit_beast_garden: { district: 'nature', left: 70, top: 72.4, width: 4.6 },
   herb_cottage: { district: 'nature', left: 91.17, top: 72.17, width: 5.9 },
 
   // 居所生活：右中院台 R1 / 右后小院 R2（三居所）+ 古松右崖石根（洞府）+ R1 下外院坡地（杂役 / 后勤）
