@@ -5,27 +5,40 @@ import { playClick } from '@/utils/sound';
 import { BUILDING_CONFIGS } from '@/data/buildings';
 import { SECT_DISTRICTS, districtOfBuilding, type SectDistrict, type SectDistrictId } from '@/domain/sectDistricts';
 import { getBuildEligibility } from '@/domain/buildEligibility';
+import { sectWorkers } from '@/domain/capacity';
 import { SectLevelNames, type SectLevel } from '@/types/game';
 import { anchorOf, SECT_BASE_MAP_SRC } from './sectBaseMapLayout';
 import { EMPTY_PLOT_SRC, buildingSpriteTier, resolveBuildingSpriteSrc, SECT_BUILDING_SLOTS } from './sectBuildingSlots';
-import { auraOf } from './sectAura';
+import { auraOf, auraRank } from './sectAura';
+import {
+  TOD_AUTO_INTERVAL_MS,
+  advanceTimeOfDay,
+  nextTimeSelection,
+  timeOfDayBadge,
+  timeOfDayOf,
+  type SectTimeOfDay,
+  type TodSelection,
+} from './sectTimeOfDay';
+import { walkersForPopulation, type WalkerAppearance } from './sectWalkers';
 import type { Building, BuildingType } from '@/types/building';
 
 /**
- * 宗门 2D 活宗卷地图（阶段 12 立绘 + 阶段 13 气象）：
+ * 宗门 2D 活宗卷地图（阶段 12 立绘 + 阶段 13 气象 + 阶段 14 小人流与气象早晚）：
  *
  * 分层（由下到上，全部绝对定位叠在画框里）：
  *   ① 底图（/maps/sect-base.webp，空镜山水）
  *   ② 虚位层（已解锁未建 → 淡墨空台基 + 名牌，可点建造）
  *   ③ 立绘层（24 座立绘，位置来自 sectBuildingSlots 画位表，纵深 zIndex 由 top 自动推导）
- *     ①–③ 统一裹在 .sect-hearth-scene 里，吃同一个 saturate（气象饱和度）
+ *     ①–③ 统一裹在 .sect-hearth-scene 里，吃同一个 saturate（气象饱和度）与 brightness（天光早晚）
+ *   ③' 小人流（沿 4 条空地步道缓行的道袍剪影，人数随宗门人口 2–10 人，纯展示层 CSS 动效）
  *   ④ 接气层（脚下薄雾，压住建筑脚）
- *   ⑤ 光色层（四时调色 + 气象暖金 / 紫气）
- *   ⑥ 灯火与天象（脚下暖光池 / 峰顶灵光 / 片区旗幡 / 飞鸟）——随 auraOf(sectLevel) 开关
- *   ⑦ 片区印 + 气象牌
+ *   ⑤ 光色层（四时调色 + 天光早晚 + 气象暖金 / 紫气 / 星月）
+ *   ⑥ 灯火与天象（脚下暖光池随天光增亮 / 峰顶灵光 / 片区旗幡 / 飞鸟）——随 auraOf(sectLevel) 开关
+ *   ⑦ 片区印 + 气象牌 + 四时牌 + 天色牌
  *
- * 边界：建筑在玩法层没有坐标（契约 10 画位属美术）；立绘/虚位的建造、启停、拆除
- * 全部走 store 唯一入口，按钮可用性与判定共用 getBuildEligibility。
+ * 边界：建筑在玩法层没有坐标（契约 10 画位属美术）；小人流与天光时辰只属展示层静态配置与本地 state，
+ * 不进 store / 存档；立绘/虚位的建造、启停、拆除全部走 store 唯一入口，
+ * 按钮可用性与判定共用 getBuildEligibility。
  */
 
 const SEASON_BY_MONTH = (month: number): { id: 'spring' | 'summer' | 'autumn' | 'winter'; label: string } => {
@@ -77,6 +90,25 @@ const FlagGlyph: React.FC = () => (
   </svg>
 );
 
+/** 道袍小人剪影：发髻 + 宽袖 + 飘带，按衣色分杂役/外门/核心三档，纯 SVG 不增图片资产。 */
+const WalkerGlyph: React.FC<{ garb: WalkerAppearance['garb'] }> = ({ garb }) => {
+  const palette = {
+    servant: { robe: '#6b6355', sash: '#8a7f6b', trim: '#3d3931' },
+    outer: { robe: '#4d7168', sash: '#8fb6a3', trim: '#29443d' },
+    core: { robe: '#ddd5bf', sash: '#c8a55c', trim: '#6b5a38' },
+  }[garb];
+  return (
+    <svg viewBox="0 0 14 26" aria-hidden="true">
+      <ellipse cx="7" cy="24.7" rx="4.4" ry="1.2" fill="rgba(16,20,16,0.48)" />
+      <circle cx="7.2" cy="4.2" r="2.5" fill="#3a3128" />
+      <circle cx="7.2" cy="2" r="1.2" fill="#2c2620" />
+      <path d="M4.4 7.2 Q7 5.8 9.6 7.2 L11.6 14.8 L9.7 15.2 L9.2 23.4 L4.8 23.4 L4.3 15.2 L2.4 14.8 Z" fill={palette.robe} stroke={palette.trim} strokeWidth="0.85" />
+      <path d="M5 11.8 L9.4 11.8" stroke={palette.sash} strokeWidth="1.2" strokeLinecap="round" />
+      <path d="M9.4 12 L11.2 18.6" stroke={palette.sash} strokeWidth="0.7" strokeLinecap="round" />
+    </svg>
+  );
+};
+
 /** ①–⑦ 整幅活宗卷画布（首页与领地共用）。 */
 const SectHearthCanvas: React.FC<MapSelectHandlers & { interactive: boolean }> = ({
   interactive, selected, picked, onSelect, onPick,
@@ -88,6 +120,24 @@ const SectHearthCanvas: React.FC<MapSelectHandlers & { interactive: boolean }> =
   const spiritStones = useGameStore(s => s.spiritStones);
   const season = SEASON_BY_MONTH(month);
   const aura = auraOf(sectLevel);
+  const disciples = useGameStore(s => s.disciples);
+
+  // —— 气象早晚：默认自动轮转；点天色牌可在「自动 / 晨 / 昼 / 暮 / 夜」间切换，纯本地 state ——
+  const [todSelection, setTodSelection] = useState<TodSelection>('auto');
+  const [autoTod, setAutoTod] = useState<SectTimeOfDay>('morning');
+  useEffect(() => {
+    if (todSelection !== 'auto') return;
+    const timer = setInterval(() => setAutoTod(prev => advanceTimeOfDay(prev)), TOD_AUTO_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [todSelection]);
+  const effectiveTod: SectTimeOfDay = todSelection === 'auto' ? autoTod : todSelection;
+  const tod = timeOfDayOf(effectiveTod);
+
+  // —— 小人流：普通人口 + 具名弟子映射 2–10 名，纯展示层确定性排布 ——
+  const walkers = useMemo(
+    () => walkersForPopulation(sectWorkers(buildings) + disciples.length, auraRank(sectLevel)),
+    [buildings, disciples.length, sectLevel],
+  );
 
   const byType = useMemo(() => {
     const m = new Map<string, Building>();
@@ -164,13 +214,17 @@ const SectHearthCanvas: React.FC<MapSelectHandlers & { interactive: boolean }> =
     '--aura-mist': aura.mist,
     '--aura-warm': aura.warm,
     '--aura-sat': aura.sat,
+    '--tod-lamp-boost': tod.lampBoost,
+    '--tod-warm-boost': tod.warmBoost,
+    '--tod-brightness': tod.sceneBrightness,
   } as React.CSSProperties;
 
   return (
     <div
-      className={`sect-hearth-frame is-${season.id} ${interactive ? 'is-interactive' : 'is-landing'}${rising ? ' is-aura-rising' : ''}`}
+      className={`sect-hearth-frame is-${season.id} is-tod-${effectiveTod} ${interactive ? 'is-interactive' : 'is-landing'}${rising ? ' is-aura-rising' : ''}`}
       style={frameVars}
       data-aura={sectLevel}
+      data-tod={effectiveTod}
     >
       {/* ① 底图 ② 虚位 ③ 立绘（同一 layer 组，共吃一个 saturate） */}
       <div className="sect-hearth-scene">
@@ -228,11 +282,43 @@ const SectHearthCanvas: React.FC<MapSelectHandlers & { interactive: boolean }> =
 
       {/* ④ 接气层：脚下薄雾，压住建筑脚 */}
       <div className="sect-hearth-mist" aria-hidden="true" />
+
+      {/* ③' 小人流：走在薄雾之上、四时与天光之下，沿空地步道缓行（人数随人口，纯展示层） */}
+      <div className="sect-walker-layer" aria-hidden="true" data-walkers={walkers.length}>
+        {walkers.map(w => {
+          const [[x0, y0], [x1, y1], [x2, y2]] = w.route.points;
+          const [sx, sy] = w.route.points[w.stillPoint];
+          return (
+            <span
+              key={w.key}
+              className={`sect-walker is-${w.garb}`}
+              style={{
+                '--wx0': `${x0}%`, '--wy0': `${y0}%`,
+                '--wx1': `${x1}%`, '--wy1': `${y1}%`,
+                '--wx2': `${x2}%`, '--wy2': `${y2}%`,
+                '--wx-still': `${sx}%`, '--wy-still': `${sy}%`,
+                animationDuration: `${w.durationSec}s`,
+                animationDelay: `${w.delaySec}s`,
+              } as React.CSSProperties}
+            >
+              <WalkerGlyph garb={w.garb} />
+            </span>
+          );
+        })}
+      </div>
       {/* ⑤ 光色层：四时调色（盖在立绘之上，让立绘与底图吃同一层光） */}
       <div className="sect-hearth-tint" aria-hidden="true" />
-      {/* ⑤ 气象暖金 / 紫气 */}
+      {/* ⑤ 天光早晚：与四时叠色，夜间压暗并由 --tod-lamp-boost 提亮灯火 */}
+      <div className="sect-hearth-tod" aria-hidden="true" />
+      {/* ⑤ 气象暖金 / 紫气 / 夜空星月 */}
       <div className="sect-hearth-warm" aria-hidden="true" />
       {aura.purple && <div className="sect-hearth-purple" aria-hidden="true" />}
+      {tod.celestial && (
+        <div className="sect-celestial" aria-hidden="true">
+          <span className="sect-stars" />
+          <span className="sect-moon" />
+        </div>
+      )}
 
       {/* ⑥ 灯火：每座运转中的建筑脚下暖光池（强度随宗门等级） */}
       <div className="sect-lamp-layer" aria-hidden="true">
@@ -294,6 +380,17 @@ const SectHearthCanvas: React.FC<MapSelectHandlers & { interactive: boolean }> =
       })}
       <div className="sect-hearth-aura" aria-hidden="true">{SectLevelNames[sectLevel]}</div>
       <div className="sect-hearth-season" aria-hidden="true">{season.label}</div>
+      {interactive ? (
+        <button
+          type="button"
+          className={`sect-hearth-tod-badge ${todSelection === 'auto' ? 'is-auto' : ''}`}
+          title={`天光：${timeOfDayBadge(todSelection, effectiveTod)}，点击切换自动轮转 / 晨 / 昼 / 暮 / 夜`}
+          aria-label={`天光：${timeOfDayBadge(todSelection, effectiveTod)}，点击切换`}
+          onClick={() => { playClick(); setTodSelection(prev => nextTimeSelection(prev)); }}
+        >{tod.glyph}</button>
+      ) : (
+        <div className="sect-hearth-tod-badge is-static" aria-hidden="true">{tod.glyph}</div>
+      )}
     </div>
   );
 };

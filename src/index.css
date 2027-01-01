@@ -10290,8 +10290,8 @@ button:disabled.is-pressing,
   position: absolute;
   inset: 0;
   z-index: 1;
-  transition: filter 1.4s ease;
-  filter: saturate(var(--aura-sat, 1));
+  transition: filter 1.8s ease;
+  filter: saturate(var(--aura-sat, 1)) brightness(var(--tod-brightness, 1));
 }
 .sect-hearth-base {
   position: absolute;
@@ -10465,8 +10465,8 @@ button:disabled.is-pressing,
   inset: 0;
   z-index: 5;
   pointer-events: none;
-  opacity: var(--aura-warm, 0.1);
-  transition: opacity 1.6s ease;
+  opacity: min(1, calc(var(--aura-warm, 0.1) * var(--tod-warm-boost, 1)));
+  transition: opacity 1.8s ease;
   mix-blend-mode: soft-light;
   background:
     radial-gradient(ellipse at 28% 22%, rgba(255, 204, 120, 0.85), transparent 62%),
@@ -10494,8 +10494,8 @@ button:disabled.is-pressing,
   background: radial-gradient(ellipse at 50% 50%, rgba(255, 208, 122, 0.9), rgba(255, 142, 60, 0.3) 48%, transparent 72%);
   mix-blend-mode: screen;
   filter: blur(2px);
-  opacity: calc(var(--aura-lamp, 0.2) * 0.92);
-  transition: opacity 1.4s ease;
+  opacity: min(1, calc(var(--aura-lamp, 0.2) * var(--tod-lamp-boost, 1) * 0.92));
+  transition: opacity 1.8s ease;
   animation: sect-lamp-flicker 3.6s ease-in-out infinite alternate;
 }
 .sect-lamp-pool:nth-child(3n) { animation-delay: -1.2s; }
@@ -10586,7 +10586,7 @@ button:disabled.is-pressing,
 }
 .sect-hearth-season {
   position: absolute;
-  right: 10px;
+  right: 56px;
   bottom: 8px;
   z-index: 11;
   font-size: 11px;
@@ -10787,6 +10787,118 @@ button:disabled.is-pressing,
   .sect-district-seal { padding: 3px 6px 4px; border-radius: 10px; }
   .sect-hearth-frame { border-radius: 8px; }
 }
+/* ---------- 阶段 14 · 弟子小人流（沿空地步道缓行的道袍剪影） ---------- */
+.sect-walker-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  overflow: hidden;
+}
+.sect-walker {
+  position: absolute;
+  width: 1.3%;
+  display: block;
+  transform: translate(-50%, -100%);
+  animation: sect-walker-route 30s linear infinite;
+}
+.sect-walker svg { display: block; width: 100%; height: auto; animation: sect-walker-bob 0.9s ease-in-out infinite alternate; }
+@keyframes sect-walker-route {
+  0% { left: var(--wx0); top: var(--wy0); opacity: 0; }
+  4% { opacity: 0.92; }
+  40% { left: var(--wx1); top: var(--wy1); opacity: 0.92; }
+  92% { opacity: 0.92; }
+  100% { left: var(--wx2); top: var(--wy2); opacity: 0; }
+}
+@keyframes sect-walker-bob {
+  from { transform: translateY(-4%); }
+  to { transform: translateY(4%); }
+}
+
+/* ---------- 阶段 14 · 气象早晚（四档天光 + 夜空星月 + 天色牌） ---------- */
+.sect-hearth-tod {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  transition: background 2.2s ease;
+}
+.sect-hearth-frame.is-tod-morning .sect-hearth-tod {
+  background: linear-gradient(168deg, rgba(255, 202, 150, 0.5), rgba(255, 236, 198, 0.12) 46%, rgba(176, 208, 218, 0.16));
+  mix-blend-mode: soft-light;
+}
+.sect-hearth-frame.is-tod-day .sect-hearth-tod {
+  background: linear-gradient(170deg, rgba(218, 242, 255, 0.24), transparent 55%, rgba(255, 246, 214, 0.12));
+  mix-blend-mode: soft-light;
+}
+.sect-hearth-frame.is-tod-dusk .sect-hearth-tod {
+  background: linear-gradient(162deg, rgba(244, 138, 82, 0.52), rgba(198, 110, 152, 0.2) 42%, rgba(96, 76, 132, 0.24));
+  mix-blend-mode: soft-light;
+}
+.sect-hearth-frame.is-tod-night .sect-hearth-tod {
+  background: linear-gradient(180deg, rgba(26, 38, 78, 0.56), rgba(30, 44, 82, 0.38) 52%, rgba(22, 32, 62, 0.48));
+  mix-blend-mode: multiply;
+}
+.sect-celestial { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.sect-stars {
+  position: absolute;
+  inset: 0 0 52% 0;
+  opacity: 0.85;
+  background-image:
+    radial-gradient(1px 1px at 9% 22%, rgba(255, 248, 222, 0.95), transparent),
+    radial-gradient(1px 1px at 18% 41%, rgba(255, 248, 222, 0.75), transparent),
+    radial-gradient(1.2px 1.2px at 26% 16%, rgba(255, 248, 222, 0.9), transparent),
+    radial-gradient(1px 1px at 36% 33%, rgba(255, 248, 222, 0.7), transparent),
+    radial-gradient(1.2px 1.2px at 45% 12%, rgba(255, 248, 222, 0.85), transparent),
+    radial-gradient(1px 1px at 56% 37%, rgba(255, 248, 222, 0.75), transparent),
+    radial-gradient(1.4px 1.4px at 64% 19%, rgba(255, 248, 222, 0.95), transparent),
+    radial-gradient(1px 1px at 71% 44%, rgba(255, 248, 222, 0.7), transparent),
+    radial-gradient(1px 1px at 88% 27%, rgba(255, 248, 222, 0.8), transparent),
+    radial-gradient(1.2px 1.2px at 93% 14%, rgba(255, 248, 222, 0.9), transparent);
+  animation: sect-stars-twinkle 5.5s ease-in-out infinite alternate;
+}
+@keyframes sect-stars-twinkle {
+  from { opacity: 0.55; }
+  to { opacity: 0.95; }
+}
+.sect-moon {
+  position: absolute;
+  left: 79%;
+  top: 10%;
+  width: 2.2%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 64% 34%, #fff8dc, #f3deae 68%, rgba(243, 222, 174, 0) 76%);
+  box-shadow: 0 0 16px 4px rgba(255, 240, 196, 0.26);
+}
+.sect-hearth-tod-badge {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  z-index: 11;
+  min-width: 26px;
+  height: 22px;
+  padding: 2px 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--gold-100);
+  background: rgba(18, 22, 18, 0.55);
+  border: 1px solid rgba(212, 168, 87, 0.35);
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.sect-hearth-tod-badge:hover,
+.sect-hearth-tod-badge:focus-visible {
+  border-color: rgba(246, 214, 140, 0.85);
+  background: rgba(28, 34, 28, 0.78);
+}
+.sect-hearth-tod-badge.is-auto { border-style: dashed; }
+.sect-hearth-tod-badge.is-static { pointer-events: none; }
+
 @media (prefers-reduced-motion: reduce) {
   .sect-hearth-mist { animation: none; }
   .sect-district-seal { transition: none; }
@@ -10798,6 +10910,15 @@ button:disabled.is-pressing,
   .sect-flag svg,
   .sect-bird,
   .sect-bird svg,
-  .sect-hearth-rise { animation: none; }
+  .sect-hearth-rise,
+  .sect-walker,
+  .sect-walker svg,
+  .sect-stars { animation: none; }
   .sect-bird { display: none; }
+  .sect-hearth-tod,
+  .sect-hearth-scene,
+  .sect-lamp-pool,
+  .sect-hearth-warm { transition: none; }
+  /* 静态降级：小人各自定格在本路线的关键点，不晃动也不叠成一团 */
+  .sect-walker { left: var(--wx-still); top: var(--wy-still); opacity: 0.9; }
 }

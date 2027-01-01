@@ -214,7 +214,7 @@ grep -rnE "\{(disciple|d|character|c)\.(identity|status|realm)\}" src/components
 grep -rn "const DiscipleStatusDisplayNames" src/components --include="*.tsx"
 
 # 12. 契约 10 画位属美术：玩法层不得引用画位/立绘常量（应为 0 行；测试文件除外）
-grep -rnE "sectBuildingSlots|SECT_BUILDING_SLOTS|BUILDING_SPRITE_SRC|EMPTY_PLOT_SRC|resolveBuildingSpriteSrc|buildingSpriteTier|BUILDING_TIER_READY|sectBaseMapLayout|DISTRICT_ANCHORS" src/store src/domain --include="*.ts" | grep -v "\.test\.ts"
+grep -rnE "sectBuildingSlots|SECT_BUILDING_SLOTS|BUILDING_SPRITE_SRC|EMPTY_PLOT_SRC|resolveBuildingSpriteSrc|buildingSpriteTier|BUILDING_TIER_READY|sectWalkers|WALKER_ROUTES|walkersForPopulation|walkerCountForPopulation|sectTimeOfDay|SECT_TIMES_OF_DAY|TOD_AUTO_INTERVAL_MS|sectBaseMapLayout|DISTRICT_ANCHORS" src/store src/domain --include="*.ts" | grep -v "\.test\.ts"
 ```
 
 ---
