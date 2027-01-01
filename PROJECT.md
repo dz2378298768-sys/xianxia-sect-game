@@ -609,7 +609,7 @@ npm run build     # 生产构建成功
 | `docs/DATA_CONTRACT_STANDARD.md` | 第三册：字段与口径谁说了算 |
 | `docs/RUNTIME_INTEGRITY_STANDARD.md` | 第四册：运行时与跨账完整性权威标准（10 条契约、R1–R5 成因分类学、反例库 §5.1–§5.7） |
 | `docs/SECT_MAP_2D_PLAN.md` | 阶段 11 去空间化与 2D 长卷地图方案及实施记录（已落地） |
-| `docs/SECT_BUILDING_AUDIT.md` / `docs/SECT_BUILDING_DESIGN.md` | 24 座建筑玩法/功能/节奏审查与修订设计定稿 D1–D7（B0 待批） |
+| `docs/SECT_BUILDING_AUDIT.md` / `docs/SECT_BUILDING_DESIGN.md` | 24 座建筑玩法/功能/节奏审查与修订设计定稿 D1–D8（M0/M1/B0/B1/M2 已全部落地销账） |
 | `docs/SECT_LIVING_MAP_PLAN.md` | 活宗卷方案与实施记录：立绘分层、虚位层、画位属美术（契约 10）、五重气象（阶段 12–13 已落地） |
 | `docs/STANDARDIZATION_ROADMAP.md` | 第三册·路线图：存量数据整改阶段 0–5 的规划与落地记录（全部 ✅，含 4d Building 真瘦身专项） |
 
