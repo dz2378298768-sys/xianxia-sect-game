@@ -4,7 +4,15 @@ import { join } from 'node:path';
 import { BUILDING_CONFIGS } from '@/data/buildings';
 import { districtOfBuilding } from '@/domain/sectDistricts';
 import { getBuildEligibility } from '@/domain/buildEligibility';
-import { SECT_BUILDING_SLOTS, EMPTY_PLOT_SRC } from '@/components/sectBuildingSlots';
+import {
+  BUILDING_SPRITE_SRC,
+  BUILDING_TIER_READY,
+  EMPTY_PLOT_SRC,
+  SECT_BUILDING_SLOTS,
+  buildingSpriteTier,
+  resolveBuildingSpriteSrc,
+} from '@/components/sectBuildingSlots';
+import { DISTRICT_ANCHORS } from '@/components/sectBaseMapLayout';
 import { SECT_AURAS, auraOf, auraRank } from '@/components/sectAura';
 import { SectLevelOrder, type SectLevel } from '@/types/game';
 import type { BuildingType } from '@/types/building';
@@ -47,24 +55,123 @@ describe('阶段 12 · 画位表（sectBuildingSlots）', () => {
       .filter(({ file }) => !/\.test\.tsx?$/.test(file));
     const hits: string[] = [];
     for (const { file, content } of guarded) {
-      if (/sectBuildingSlots|SECT_BUILDING_SLOTS|BUILDING_SPRITE_SRC|EMPTY_PLOT_SRC/.test(content)) hits.push(file);
+      if (/sectBuildingSlots|SECT_BUILDING_SLOTS|BUILDING_SPRITE_SRC|EMPTY_PLOT_SRC|resolveBuildingSpriteSrc|buildingSpriteTier|BUILDING_TIER_READY|sectBaseMapLayout|DISTRICT_ANCHORS/.test(content)) hits.push(file);
     }
     expect(hits, '画位属美术：玩法层不得引用画位/立绘资产').toEqual([]);
   });
 
-  it('立绘资产就位：24 张立绘 + 空台基存在、体积受控', () => {
+  /** 读取 WebP 画布像素宽高（兼容 VP8X 扩展容器、VP8 有损、VP8L 无损三种头） */
+  function webpSize(file: string): { width: number; height: number } {
+    const b = readFileSync(file);
+    expect(b.subarray(0, 4).toString('ascii'), `${file} 非 RIFF`).toBe('RIFF');
+    expect(b.subarray(8, 12).toString('ascii'), `${file} 非 WEBP`).toBe('WEBP');
+    const fourcc = b.subarray(12, 16).toString('ascii');
+    if (fourcc === 'VP8X') {
+      return { width: 1 + b.readUIntLE(24, 3), height: 1 + b.readUIntLE(27, 3) };
+    }
+    if (fourcc === 'VP8 ') {
+      return { width: b.readUInt16LE(26) & 0x3fff, height: b.readUInt16LE(28) & 0x3fff };
+    }
+    if (fourcc === 'VP8L') {
+      const bits = b.readUInt32LE(21);
+      return { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
+    }
+    throw new Error(`${file} 未知 WebP chunk: ${fourcc}`);
+  }
+
+  it('立绘资产就位：24 张 T1 + 已就绪档位立绘 + 空台基存在、体积受控', () => {
     let total = 0;
-    for (const type of allTypes) {
-      const p = `public/maps/buildings/${type}.webp`;
+    const checkAsset = (p: string) => {
       expect(existsSync(p), `缺立绘 ${p}`).toBe(true);
       const size = statSync(p).size;
       expect(size, `${p} 过大`).toBeLessThan(120 * 1024);
       total += size;
+    };
+    for (const type of allTypes) checkAsset(`public${BUILDING_SPRITE_SRC(type, 1)}`);
+    for (const type of BUILDING_TIER_READY) {
+      checkAsset(`public${BUILDING_SPRITE_SRC(type, 2)}`);
+      checkAsset(`public${BUILDING_SPRITE_SRC(type, 3)}`);
     }
     expect(existsSync(`public${EMPTY_PLOT_SRC}`), '缺通用空台基').toBe(true);
     total += statSync(`public${EMPTY_PLOT_SRC}`).size;
     expect(total, '立绘资产合计过大').toBeLessThan(2.4 * 1024 * 1024);
     expect(existsSync('public/maps/sect-base.webp')).toBe(true);
+  });
+
+  it('同族三档立绘共用像素画布（升级只换建筑本体细节，不靠像素画布忽大忽小）', () => {
+    expect(BUILDING_TIER_READY.size).toBeGreaterThan(0);
+    for (const type of BUILDING_TIER_READY) {
+      const t1 = webpSize(`public${BUILDING_SPRITE_SRC(type, 1)}`);
+      const t2 = webpSize(`public${BUILDING_SPRITE_SRC(type, 2)}`);
+      const t3 = webpSize(`public${BUILDING_SPRITE_SRC(type, 3)}`);
+      expect(t1.width).toBe(420);
+      expect(t2).toEqual(t1);
+      expect(t3).toEqual(t1);
+    }
+  });
+
+  it('三档分档规则：通天塔恒 T1；M3/M4/M5/M10/居所 999 各区间边界精确', () => {
+    expect(buildingSpriteTier(1, 1)).toBe(1);
+    expect(buildingSpriteTier(1, 99)).toBe(1);
+    // M3：1 / 2 / 3
+    expect([1, 2, 3].map(l => buildingSpriteTier(3, l))).toEqual([1, 2, 3]);
+    // M4：ceil(l/4*3) → 1 / 2 / 3–4（第 3 级已进 T3）
+    expect([1, 2, 3, 4].map(l => buildingSpriteTier(4, l))).toEqual([1, 2, 3, 3]);
+    // M5：1 / 2–3 / 4–5
+    expect([1, 2, 3, 4, 5].map(l => buildingSpriteTier(5, l))).toEqual([1, 2, 2, 3, 3]);
+    // M10：1–3 / 4–6 / 7–10
+    expect([1, 3, 4, 6, 7, 10].map(l => buildingSpriteTier(10, l))).toEqual([1, 1, 2, 2, 3, 3]);
+    // 居所 maxLevel=999：1–3 / 4–7 / 8+
+    expect([1, 3, 4, 7, 8, 30].map(l => buildingSpriteTier(999, l))).toEqual([1, 1, 2, 2, 3, 3]);
+    // 非法等级兜底不越界
+    expect(buildingSpriteTier(5, 0)).toBe(1);
+    expect(buildingSpriteTier(5, Number.NaN)).toBe(1);
+  });
+
+  it('立绘路径解析：已就绪族按等级选档，未就绪族安全回退 T1（不裂图）', () => {
+    expect(resolveBuildingSpriteSrc('mountain_gate', 1, 10)).toBe('/maps/buildings/mountain_gate.webp');
+    expect(resolveBuildingSpriteSrc('mountain_gate', 5, 10)).toBe('/maps/buildings/mountain_gate_t2.webp');
+    expect(resolveBuildingSpriteSrc('mountain_gate', 8, 10)).toBe('/maps/buildings/mountain_gate_t3.webp');
+    expect(resolveBuildingSpriteSrc('spirit_farm', 4, 5)).toBe('/maps/buildings/spirit_farm_t3.webp');
+    // 未进 BUILDING_TIER_READY 的建筑即便高等级也回 T1，直到 M2 补齐资产
+    expect(resolveBuildingSpriteSrc('lecture_hall', 3, 3)).toBe('/maps/buildings/lecture_hall.webp');
+    expect(resolveBuildingSpriteSrc('skyscraper_tower', 1, 1)).toBe('/maps/buildings/skyscraper_tower.webp');
+  });
+
+  it('关键落点护栏：山门立在广场中轴而非路边，观星台宽度贴合转角石台，片区锚点与旗幡不出画', () => {
+    const gate = SECT_BUILDING_SLOTS.mountain_gate;
+    expect(gate.left).toBeGreaterThanOrEqual(45);
+    expect(gate.left).toBeLessThanOrEqual(56);
+    expect(gate.top).toBeGreaterThanOrEqual(70);
+    expect(gate.top).toBeLessThanOrEqual(76);
+    expect(SECT_BUILDING_SLOTS.observatory.width).toBeGreaterThanOrEqual(4);
+    expect(SECT_BUILDING_SLOTS.observatory.width).toBeLessThanOrEqual(6);
+    expect(DISTRICT_ANCHORS).toHaveLength(5);
+    for (const a of DISTRICT_ANCHORS) {
+      expect(a.left).toBeGreaterThan(4);
+      expect(a.left).toBeLessThan(96);
+      expect(a.top - 5.4).toBeGreaterThan(3);
+      expect(a.top).toBeLessThan(96);
+    }
+  });
+
+  it('D8 双沙盘归一与 M1 层叠/换相源码守卫：旧 MountainScene 退场，跨层 z-index 与三档立绘接通', () => {
+    expect(existsSync('src/components/MountainScene.tsx'), '旧双沙盘 MountainScene 应已删除').toBe(false);
+    const gameSrc = readFileSync('src/pages/Game.tsx', 'utf-8');
+    expect(gameSrc).not.toContain('MountainScene');
+    expect(gameSrc).toContain('<SectHomeStage');
+    expect(gameSrc).toContain('portrait={isPortrait}');
+
+    const panelSrc = readFileSync('src/components/SectMapPanel.tsx', 'utf-8');
+    expect(panelSrc).toContain('resolveBuildingSpriteSrc(type, building.level, config.maxLevel)');
+    expect(panelSrc).toContain('is-tier-up');
+    expect(panelSrc).toContain('SectHomeStage');
+    expect(panelSrc).not.toContain('0.9 + Math.min');
+
+    const css = readFileSync('src/index.css', 'utf-8');
+    expect(/\.sect-slot-layer\.is-(?:ghost|built)\s*\{[^}]*z-index:\s*[12]/.test(css)).toBe(false);
+    expect(css).toContain('.sect-slot.is-tier-up .sect-slot-art');
+    expect(css).toContain('.sect-home-stage');
   });
 });
 

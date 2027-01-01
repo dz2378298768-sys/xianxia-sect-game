@@ -10313,9 +10313,9 @@ button:disabled.is-pressing,
 }
 
 /* ---------- ②③ 建筑层：虚位台基 + 已建立绘（阶段 12） ---------- */
-.sect-slot-layer { position: absolute; inset: 0; pointer-events: none; }
-.sect-slot-layer.is-ghost { z-index: 1; }
-.sect-slot-layer.is-built { z-index: 2; }
+/* z-index 不落在 layer 容器上（避免层叠上下文把「所有已建」抬到「所有虚位」之上），
+   改由各 .sect-slot 按钮按 slotBox 的 top 推导 zIndex 在 scene 内统一比较（南压北） */
+.sect-slot-layer { position: absolute; inset: 0; z-index: auto; pointer-events: none; }
 .sect-slot {
   position: absolute;
   transform: translate(-50%, -100%);
@@ -10408,9 +10408,18 @@ button:disabled.is-pressing,
   animation: sect-slot-rise 1.25s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 @keyframes sect-slot-rise {
-  0% { transform: translateY(16%) scale(calc(var(--grow, 1) * 0.8)); opacity: 0; }
+  0% { transform: translateY(16%) scale(0.8); opacity: 0; }
   60% { opacity: 1; }
-  100% { transform: translateY(0) scale(var(--grow, 1)); opacity: 1; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+/* 跨档换相（如 Lv3→Lv4 换 T2 立绘）：短暂暖光与轻缩放，不改变常驻比例尺 */
+.sect-slot.is-tier-up .sect-slot-art {
+  animation: sect-slot-tier-up 0.95s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes sect-slot-tier-up {
+  0% { transform: scale(1); filter: drop-shadow(0 6px 8px rgba(16, 24, 20, 0.35)) brightness(1); }
+  35% { transform: scale(1.08); filter: drop-shadow(0 0 14px rgba(246, 214, 140, 0.85)) brightness(1.18); }
+  100% { transform: scale(1); filter: drop-shadow(0 6px 8px rgba(16, 24, 20, 0.35)) brightness(1); }
 }
 .sect-hearth-tint {
   position: absolute;
@@ -10734,6 +10743,41 @@ button:disabled.is-pressing,
 .sect-hearth.is-home .sect-hearth-frame.is-landing .sect-district-seal {
   background: rgba(18, 22, 16, 0.66);
 }
+/* D8 双沙盘归一：紧凑横屏/抽屉背景铺满视口、竖屏锁定原山景窗口（top: hud-h 至 38% 屏高，下方 PortraitHome 不动）。
+   内部 .sect-home-stage-fit 始终保持严格 16:9（cover 容器），底图与百分比立绘绝不错位。 */
+.sect-home-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #141b18;
+  container-type: size;
+}
+.sect-home-stage.is-portrait {
+  bottom: auto;
+  top: var(--hud-h, 84px);
+  height: calc(38% - var(--hud-h, 84px));
+  min-height: 200px;
+}
+.sect-home-stage-fit {
+  width: max(100cqw, calc(100cqh * 16 / 9));
+  aspect-ratio: 16 / 9;
+  position: relative;
+  flex: none;
+}
+.sect-home-stage-fit > .sect-hearth.is-home {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+.sect-home-stage-fit .sect-hearth-frame {
+  width: 100%;
+  border-radius: 0;
+  border-width: 0;
+  box-shadow: none;
+}
 @media (max-width: 720px) {
   /* 窄屏：立绘只作观赏，操作走片区印清单，避免 24 个小目标点不准 */
   .sect-slot { pointer-events: none; }
@@ -10747,6 +10791,8 @@ button:disabled.is-pressing,
   .sect-hearth-mist { animation: none; }
   .sect-district-seal { transition: none; }
   .sect-slot-art { transition: none; }
+  .sect-slot.is-new .sect-slot-art,
+  .sect-slot.is-tier-up .sect-slot-art { animation: none; }
   .sect-lamp-pool,
   .sect-hearth-glow,
   .sect-flag svg,

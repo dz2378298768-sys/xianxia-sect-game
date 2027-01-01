@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { useGameStore } from '@/store/gameStore';
 import { useUIStore } from '@/store/uiStore';
-import { MountainScene } from '@/components/MountainScene';
 import { TopBar } from '@/components/TopBar';
 import { QuickRail } from '@/components/QuickRail';
 import { RailModals, type RailModal } from '@/components/RailModals';
@@ -32,7 +31,7 @@ import { EldersPanel } from '@/components/EldersPanel';
 import { AllocationPanel } from '@/components/AllocationPanel';
 import { ReformOverviewPanel } from '@/components/ReformOverviewPanel';
 import { SectLedgerPanel } from '@/components/SectLedgerPanel';
-import { SectHomeMap, SectMapPanel } from '@/components/SectMapPanel';
+import { SectHomeMap, SectHomeStage, SectMapPanel } from '@/components/SectMapPanel';
 import { FactionPanel } from '@/components/FactionPanel';
 import { RegionPanel } from '@/components/RegionPanel';
 import { HistoryPanel } from '@/components/HistoryPanel';
@@ -363,8 +362,8 @@ const PortraitQuickItem: React.FC<{ icon: IconName; label: string; onClick: () =
 );
 
 const GameLayout: React.FC = () => {
-  const { buildings, gameStarted, showMainMenu, newGame, reportView, loadFromSlot, saveToSlot, continueAutoSave, unsupportedSaveNotice, acknowledgeUnsupportedSave } = useGameStore();
-  const { activePanel, setActivePanel, setSelectedBuildingId, requestView } = useUIStore();
+  const { gameStarted, showMainMenu, newGame, reportView, loadFromSlot, saveToSlot, continueAutoSave, unsupportedSaveNotice, acknowledgeUnsupportedSave } = useGameStore();
+  const { activePanel, setActivePanel } = useUIStore();
   const device = useDevice();
   const isCompact = device.isCompact;
   const isPortrait = device.isPortrait;
@@ -505,14 +504,11 @@ const GameLayout: React.FC = () => {
 
       {/* 核心内容区 */}
       <div className="flex-1 relative overflow-hidden min-h-0">
-        {/* 自由经营时，桌面中心只呈现只读的宗门沙盘：点建筑看详情，建造与规划统一收进「领地」分区。 */}
+        {/* D8 双沙盘归一：桌面自由经营走活宗卷首页，紧凑横屏/竖屏首页与抽屉背景统一走 SectHomeStage（同一底图与立绘体系） */}
         {isDesktop && activePanel === null ? (
           <SectHomeMap />
         ) : (
-          <MountainScene
-            buildings={buildings.filter(b => b.status !== 'locked')}
-            onBuildingClick={(id) => { setSelectedBuildingId(id); requestView({ panel: 'territory', tab: 'buildings' }); }}
-          />
+          <SectHomeStage portrait={isPortrait} />
         )}
 
         {/* 桌面右纵轴：天时 / 机关 / 机要房，始终与人一同在屏上 */}

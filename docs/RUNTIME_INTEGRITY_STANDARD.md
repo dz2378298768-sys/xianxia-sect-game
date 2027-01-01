@@ -131,7 +131,7 @@
 1. **画位唯一住所**：建筑在地图画面上的屏幕位置（百分比锚点 `left/top`、画幅宽度 `width`、所属片区）只允许定义在 `src/components/sectBuildingSlots.ts`（`SECT_BUILDING_SLOTS`）与 `src/components/sectBaseMapLayout.ts`（片区印锚点）这类纯静态展示配置中。立绘资产路径表同此约束。
 2. **玩法层与存档零坐标**：`src/store/**` 与 `src/domain/**`（测试文件除外）禁止 import 或引用画位表/立绘资产常量；建筑实体类型（`Building`）与 Zustand 存档不得新增 `x`/`y`/`slotId`/`gridX` 等位置字段。玩法判定（建造资格、产出、容量、委托进度）只读 `buildings` 列表事实，不得因画位改变数值。
 3. **准入与虚位同源**：地图上的「虚位」（已解锁未建台基）显隐与可建状态必须由唯一资格函数 `domain/buildEligibility.ts` 的 `getBuildEligibility`（返回 `unlocked` / `ok` / `reason`）裁决，UI 不得私抄 `unlockRequirement` 判定（契约 2 / R1 延伸）。
-4. **机器守卫**：`src/domain/sectLivingMap.test.ts`「画位表（sectBuildingSlots）」组——24 座画位全覆盖且片区与 `sectDistricts` 一致；扫描 `src/store`、`src/domain` 非测试源码禁止出现 `sectBuildingSlots` / `SECT_BUILDING_SLOTS` / `BUILDING_SPRITE_SRC` / `EMPTY_PLOT_SRC`；立绘 WebP 资产逐座存在；`getBuildEligibility.unlocked` 与解锁条件一致。
+4. **机器守卫**：`src/domain/sectLivingMap.test.ts`「画位表（sectBuildingSlots）」组——24 座画位全覆盖且片区与 `sectDistricts` 一致；扫描 `src/store`、`src/domain` 非测试源码禁止出现 `sectBuildingSlots` / `SECT_BUILDING_SLOTS` / `BUILDING_SPRITE_SRC` / `EMPTY_PLOT_SRC` / `resolveBuildingSpriteSrc` / `buildingSpriteTier` / `BUILDING_TIER_READY` / `sectBaseMapLayout` / `DISTRICT_ANCHORS`；T1 与 `BUILDING_TIER_READY` 的 T2/T3 WebP 逐座存在、单张 `<120KB`、总和 `<2.4MB`，且同族三档像素宽高原等大（解析 WebP 头校验）；`buildingSpriteTier` 分档边界、`resolveBuildingSpriteSrc` 未就绪回退与 D8 双沙盘归一源码守卫；`getBuildEligibility.unlocked` 与解锁条件一致。
 
 ---
 
@@ -214,7 +214,7 @@ grep -rnE "\{(disciple|d|character|c)\.(identity|status|realm)\}" src/components
 grep -rn "const DiscipleStatusDisplayNames" src/components --include="*.tsx"
 
 # 12. 契约 10 画位属美术：玩法层不得引用画位/立绘常量（应为 0 行；测试文件除外）
-grep -rnE "sectBuildingSlots|SECT_BUILDING_SLOTS|BUILDING_SPRITE_SRC|EMPTY_PLOT_SRC" src/store src/domain --include="*.ts" | grep -v "\.test\.ts"
+grep -rnE "sectBuildingSlots|SECT_BUILDING_SLOTS|BUILDING_SPRITE_SRC|EMPTY_PLOT_SRC|resolveBuildingSpriteSrc|buildingSpriteTier|BUILDING_TIER_READY|sectBaseMapLayout|DISTRICT_ANCHORS" src/store src/domain --include="*.ts" | grep -v "\.test\.ts"
 ```
 
 ---
@@ -305,7 +305,7 @@ grep -rnE "sectBuildingSlots|SECT_BUILDING_SLOTS|BUILDING_SPRITE_SRC|EMPTY_PLOT_
 
 ### 5.7 立绘叠图与层叠校对实录（契约 10 立规 + 静态全绿之外的画面验收）
 
-> 阶段 12–13 把 24 座立绘叠上 AI 底图后，**用无头浏览器对真实 CSS 渲染结果截图逐张目检**，抓到 4 类「测试与 tsc 永远抓不到、玩家一眼就看到」的画面病。沉淀为规矩：**凡动地图图层/画位/片印锚点，必须出图目检初始与全量两档，不能只看单测绿。**
+> 阶段 12–13 把 24 座立绘叠上 AI 底图后，**用无头浏览器对真实 CSS 渲染结果截图逐张目检**，抓到 4 类「测试与 tsc 永远抓不到、玩家一眼就看到」的画面病（实锤 1–3 等）；M1 建筑设定与美术校准时又补录 4 条深层病灶（实锤 4–7）。沉淀为规矩：**凡动地图图层/画位/片印锚点，必须出图目检初始与全量两档，不能只看单测绿；禁区多边形也必须先画红框叠底图目检后再求解。**
 
 | 条目 | 截图里看到的现象 | 根因 | 处置与沉淀 |
 |---|---|---|---|
@@ -313,3 +313,7 @@ grep -rnE "sectBuildingSlots|SECT_BUILDING_SLOTS|BUILDING_SPRITE_SRC|EMPTY_PLOT_
 | 实锤 1 | 虚位（空台基）一屏浮着七八个黑底名牌，像贴满便利贴的工地 | 给 `.is-wait` 虚位名牌设了默认 `opacity: 0.82` | 虚位默认只画淡墨小台基 + 居中「+」号，名牌改悬停/选中才浮现 |
 | 实锤 2 | 「灵植牧养」片区印正好压住灵兽原/药园立绘主体；宗门草创期虚位台基显得过淡 | 片区印沿用旧大印尺寸（印章 28px + 字号偏大），锚点按片区均值未避让立绘外接矩形 | 片区印整体缩小一档，锚点按立绘外接矩形重叠面积脚本扫描避让（灵植印移至右下 `85%,94%`）；虚位亮度提到 1.14 / 不透明 0.52 |
 | 实锤 3 | 「紫气东来」紫光从画面左侧漫入，与成语「紫气东来（东=右）」相反 | 线性渐变起始角写成了 `115deg`（从左上） | 改 `250deg` 自右侧（东）漫入——方位文案与画面方向也要同源 |
+| 实锤 4（D8） | 安卓/手机端玩家根本没看到活宗卷：紧凑横屏首页、竖屏首页、以及**任何视口打开面板时的背景**仍是旧 `MountainScene` 旧 JPG 全景，且只有 15 座坐标、其余 **9 座回退 `(50%,50%)` 叠罗汉**，炼器堂/符堂插画张冠李戴 | `Game.tsx` 三元分支只在 `isDesktop && activePanel === null` 走 `SectHomeMap`，其余分支全回退 `MountainScene`——「桌面全绿截图」完全掩盖了第二套沙盘 | 删除 `MountainScene.tsx`，非桌面首页与抽屉背景统一走 `SectHomeStage`（同一 `SectHearthCanvas`，外层 CSS 容器查询保持严格 16:9 cover，竖屏窗口对齐原山景区域）；`sectLivingMap.test.ts` 源码守卫禁 `MountainScene` 复活。注：`buildingImages.ts` 与 `public/buildings/*.jpg` 仍作建筑卡片缩略图保留，不属地图沙盘 |
+| 实锤 5 | 山门贴偏在路边（旧 `(32.5,95.5)` 踩左下神道）、讲经堂掉出台坪、观星台压登山石阶 | ① 禁区多边形手画坐标北移约 2.5%（把广场前右栏杆**柱帽顶**当栏杆**地脚线**，把黄土内场错划成禁区，逼建筑往后排挤）；② 未做底座椭圆与禁区的重叠校验 | 铁律：先画「禁区红框叠底图」目检红框确实压在路/阶/栏杆地脚上，再跑「正向安全区 + 底座 16 周界点零压禁区 + 两两 alpha 遮挡 <22%」求解；山门归位中央广场中轴 `(49.8, 72.4)`，观星台按 1% 细网格实测转角石台落 `(37.83, 40.21)`；画位表加山门/观星台区间护栏 |
+| 实锤 6 | 立绘叠图前后关系反了（前排矮虚位被后排已建无条件盖住，或反之）；Lv1 立绘莫名缩小 10% | `.is-ghost` / `.is-built` 容器写死 `z-index: 1/2` 各自形成层叠上下文，跨层按钮的 `zIndex = top` 失效；`grow = 0.9 + …` 与三档尺寸双重缩放 | 两个 `.sect-slot-layer` 改 `z-index: auto`（不建层叠上下文），由按钮自身 `zIndex`（仍在 `.sect-hearth-scene` 内、低于雾层/片印）按 `top` 南压北；删除 `--grow` 传参与 `0.9 + …` 公式，尺寸变化只交给三档立绘本体 |
+| 实锤 7 | 立绘「升级只调光不换房」，或三档图叠一起忽大忽小/上下拉长压扁 | 升级只改气象光效；立绘清洗只裁底边没裁顶边（透明顶边算进高度），或 T1 用了缩小后的 PNG 导致同族比例尺错乱 | 三档立绘规范入典（`docs/SECT_BUILDING_DESIGN.md` §4）：图生图保持同一座房子扩建、三系 T3 色彩（不全宗土豪金）；清洗顶底双裁 + 底部 20% 基座带重心锚 + **同族共用 T1 比例尺**输出同像素画布（WebP 头测试强制 `t2 === t1 === t3`）；`resolveBuildingSpriteSrc` 对未备齐三档的建筑安全回退 T1，杜绝引用未生成文件裂图 |

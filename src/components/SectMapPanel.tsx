@@ -7,7 +7,7 @@ import { SECT_DISTRICTS, districtOfBuilding, type SectDistrict, type SectDistric
 import { getBuildEligibility } from '@/domain/buildEligibility';
 import { SectLevelNames, type SectLevel } from '@/types/game';
 import { anchorOf, SECT_BASE_MAP_SRC } from './sectBaseMapLayout';
-import { BUILDING_SPRITE_SRC, EMPTY_PLOT_SRC, SECT_BUILDING_SLOTS } from './sectBuildingSlots';
+import { EMPTY_PLOT_SRC, buildingSpriteTier, resolveBuildingSpriteSrc, SECT_BUILDING_SLOTS } from './sectBuildingSlots';
 import { auraOf } from './sectAura';
 import type { Building, BuildingType } from '@/types/building';
 
@@ -120,6 +120,33 @@ const SectHearthCanvas: React.FC<MapSelectHandlers & { interactive: boolean }> =
     return () => clearTimeout(timer);
   }, [builtKey]);
 
+  // —— 跨档换相：立绘档位跃升（如山门 Lv3→Lv4 换 T2）时播 0.95s「焕然一新」，只改样式不落库 ——
+  const tierMapNow = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const t of builtTypes) {
+      m.set(t, buildingSpriteTier(BUILDING_CONFIGS[t].maxLevel, byType.get(t)!.level));
+    }
+    return m;
+  }, [builtTypes, byType]);
+  const prevTiers = useRef<Map<string, number> | null>(null);
+  const [tierUpTypes, setTierUpTypes] = useState<Set<string>>(new Set());
+  const tierKey = builtTypes.map(t => `${t}:${tierMapNow.get(t) ?? 1}`).join('|');
+  useEffect(() => {
+    const next = new Map<string, number>();
+    for (const seg of tierKey ? tierKey.split('|') : []) {
+      const [k, v] = seg.split(':');
+      next.set(k, Number(v));
+    }
+    const prev = prevTiers.current;
+    prevTiers.current = next;
+    if (!prev) return;
+    const risen = [...next.entries()].filter(([k, v]) => v > (prev.get(k) ?? v)).map(([k]) => k);
+    if (risen.length === 0) return;
+    setTierUpTypes(new Set(risen));
+    const timer = setTimeout(() => setTierUpTypes(new Set()), 950);
+    return () => clearTimeout(timer);
+  }, [tierKey]);
+
   // —— 晋阶换气：宗门等级变化时整幅画闪一层暖光（2.6s），不落库 ——
   const prevLevel = useRef<SectLevel | null>(null);
   const [rising, setRising] = useState(false);
@@ -176,18 +203,18 @@ const SectHearthCanvas: React.FC<MapSelectHandlers & { interactive: boolean }> =
             const config = BUILDING_CONFIGS[type];
             if (!config) return null;
             const closed = building.status === 'closed';
-            const grow = 0.9 + Math.min(1, Math.max(0, building.level - 1) / 6) * 0.18;
             const isNew = newTypes.has(type);
+            const isTierUp = tierUpTypes.has(type);
             return (
               <button
                 key={type}
                 type="button"
-                className={`sect-slot is-built ${closed ? 'is-closed' : ''} ${picked === type ? 'is-picked' : ''} ${isNew ? 'is-new' : ''}`}
-                style={{ ...slotBox(type, picked === type), ['--grow' as string]: grow } as React.CSSProperties}
+                className={`sect-slot is-built ${closed ? 'is-closed' : ''} ${picked === type ? 'is-picked' : ''} ${isNew ? 'is-new' : ''} ${isTierUp ? 'is-tier-up' : ''}`}
+                style={slotBox(type, picked === type)}
                 aria-label={`${config.name}，${building.level} 级，${closed ? '已停用' : '运转中'}，点击查看`}
                 onClick={() => { playClick(); onPick(type); }}
               >
-                <img className="sect-slot-art" src={BUILDING_SPRITE_SRC(type)} alt="" loading="lazy" decoding="async" draggable={false} />
+                <img className="sect-slot-art" src={resolveBuildingSpriteSrc(type, building.level, config.maxLevel)} alt="" loading="lazy" decoding="async" draggable={false} />
                 <span className="sect-slot-tag">
                   <span className="font-display">{config.name}</span>
                   <em>Lv{building.level}{closed ? ' · 停用' : ''}</em>
@@ -450,6 +477,30 @@ export const SectMapPanel: React.FC<{ embedded?: boolean }> = ({ embedded = fals
       ) : (
         <p className="sect-hearth-empty">点画上的建筑或淡墨台基：查看、建造、启停或拆除；点片区印展开该区全部建筑。</p>
       )}
+    </div>
+  );
+};
+
+/**
+ * D8 双沙盘归一：非桌面视口首页与抽屉背景共用的纯活宗卷画框（无标题/底部说明，不占文档流）。
+ * 外层容器用 CSS 容器查询算 16:9 cover 画框尺寸，保持 .sect-hearth-frame 严格 16:9，底图与立绘永不错位。
+ */
+export const SectHomeStage: React.FC<{ portrait?: boolean }> = ({ portrait = false }) => {
+  const { requestView } = useUIStore();
+  const jump = () => requestView({ panel: 'territory', tab: 'space' });
+  return (
+    <div className={`sect-home-stage ${portrait ? 'is-portrait' : ''}`}>
+      <div className="sect-home-stage-fit">
+        <div className="sect-hearth is-home is-stage">
+          <SectHearthCanvas
+            interactive={false}
+            selected={null}
+            picked={null}
+            onSelect={jump}
+            onPick={jump}
+          />
+        </div>
+      </div>
     </div>
   );
 };

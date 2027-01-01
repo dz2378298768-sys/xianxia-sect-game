@@ -16,11 +16,11 @@ export interface DistrictAnchor {
 export const SECT_BASE_MAP_SRC = '/maps/sect-base.webp';
 
 export const DISTRICT_ANCHORS: DistrictAnchor[] = [
-  { district: 'gate', left: 43, top: 89.5 },
-  { district: 'scholar', left: 40.5, top: 49 },
-  { district: 'craft', left: 25.5, top: 88 },
-  { district: 'nature', left: 85, top: 94 },
-  { district: 'living', left: 68.5, top: 69 },
+  { district: 'gate', left: 42.7, top: 86 },
+  { district: 'scholar', left: 21.9, top: 40.3 },
+  { district: 'craft', left: 16.9, top: 66.5 },
+  { district: 'nature', left: 85, top: 92.5 },
+  { district: 'living', left: 63.5, top: 49.5 },
 ];
 
 export function anchorOf(district: SectDistrictId): DistrictAnchor {
