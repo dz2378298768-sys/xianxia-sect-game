@@ -131,7 +131,7 @@
 1. **画位唯一住所**：建筑在地图画面上的屏幕位置（百分比锚点 `left/top`、画幅宽度 `width`、所属片区）只允许定义在 `src/components/sectBuildingSlots.ts`（`SECT_BUILDING_SLOTS`）与 `src/components/sectBaseMapLayout.ts`（片区印锚点）这类纯静态展示配置中。立绘资产路径表同此约束。
 2. **玩法层与存档零坐标**：`src/store/**` 与 `src/domain/**`（测试文件除外）禁止 import 或引用画位表/立绘资产常量；建筑实体类型（`Building`）与 Zustand 存档不得新增 `x`/`y`/`slotId`/`gridX` 等位置字段。玩法判定（建造资格、产出、容量、委托进度）只读 `buildings` 列表事实，不得因画位改变数值。
 3. **准入与虚位同源**：地图上的「虚位」（已解锁未建台基）显隐与可建状态必须由唯一资格函数 `domain/buildEligibility.ts` 的 `getBuildEligibility`（返回 `unlocked` / `ok` / `reason`）裁决，UI 不得私抄 `unlockRequirement` 判定（契约 2 / R1 延伸）。
-4. **机器守卫**：`src/domain/sectLivingMap.test.ts`「画位表（sectBuildingSlots）」组——24 座画位全覆盖且片区与 `sectDistricts` 一致；扫描 `src/store`、`src/domain` 非测试源码禁止出现 `sectBuildingSlots` / `SECT_BUILDING_SLOTS` / `BUILDING_SPRITE_SRC` / `EMPTY_PLOT_SRC` / `resolveBuildingSpriteSrc` / `buildingSpriteTier` / `BUILDING_TIER_READY` / `sectBaseMapLayout` / `DISTRICT_ANCHORS`；T1 与 `BUILDING_TIER_READY` 的 T2/T3 WebP 逐座存在、单张 `<120KB`、总和 `<2.4MB`，且同族三档像素宽高原等大（解析 WebP 头校验）；`buildingSpriteTier` 分档边界、`resolveBuildingSpriteSrc` 未就绪回退与 D8 双沙盘归一源码守卫；`getBuildEligibility.unlocked` 与解锁条件一致。
+4. **机器守卫**：`src/domain/sectLivingMap.test.ts`「画位表（sectBuildingSlots）」组——24 座画位全覆盖且片区与 `sectDistricts` 一致；扫描 `src/store`、`src/domain` 非测试源码禁止出现 `sectBuildingSlots` / `SECT_BUILDING_SLOTS` / `BUILDING_SPRITE_SRC` / `EMPTY_PLOT_SRC` / `resolveBuildingSpriteSrc` / `buildingSpriteTier` / `BUILDING_TIER_READY` / `sectBaseMapLayout` / `DISTRICT_ANCHORS`；T1 与 `BUILDING_TIER_READY` 的 T2/T3 WebP 逐座存在、单张 `<120KB`、总和 `<2.4MB`，且同族三档像素宽高原等大（解析 WebP 头校验）；`buildingSpriteTier` 分档边界、`resolveBuildingSpriteSrc` 23 座就绪换档 / 通天塔恒 T1 与 D8 双沙盘归一源码守卫；`getBuildEligibility.unlocked` 与解锁条件一致。
 
 ---
 

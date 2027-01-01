@@ -98,8 +98,11 @@ describe('阶段 12 · 画位表（sectBuildingSlots）', () => {
     expect(existsSync('public/maps/sect-base.webp')).toBe(true);
   });
 
-  it('同族三档立绘共用像素画布（升级只换建筑本体细节，不靠像素画布忽大忽小）', () => {
-    expect(BUILDING_TIER_READY.size).toBeGreaterThan(0);
+  it('M2 全量就绪：23 座可升级建筑（除通天塔）三档齐备且共用像素画布', () => {
+    const upgradable = allTypes.filter(t => BUILDING_CONFIGS[t].maxLevel > 1).sort();
+    expect(BUILDING_TIER_READY.size).toBe(23);
+    expect([...BUILDING_TIER_READY].sort()).toEqual(upgradable);
+    expect(BUILDING_TIER_READY.has('skyscraper_tower')).toBe(false);
     for (const type of BUILDING_TIER_READY) {
       const t1 = webpSize(`public${BUILDING_SPRITE_SRC(type, 1)}`);
       const t2 = webpSize(`public${BUILDING_SPRITE_SRC(type, 2)}`);
@@ -128,13 +131,16 @@ describe('阶段 12 · 画位表（sectBuildingSlots）', () => {
     expect(buildingSpriteTier(5, Number.NaN)).toBe(1);
   });
 
-  it('立绘路径解析：已就绪族按等级选档，未就绪族安全回退 T1（不裂图）', () => {
+  it('立绘路径解析：23 座按等级选三档，通天塔恒 T1（不裂图）', () => {
     expect(resolveBuildingSpriteSrc('mountain_gate', 1, 10)).toBe('/maps/buildings/mountain_gate.webp');
     expect(resolveBuildingSpriteSrc('mountain_gate', 5, 10)).toBe('/maps/buildings/mountain_gate_t2.webp');
     expect(resolveBuildingSpriteSrc('mountain_gate', 8, 10)).toBe('/maps/buildings/mountain_gate_t3.webp');
     expect(resolveBuildingSpriteSrc('spirit_farm', 4, 5)).toBe('/maps/buildings/spirit_farm_t3.webp');
-    // 未进 BUILDING_TIER_READY 的建筑即便高等级也回 T1，直到 M2 补齐资产
-    expect(resolveBuildingSpriteSrc('lecture_hall', 3, 3)).toBe('/maps/buildings/lecture_hall.webp');
+    // M2 全覆盖：文教/丹器/灵植/居所等全部按等级换档
+    expect(resolveBuildingSpriteSrc('lecture_hall', 3, 3)).toBe('/maps/buildings/lecture_hall_t3.webp');
+    expect(resolveBuildingSpriteSrc('spirit_beast_garden', 2, 3)).toBe('/maps/buildings/spirit_beast_garden_t2.webp');
+    expect(resolveBuildingSpriteSrc('outer_residence', 8, 999)).toBe('/maps/buildings/outer_residence_t3.webp');
+    // 通天塔 maxLevel=1，不进就绪集合，恒走 T1
     expect(resolveBuildingSpriteSrc('skyscraper_tower', 1, 1)).toBe('/maps/buildings/skyscraper_tower.webp');
   });
 

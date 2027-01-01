@@ -46,16 +46,20 @@ export function buildingSpriteTier(maxLevel: number, level: number): BuildingSpr
 }
 
 /**
- * 已备齐 T1/T2/T3 同画布立绘资产、可在游戏内按等级换档的建筑集合。
- * 其余可升级建筑随 M2 批量图生图补齐一族加一族，避免引用不存在的文件造成裂图。
- * 当前首批：山门（金琉璃顶系样板）、灵田（原生田畔小景系样板）。通天塔 maxLevel=1 恒 T1，无需加入。
+ * 已备齐 T1/T2/T3 同画布立绘资产、可在游戏内按等级换档的建筑集合（M2 量产完成）。
+ * 除通天塔（maxLevel=1，恒 T1）外，全宗 23 座可升级建筑均已入集合；
+ * 同族三档严格共用像素画布与接地锚点，升级只换建筑本体细节。
  */
 export const BUILDING_TIER_READY: ReadonlySet<BuildingType> = new Set<BuildingType>([
-  'mountain_gate',
-  'spirit_farm',
+  'mountain_gate', 'recruit_hall', 'enshrinement_hall', 'array_hall',
+  'lecture_hall', 'secret_library', 'observatory', 'training_ground',
+  'pill_hall', 'forge_hall', 'talisman_hall', 'material_workshop', 'spirit_mine',
+  'spirit_farm', 'herb_garden', 'spirit_beast_garden', 'herb_cottage',
+  'inner_residence', 'core_residence', 'outer_residence', 'cave_mansion',
+  'servant_hall', 'logistics_hall',
 ]);
 
-/** 运行期选图唯一入口：已备齐三档的按等级选档，未备齐的回退 T1 立绘（绝不指向未生成的 _t2/_t3 文件）。 */
+/** 运行期选图唯一入口：23 座按等级换三档，通天塔恒走 T1（不指向不存在的 _t2/_t3 文件）。 */
 export function resolveBuildingSpriteSrc(type: BuildingType, level: number, maxLevel: number): string {
   if (!BUILDING_TIER_READY.has(type)) return BUILDING_SPRITE_SRC(type, 1);
   return BUILDING_SPRITE_SRC(type, buildingSpriteTier(maxLevel, level));
