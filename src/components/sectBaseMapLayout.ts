@@ -19,7 +19,7 @@ export const DISTRICT_ANCHORS: DistrictAnchor[] = [
   { district: 'gate', left: 43, top: 89.5 },
   { district: 'scholar', left: 40.5, top: 49 },
   { district: 'craft', left: 25.5, top: 88 },
-  { district: 'nature', left: 77, top: 79.5 },
+  { district: 'nature', left: 85, top: 94 },
   { district: 'living', left: 68.5, top: 69 },
 ];
 

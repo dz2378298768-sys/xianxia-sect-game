@@ -10365,15 +10365,30 @@ button:disabled.is-pressing,
   transition: opacity 0.16s ease;
 }
 .sect-slot-tag em { font-style: normal; font-size: 9.5px; color: var(--gold-300); }
-.sect-slot-tag.is-wait { opacity: 0.82; border-style: dashed; }
+.sect-slot-tag.is-wait { border-style: dashed; }
 .sect-slot:hover .sect-slot-tag,
 .sect-slot:focus-visible .sect-slot-tag,
 .sect-slot.is-picked .sect-slot-tag { opacity: 1; }
 /* 虚位（已解锁未建）：淡墨台基，像山水稿里还没落墨的位置 */
 .sect-slot.is-ghost .sect-slot-art {
   width: 62%;
-  filter: grayscale(1) brightness(1.38) contrast(0.8) opacity(0.5);
+  filter: grayscale(1) brightness(1.14) contrast(0.86) opacity(0.52);
 }
+.sect-slot.is-ghost::after {
+  content: '+';
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  transform: translate(-50%, -50%);
+  font: 600 17px/1 system-ui, sans-serif;
+  color: rgba(246, 222, 160, 0.92);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+.sect-slot.is-ghost:hover::after,
+.sect-slot.is-ghost:focus-visible::after,
+.sect-slot.is-ghost.is-picked::after { opacity: 0; }
 .sect-slot.is-ghost:hover .sect-slot-art,
 .sect-slot.is-ghost:focus-visible .sect-slot-art,
 .sect-slot.is-ghost.is-picked .sect-slot-art {
@@ -10454,7 +10469,7 @@ button:disabled.is-pressing,
   z-index: 5;
   pointer-events: none;
   mix-blend-mode: soft-light;
-  background: linear-gradient(115deg, rgba(168, 110, 232, 0.4) 0%, rgba(190, 140, 240, 0.12) 34%, transparent 58%);
+  background: linear-gradient(250deg, rgba(170, 112, 236, 0.44) 0%, rgba(190, 140, 240, 0.13) 36%, transparent 62%);
 }
 .sect-lamp-layer {
   position: absolute;
@@ -10582,8 +10597,8 @@ button:disabled.is-pressing,
   flex-direction: column;
   align-items: center;
   gap: 1px;
-  padding: 4px 9px 5px;
-  border-radius: 14px;
+  padding: 3px 7px 4px;
+  border-radius: 12px;
   color: var(--gold-100);
   background: rgba(18, 22, 16, 0.72);
   border: 1px solid rgba(212, 168, 87, 0.62);
@@ -10605,8 +10620,8 @@ button:disabled.is-pressing,
   background: rgba(30, 24, 14, 0.86);
 }
 .seal-glyph {
-  width: clamp(20px, 3.2vw, 28px);
-  height: clamp(20px, 3.2vw, 28px);
+  width: clamp(18px, 2.6vw, 24px);
+  height: clamp(18px, 2.6vw, 24px);
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -10618,13 +10633,13 @@ button:disabled.is-pressing,
   box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.35);
 }
 .seal-name {
-  font-size: clamp(9px, 1.5vw, 12px);
+  font-size: clamp(9px, 1.3vw, 11px);
   letter-spacing: 0.04em;
   white-space: nowrap;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
 }
 .seal-count {
-  font-size: clamp(8px, 1.2vw, 10px);
+  font-size: clamp(8px, 1.1vw, 9.5px);
   color: var(--gold-300);
   line-height: 1.1;
 }
