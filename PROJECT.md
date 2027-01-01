@@ -4,6 +4,8 @@
 >
 > **当前版本：v1.9.18 · 最近文档校勘：2026-12-31**（版本号与 `package.json` / `README.md` 同源）
 >
+> **2027-01-01 活宗卷落地：立绘分层 + 虚位 + 五重气象（阶段 12–13）** · 地图从「空山水 + 片区印」升级为画里真有房子的活画卷：底图换为 2.0 云台留基版 `public/maps/sect-base.webp`（1600×900，约 288KB，峰顶圆台/大石坪/炉台/田垄留白无房屋），24 座单座透明立绘 + 空台基 WebP 共 25 张存 `public/maps/buildings/`（统一抠底与校色）；画位表 `components/sectBuildingSlots.ts` 只属美术（**契约 10「画位属美术」**：store/domain 禁引、存档零坐标），已解锁未建画 62% 淡墨台基 + 「+」（名牌悬停才出），点已建/虚位立绘出对应详情或建造卡（资格与 `getBuildEligibility.unlocked` 同源）。`components/sectAura.ts` 把五档 `SectLevel` 映射为暖金/紫气/灯火/雾浓度/旗幡/飞鸟/峰顶灵光与晋阶换气演出，新建建筑有落地动效，`prefers-reduced-motion` 全静态降级。验证：`tsc`/`eslint` 0 问题、`vitest` **134 文件 / 1141 项全过**、`npm run build` 成功；1200 月基线六数字逐位复现（180,685 / 180,839 / 180,787；2,440 / 2,310 / 2,370）；Android CI #58/#59/#60 均 success。
+>
 > **2027-01-01 宗门地图 2D 长卷重构 · 去空间化（阶段 11）** · 掌门定案删掉 3D 沙盘与整条空间布局链：`sectSpace`（8×8 地块 / 道路 / 装饰 / 区域开垦）、运输倍率与区域效率加成、`spacePlanning`(870 行) / `decorations` / `spaceBridge` / `types/space`、`three` 依赖与 4.6MB 模型资产全部移除；建筑改为唯一入口 `constructBuilding`（资格判定 `domain/buildEligibility.ts`，与界面按钮同源），拆除走 `demolishBuilding`，旧档不做迁移（该 3D 版未上试玩）。新地图 `SectMapPanel.tsx` 重写：AI 青绿山水底图 `public/maps/sect-base.webp`（1600×914，225KB）+ 四时调色 + 山岚漂移 + 五枚片区印（`domain/sectDistricts.ts` 五片区 24 座全覆盖）+ 片区清单（建造/启停/拆除/详情），首页 `SectHomeMap` 复用画布。读档通用兜底顺带补齐：可空对象字段（年报/季报）内部非有限数值深度消毒。验证：`tsc`/`eslint` 0 问题、`vitest` **133 文件 / 1131 项全过**、`npm run build` 成功；1200 月基线六数字逐位复现（180,685 / 180,839 / 180,787；2,440 / 2,310 / 2,370）；新增 `sectDistricts.test.ts` 守卫（片区全量登记、建造资格、旧空间/3D 符号不得复活、依赖与资产）。
 >
 > **2026-12-31 实机走查与弹窗关闭回归修复（阶段 10 · 任务 #36 完成）** · 玩家视角实机走查（dev server 独立端口 + 浏览器实操：开局/引导/面板/事件/月结/存读档/DevTools 取证）实锤一条 ship-stopper：阶段 7 提交 `84c65b8` 在 `SystemMenu.tsx` 把三个 close 写成 `useCallback(() => closeXxx(), [])` 自递归，存读档/兑换码/设置三弹窗的「关闭」、遮罩、ESC 全部 RangeError 栈溢出，弹窗永远关不掉、保存 toast 被吞——`tsc`/`eslint`/1187 项测试/源码守卫全部放行，铁证「静态全绿 ≠ 运行时正确」。修正为直写 `setShowXxx(false)`，`rootCauseGuards.test.ts` 扩至 17 条（禁 close 自引用、必须直写 setState、三条关闭路径不得内联另起）。全套验证：`tsc`/`eslint` 0 问题、`vitest` **141 文件 / 1188 项全过**、`npm run build` 成功；1200 月基线零漂移；修复后实机复测弹窗关闭/ESC/兑换码/设置/藏经阁通过。
@@ -162,9 +164,9 @@
 |---|---|---|
 | 时间与月度结算 | 已落地 | `clockStore` + `nextMonth` + `domain/monthlySettlement.ts`；日/五日/月共用同一日期事实 |
 | 云端存档 | 已移除（2026-12-15） | WorkBuddy 账号登录、云存档服务与自动上云已撤下；当前只保留本地 6 槽存档，详见 §4.4 |
-| 建筑与产出 | 第二阶段 2D 灰盒已落地 | 生产建筑支持多实例与独立等级；地图支持道路、山门连通与运输倍率；药园/灵材作坊等专业建筑可承接限时订单，接单核销材料、按月推进、完成或逾期均写入通知与月结。委托订单池 10 张模板（2 张常驻 + 8 张轮换，每期 5 张、按年月与模板步长轮转）。3D表现与更深加工链后续展开 |
+| 建筑与产出 | 已落地（去空间化后直建） | 生产建筑支持多实例与独立等级；建筑经 `constructBuilding` 直建（无地块/道路/运输倍率，画面落位纯美术常量见契约 10）；药园/灵材作坊等专业建筑可承接限时订单，接单核销材料、按月推进、完成或逾期均写入通知与月结。委托订单池 10 张模板（2 张常驻 + 8 张轮换，每期 5 张、按年月与模板步长轮转）。3D表现与更深加工链后续展开 |
 | 事件与故事 | 已落地 | `src/data/events.ts` 57 个事件（弟子 16 / 宗门 16 / 天下 14 / 机遇 5 / 剧情 6）；事件链模板 12 条（`defaultChainTemplates`），因果标签由 `deriveChainTags` 从宗门历史、世界行动、商路与弟子里程碑派生。详见 §6 P1 |
-| 空间与地图 | 2D 长卷（阶段 11） | 空间布局整体移除（无地块/道路/装饰/开垦/运输与区域加成）。地图 = AI 底图 `public/maps/sect-base.webp` + 四时调色 + 五片区印（`domain/sectDistricts.ts`）+ 片区建筑清单；首页 `SectHomeMap` 与领地 `SectMapPanel` 共用画布；建造/拆除走 `constructBuilding` / `demolishBuilding` |
+| 空间与地图 | 活宗卷（阶段 11–13） | 空间布局整体移除（无地块/道路/装饰/开垦/运输与区域加成，建筑无玩法坐标）。地图 = 底图 2.0 `public/maps/sect-base.webp` + 画位表 `components/sectBuildingSlots.ts`（契约 10 纯展示层）+ 24 立绘 + 虚位台基 + 四时/五重气象（`components/sectAura.ts`）+ 五片区印（`domain/sectDistricts.ts`）+ 片区建筑清单；首页 `SectHomeMap` 与领地 `SectMapPanel` 共用画布；建造/拆除走 `constructBuilding` / `demolishBuilding` |
 | 弟子与岗位 | 已落地 | 142 个 store 动作（接口函数字段），含分配/晋升/踢出/任免堂主 |
 | 弟子关系动作（掌门牵线） | 已落地（2026-12-19） | `domain/discipleRelations.ts`：撮合良缘（80 灵石，成功率按缘分/性格/关系折算，成则结道侣、败则先成好友并进入 12 个月冷却，中介费照扣）、调解宿怨（60 灵石，双向清掉指向对方的宿怨、互为好友、双方满意度 +6）、托付照拂（6 个月，受托弟子修炼 +15%，期满双方加好友/贡献/里程碑并入账本，同时最多 2 桩，师承/宿怨/未成年会被拒并给理由）。入口在弟子详情「经历 → 师承交友 → 掌门牵线」，成/败写通知、宗门历史（`relation_action`）、账本与里程碑 |
 | 批量分配与一键补位 | 已落地（2026-12-19） | `domain/discipleAllocation.ts` + 领地 → 弟子分配：「按弟子查看」勾选多人后批量分配到同一堂口或批量撤回岗位（满员/身份不足/已在同堂逐条跳过并回报原因），「一键补位」把未上岗且符合条件的弟子自动补进空缺岗位；台头实时显示已分配人数与工作空岗数，居所不被批量改动 |
@@ -373,7 +375,7 @@
 | `src/data/` | 配置数据 | 19 个（建筑、物品、事件、探索、任务……），不含测试 |
 | `src/types/` | 类型域 | 26 个 |
 | `src/index.css` | 全部样式 | 10257 行 |
-| `docs/` | 游戏介绍 + 四册权威标准 + 路线图 | 6 份 `.md`（详见 §7.1） |
+| `docs/` | 游戏介绍 + 四册权威标准 + 路线图 + 地图/建筑专项方案 | 10 份 `.md`（详见 §7.1） |
 
 > 上表规模为 2026-12-31 实测值，属**易漂移项**；精确数字永远以代码为准，不作红线。
 
@@ -598,7 +600,10 @@ npm run build     # 生产构建成功
 | `docs/BUG_HUNTING_STANDARD.md` | 第一册：怎么找（15 条排查透镜） |
 | `docs/PATH_LOGIC_STANDARD.md` | 第二册：东西通不通（路径与外键） |
 | `docs/DATA_CONTRACT_STANDARD.md` | 第三册：字段与口径谁说了算 |
-| `docs/RUNTIME_INTEGRITY_STANDARD.md` | 第四册：运行时与跨账完整性权威标准（8 条契约、R1–R5 成因分类学、三轮反例库：两轮 21 例 + 第三轮 1 例） |
+| `docs/RUNTIME_INTEGRITY_STANDARD.md` | 第四册：运行时与跨账完整性权威标准（10 条契约、R1–R5 成因分类学、反例库 §5.1–§5.7） |
+| `docs/SECT_MAP_2D_PLAN.md` | 阶段 11 去空间化与 2D 长卷地图方案及实施记录（已落地） |
+| `docs/SECT_BUILDING_AUDIT.md` / `docs/SECT_BUILDING_DESIGN.md` | 24 座建筑玩法/功能/节奏审查与修订设计定稿 D1–D7（B0 待批） |
+| `docs/SECT_LIVING_MAP_PLAN.md` | 活宗卷方案与实施记录：立绘分层、虚位层、画位属美术（契约 10）、五重气象（阶段 12–13 已落地） |
 | `docs/STANDARDIZATION_ROADMAP.md` | 第三册·路线图：存量数据整改阶段 0–5 的规划与落地记录（全部 ✅，含 4d Building 真瘦身专项） |
 
 > 原先反复引用的 `docs/specs/`（01~12 规格）**从未入库**，已于 2026-12-19 清理全部失效引用；有效规则已收口进本文件 §3、§5、§6。

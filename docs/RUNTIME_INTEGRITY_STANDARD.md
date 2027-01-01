@@ -32,7 +32,7 @@
 
 ---
 
-## 一、九条契约（新红线）
+## 一、十条契约（新红线）
 
 > 落地状态说明：以下均为**现行强制契约**，阶段 1–5 已全部落地并通过全套验证。历史台账曾由 `src/store/runtimeIntegrityGuards.test.ts` 以 `it.fails` 锁定目标态，现已 **24/24 摘标转为普通 `it` 永久正向回归**，`knownBug` 辅助函数正式删除。契约 6 第 2 条的 `!hydrated` 极短持久化窗口保留显式跳过语义，已如实注记。
 
@@ -126,6 +126,13 @@
 3. **兜底策略**：带 `?? 原值` 或 `|| '无'` 的查表兜底仅作为未知档位的安全网，不得作为「没建表」的借口；兜底文案必须仍是中文（如 `'未明身份'`、`'无'`）。
 4. **机器守卫**：`rootCauseGuards.test.ts`「文案同源」守卫——扫描 `src/components/*.tsx` 禁止私抄名表副本、断言 `DiscipleStatusShortNames` 唯一定义于 `types/disciple.ts`、断言重构名册身份经 `SectIdentityNames` 翻译。
 
+### 契约 10 · 画位属美术：画面落位只是展示层常量，不进玩法与存档（防空间布局借尸还魂）【✅ 阶段 12 已落地】
+
+1. **画位唯一住所**：建筑在地图画面上的屏幕位置（百分比锚点 `left/top`、画幅宽度 `width`、所属片区）只允许定义在 `src/components/sectBuildingSlots.ts`（`SECT_BUILDING_SLOTS`）与 `src/components/sectBaseMapLayout.ts`（片区印锚点）这类纯静态展示配置中。立绘资产路径表同此约束。
+2. **玩法层与存档零坐标**：`src/store/**` 与 `src/domain/**`（测试文件除外）禁止 import 或引用画位表/立绘资产常量；建筑实体类型（`Building`）与 Zustand 存档不得新增 `x`/`y`/`slotId`/`gridX` 等位置字段。玩法判定（建造资格、产出、容量、委托进度）只读 `buildings` 列表事实，不得因画位改变数值。
+3. **准入与虚位同源**：地图上的「虚位」（已解锁未建台基）显隐与可建状态必须由唯一资格函数 `domain/buildEligibility.ts` 的 `getBuildEligibility`（返回 `unlocked` / `ok` / `reason`）裁决，UI 不得私抄 `unlockRequirement` 判定（契约 2 / R1 延伸）。
+4. **机器守卫**：`src/domain/sectLivingMap.test.ts`「画位表（sectBuildingSlots）」组——24 座画位全覆盖且片区与 `sectDistricts` 一致；扫描 `src/store`、`src/domain` 非测试源码禁止出现 `sectBuildingSlots` / `SECT_BUILDING_SLOTS` / `BUILDING_SPRITE_SRC` / `EMPTY_PLOT_SRC`；立绘 WebP 资产逐座存在；`getBuildEligibility.unlocked` 与解锁条件一致。
+
 ---
 
 ## 二、分阶段落地路线（任务 #23–#31，阶段 9 增补 #33）
@@ -205,6 +212,9 @@ grep -n "spiritStones:" src/store/gameStore.ts
 #    排除 ListPanel 等合法传参（status={d.status} 是头像组件 props，非文案）
 grep -rnE "\{(disciple|d|character|c)\.(identity|status|realm)\}" src/components --include="*.tsx" | grep -v "SimpleAvatar\|MiniAvatar\|DiscipleAvatar"
 grep -rn "const DiscipleStatusDisplayNames" src/components --include="*.tsx"
+
+# 12. 契约 10 画位属美术：玩法层不得引用画位/立绘常量（应为 0 行；测试文件除外）
+grep -rnE "sectBuildingSlots|SECT_BUILDING_SLOTS|BUILDING_SPRITE_SRC|EMPTY_PLOT_SRC" src/store src/domain --include="*.ts" | grep -v "\.test\.ts"
 ```
 
 ---
@@ -292,3 +302,14 @@ grep -rn "const DiscipleStatusDisplayNames" src/components --include="*.tsx"
 | 结构病 | `DiscipleStatusDisplayNames` 短名表在 `AllocationPanel` / `BuildingsPanel` 各私抄一份 | 两文件头部 | R4 手抄变体：同一概念多处渲染，副本迟早漂移 | 收编为 `types/disciple.ts` 唯一强类型短名表 `DiscipleStatusShortNames`，立契约 9 + grep 模板 #11 + 源码守卫 |
 
 **审计排除项（验证干净）**：store 层生成文案（月报/通知/日志模板串）无枚举嵌入；`FactionPanel.identityText`、`SectCombatPanel.statusText/realmText` 均为带中文兜底的正规帮手；头像组件 `status=`/`realm=` 传参属样式用途非文案；`DisciplesPanel` 灵根 `quality` 为 0–100 数字纯度非枚举；`RealmNames`/`BuildingTypeNames` 等 30+ 张权威名表本身强类型齐档。
+
+### 5.7 立绘叠图与层叠校对实录（契约 10 立规 + 静态全绿之外的画面验收）
+
+> 阶段 12–13 把 24 座立绘叠上 AI 底图后，**用无头浏览器对真实 CSS 渲染结果截图逐张目检**，抓到 4 类「测试与 tsc 永远抓不到、玩家一眼就看到」的画面病。沉淀为规矩：**凡动地图图层/画位/片印锚点，必须出图目检初始与全量两档，不能只看单测绿。**
+
+| 条目 | 截图里看到的现象 | 根因 | 处置与沉淀 |
+|---|---|---|---|
+| 结构风险 | 若把立绘位置写回建筑实例，阶段 11 删掉的 8×8 空间链就会借尸还魂 | 「好看」诱惑下最容易把美术坐标塞进玩法状态 | 立契约 10：画位只住 `components/sectBuildingSlots.ts`，store/domain 禁引用（源码守卫锁死）；存档零字段变更，1200 月基线六数字逐位复现 |
+| 实锤 1 | 虚位（空台基）一屏浮着七八个黑底名牌，像贴满便利贴的工地 | 给 `.is-wait` 虚位名牌设了默认 `opacity: 0.82` | 虚位默认只画淡墨小台基 + 居中「+」号，名牌改悬停/选中才浮现 |
+| 实锤 2 | 「灵植牧养」片区印正好压住灵兽原/药园立绘主体；宗门草创期虚位台基显得过淡 | 片区印沿用旧大印尺寸（印章 28px + 字号偏大），锚点按片区均值未避让立绘外接矩形 | 片区印整体缩小一档，锚点按立绘外接矩形重叠面积脚本扫描避让（灵植印移至右下 `85%,94%`）；虚位亮度提到 1.14 / 不透明 0.52 |
+| 实锤 3 | 「紫气东来」紫光从画面左侧漫入，与成语「紫气东来（东=右）」相反 | 线性渐变起始角写成了 `115deg`（从左上） | 改 `250deg` 自右侧（东）漫入——方位文案与画面方向也要同源 |

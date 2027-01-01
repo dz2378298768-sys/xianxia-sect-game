@@ -290,7 +290,7 @@ npm run apk
 ```bash
 npm run check     # 类型检查（tsc -b --noEmit）
 npx eslint .      # 代码规范检查
-npx vitest run --no-file-parallelism   # 全量串行回归（133 文件 / 1131 项；npm test 亦可用，但建议串行）
+npx vitest run --no-file-parallelism   # 全量串行回归（134 文件 / 1141 项；npm test 亦可用，但建议串行）
 ```
 
 移动端构建中包含 TapTap 合规登录、实名认证与准入流程，未登录或认证未通过时不会进入存档。
@@ -304,7 +304,7 @@ npx vitest run --no-file-parallelism   # 全量串行回归（133 文件 / 1131 
 - [第一册 · 寻 Bug 标准](docs/BUG_HUNTING_STANDARD.md)（15 条排查透镜与执行手段）
 - [第二册 · 物品路径标准](docs/PATH_LOGIC_STANDARD.md)（五段路径与外键判定表）
 - [第三册 · 数据契约标准](docs/DATA_CONTRACT_STANDARD.md)（五层数据地图与八条契约）
-- [第四册 · 运行时完整性标准](docs/RUNTIME_INTEGRITY_STANDARD.md)（8 条契约、R1–R5 成因分类学与三轮反例库）
+- [第四册 · 运行时完整性标准](docs/RUNTIME_INTEGRITY_STANDARD.md)（10 条契约含文案同源与画位属美术、R1–R5 成因分类学与反例库）
 - [数据标准化路线图](docs/STANDARDIZATION_ROADMAP.md)（存量数据整改阶段 0–5 已完成）
 
 > 其余历史文档（旧 UI 规范、阶段四 spec/tasks、下一阶段开发计划、竞品分析、旧计划等）已过期并于 2026-12-19 清理，需要回溯可查 git 历史；详见 `PROJECT.md` §7。
